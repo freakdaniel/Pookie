@@ -19,7 +19,7 @@ internal sealed class EmbeddedWidgetPreview : ContentControl
     private readonly LoadingSpinner spinner;
     // The bundled mark contains large transparent gutters. Crop those rather
     // than centering its PNG canvas and leaving a false gap above the spinner.
-    private readonly Image logo = new Image { Source = Icons.SoundCloudMark(76).Source, ViewBox = new Rect(24, 49, 102, 46) }
+    private readonly Image logo = new Image { Source = Icons.SoundCloudMark(76).Source, Viewbox = new Rect(24, 49, 102, 46) }
         .Width(76).Height(36).CenterHorizontal();
     private readonly StackPanel placeholder;
     private readonly DispatcherTimer reload = new(TimeSpan.FromMilliseconds(250));

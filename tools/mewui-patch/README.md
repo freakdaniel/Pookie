@@ -1,6 +1,6 @@
 # MewUI private application extension
 
-Pookie builds MewUI from commit `6cda4f9872f7fce8fc980b34f6f9322f5e5a2c39`.
+Pookie builds MewUI from commit `2f6943d61a85239bf7f8f35bea24aaabdc3a56b3`.
 The package bootstrap is in [`../mewui-source`](../mewui-source/Program.cs).
 Normal `dotnet restore`, `build` and `run` commands prepare the pinned local
 packages automatically on the first restore, using .NET 10 and Git. Subsequent
@@ -16,15 +16,16 @@ same bootstrap.
 The upstream X11 offscreen frame session now drains `TextCache.ReleasePendingDeletes()`.
 The old X11 assembly patch has been removed; the upstream implementation is used unchanged.
 
-`MewUiPatch.targets` patches **only a private Core assembly copy under the consumer's
-obj directory** for offscreen rendering, window frame scheduling and compatibility emoji
+`MewUiPatch.targets` patches a private Core assembly copy under the consumer's
+obj directory for offscreen rendering, window frame scheduling and compatibility emoji
 presentation in standard text controls. Compile, runtime
 copying and publishing use that copy. NuGet's cache is untouched. Mono.Cecil is a
-build dependency only; runtime and NativeAOT builds do not patch assemblies.
+build dependency only. On macOS the build also patches its private copy of
+MewVG.Metal 0.11.1 so scratch textures use a storage mode supported by the GPU.
 
 The extension checks the exact source SHA in `AssemblyInformationalVersion` and
 its target methods. Update that guard only after reviewing a new upstream revision.
-Inspected source: https://github.com/aprillz/MewUI/tree/6cda4f9872f7fce8fc980b34f6f9322f5e5a2c39
+Inspected source: https://github.com/aprillz/MewUI/tree/2f6943d61a85239bf7f8f35bea24aaabdc3a56b3
 Upstream license: `licenses/MIT.txt`.
 
 ## Offscreen rendering fixes

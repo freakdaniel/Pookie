@@ -14,7 +14,7 @@ using var assembly = AssemblyDefinition.ReadAssembly(input, new ReaderParameters
 var information = assembly.CustomAttributes.Single(a => a.AttributeType.FullName == "System.Reflection.AssemblyInformationalVersionAttribute").ConstructorArguments[0].Value as string;
 if (assembly.Name.Name == "Aprillz.MewVG.Metal")
     MetalStoragePatch.Apply(assembly, information);
-else if (assembly.Name.Version != new Version(0,22,1,0) || information?.Contains("6cda4f9872f7fce8fc980b34f6f9322f5e5a2c39", StringComparison.Ordinal) != true)
+else if (assembly.Name.Version != new Version(0,22,1,0) || information?.Contains("2f6943d61a85239bf7f8f35bea24aaabdc3a56b3", StringComparison.Ordinal) != true)
     throw new InvalidOperationException("Review Pookie's MewUI extensions for this dependency version.");
 if (assembly.Name.Name == "Aprillz.MewUI")
 {

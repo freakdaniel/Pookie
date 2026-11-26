@@ -145,8 +145,9 @@ internal sealed partial class MainWindow
             mouse.Invoke(null, [Window, point, new Point(0, 0), MouseButton.Right, true, false, true, false, 1, ModifierKeys.None]);
             mouse.Invoke(null, [Window, point, new Point(0, 0), MouseButton.Right, false, false, false, false, 1, ModifierKeys.None]);
             await WaitForLikedLayoutAsync(() => chatMessageMenu.Reveal > .999);
-            if (chatQuickReactions.Count != 6 || chatMessageMenuActions.Count(a => a.Button.IsVisible) != 4)
-                throw new InvalidOperationException("Message menu did not separate quick reactions from its real actions.");
+            var visibleActions = chatMessageMenuActions.Where(item => item.Button.IsVisible).Select(item => item.Action).ToArray();
+            if (chatQuickReactions.Count != 6 || !visibleActions.SequenceEqual(["reply", "copy", "select"]))
+                throw new InvalidOperationException($"Unexpected menu for an incoming text message: {chatQuickReactions.Count} quick reactions and actions [{string.Join(", ", visibleActions)}].");
             RouteContextRightClick(new(row.Bubble.Bounds.X + 2, row.Bubble.Bounds.Y + 8));
             if (chatMessageMenu.IsOpen) throw new InvalidOperationException("Repeated right click on the same message reopened its menu.");
             await WaitForLikedLayoutAsync(() => !chatMessageMenu.IsVisible);
@@ -357,11 +358,18 @@ internal sealed partial class MainWindow
         using var scope = Window.GraphicsFactory.AcquireBackgroundRenderScope();
         using var surface = Window.GraphicsFactory.CreateSurface(Aprillz.MewUI.Rendering.RenderSurfaceDescriptor.CpuPixels((int)Window.ClientSize.Width, (int)Window.ClientSize.Height, 1));
         using var context = Window.GraphicsFactory.CreateContext(surface);
-        context.BeginFrame(surface); context.FillRectangle(new Rect(0, 0, Window.ClientSize.Width, Window.ClientSize.Height), Surface); Window.Content!.Render(context); context.EndFrame();
+        using var viewport = WindowPresentation.CaptureViewport(surface);
+        context.BeginFrame(surface);
+        context.Clear(Surface);
+        Window.Content!.Render(context);
+        context.EndFrame();
         var cpu = (Aprillz.MewUI.Rendering.ICpuPixelSurface)surface; var data = cpu.GetReadOnlyPixelSpan();
+        var center = (int)(picture.Bounds.Y + picture.Bounds.Height / 2) * cpu.StrideBytes + (int)(picture.Bounds.X + picture.Bounds.Width / 2) * 4;
+        if (!data.Slice(center, 3).SequenceEqual(pixels.AsSpan(0, 3)))
+            throw new InvalidOperationException("The photo fixture did not render its solid center.");
         var offset = ((int)row.Attachments.Bounds.Bottom - 2) * cpu.StrideBytes + ((int)row.Attachments.Bounds.X + 1) * 4;
         if (Math.Abs(data[offset] - Surface.B) > 2 || Math.Abs(data[offset + 1] - Surface.G) > 2 || Math.Abs(data[offset + 2] - Surface.R) > 2)
-            throw new InvalidOperationException("A photo with reactions lost its rounded bottom corner.");
+            throw new InvalidOperationException($"Photo corner at {row.Attachments.Bounds} has BGR ({data[offset]}, {data[offset + 1]}, {data[offset + 2]}), expected ({Surface.B}, {Surface.G}, {Surface.R}).");
     }
     private sealed class EmojiGifFixture : HttpMessageHandler
     {

@@ -11,7 +11,7 @@ internal static unsafe partial class OpenGlBackdropCopy
 {
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "FlushQueuedDraws")]
     private static extern void FlushQueuedDraws(
-        [UnsafeAccessorType("Aprillz.MewUI.Rendering.MewVG.MewVGX11GraphicsContext, Aprillz.MewUI.Backend.MewVG.X11")] object context);
+        [UnsafeAccessorType("Aprillz.MewUI.Rendering.MewVG.MewVGX11GraphicsContext, Aprillz.MewUI.Backend.MewVG.X11")] object context, bool keepClips);
 
     internal static bool TryCopy(IGraphicsContext context, IRenderSurface destination, Rect pixels)
     {
@@ -21,7 +21,7 @@ internal static unsafe partial class OpenGlBackdropCopy
 
         // MewVG queues drawing until flush. This is its own mid-frame flush,
         // which preserves the transform and clip for the commands that follow.
-        FlushQueuedDraws(context);
+        FlushQueuedDraws(context, keepClips: true);
         var draw = Get(0x8CA6);
         var read = Get(0x8CAA);
         var texture = Get(0x8069);

@@ -511,8 +511,9 @@ internal sealed partial class MainWindow
         using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
         using var surface = Window.GraphicsFactory.CreateSurface(Aprillz.MewUI.Rendering.RenderSurfaceDescriptor.CpuPixels(width, height, scale));
         using var context = Window.GraphicsFactory.CreateContext(surface);
+        using var viewport = WindowPresentation.CaptureViewport(surface);
         context.BeginFrame(surface);
-        context.FillRectangle(new Rect(0, 0, Window.ClientSize.Width, Window.ClientSize.Height), HeaderSurface);
+        context.Clear(HeaderSurface);
         Window.Content?.Render(context);
         // In-window menus were already painted with the main visual tree.
         if (popup != null && Window.Content?.IsAncestorOf(popup) != true) popup.Render(context);

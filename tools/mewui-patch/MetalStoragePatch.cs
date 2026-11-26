@@ -5,7 +5,7 @@ internal static class MetalStoragePatch
 {
     internal static void Apply(AssemblyDefinition assembly, string? information)
     {
-        if (assembly.Name.Version != new Version(0, 10, 1, 0) || information?.Contains("5758c6bfc927d6b1dac64b13f6979fd464e0fcfb", StringComparison.Ordinal) != true)
+        if (assembly.Name.Version != new Version(0, 11, 1, 0) || information?.Contains("53ff6107e122cc8e46fd8ba013806d2dd0ca7273", StringComparison.Ordinal) != true)
             throw new InvalidOperationException("Review Pookie's Metal texture workaround for this MewVG version.");
         var module = assembly.MainModule;
         var context = module.GetType("Aprillz.MewVG.MNVGcontext");
