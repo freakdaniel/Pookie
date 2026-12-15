@@ -35,16 +35,21 @@ internal sealed partial class MainWindow
     private long shareGeneration;
     private bool shareClosing;
     private bool sharePreparingClose;
+    private bool configuringShare;
     private Button[] shareSectionTabs = [];
+    private bool TrackDialogVisible => shareDialog.IsVisible || playlistDialog.IsVisible;
 
     private void UpdatePageCacheForOverlay()
     {
         // Reuse the page and its header glass sample while a foreground layer moves.
         // A change to the underlying page invalidates the bitmap normally.
-        if (shareDialog.IsVisible || playlistDialog.IsVisible)
+        if (!disposed && workspace.IsVisible) RefreshLibraryPointerRows();
+        var previous = contentSurface.CacheMode;
+        if (workspace.IsVisible && TrackDialogVisible)
             contentSurface.CacheMode ??= new BitmapCache();
         else
             contentSurface.CacheMode = null;
+        if (!ReferenceEquals(previous, contentSurface.CacheMode)) startupHeader.InvalidateBackdrop();
     }
 
     private void ShareTrack(SoundCloudTrack track) => OpenShare(LibraryItem.FromTrack(track));
@@ -172,13 +177,20 @@ internal sealed partial class MainWindow
         mixShareLoading = mix && !demo;
         sharePrivateLoading = !mix && !demo && item.Playlist is { Id: > 0, IsPrivate: true };
         shareUri = sharePrivateLoading || mixShareLoading ? null : item.Playlist is { } playlist ? PlaylistSharing.ShareUri(playlist) : TrackLink(item.Track?.PermalinkUrl);
-        RefreshPrivateShare(opening: true);
-        shareTitle.Text = item.Title; shareAuthor.Text = item.Track?.Author ?? item.Playlist?.MadeFor?.Username ?? item.Playlist?.User?.Username ?? item.Subtitle;
-        RefreshShareTrackStats();
-        shareStartSeconds = null; UpdateShareTimeLabel(false);
-        shareTimeAction.IsVisible = item.Track != null;
-        ResetShareCompose(); ResetShareEmbed(); SelectShareTab(0, animate: false);
-        RefreshShareLink();
+        // The setters also refit an already open dialog. Opening only needs
+        // one measurement after all panels have been reset for the new item.
+        configuringShare = true;
+        try
+        {
+            RefreshPrivateShare(opening: true);
+            shareTitle.Text = item.Title; shareAuthor.Text = item.Track?.Author ?? item.Playlist?.MadeFor?.Username ?? item.Playlist?.User?.Username ?? item.Subtitle;
+            RefreshShareTrackStats();
+            shareStartSeconds = null; UpdateShareTimeLabel(false);
+            shareTimeAction.IsVisible = item.Track != null;
+            ResetShareCompose(); ResetShareEmbed(); SelectShareTab(0, animate: false);
+            RefreshShareLink();
+        }
+        finally { configuringShare = false; }
         SetCollectionArtwork(shareCover, item);
         shareRequest = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token = shareRequest.Token;
@@ -329,7 +341,7 @@ internal sealed partial class MainWindow
 
     private void FitShareContent()
     {
-        if (shareContent == null || shareForm == null || shareClosing) return;
+        if (shareContent == null || shareForm == null || shareClosing || configuringShare) return;
         shareContent.BodyHeightLimit = shareTab.Value == 2
             ? Math.Max(PlaylistDialogContent.MaximumBodyHeight, Window.ClientSize.Height - 140)
             : PlaylistDialogContent.MaximumBodyHeight;

@@ -66,14 +66,17 @@ internal sealed partial class MainWindow
             .Content(new Grid().Columns($"{coverSize},*").Rows("*").Spacing(12).Children(frame.Column(0).CenterVertical(),
                 new StackPanel().Vertical().CenterVertical().Column(1).Children(title, author)));
         ((FrameworkElement)action.Content!).HorizontalAlignment = HorizontalAlignment.Stretch;
+        var verticalPadding = miniature ? 0 : 6;
+        const int highlightInset = 2;
         var root = new ViewportGrid().Columns("*,Auto").Rows("*")
-            .Spacing(miniature ? 4 : 8).Padding(miniature ? 0 : 8, miniature ? 0 : 6).Height(miniature ? 24 : dense ? 48 : 64);
+            .Spacing(miniature ? 4 : 8).Padding(miniature ? 0 : 8, verticalPadding).Height(miniature ? 24 : dense ? 48 : 64);
         var hoverFill = new InkBorder().CornerRadius(10).Background(Color.FromArgb(22, 255, 255, 255))
-            .BorderThickness(0).Padding(0).Margin(miniature ? 0 : -8, miniature ? 0 : -6).Column(0).ColumnSpan(2);
+            .BorderThickness(0).Padding(0).Margin(miniature ? 0 : -8, highlightInset - verticalPadding).Column(0).ColumnSpan(2);
         hoverFill.Strength = 0;
         hoverFill.Transitions = [Transition.Create(InkBorder.StrengthProperty, 150)];
         hoverFill.IsHitTestVisible = false;
         root.Children(hoverFill, action.Column(0), trailing.Column(1));
+        if (collectionRow && OperatingSystem.IsLinux()) root.CacheMode = new BitmapCache();
         row = new CompactTrackRow(root, cover, overlay, like, heart, title, author, duration, hoverFill)
         { CollectionRow = collectionRow, Summary = summary, Actions = actions, Trailing = trailing,
             Plays = plays, PlayCountLine = playLine, Miniature = miniature };
@@ -119,7 +122,7 @@ internal sealed partial class MainWindow
         if (!sameTrack)
         {
             row.Overlay.Reset();
-            SetCompactActionReveal(row, row.Hovered && !(row.CollectionRow && playlistHoverSuspended) && track != null, animate: false);
+            SetCompactActionReveal(row, row.Hovered && !(LibraryPointerPaused && UsesCompactHoverPause(row)) && track != null, animate: false);
         }
         if (track == null)
         {
@@ -172,8 +175,8 @@ internal sealed partial class MainWindow
     private void RefreshCompactTrackRow(CompactTrackRow row)
     {
         if (row.Track is not { } track) return;
-        var scrolling = row.CollectionRow && playlistHoverSuspended;
-        var hovered = row.Hovered && !scrolling;
+        var pauseHover = LibraryPointerPaused && UsesCompactHoverPause(row);
+        var hovered = row.Hovered && !pauseHover;
         var showActions = hovered || row.Root.IsFocusWithin && Window.FocusManager.FocusedElement is Control focused && KeyboardFocusFeedback.IsVisible(focused);
         if (!showActions && row.Actions.IsFocusWithin) Window.FocusManager.ClearFocus();
         if (showActions && !row.Miniature && track.Id > 0) EnsureCompactTrackActions(row);
@@ -181,21 +184,23 @@ internal sealed partial class MainWindow
         // Explicit queue occurrences remain independently selectable; content
         // rows everywhere else show the globally active recording.
         var selected = row.EntryId is { } entryId ? playbackQueue.Current?.EntryId == entryId : IsCurrentTrack(track);
-        row.HoverFill.Strength = selected || hovered ? 1 : 0;
-        row.Overlay.SetHovered(hovered, animate: !scrolling);
-        row.Overlay.SetPlaying(selected, isPlaying.Value, animate: !scrolling);
+        var highlight = selected || hovered ? 1 : 0;
+        if (pauseHover) row.HoverFill.SetStrengthImmediately(highlight);
+        else row.HoverFill.Strength = highlight;
+        row.Overlay.SetHovered(hovered, animate: !pauseHover);
+        row.Overlay.SetPlaying(selected, isPlaying.Value, animate: !pauseHover);
         var liked = IsTrackLiked(track);
-        TrackButtons.SetGlyph(row.Heart, liked ? "heart-filled" : "heart", liked ? LikedHeart : hovered ? Color.White : MutedIcon);
+        TrackButtons.SetGlyph(row.Heart, liked ? "heart-filled" : "heart", liked ? LikedHeart : hovered ? Color.White : MutedIcon, animate: !pauseHover);
         TrackButtons.SetAvailability(row.Like, CanLikeTrack(track), IsLikePending(track));
         row.Like.Hint(liked ? UiText.Get("likes.actions.remove") : UiText.Get("likes.actions.add"));
         if (row.Repost is { } repost && row.RepostIcon is { } repostIcon)
         {
             var reposted = repostedIds.Contains(track.Id);
-            TrackButtons.SetGlyph(repostIcon, "repeat", reposted ? TrackButtons.OnReposted : TrackButtons.OnSurface);
+            TrackButtons.SetGlyph(repostIcon, "repeat", reposted ? TrackButtons.OnReposted : TrackButtons.OnSurface, animate: !pauseHover);
             TrackButtons.SetAvailability(repost, CanRepostTrack(track), IsRepostPending(track));
             repost.Hint(reposted ? UiText.Get("reposts.actions.undo") : UiText.Get("reposts.action.repost"));
         }
-        SetCompactActionReveal(row, showActions, animate: !scrolling);
+        SetCompactActionReveal(row, showActions, animate: !pauseHover);
     }
 
     private static void SetCompactActionReveal(CompactTrackRow row, bool show, bool animate = true)

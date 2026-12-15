@@ -61,10 +61,13 @@ internal sealed partial class MainWindow
             Poll(); shellScroll.SetScrollOffsets(0, 0);
             await WaitForLikedLayoutAsync(() => TrackTimelineInViewport() && trackDetailPosition.Text == "0:00" && trackDetailWaveform.Progress == 0);
             if (renderedComments.Length != 500) throw new InvalidOperationException("Playback visibility discarded comments.");
+            // Move off the controls so hover tooltips cannot animate during the idle sample.
+            MoveActionPointer(new Aprillz.MewUI.Point(2, 2));
             Window.FocusManager.ClearFocus();
             var readyArtwork = await GetLibraryArtworkAsync(other);
             await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && !progressAnimation.IsRunning && !playerBackdrop.Running &&
-                !trackDetailWaveform.IsAnimating && ReferenceEquals(artwork.Source, readyArtwork));
+                !trackDetailWaveform.IsAnimating && !tooltipLayer.Running && !tooltipLayer.Preparing && !libraryHoverSuspended &&
+                ReferenceEquals(artwork.Source, readyArtwork));
             var idleFrames = 0;
             void IdleFrame() => idleFrames++;
             Window.FrameRendered += IdleFrame;

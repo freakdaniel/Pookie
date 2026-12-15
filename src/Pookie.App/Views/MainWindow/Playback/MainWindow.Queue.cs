@@ -51,7 +51,7 @@ internal sealed partial class MainWindow
         RefreshRepeatState();
     }
 
-    private void SetQueue(SoundCloudTrack first, int? selectedIndex = null)
+    private void SetQueue(SoundCloudTrack first, int? selectedIndex = null, bool refreshPresentation = true)
     {
         CaptureQueueOrigin();
         var route = navigationHistory[navigationIndex].Route;
@@ -88,7 +88,8 @@ internal sealed partial class MainWindow
         if (page.Value == Page.LibraryCollection && selectedIndex is { } cardIndex && activeCollection != null)
             selectedIndex = activeCollection.Items.Take(cardIndex).Count(item => item.Track != null);
         StartQueueContext(new(key, queueOriginTitle, queueOriginKind, cursor, Kind: kind,
-            ResourceUrn: page.Value == Page.LibraryCollection ? PlaybackHistoryContextUrn(route.Item) : null, Filter: filter), data, first, selectedIndex);
+            ResourceUrn: page.Value == Page.LibraryCollection ? PlaybackHistoryContextUrn(route.Item) : null, Filter: filter),
+            data, first, selectedIndex, refreshPresentation: refreshPresentation);
     }
 
     private string? PagePlaybackFilter => TrackFilter.Normalize(page.Value switch
@@ -99,14 +100,16 @@ internal sealed partial class MainWindow
     });
     private bool QueueMatchesPageFilter => string.Equals(playbackQueue.Context?.Filter, PagePlaybackFilter, StringComparison.OrdinalIgnoreCase);
 
-    private void StartQueueContext(PlaybackContext context, SoundCloudTrack[] data, SoundCloudTrack first, int? selectedIndex = null, bool preserveManual = false)
+    private void StartQueueContext(PlaybackContext context, SoundCloudTrack[] data, SoundCloudTrack first, int? selectedIndex = null,
+        bool preserveManual = false, bool refreshPresentation = true)
     {
         var index = selectedIndex is { } position && position >= 0 && position < data.Length && data[position].Id == first.Id ? position :
             Array.FindIndex(data, track => ReferenceEquals(track, first));
         if (index < 0) index = Array.FindIndex(data, track => track.Id == first.Id);
         if (index < 0) { data = [.. data, first]; index = data.Length - 1; }
         playbackQueue.StartContext(context, data, index, preserveManual);
-        queueLoader.ContextChanged(); RefreshQueue();
+        queueLoader.ContextChanged();
+        if (refreshPresentation) RefreshQueue();
     }
 
     private PlaybackEntry SelectPlaybackTrack(SoundCloudTrack track)
@@ -131,9 +134,20 @@ internal sealed partial class MainWindow
         if (entry != null) await PlayAsync(entry.Track);
     }
 
+    private bool queuePresentationPending;
+
     private void RefreshQueue()
     {
         if (queueList == null) return;
+        if (OperatingSystem.IsLinux() && libraryHoverSuspended && TrackScrollInMotion() && !queueOpen.Value && expandedHost?.IsVisible != true)
+        {
+            // Playback updates the queue model immediately. Materializing an
+            // unopened drawer can wait until the active scroll has settled.
+            queuePresentationPending = true;
+            UpdateSystemMedia();
+            return;
+        }
+        queuePresentationPending = false;
         var state = playbackQueue.Snapshot;
         static QueueBlock TrackBlock(PlaybackEntry entry) => new($"entry:{entry.EntryId}", QueueBlockKind.Track, entry.Track, EntryId: entry.EntryId);
         var data = new List<QueueBlock>();
@@ -247,19 +261,21 @@ internal sealed partial class MainWindow
     private AnimatedContextMenu AttachTrackQueueMenu(FrameworkElement root, Func<SoundCloudTrack?> track, Func<long?>? entryId = null, bool extraActions = false)
     {
         var menu = PopupAppearance.CreateMenu(MenuPlacement.Below);
-        void Item(string id, string label, string icon, Action execute, Func<bool> enabled)
+        void Item(string id, string label, string icon, Action execute, Func<bool> enabled, bool opensDialog = false)
         {
             var command = PopupAppearance.MenuCommand("pookie.queue." + id, label, icon);
             root.Commands.Register(command, execute, enabled);
-            menu.Item(command);
+            menu.Item(command, opensDialog);
         }
         Item("open", UiText.Get("track.openPage"), "music-notes", () => { if (track() is { } item) Run(() => OpenTrackFromRowAsync(item, root)); }, () => track() != null);
         Item("radio", UiText.Get("radio.startFromTrack"), "broadcast", () => { if (track() is { } item) Run(() => StartTrackRadioAsync(item)); },
             () => track() is { } item && CanStartTrackRadio(item));
         Item("next", UiText.Get("queue.actions.playNext"), "skip-forward", () => { if (track() is { } item) EnqueueTrack(item, true); }, () => track() != null);
         Item("add", UiText.Get("queue.actions.add"), "queue", () => { if (track() is { } item) EnqueueTrack(item, false); }, () => track() != null);
-        Item("playlist", UiText.Get("playlist.actions.addTrack"), "playlist-plus", () => { if (track() is { } item) Run(() => OpenPlaylistPickerAsync(item)); }, () => track() != null && me != null && !demo);
-        Item("share", UiText.Get("common.share"), "arrow-square-out", () => { if (track() is { } item) ShareTrack(item); }, () => track() != null);
+        Item("playlist", UiText.Get("playlist.actions.addTrack"), "playlist-plus", () => { if (track() is { } item) Run(() => OpenPlaylistPickerAsync(item)); },
+            () => track() != null && me != null && !demo, opensDialog: true);
+        Item("share", UiText.Get("common.share"), "arrow-square-out", () => { if (track() is { } item) ShareTrack(item); },
+            () => track() != null, opensDialog: true);
         if (extraActions)
         {
             Item("copy", UiText.Get("share.link.copy"), "copy", () => { if (track() is { } item) CopyTrackLink(item); }, () => track() != null);

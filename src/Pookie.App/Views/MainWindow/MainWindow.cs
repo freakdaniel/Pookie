@@ -169,8 +169,10 @@ internal sealed partial class MainWindow : IDisposable
         Window.FrameRendered += DismissUnfocusedShellMenus;
         Window.FrameRendered += ObserveChatPopups;
         Window.FrameRendered += ScheduleCardGlass;
+        if (OperatingSystem.IsLinux()) Window.ClientSizeChanged += _ => ScheduleHiddenPlayerWarmup();
         trackResizeCoalescer.Tick += EndTrackResizeCoalescing;
         WindowPresentation.HoldFrame(Window) = HoldTrackResizeFrame;
+        if (OperatingSystem.IsLinux()) WindowPresentation.PresentDirectly(Window) = PresentScrollingPage;
         WindowPresentation.FramePresented(Window) += TrackWindowFramePresented;
         if (OperatingSystem.IsWindows())
         {
@@ -493,7 +495,7 @@ internal sealed partial class MainWindow : IDisposable
         var fullArtwork = libraryCoverCache.GetValueOrDefault(track.Id);
         var cachedArtwork = fullArtwork ?? coverCache.GetValueOrDefault(track.Id);
         SetPlayerArtwork(cachedArtwork, generation, pending: cachedArtwork == null);
-        playerVisible.Value = true;
+        ShowCompactPlayerBar();
         RefreshLikedPlayback(); UpdateLikeState(); RefreshQueue();
         // An older compact-row thumbnail may be shown immediately, but must not
         // suppress loading the full-size cover used by fullscreen and cards.
@@ -894,12 +896,14 @@ internal sealed partial class MainWindow : IDisposable
         tooltipLayer.Dispose();
         ResetExpandedPlayer();
         pageRefreshTimer.Dispose();
+        hiddenPlayerWarmup?.Dispose();
         DisposeFeed();
         DisposeUserPublicationViews(); DisposeTrackSectionViews();
         trackDetailGlass?.Dispose(); collectionGlass?.Dispose();
         ResetTrackCommentPreview(); trackCommentPreviewTimer.Dispose(); trackCommentsLoadingView.Dispose();
         if (userHeaderGlass != null) { userHeader.BackgroundChanged -= userHeaderGlass.Invalidate; userHeaderGlass.Dispose(); }
         foreach (var row in likedRows.Values) row.ReleaseRenderingResources();
+        collectionWaveButtonSheen.Dispose();
         trackDescriptionLinks.Dispose(); userDescriptionLinks.Dispose(); userBioLinks.Dispose();
         descriptionFavicons?.Dispose();
         DisposeSystemMedia();
@@ -910,6 +914,7 @@ internal sealed partial class MainWindow : IDisposable
         Window.FrameRendered -= ObserveChatPopups;
         Window.FrameRendered -= ScheduleCardGlass;
         WindowPresentation.HoldFrame(Window) = null;
+        WindowPresentation.PresentDirectly(Window) = null;
         WindowPresentation.FramePresented(Window) -= TrackWindowFramePresented;
         if (OperatingSystem.IsWindows()) WindowPresentation.YieldDispatcher(null) = null;
         trackResizeCoalescer.Dispose();

@@ -1,6 +1,7 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Rendering;
 using Aprillz.MewUI.Rendering.Filters;
+using System.Runtime.CompilerServices;
 
 namespace Pookie.App;
 
@@ -12,6 +13,7 @@ internal sealed class DialogSnapshot : IDisposable
     private readonly IImageFilterExecutor executor;
     private readonly IRenderSurface surface;
     private readonly IGraphicsContext renderer;
+    private readonly bool reduceBlur;
     private IImage? image;
     private DefaultFilterContext? filters;
     private FilterResult? blurred;
@@ -23,10 +25,10 @@ internal sealed class DialogSnapshot : IDisposable
     internal IRenderSurface CaptureSurface => surface;
     internal IRenderSurface? BlurSurface => blurred?.UnderlyingSurface;
 
-    internal DialogSnapshot(IGraphicsFactory graphics, Rect bounds, double scale)
+    internal DialogSnapshot(IGraphicsFactory graphics, Rect bounds, double scale, bool reduceBlur = false)
     {
         using var scope = graphics.AcquireBackgroundRenderScope();
-        this.graphics = graphics; Bounds = bounds; Scale = scale;
+        this.graphics = graphics; this.reduceBlur = reduceBlur; Bounds = bounds; Scale = scale;
         surface = graphics.CreateSurface(RenderSurfaceDescriptor.FilterIntermediate(
             Math.Max(1, (int)Math.Ceiling(bounds.Width * scale)), Math.Max(1, (int)Math.Ceiling(bounds.Height * scale)), scale,
             debugName: "DialogSnapshot"));
@@ -58,9 +60,15 @@ internal sealed class DialogSnapshot : IDisposable
         {
             image = graphics.CreateImageView(surface);
             filters = new(surface, image, Bounds, graphics, Scale, Scale);
+            if (reduceBlur) ReduceBlur(filters) = true;
         }
         radius = -1;
     }
+
+    // MewUI applies the reduced kernel only while the blur is wide. The
+    // snapshot and the final sharp frame still use their native pixel grid.
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<ReducesBlur>k__BackingField")]
+    private static extern ref bool ReduceBlur(DefaultFilterContext context);
 
     internal void Blur(double next)
     {

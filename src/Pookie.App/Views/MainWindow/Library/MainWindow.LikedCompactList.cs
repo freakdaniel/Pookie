@@ -13,6 +13,7 @@ internal sealed partial class MainWindow
         result.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
         {
             var row = CreateCompactTrackRow(); context.Register("row", row.Root);
+            if (OperatingSystem.IsLinux()) row.Root.CacheMode = new BitmapCache();
             return CreateLikedItemMotion(row.Root, result, context);
         }, (_, track, _, context) =>
         {

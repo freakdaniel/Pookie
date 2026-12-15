@@ -76,14 +76,17 @@ internal sealed partial class MainWindow
         contentFrame = new Border()
             .Padding(36, ShellHeader.HeaderHeight + 30, 36, 0).Child(startupContent);
         shellScroll = new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(0).CornerRadius(0);
-        if (OperatingSystem.IsWindows()) shellScroll.ScrollChanged += ObservePlaylistPointerMotion;
+        shellScroll.ScrollChanged += ObserveLibraryPointerMotion;
         shellPageScroll = new ShellPageScroll(contentFrame, shellScroll, PageContentScroll, ScrollShellWheel,
             () => page.Value != Page.Chats ? ContentEdgeFade.BottomHeight : 0,
-            () => page.Value == Page.Chats ? double.PositiveInfinity : 1440);
+            () => page.Value == Page.Chats ? double.PositiveInfinity : 1440,
+            () => page.Value == Page.Track);
         shellScroll.Content = shellPageScroll;
         page.Changed += () =>
         {
             EndTrackResizeCoalescing();
+            presentNewPage = page.Value is Page.Home or Page.Library or Page.UserProfile;
+            startupHeader.InvalidateBackdrop();
             var inset = page.Value == Page.Chats ? 16 : 36;
             contentFrame.Padding = new Thickness(inset, ShellHeader.HeaderHeight + 30, inset, 0);
             UpdateLibraryCardSize(Window?.ClientSize.Width ?? contentSurface.ActualWidth);
@@ -92,7 +95,9 @@ internal sealed partial class MainWindow
         contentTopFade = new ContentEdgeFade(Surface, fromTop: true) { Strength = .85 };
         contentTopFade.Height(ShellHeader.HeaderHeight + 32).Top().IsHitTestVisible(false);
         // The header's backdrop samples this layer on both the live and replay paths.
-        contentSurface = new Border().Background(Surface).Child(
+        // The window already clears to Surface. On X11 an extra opaque fill
+        // here shades the entire viewport again on every wheel frame.
+        contentSurface = new Border().Background(OperatingSystem.IsLinux() ? Color.Transparent : Surface).Child(
             new Grid().Columns("*").Rows("*").Children(shellScroll, contentTopFade));
         contentBottomFade = new ContentEdgeFade(Surface).Height(ContentEdgeFade.BottomHeight).Bottom().IsHitTestVisible(false);
         contentBottomFade.Transitions = [Transition.Create(ContentEdgeFade.StrengthProperty, 220, Easing.CubicBezier(.2, 0, 0, 1))];
@@ -217,7 +222,7 @@ internal sealed partial class MainWindow
             new StackPanel().Horizontal().Spacing(5).CenterVertical().Children(ChatHeaderButton(), settingsButton, profileButton),
             () => OperatingSystem.IsWindows() && page.Value == Page.Track,
             () => OperatingSystem.IsWindows() && page.Value == Page.Track && TrackScrollInMotion(),
-            () => expandedAnimation.IsRunning || contentSurface.CacheMode is BitmapCache
+            () => !TrackScrollInMotion() && (expandedAnimation.IsRunning || contentSurface.CacheMode is BitmapCache)
                 ? WindowPresentation.SubtreeContentVersion(contentSurface) : null);
     }
 
@@ -433,6 +438,7 @@ internal sealed partial class MainWindow
         var card = new Border().Background(Color.Transparent).BorderThickness(0).Padding(0, 16, 0, 12)
             .Child(new DockPanel().LastChildFill().Spacing(4).Children(heading, queueList));
         var drawer = new PlayerQueueDrawer(queueButton, playerChrome, playerContentFrame, playerBackdrop, card);
+        queueOpen.Changed += () => { if (queueOpen.Value && queuePresentationPending) RefreshQueue(); };
         RegisterShellMenu(queueButton, drawer, queueOpen);
         return drawer;
     }

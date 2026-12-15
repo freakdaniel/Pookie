@@ -111,6 +111,7 @@ internal sealed partial class MainWindow
                 button.RetainDecorationOnDetach = true;
             }
         });
+        if (OperatingSystem.IsLinux()) root.CacheMode = new BitmapCache();
         return root;
     }
 

@@ -559,6 +559,11 @@ lists, fixed scroll viewports, drafts/privacy, single seeded playlist creation,
 write-error handling, keyboard focus/dismissal and snapshot cleanup. Service
 writes use only the local fixture transport.
 
+`POOKIE_OVERLAY_FRAME_BUDGET=1 --collections-ui-smoke-test --no-audio` measures
+opening, switching pages and closing both dialogs from a playlist and the expanded
+player. It reports input-handler time, time to the first presented frame, p95,
+maximum interval and the number of intervals over 10 ms. It uses local fixtures.
+
 The picker has a stationary Share-style Add/Create tab header, with no plus/back
 navigation or redundant page title. Both dialogs use `DialogPageDeck` for the
 same 260ms fade-through/24 DIP slide, independent page viewports and continuous
@@ -714,6 +719,41 @@ expanded player, the artist profile and the Chats list. Use `POOKIE_PERF_CAPTURE
 for individual render times. A worker posts one outstanding dispatcher sample
 at a time. The probe logs slow render frames and dispatcher waits separately,
 with stage and UTC timestamps for matching them to a runtime trace.
+
+On Linux, `POOKIE_LIVE_PLAYLIST_WHEEL=1 --track-page-live-ui-probe` uses a virtual
+mouse through `/dev/uinput` to deliver full wheel notches through the compositor
+to an authenticated playlist. It measures the first changed frame, the first
+5 DIPs of movement and frame intervals during a burst in List, Waveform and Cards
+modes. The test checks that each delivered notch settles one scroll step away.
+Add `POOKIE_LIVE_PLAYLIST_PLAYING=1` to run with muted audio and playback history disabled.
+Add `POOKIE_LIVE_PLAYLIST_WAVE_ONLY=1` for two long waveform passes over the same
+tracks. The probe reports frame percentiles, counts over 10 ms and the offsets
+of the longest intervals. Set `POOKIE_PERF_CAPTURE` to correlate the slow frame
+indices with render and layout timings.
+Set `POOKIE_LIVE_MIX_WHEEL=1` with `POOKIE_LIVE_PLAYLIST_WHEEL=1` to open a real
+personalized mix and send native wheel packets from a worker as soon as the
+tracks become scrollable. It measures the first and second passes separately.
+`POOKIE_LIVE_MIX_INDEX` selects a mix, `POOKIE_LIVE_MIX_MAXIMIZED=1` maximizes the
+window, and `POOKIE_LIVE_MIX_HOME=1` loads the Home shelf and restores the paused
+player snapshot from the saved configuration.
+
+`POOKIE_LIVE_PLAYBACK_WHEEL=1 --track-page-live-ui-probe` maximizes the Linux window
+and sends hardware-style wheel notches from a worker before and during first
+playback, with playback active in all three playlist views, and on the playing
+track's hero and comments. Audio is muted and playback history is disabled.
+Add `POOKIE_LIVE_MAIN_WHEEL=1` for the Home and Library overviews or
+`POOKIE_LIVE_PROFILE_WHEEL=1` for the signed-in user's profile. The profile
+probe measures the header and, when there is enough content, a separate
+activity pass below it. On longer profiles it also checks a continuous downward
+burst for reverse motion and lost distance. After priming the XI2 axis at the
+upper boundary, each page gets
+six alternating single notches (checking distance, direction and first movement)
+and a continuous sweep. Gaps are measured between presentations with distinct
+scroll offsets so a player-only repaint cannot hide a missed scroll update.
+`POOKIE_LIVE_PLAYBACK_WHEEL_PAUSE_CONTROL=1` repeats the track-page, profile or overview
+sweeps paused.
+`POOKIE_PERF_CAPTURE` correlates presentation intervals with the render work
+and layout of the same frame.
 
 `POOKIE_SEEK_LIVE=1` exercises the slider and waveform
 on `POOKIE_SEEK_TRACK=<track ID>` and measures when playback advances from the new

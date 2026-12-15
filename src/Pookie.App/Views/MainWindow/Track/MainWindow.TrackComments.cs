@@ -79,6 +79,9 @@ internal sealed partial class MainWindow
         }
         var root = new Grid().Columns($"{size},*").Rows("Auto").Spacing(reply ? 8 : 12).Children(
             new Border().CornerRadius(size / 2d).ClipToBounds().Child(avatar).Column(0).Top(), text);
+        // Never allocate a texture as tall as an entire reply thread.
+        if (OperatingSystem.IsLinux() && (reply || comment.Replies.Length == 0))
+            root.CacheMode = new BitmapCache();
         LoadTrackDetailAvatar(avatar, comment.User?.AvatarUrl, track.Id);
         return root;
     }

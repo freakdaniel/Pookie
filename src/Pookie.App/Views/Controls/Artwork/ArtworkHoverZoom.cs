@@ -12,6 +12,7 @@ internal sealed class ArtworkHoverZoom : ContentControl
     private readonly TransformDecorator visual;
     private readonly AnimationClock motion = new(TimeSpan.FromMilliseconds(190), Easing.CubicBezier(.2, 0, 0, 1));
     private float scale = 1, from = 1, target = 1;
+    private bool hovered, hoverPaused;
 
     internal ArtworkHoverZoom(FrameworkElement artwork)
     {
@@ -25,18 +26,27 @@ internal sealed class ArtworkHoverZoom : ContentControl
 
     internal void Follow(UIElement owner)
     {
-        owner.MouseEnter += () => Retarget(HoverScale);
-        owner.MouseLeave += () => Retarget(1);
+        owner.MouseEnter += () => SetHovered(true);
+        owner.MouseLeave += () => SetHovered(false);
     }
 
-    private void Retarget(float value)
+    internal void SetHovered(bool hovered, bool animate = true)
     {
-        if (target == value) return;
+        this.hovered = hovered;
+        var value = hovered && !hoverPaused ? HoverScale : 1;
+        if (target == value && (animate || scale == value)) return;
         motion.Stop();
         from = scale;
         target = value;
-        if (FindVisualRoot() is Window) motion.Start();
+        if (animate && FindVisualRoot() is Window) motion.Start();
         else SetScale(target);
+    }
+
+    internal void SetHoverPaused(bool paused)
+    {
+        if (hoverPaused == paused) return;
+        hoverPaused = paused;
+        SetHovered(hovered, animate: !paused);
     }
 
     private void SetScale(float value)
@@ -50,6 +60,7 @@ internal sealed class ArtworkHoverZoom : ContentControl
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot != null) return;
         motion.Stop();
+        hovered = false;
         target = 1;
         SetScale(1);
     }

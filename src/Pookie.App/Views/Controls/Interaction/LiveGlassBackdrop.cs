@@ -26,6 +26,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
     private bool capturing;
     private bool gpuSample;
     private bool holdResizeCapture;
+    private bool translationInProgress;
     private DispatcherTimer? captureRetry;
     private long lastCapture;
     internal long Version { get; private set; }
@@ -136,6 +137,13 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
         holdResizeCapture = false;
     }
 
+    internal void SetTranslationInProgress(bool moving)
+    {
+        if (translationInProgress == moving) return;
+        translationInProgress = moving;
+        if (!moving) surface.InvalidateVisual();
+    }
+
     private static Rect SamplePixels(Rect bounds, Size client, double dpi)
     {
         var left = Math.Max(0, Math.Floor(bounds.X * dpi));
@@ -166,7 +174,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
             changed = false;
             foreach (var backdrop in active)
             {
-                if (backdrop.window != owner || !backdrop.Visible || backdrop.CanReuseStaticSample) continue;
+                if (backdrop.window != owner || backdrop.translationInProgress || !backdrop.Visible || backdrop.CanReuseStaticSample) continue;
                 // Include the fractional edge pixels that a framebuffer copy
                 // reads. Otherwise its source can still contain the old glass.
                 var bounds = SampleDips(SamplePixels(backdrop.SampleBounds, owner.ClientSize, owner.DpiScale), owner.DpiScale);
@@ -180,7 +188,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
 
     internal void CaptureLive(IGraphicsContext context)
     {
-        if (capturing) return;
+        if (capturing || translationInProgress) return;
         if (resizing != null)
         {
             // Keep the captured scene texture; update the optical shape in the
@@ -308,7 +316,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
         if (popup is { Reveal: <= 0 } || !cards.TryGetValue(card, out var ink) || card.Bounds.IsEmpty) return;
         var local = card.Bounds;
         var shape = ink.Geometry.Get(local, new CornerRadius(card.CornerRadius));
-        if (!Ready)
+        if (translationInProgress || !Ready)
         {
             if (popup == null) context.FillPath(shape, Tint);
             return;

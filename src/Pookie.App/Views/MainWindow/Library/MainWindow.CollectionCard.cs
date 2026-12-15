@@ -56,6 +56,7 @@ internal sealed partial class MainWindow
         var subtitle = new StackPanel().Horizontal().Spacing(4).Children(followers, author.CenterVertical());
         title.Margin(0, 7, 0, 0);
         var root = new Button().Background(Color.Transparent).BorderThickness(0).Padding(0).Top();
+        if (OperatingSystem.IsLinux()) root.CacheMode = new BitmapCache();
         zoom.Follow(root);
         card = new CollectionCardView(root, image, frame, title, author, subtitle, followers, playback);
         collectionPlaybackViews.Add(root, card);

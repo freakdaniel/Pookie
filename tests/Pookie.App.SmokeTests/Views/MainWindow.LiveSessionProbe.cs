@@ -40,7 +40,36 @@ internal sealed partial class MainWindow
             Console.WriteLine($"LIVE_SESSION_MARK {name} {DateTime.UtcNow:O}");
             await navigate().WaitAsync(token);
             await WaitForLoginFrameAsync();
-            if (scroll) await ScrollLiveSessionAsync(token);
+            if (!scroll) return;
+
+            var extentWait = Stopwatch.StartNew();
+            while (SmoothScroll.Maximum(shellScroll) <= 1 && extentWait.ElapsedMilliseconds < 750)
+                await Task.Delay(25, token);
+            phase = name + "-scroll";
+            if (SmoothScroll.Maximum(shellScroll) <= 1)
+            {
+                Console.WriteLine($"LIVE_SESSION_NO_SCROLL {name}");
+                return;
+            }
+
+            double minimum = shellScroll.VerticalOffset, maximum = minimum;
+            double previousOffset = minimum;
+            long previousFrame = 0;
+            void SampleMovement()
+            {
+                var now = Stopwatch.GetTimestamp();
+                var offset = shellScroll.VerticalOffset;
+                minimum = Math.Min(minimum, offset); maximum = Math.Max(maximum, offset);
+                if (previousFrame != 0 && Math.Abs(previousOffset - offset) > .01)
+                    samples.Add((phase, "moving-gap", Stopwatch.GetElapsedTime(previousFrame, now).TotalMilliseconds,
+                        Window.LastFramePerformanceStats.FrameIndex, DateTime.UtcNow));
+                previousOffset = offset; previousFrame = now;
+            }
+
+            WindowPresentation.FramePresented(Window) += SampleMovement;
+            try { await ScrollLiveSessionAsync(token); }
+            finally { WindowPresentation.FramePresented(Window) -= SampleMovement; }
+            Console.WriteLine($"LIVE_SESSION_SCROLL {name} distance={maximum - minimum:F1} viewport={Window.ClientSize} dpi={Window.DpiScale:F2}");
         }
 
         WindowPresentation.FramePresented(Window) += Frame;
@@ -54,8 +83,14 @@ internal sealed partial class MainWindow
             if (searchResults?.Items.FirstOrDefault(item => item.Playlist != null) is { } playlist)
                 await Visit("playlist", () => OpenLibraryItemAsync(playlist));
             await Visit("likes", () => LikesAsync(showAll: true));
+            await Visit("likes-compact", () =>
+            {
+                likesMode.Value = TrackViewMode.List;
+                RestoreNavigationScroll(0);
+                return Task.CompletedTask;
+            });
             var track = await api.GetTrackAsync(1966465007, token);
-            await Visit("track-page", () => OpenTrackPageAsync(track), scroll: false);
+            await Visit("track-page", () => OpenTrackPageAsync(track));
             await Visit("drm-play", async () =>
             {
                 SetQueue(track);
@@ -83,7 +118,8 @@ internal sealed partial class MainWindow
             foreach (var group in samples.GroupBy(sample => (sample.Phase, sample.Kind)))
             {
                 var ordered = group.OrderByDescending(sample => sample.Ms).ToArray();
-                Console.WriteLine($"LIVE_SESSION_STATS {group.Key.Phase} {group.Key.Kind} n={ordered.Length} max={ordered[0].Ms:F1}ms over40={ordered.Count(sample => sample.Ms > 40)}");
+                var p95 = ordered[ordered.Length - (int)Math.Ceiling(ordered.Length * .95)].Ms;
+                Console.WriteLine($"LIVE_SESSION_STATS {group.Key.Phase} {group.Key.Kind} n={ordered.Length} p95={p95:F1}ms max={ordered[0].Ms:F1}ms over40={ordered.Count(sample => sample.Ms > 40)}");
                 foreach (var sample in ordered.Take(4).Where(sample => sample.Ms >= 32))
                     Console.WriteLine($"LIVE_SESSION_SLOW {sample.Phase} {sample.Kind} ms={sample.Ms:F1} frame={sample.Frame} at={sample.At:O}");
             }
@@ -92,8 +128,22 @@ internal sealed partial class MainWindow
 
     private async Task ScrollLiveSessionAsync(CancellationToken token)
     {
-        var point = Window.ClientToScreen(shellScroll.Bounds.Center);
-        var coords = (nint)(((int)Math.Round(point.Y) << 16) | ((int)Math.Round(point.X) & 0xffff));
+        var point = shellScroll.Bounds.Center;
+        if (!OperatingSystem.IsWindows())
+        {
+            // X11 can ignore synthetic core wheel events on XI2 scroll devices.
+            RouteWaveformPointer(point);
+            using var wheelTimer = new PeriodicTimer(TimeSpan.FromMilliseconds(16));
+            for (var i = 0; i < 64; i++)
+            {
+                RouteSearchTestWheel(point, i < 40 ? -.5 : .5);
+                await wheelTimer.WaitForNextTickAsync(token);
+            }
+            return;
+        }
+
+        var screen = Window.ClientToScreen(point);
+        var coords = (nint)(((int)Math.Round(screen.Y) << 16) | ((int)Math.Round(screen.X) & 0xffff));
         var handle = Window.Handle;
         await Task.Run(async () =>
         {

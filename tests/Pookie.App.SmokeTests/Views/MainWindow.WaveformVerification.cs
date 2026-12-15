@@ -46,6 +46,11 @@ internal sealed partial class MainWindow
                 waveform.Bounds.Y + waveform.Bounds.Height * .45);
             await Fade(() => RouteWaveformPointer(At(.6)), 131, 196, "hover");
             CaptureUiPreview("waveform-hover");
+            waveform.SetHoverPaused(true);
+            RouteWaveformPointer(At(.7));
+            if (waveform.IsAnimating || Math.Abs(CaptureWaveformBar(waveform, .2) - 131) > 2)
+                throw new InvalidOperationException("A scrolling waveform kept animating its hover color.");
+            await Fade(() => waveform.SetHoverPaused(false), 131, 196, "resume hover after scrolling");
             await Fade(() => RouteWaveformPointer(new Point(2, 2)), 196, 131, "mouse leave");
             await Fade(() => waveform.IsPlaying = true, 131, 146, "play");
             await Fade(() => waveform.Progress = .4, 146, 235, "playback progress");
@@ -73,6 +78,7 @@ internal sealed partial class MainWindow
         }
         finally
         {
+            waveform.SetHoverPaused(false);
             RouteWaveformPointer(new Point(2, 2));
             waveform.SetSamples(WaveformData.Parse(json.RootElement));
             waveform.Progress = savedProgress; waveform.IsPlaying = savedPlaying;

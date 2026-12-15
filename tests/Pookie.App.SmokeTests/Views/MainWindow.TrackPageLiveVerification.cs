@@ -36,6 +36,16 @@ internal sealed partial class MainWindow
                 await ProbeLiveSessionAsync(timeout.Token);
                 return;
             }
+            if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYLIST_WHEEL") == "1")
+            {
+                await ProbePlaylistNotchesAsync(timeout.Token);
+                return;
+            }
+            if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYBACK_WHEEL") == "1")
+            {
+                await ProbePlaybackWheelAsync(timeout.Token);
+                return;
+            }
             var seekProbe = Environment.GetEnvironmentVariable("POOKIE_SEEK_LIVE") == "1";
             var scrollResizeProbe = Environment.GetEnvironmentVariable("POOKIE_SCROLL_RESIZE") == "1";
             var scrollLoadingProbe = scrollResizeProbe && Environment.GetEnvironmentVariable("POOKIE_SCROLL_LOADING") == "1";

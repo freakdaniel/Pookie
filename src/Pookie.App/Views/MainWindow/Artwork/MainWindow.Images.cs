@@ -16,11 +16,12 @@ internal sealed partial class MainWindow
         new Storage.CacheBudget(512 * 1024), _ => 256);
     private static readonly TimeSpan ArtworkRetryDelay = TimeSpan.FromMinutes(2);
     private CoverGlassBackdrop? trackDetailGlass, collectionGlass, userHeaderGlass;
+    private (PlayerPalette Palette, long Generation)? pendingPlayerPalette;
     private Storage.FaviconLoader? descriptionFavicons;
 
-    private static CoverGlassBackdrop AttachCardGlass(TrackPageColumns card, bool deferRefraction = false)
+    private static CoverGlassBackdrop AttachCardGlass(TrackPageColumns card, Image artwork, bool deferRefraction = false)
     {
-        var backdrop = new CoverGlassBackdrop(card.BackgroundArtwork, card, deferRefraction: deferRefraction);
+        var backdrop = new CoverGlassBackdrop(artwork, card, deferRefraction: deferRefraction);
         VisualTree.Visit(card, element =>
         {
             if (element is MaterialTrackButton button) button.AttachGlassBackdrop(backdrop);
@@ -32,6 +33,10 @@ internal sealed partial class MainWindow
     private void ScheduleCardGlass()
     {
         if (OperatingSystem.IsWindows() && page.Value == Page.Track && !expandedHost.IsVisible) return;
+        if (TrackDialogVisible) return;
+        // Scroll layout changes which pooled rows are visible every frame. Let
+        // their controls use the available artwork until the viewport settles.
+        if (!expandedHost.IsVisible && TrackScrollInMotion()) return;
         RefreshCardGlass();
     }
 
@@ -77,7 +82,7 @@ internal sealed partial class MainWindow
             // Keep the previous hue until the new cover is available. Fading to
             // neutral here would reverse the colour transition when it arrives.
             if (pending) return;
-            playerBackdrop.SetPalette(PlayerPalette.Neutral);
+            SetPlayerPalette(PlayerPalette.Neutral, generation);
             return;
         }
         Run(async () =>
@@ -89,8 +94,21 @@ internal sealed partial class MainWindow
                 { return PlayerPalette.Neutral; }
             }, lifetime.Token));
             if (!disposed && generation == playGeneration && ReferenceEquals(queuedMiniArtwork?.Source ?? artwork.Source, source))
-                playerBackdrop.SetPalette(palette);
+                SetPlayerPalette(palette, generation);
         });
+    }
+
+    private void SetPlayerPalette(PlayerPalette palette, long generation)
+    {
+        if (OperatingSystem.IsLinux() && libraryHoverSuspended && TrackScrollInMotion()) pendingPlayerPalette = (palette, generation);
+        else { pendingPlayerPalette = null; playerBackdrop.SetPalette(palette); }
+    }
+
+    private void ApplyPendingPlayerPalette()
+    {
+        if (pendingPlayerPalette is { } pending && pending.Generation == playGeneration)
+            playerBackdrop.SetPalette(pending.Palette);
+        pendingPlayerPalette = null;
     }
 
     private void SetMiniArtwork(IImageSource source, long generation)

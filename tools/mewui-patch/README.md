@@ -14,7 +14,14 @@ a lock in the source cache. The PowerShell entry point used by CI invokes the
 same bootstrap.
 
 The upstream X11 offscreen frame session now drains `TextCache.ReleasePendingDeletes()`.
-The old X11 assembly patch has been removed; the upstream implementation is used unchanged.
+Linux builds patch the X11 invalidation interval to use the reported refresh rate
+above 60 Hz. The backend keeps its original 16 ms interval at 60 Hz or below and
+when XRandR cannot report the rate. Idle windows keep the same event-driven loop.
+During smooth page scrolling on Linux the main window draws the current scene
+directly into the window target, avoiding a full-size intermediate copy. Glass
+still samples the current paint. Each direct frame invalidates the preservation
+state so the next retained frame repaints the whole surface before partial
+updates resume. Other windows keep their own presentation settings.
 
 `MewUiPatch.targets` patches a private Core assembly copy under the consumer's
 obj directory for offscreen rendering, window frame scheduling and compatibility emoji

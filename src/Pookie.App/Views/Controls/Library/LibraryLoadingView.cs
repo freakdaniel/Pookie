@@ -42,13 +42,23 @@ internal sealed class LibraryLoadingView : IDisposable
             CompletedCallback = () =>
             {
                 if (Loading) { Skeleton.Opacity = 1; return; }
-                Skeleton.IsVisible = false; Skeleton.Height = double.NaN; Skeleton.SetActive(false);
-                ContentRevealed?.Invoke();
+                FinishReveal();
             }
         };
     }
 
-    public void SetLoading(bool loading)
+    private void FinishReveal()
+    {
+        if (Loading || !Skeleton.IsVisible) return;
+        fade.Stop();
+        content.Opacity = 1;
+        Skeleton.IsVisible = false;
+        Skeleton.Height = double.NaN;
+        Skeleton.SetActive(false);
+        ContentRevealed?.Invoke();
+    }
+
+    public void SetLoading(bool loading, bool animateReveal = true)
     {
         if (Loading == loading) return;
         Loading = loading;
@@ -63,7 +73,8 @@ internal sealed class LibraryLoadingView : IDisposable
             Skeleton.IsVisible = true; Skeleton.SetActive(true);
             if (skeletonFrom < 1) fade.Start();
         }
-        else { previewHeight = Skeleton.ActualHeight; skeletonFrom = Skeleton.Opacity; fade.Start(); }
+        else if (animateReveal) { previewHeight = Skeleton.ActualHeight; skeletonFrom = Skeleton.Opacity; fade.Start(); }
+        else FinishReveal();
     }
 
     public void Dispose() { fade.Stop(); Skeleton.SetActive(false); }

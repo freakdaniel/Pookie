@@ -2,6 +2,7 @@ using Pookie.App.Diagnostics;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
 using Aprillz.MewUI.Controls;
+using Aprillz.MewUI.Text;
 
 namespace Pookie.App;
 
@@ -53,7 +54,28 @@ internal sealed partial class MainWindow
         var minimum = Task.Delay(StartupMinimumVisibleDurationMs, lifetime.Token);
         expandedLayout.ReduceMotion = DesktopMotion.PrefersReducedMotion();
         expandedCoverShadow.PrepareShadow(Window.DpiScale);
+        if (OperatingSystem.IsLinux())
+        {
+            WarmTrackRowFallbackFonts();
+            PrepareHiddenPlayerBackdrop();
+        }
         await minimum;
+    }
+
+    private void WarmTrackRowFallbackFonts()
+    {
+        // The first title outside the bundled font can resolve system fonts
+        // during a recycled row's arrange. Prime that lookup within the splash dwell.
+        var engine = Window.GraphicsFactory.TextEngine;
+        var family = ThemeManager.DefaultMetrics.FontFamily;
+        var request = new TextLayoutRequest
+        {
+            Text = "漢字 🎧 𝕎".AsMemory(),
+            Dpi = Window.Dpi,
+            DefaultStyle = new TextRunStyle(family, TrackRowLayout.TitleFontSize, FontWeight.SemiBold)
+        };
+        engine.CreateLayout(request);
+        engine.CreateLayout(request with { DefaultStyle = request.DefaultStyle with { FontSize = TrackRowLayout.AuthorFontSize } });
     }
 
     private async Task HideStartupSplashAsync()

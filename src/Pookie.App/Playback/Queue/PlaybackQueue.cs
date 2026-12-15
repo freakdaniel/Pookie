@@ -51,22 +51,25 @@ internal sealed class PlaybackQueue
 
     internal PlaybackEntry StartContext(PlaybackContext context, IEnumerable<SoundCloudTrack> tracks, int selectedIndex, bool preserveManual = false)
     {
-        var data = tracks.ToArray();
+        var data = tracks as SoundCloudTrack[] ?? tracks.ToArray();
         if (selectedIndex < 0 || selectedIndex >= data.Length) throw new ArgumentOutOfRangeException(nameof(selectedIndex));
         var retainedManual = preserveManual ? manual.ToArray() : [];
         Clear(); Context = context with { Filter = TrackFilter.Normalize(context.Filter) }; manual.AddRange(retainedManual);
         // SourceIndex remains the occurrence's position in the original list,
         // including gaps excluded by the filter and duplicate track IDs.
         var matches = TrackFilter.CreateMatcher(Context.Filter);
-        source.AddRange(data.Select((track, index) => (track, index))
-            .Where(item => item.index == selectedIndex || matches(item.track))
-            .Select(item => NewEntry(item.track, PlaybackEntryOrigin.Context, item.index)));
+        for (var index = 0; index < data.Length; index++)
+        {
+            if (index != selectedIndex && !matches(data[index])) continue;
+            var entry = NewEntry(data[index], PlaybackEntryOrigin.Context, index);
+            source.Add(entry);
+            if (index == selectedIndex) Current = entry;
+            else if (Shuffle || index > selectedIndex) upcoming.Add(entry);
+        }
         nextSourceIndex = data.Length;
-        Current = source.Single(entry => entry.SourceIndex == selectedIndex);
-        upcoming.AddRange(Shuffle ? source.Where(entry => entry != Current) : source.Where(entry => entry.SourceIndex > selectedIndex));
         if (Shuffle) Mix(upcoming);
         Preparation = PlaybackPreparation.Preparing; Changed();
-        return Current;
+        return Current!;
     }
 
     internal void Clear()

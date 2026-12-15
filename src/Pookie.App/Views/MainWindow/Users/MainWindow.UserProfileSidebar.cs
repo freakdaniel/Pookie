@@ -70,6 +70,7 @@ internal sealed partial class MainWindow
                 var row = oldTracks.FirstOrDefault(old => old.Track?.Id == track.Id) ??
                     CreateCompactTrackRow(value => Run(() => PlayUserSidebarTrackAsync(value)));
                 row.Root.Margin = new Thickness(-8, 0, -8, 0);
+                if (OperatingSystem.IsLinux()) row.Root.CacheMode ??= new BitmapCache();
                 BindCompactTrackRow(row, track); userSidebarRows.Add(row); rows.Add(row.Root);
             }
             else if (item.Playlist != null)

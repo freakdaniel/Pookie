@@ -37,6 +37,7 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
     private double backgroundAmount, contentAmount, pose;
     private bool watching, preparing;
     internal bool IsOpen { get; private set; }
+    internal bool IsOpening => IsOpen && live.Opacity == 0;
     internal bool Running => overlay.IsRunning || fade.IsRunning || tilt.IsRunning;
     internal double Reveal => contentAmount;
     internal double BackdropReveal => backgroundAmount;
@@ -258,7 +259,12 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
         var bounds = new Rect(left, top, Math.Ceiling(area.Right * dpi) / dpi - left,
             Math.Ceiling(area.Bottom * dpi) / dpi - top);
         var recapture = stamp == null || stamp.Bounds != bounds || Math.Abs(stamp.Scale - dpi) > .001;
-        if (recapture) { stamp?.Dispose(); stamp = new(window.GraphicsFactory, bounds, dpi); SnapshotAllocations++; }
+        if (recapture)
+        {
+            stamp?.Dispose();
+            stamp = new(window.GraphicsFactory, bounds, dpi, reduceBlur: cacheTransition && OperatingSystem.IsLinux());
+            SnapshotAllocations++;
+        }
         if (force || recapture || !cacheTransition || refreshTransition?.Invoke() == true || capturedBackdropVersion != BackdropVersion)
         {
             stamp!.Capture(content.Render, Color.Transparent);
@@ -293,12 +299,15 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
     protected override void OnRenderOverlay(IGraphicsContext context)
     {
         if (capturingBackdrop || live.Opacity != 0 || stamp == null || contentAmount <= 0) return;
-        context.BeginOpacity(contentAmount);
+        // Each perspective strip is clipped to a disjoint span. Applying alpha
+        // to the image draws avoids compositing a second surface for the fade.
+        var alpha = context.GlobalAlpha;
+        context.GlobalAlpha = alpha * (float)contentAmount;
         try
         {
             DrawPerspective(context, stamp.Image, stamp.ImageBounds, content.Bounds.Center, pose, Bounds);
         }
-        finally { context.EndOpacity(); }
+        finally { context.GlobalAlpha = alpha; }
     }
 
     internal static void DrawPerspective(IGraphicsContext context, IImage image, Rect bounds, Point center, double pose, Rect viewport)

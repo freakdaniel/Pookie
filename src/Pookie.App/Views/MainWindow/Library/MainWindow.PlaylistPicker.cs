@@ -24,6 +24,7 @@ internal sealed partial class MainWindow
     private LibraryLoadingView playlistPickerLoading = null!;
     private ModalDialog playlistDialog = null!;
     private bool playlistPickerClosing;
+    private bool playlistResultAwaitingEntrance;
     private SoundCloudTrack? playlistPickerTarget;
     private CancellationTokenSource? playlistPickerRequest;
     private long playlistPickerGeneration;
@@ -65,9 +66,13 @@ internal sealed partial class MainWindow
             .MaxHeight(PlaylistDialogContent.MaximumBodyHeight);
         playlistDialogContent = new PlaylistDialogContent(card, playlistPickerPreview);
         playlistDialog = TrackDialogChrome.MatteDialog(playlistDialogContent, card, playlistPickerFocus, playlistPickerClose,
-            () => playlistDialogPages.Animating || playlistPickerLoading.Skeleton.IsVisible, reserveTransitionHeight: true);
+            () => playlistDialogPages.Animating, reserveTransitionHeight: true);
         playlistDialog.DismissRequested = ClosePlaylistPicker;
-        playlistDialog.Opened = playlistDialogContent.RevealTrack;
+        playlistDialog.Opened = () =>
+        {
+            if (playlistResultAwaitingEntrance) PresentPlaylistChoices();
+            playlistDialogContent.RevealTrack();
+        };
         playlistDialog.Closed = () =>
         {
             UpdatePageCacheForOverlay();
@@ -128,6 +133,7 @@ internal sealed partial class MainWindow
     {
         ++playlistPickerGeneration;
         playlistPickerRequest?.Cancel(); playlistPickerRequest?.Dispose(); playlistPickerRequest = null;
+        playlistResultAwaitingEntrance = false;
         playlistPickerLoading.SetLoading(false); playlistPickerTarget = null;
     }
 
@@ -158,21 +164,36 @@ internal sealed partial class MainWindow
         if (alreadyOpen) playlistDialogContent.RevealTrack();
         Run(() => LoadPlaylistPickerArtworkAsync(artwork, generation, token));
         if (demo || me is not { } user || api.Session is not { } session)
-        { SetPlaylistPickerMessage(UiText.Get("auth.required.ownPlaylist")); FitPlaylistList(); return; }
+        { SetPlaylistPickerMessage(UiText.Get("auth.required.ownPlaylist")); PresentPlaylistChoices(); return; }
         playlistPickerLoading.SetLoading(true);
         try
         {
-            var playlists = await api.GetPlaylistChoicesForTrackAsync(user.Id, track.Id, token);
+            // A cached response can deserialize and validate playlist membership
+            // synchronously. Keep that work out of the dialog's opening input turn.
+            var playlists = await Task.Run(() => api.GetPlaylistChoicesForTrackAsync(user.Id, track.Id, token), token);
             if (disposed || generation != playlistPickerGeneration || api.Session != session) return;
             SetPlaylistPickerMessage(playlists.Length == 0 ? UiText.Get("playlist.picker.createFirst") : "");
             foreach (var item in playlists)
                 if (playlistPickerIds.Add(item.Playlist!.Id)) playlistChoices.Add(PlaylistChoice(item, user.Id, track, session, generation));
-            FitPlaylistList();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error)
-        { if (!disposed && generation == playlistPickerGeneration) { SetPlaylistPickerMessage(FriendlyError(error)); FitPlaylistList(); } }
-        finally { if (!disposed && generation == playlistPickerGeneration) playlistPickerLoading.SetLoading(false); }
+        { if (!disposed && generation == playlistPickerGeneration) SetPlaylistPickerMessage(FriendlyError(error)); }
+        finally
+        {
+            if (!disposed && generation == playlistPickerGeneration)
+                PresentPlaylistChoices();
+        }
+    }
+
+    private void PresentPlaylistChoices()
+    {
+        // A changing body during perspective requires a fresh card capture
+        // and blur at every height. Resize the live card after the handoff.
+        playlistResultAwaitingEntrance = playlistDialog.IsOpening;
+        if (playlistResultAwaitingEntrance) return;
+        FitPlaylistList();
+        playlistPickerLoading.SetLoading(false);
     }
 
     private void FitPlaylistList()
@@ -180,6 +201,7 @@ internal sealed partial class MainWindow
         playlistDialogPages.ListHeight = PlaylistDialogContent.PlaylistHeight(playlistChoices.Count, playlistPickerMessage.IsVisible);
         playlistDialogPages.InvalidateMeasure();
         if (!playlistDialogPages.Creating) playlistDialogContent.FitPlaylists(playlistChoices.Count, playlistPickerMessage.IsVisible);
+        playlistDialog.InvalidateTransitionSnapshot();
     }
 
     private Button PlaylistChoice(LibraryItem item, long userId, SoundCloudTrack track, WebSession session, long generation, bool confirmed = false)

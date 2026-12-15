@@ -7,15 +7,17 @@ namespace Pookie.App;
 
 internal sealed class SmoothScroll : IDisposable
 {
+    private const double DefaultFrequency = 22;
     private readonly ScrollViewer viewer;
+    private readonly Func<bool>? responsiveWheel;
     private readonly AnimationClock motion;
     private double target, last, velocity;
+    private double frequency = DefaultFrequency;
     private long timestamp;
     private long precisionTimestamp;
     private bool running, applying;
     private bool enabled = true;
     internal bool IsRunning => running;
-    private bool precision;
     internal Action? UserScrolling;
     internal Action? DirectUserScrolling;
     internal Action<double>? Advanced;
@@ -26,9 +28,10 @@ internal sealed class SmoothScroll : IDisposable
         set { if (enabled == value) return; enabled = value; if (!value) Stop(); }
     }
 
-    public SmoothScroll(ScrollViewer viewer)
+    public SmoothScroll(ScrollViewer viewer, Func<bool>? responsiveWheel = null)
     {
         this.viewer = viewer;
+        this.responsiveWheel = responsiveWheel;
         motion = new AnimationClock(TimeSpan.FromSeconds(1), Easing.Linear)
         {
             RepeatCount = -1,
@@ -75,13 +78,19 @@ internal sealed class SmoothScroll : IDisposable
         // the previous direction. Otherwise several notches are spent braking
         // toward an old destination before the page follows the new input.
         if (running && (delta * (target - viewer.VerticalOffset) < 0 || delta * velocity < 0)) Stop();
-        precision = continuous;
+        var responsive = responsiveWheel?.Invoke() == true;
+        // Start a playlist notch on the input turn. A spring starting at rest
+        // otherwise spends several frames traveling its first few pixels.
+        frequency = continuous ? 90 : responsive ? 36 : DefaultFrequency;
         if (continuous) precisionTimestamp = now;
         UserScrolling?.Invoke();
-        return ScrollTo((running ? target : viewer.VerticalOffset) + delta, startImmediately);
+        var initialStep = responsive ? .016 : startImmediately ? .012 : 0;
+        return ScrollTo((running ? target : viewer.VerticalOffset) + delta, initialStep);
     }
 
-    internal bool ScrollTo(double position, bool startImmediately = false)
+    internal bool ScrollTo(double position) => ScrollTo(position, 0);
+
+    private bool ScrollTo(double position, double initialStep)
     {
         // Do not retarget a spring which stopped receiving frames while the
         // window was inactive. Resume from the visible position and zero speed.
@@ -94,9 +103,7 @@ internal sealed class SmoothScroll : IDisposable
         {
             last = viewer.VerticalOffset; velocity = 0;
             timestamp = Stopwatch.GetTimestamp(); running = true; motion.Start();
-            // A resize may already have a frame queued. Give that frame a
-            // small spring step as soon as the first wheel packet is routed.
-            if (startImmediately) AdvancePosition(.012);
+            if (initialStep > 0) AdvancePosition(initialStep);
         }
         return true;
     }
@@ -117,9 +124,6 @@ internal sealed class SmoothScroll : IDisposable
         target = Math.Clamp(target, 0, Maximum(viewer));
         // Exact critically damped spring. Retargeting preserves velocity; repeated wheel
         // events no longer restart a steep easing curve and jerk the first few frames.
-        // Interpolate precision packets over frames without adding the long tail
-        // used for mouse notches. Native touchpad inertia remains the input source.
-        var frequency = precision ? 90 : 22;
         var distance = viewer.VerticalOffset - target;
         var tangent = velocity + frequency * distance;
         var decay = Math.Exp(-frequency * dt);
@@ -183,7 +187,7 @@ internal sealed class SmoothScroll : IDisposable
     }
 
     internal void Stop()
-    { motion.Stop(); running = precision = false; velocity = 0; target = last = viewer.VerticalOffset; timestamp = precisionTimestamp = 0; }
+    { motion.Stop(); running = false; frequency = DefaultFrequency; velocity = 0; target = last = viewer.VerticalOffset; timestamp = precisionTimestamp = 0; }
     public void Dispose()
     {
         Stop(); viewer.MouseWheel -= OnWheel; viewer.ScrollChanged -= OnChanged; viewer.MouseDown -= OnPointerDown; viewer.KeyDown -= OnKeyDown;

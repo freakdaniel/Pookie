@@ -13,19 +13,22 @@ internal sealed class ShellPageScroll : Panel
     private readonly Func<MouseWheelEventArgs, bool> scroll;
     private readonly Func<double> trailingSpace;
     private readonly Func<double> maximumContentWidth;
+    private readonly Func<bool> keepOffsetDuringLayout;
     private readonly Dictionary<ScrollViewer, (Action Changed, Action<MouseWheelEventArgs> Wheel)> handlers = [];
     private ScrollViewer? inner;
     private double prefix, tail, extent, collapse;
     private bool applyingOffset;
     private bool layoutFrameQueued;
     internal bool IsReady => ReferenceEquals(inner, current()) && !IsMeasureDirty && !IsArrangeDirty &&
-        Math.Abs(extent - ContentExtent()) < .5;
+        Math.Abs(extent - ContentExtent()) <= .5;
 
     internal ShellPageScroll(FrameworkElement content, ScrollViewer owner, Func<ScrollViewer?> current,
-        Func<MouseWheelEventArgs, bool> scroll, Func<double> trailingSpace, Func<double> maximumContentWidth)
+        Func<MouseWheelEventArgs, bool> scroll, Func<double> trailingSpace, Func<double> maximumContentWidth,
+        Func<bool> keepOffsetDuringLayout)
     {
         this.content = content; this.owner = owner; this.current = current; this.scroll = scroll; this.trailingSpace = trailingSpace;
         this.maximumContentWidth = maximumContentWidth;
+        this.keepOffsetDuringLayout = keepOffsetDuringLayout;
         // Keep the native thumb, track and hit testing below the glass header.
         // The content viewport still spans the header for the scroll-under effect.
         if (VerticalBar(owner) is { } bar) bar.Margin = new Thickness(0, ShellHeader.HeaderHeight, 0, 0);
@@ -135,20 +138,25 @@ internal sealed class ShellPageScroll : Panel
         // subpixel residual on every arrange dirties the same viewport again
         // and sends popup-dismiss notifications even though nothing moved.
         var pixel = 96d / GetDpi();
-        if (inner != null && (Math.Abs(inner.VerticalOffset - desired) > pixel + .001 || inner.HorizontalOffset != 0))
-        {
-            applyingOffset = true;
-            try { inner.SetScrollOffsets(0, desired); }
-            finally { applyingOffset = false; }
-        }
         // Measure only in MeasureContent. At fractional DPI the final rounded
         // width can differ from the constraint and remeasurement here oscillates.
         // Refresh reconciles the heading/viewport changes at the frame boundary.
         // Arrange to the same width used for measurement. Updating Width
         // after the native resize laid out the old slot and dirtied the tree again.
         var width = Math.Min(finalSize.Width, maximumContentWidth());
-        content.Arrange(new Rect(Bounds.X + (finalSize.Width - width) / 2, Bounds.Y + offset - collapse - endShift,
-            width, owner.ActualHeight + collapse));
+        // The inner viewer also raises ScrollChanged when Arrange clamps its
+        // offset against a new extent. That layout correction must not jump
+        // the outer viewport back to an intermediate offset.
+        applyingOffset = true;
+        try
+        {
+            if (inner != null && (Math.Abs(inner.VerticalOffset - desired) > pixel + .001 || inner.HorizontalOffset != 0))
+                inner.SetScrollOffsets(0, desired);
+            applyingOffset = keepOffsetDuringLayout();
+            content.Arrange(new Rect(Bounds.X + (finalSize.Width - width) / 2, Bounds.Y + offset - collapse - endShift,
+                width, owner.ActualHeight + collapse));
+        }
+        finally { applyingOffset = false; }
         return finalSize;
     }
 

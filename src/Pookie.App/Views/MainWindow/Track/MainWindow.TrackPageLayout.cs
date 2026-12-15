@@ -60,12 +60,24 @@ internal sealed partial class MainWindow
             new StackPanel().Horizontal().Spacing(TrackButtons.ActionSpacing).Children(ShareTrackButton(() => trackDetailState?.Track), playlist, queue));
         var coverFrame = ArtworkPreviewButton(trackDetailCover, () => trackDetailState?.Track.Title,
             () => trackDetailState?.Track.ArtworkUrl ?? trackDetailState?.Track.User?.AvatarUrl, out trackCoverMenu).Column(1);
+        FrameworkElement[] background = [trackDetailBackdrop, trackDetailScrim = new Border().Background(ArtworkBackdrop.CardScrim),
+            new ArtworkGlassSheen(deferResize: true)];
+        var hero = new Border().ClipToBounds();
+        if (OperatingSystem.IsLinux())
+        {
+            // Only the background reaches the rounded corners. Rasterize the
+            // mask with the artwork, keeping the inset player controls live.
+            var artwork = new Border().CornerRadius(20).ClipToBounds().Background(Raised)
+                .Child(new Grid().Columns("*").Rows("*").Children(background));
+            artwork.CacheMode = new BitmapCache();
+            background = [artwork];
+        }
+        else hero.CornerRadius(20).Background(Raised);
         var heroColumns = new TrackPageColumns(
             new ViewportGrid().Columns("*").Rows("Auto,*,44").Children(titleBlock.Row(0), waveform.Row(1).CenterVertical(), actions.Row(2)),
-            coverFrame, true, trackDetailBackdrop, trackDetailScrim = new Border().Background(ArtworkBackdrop.CardScrim),
-            new ArtworkGlassSheen(deferResize: true)).Initialize();
-        var hero = new Border().CornerRadius(20).ClipToBounds().Background(Raised).Child(heroColumns);
-        trackDetailGlass = AttachCardGlass(heroColumns, deferRefraction: true);
+            coverFrame, true, background).Initialize();
+        hero.Child(heroColumns);
+        trackDetailGlass = AttachCardGlass(heroColumns, trackDetailBackdrop, deferRefraction: true);
         var heroShadow = new CardShadow(hero).Margin(-12, -8, -12, -16);
         trackDetailError = new TextBlock().FontSize(12).Foreground(Muted).TextWrapping(TextWrapping.Wrap);
         trackDetailDescription = new DescriptionTextBlock { FontSize = 14, FontWeight = FontWeight.Normal, Foreground = Muted };

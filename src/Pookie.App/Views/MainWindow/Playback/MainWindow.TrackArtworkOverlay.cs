@@ -13,16 +13,19 @@ internal sealed partial class MainWindow
         private readonly Image play, pause;
         private readonly CoverGlassBackdrop glass;
         private readonly bool ownsGlass;
+        private readonly Func<bool>? deferGlass;
         private Window? prepareWindow;
         private bool hovered, active;
         internal Button? PlaybackButton { get; }
         internal bool ShowsPause => pause.IsVisible && !play.IsVisible;
 
         public TrackArtworkOverlay(CoverGlassBackdrop glass, Action? onPlay = null, double buttonSize = DefaultButtonSize,
-            bool scalingGlyphs = false, bool ownsGlass = false, int? glyphSize = null, Color? scrim = null, string? actionGlyph = null)
+            bool scalingGlyphs = false, bool ownsGlass = false, int? glyphSize = null, Color? scrim = null, string? actionGlyph = null,
+            Func<bool>? deferGlass = null)
         {
             this.glass = glass;
             this.ownsGlass = ownsGlass;
+            this.deferGlass = deferGlass;
             var scale = buttonSize / DefaultButtonSize;
             Image Glyph(string name, int size) => (scalingGlyphs ? Icons.ScalingView(name, size) :
                 Icons.View(name, size)).CenterHorizontal().CenterVertical();
@@ -79,7 +82,8 @@ internal sealed partial class MainWindow
             QueueGlass();
         }
 
-        private bool WaitingForGlass => (ownsGlass || glass.HasBitmapArtwork) && !glass.HasBlurredArtwork;
+        private bool WaitingForGlass => (ownsGlass || glass.HasBitmapArtwork) && !glass.HasBlurredArtwork &&
+            !(active && deferGlass?.Invoke() == true);
         private bool Revealed => hovered || active || PlaybackButton is { } button && KeyboardFocusFeedback.IsVisible(button);
         private double TargetOpacity => Revealed && !WaitingForGlass ? 1 : 0;
         private void Refresh() { Opacity = TargetOpacity; QueueGlass(); }
@@ -107,7 +111,7 @@ internal sealed partial class MainWindow
 
         private void PrepareGlass()
         {
-            if (prepareWindow is not { } window ||
+            if (prepareWindow is not { } window || deferGlass?.Invoke() == true ||
                 !TranslateRect(new Rect(Point.Zero, Bounds.Size), window).IntersectsWith(new Rect(Point.Zero, window.ClientSize))) return;
             for (Element? element = this; element is UIElement visual; element = element.Parent)
                 if (!visual.IsVisible) return;

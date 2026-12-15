@@ -405,7 +405,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Social button spacing is uneven: " + string.Join(", ", shareDestinations.Select(button => SettingsCenter(button).X)));
         if (shareDestinations[2].Background != Color.Black)
             throw new InvalidOperationException("X lost its black background.");
-        if (shareTrackDuration.Text != "3:00" || shareTrackPlays.Text != "65.4K" ||
+        if (shareTrackDuration.Text != "3:00" || shareTrackPlays.Text != $"{65.4:0.#}K" ||
             Math.Abs(shareTrackDuration.Bounds.Right - plaque.Right + 16) > .1 ||
             shareTrackPlays.Parent is not StackPanel line || line.Children[0] is not Image { Source: not null, ActualWidth: > 0 } glyph ||
             glyph.Bounds.Right >= shareTrackPlays.Bounds.X || shareTrackPlays.Bounds.Y <= shareTrackDuration.Bounds.Y)

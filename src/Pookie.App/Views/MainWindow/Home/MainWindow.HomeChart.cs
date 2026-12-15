@@ -208,6 +208,7 @@ internal sealed partial class MainWindow
             var track = tracks[index];
             var retained = previous.TryGetValue(track.Id, out var old);
             var row = retained ? old.Row : CreateCompactTrackRow(item => Run(() => PlayHomeChartTrackAsync(item)));
+            if (!retained && OperatingSystem.IsLinux()) row.Root.CacheMode = new BitmapCache();
             var motion = retained ? (LibraryItemMotion)row.Root.LogicalParent! : new LibraryItemMotion().Content(row.Root);
             var column = index < ChartColumnSize ? homeChartLeft : homeChartRight;
             var slot = index % ChartColumnSize;

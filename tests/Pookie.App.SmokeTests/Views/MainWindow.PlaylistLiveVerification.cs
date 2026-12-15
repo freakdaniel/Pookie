@@ -54,9 +54,9 @@ internal sealed partial class MainWindow
                     await Task.WhenAll(activeCollection.Items.Take(90).Select(item =>
                         CompactArtworkAsync(item.Track?.ArtworkUrl ?? item.Track?.User?.AvatarUrl, side))).WaitAsync(timeout.Token);
                     shellScroll.SetScrollOffsets(0, 0);
-                    await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && !playlistHoverSuspended);
+                    await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && !libraryHoverSuspended);
                     await ProbeLivePlaylistWheelAsync(timeout.Token, "warm", seen);
-                    await WaitForLikedLayoutAsync(() => !playlistHoverSuspended && compactTrackRows.Any(row =>
+                    await WaitForLikedLayoutAsync(() => !libraryHoverSuspended && compactTrackRows.Any(row =>
                         row.CollectionRow && row.Hovered && row.Root.FindVisualRoot() == Window &&
                         row.Trailing.Reveal > .99 && row.Overlay.Opacity > .99));
                     Console.WriteLine("LIVE_PLAYLIST_HOVER_OK: controls returned under the stationary cursor");
@@ -113,7 +113,7 @@ internal sealed partial class MainWindow
                 {
                     if (!row.CollectionRow) continue;
                     if (row.Cover.Source is ImageSource bitmap && seen.Add(bitmap)) arrived++;
-                    suppressedHover |= playlistHoverSuspended && row.Hovered && row.Track != null &&
+                    suppressedHover |= libraryHoverSuspended && row.Hovered && row.Track != null &&
                         row.Trailing.Reveal == 0 && row.Overlay.Opacity == 0;
                 }
                 covers += arrived;

@@ -43,7 +43,13 @@ internal sealed class WaveCommentPreview : Panel, IVisualTreeHost
         Add(card); Add(content);
     }
 
-    internal void CaptureLiveGlass(IGraphicsContext context) => glass.CaptureLive(context);
+    internal void CaptureLiveGlass(IGraphicsContext context)
+    {
+        // While the preview is translucent the renderer paints into a
+        // secondary surface. The settled card can sample the window directly.
+        if (!OperatingSystem.IsLinux() || !Animating) glass.CaptureLive(context);
+    }
+    internal void SetTranslationInProgress(bool moving) => glass.SetTranslationInProgress(moving);
 
     private void RenderBehind(IGraphicsContext context, Element root)
     {

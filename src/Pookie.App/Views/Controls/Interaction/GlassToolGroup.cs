@@ -19,6 +19,7 @@ internal sealed class GlassToolGroup : GlassCard
     }
 
     internal void CaptureLiveGlass(IGraphicsContext context) => backdrop.CaptureLive(context);
+    internal void SetTranslationInProgress(bool moving) => backdrop.SetTranslationInProgress(moving);
 
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {

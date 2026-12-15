@@ -107,7 +107,13 @@ internal sealed partial class MainWindow
             if (generation == navigationGeneration && !disposed)
             {
                 navigationHistory[navigationIndex].Pending = false;
-                SetLikesLoading(false); collectionLoadingView.SetLoading(false); homeLoadingView.SetLoading(false);
+                SetLikesLoading(false);
+                // Paint a ready waveform mix directly. Fading a full interactive
+                // viewport forces an extra OpenGL surface on its first scroll.
+                var directMixReveal = OperatingSystem.IsLinux() && route.Page == Page.LibraryCollection &&
+                    collectionMode.Value == TrackViewMode.Waveform && IsSystemCollection(displayedCollection);
+                collectionLoadingView.SetLoading(false, animateReveal: !directMixReveal);
+                homeLoadingView.SetLoading(false);
                 if (route.Page == Page.Search) searchLoading.Value = false;
             }
         }

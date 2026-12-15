@@ -14,7 +14,6 @@ internal sealed class TrackPageColumns(FrameworkElement main, FrameworkElement s
     internal double HeroArtworkMaxWidth { get; set; } = 400;
     internal bool HeroArtworkLeading { get; set; }
     internal bool HeroFitContent { get; set; }
-    internal Image BackgroundArtwork => background.OfType<Image>().First();
 
     // Only the layers physically behind the controls, never the cover column,
     // waveform, text or the controls themselves (which would recurse).

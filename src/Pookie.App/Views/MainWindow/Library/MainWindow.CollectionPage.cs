@@ -39,53 +39,91 @@ internal sealed partial class MainWindow
     private TextBlock collectionEmpty = null!;
     private string collectionFilterText = "";
     private bool collectionDescriptionExpanded;
-    private DispatcherTimer? playlistHoverTimer;
-    private double playlistHoverOffset;
-    private long lastPlaylistMovement;
-    private bool playlistHoverSuspended;
+    private DispatcherTimer? libraryHoverTimer;
+    private double libraryHoverOffset;
+    private long lastLibraryHoverMovement;
+    private bool libraryHoverSuspended;
+    private bool playbackViewportMoving;
     private sealed record CollectionTrackEntry(SoundCloudTrack Track, int Position);
     private LibraryItem? displayedCollection;
     private SoundCloudUser? CollectionAuthor => displayedCollection?.Playlist?.User;
     private ItemsControl CollectionTrackView => collectionMode.Value switch { TrackViewMode.Waveform => collectionTrackWaves, TrackViewMode.List => collectionTrackList, _ => collectionTrackCards };
     private ScrollViewer? CollectionScroll => (playlistCollectionVisible.Value ? CollectionTrackView : collectionGrid).FindVisualChild<ScrollViewer>() as ScrollViewer;
-    private bool CompactPlaylistVisible => page.Value == Page.LibraryCollection &&
-        playlistCollectionVisible.Value && collectionMode.Value == TrackViewMode.List && workspace.IsVisible;
+    private bool LibraryHoverViewsVisible => workspace.IsVisible && (OperatingSystem.IsLinux() && page.Value == Page.UserProfile ||
+        page.Value == Page.LibraryTracks && likesMode.Value != TrackViewMode.Waveform ||
+        page.Value == Page.LibraryCollection && playlistCollectionVisible.Value &&
+        (collectionMode.Value == TrackViewMode.List || OperatingSystem.IsLinux()));
+    private bool TrackPreviewCanMove => OperatingSystem.IsLinux() && workspace.IsVisible && page.Value == Page.Track;
+    private bool PlaybackScrollVisible => OperatingSystem.IsLinux() && workspace.IsVisible &&
+        !TrackDialogVisible && !expandedHost.IsVisible && (audioPreparing || audioReady && !paused);
+    private bool LibraryPointerPaused => libraryHoverSuspended || TrackDialogVisible;
 
-    private void ObservePlaylistPointerMotion()
+    private bool UsesCompactHoverPause(CompactTrackRow row) => row.CollectionRow || likedCompactList.IsAncestorOf(row.Root) ||
+        OperatingSystem.IsLinux() && userOverview.IsAncestorOf(row.Root);
+
+    private void ObserveLibraryPointerMotion()
     {
         if (disposed) return;
         var offset = shellScroll.VerticalOffset;
-        if (offset == playlistHoverOffset) return;
-        playlistHoverOffset = offset;
-        if (!CompactPlaylistVisible) return;
-        lastPlaylistMovement = Environment.TickCount64;
-        if (playlistHoverSuspended) return;
+        if (offset == libraryHoverOffset) return;
+        libraryHoverOffset = offset;
+        if (OperatingSystem.IsLinux()) startupHeader.InvalidateBackdrop();
+        var wasPlaybackViewportMoving = playbackViewportMoving;
+        playbackViewportMoving = PlaybackScrollVisible;
+        if (!LibraryHoverViewsVisible && !TrackPreviewCanMove && !playbackViewportMoving) return;
+        lastLibraryHoverMovement = Environment.TickCount64;
+        if (libraryHoverSuspended)
+        {
+            if (wasPlaybackViewportMoving != playbackViewportMoving) RefreshLibraryPointerRows();
+            return;
+        }
 
         // Scrolling can put several rows per second under a stationary
         // pointer. Their hover animations and glass captures can wait for
         // the row the pointer actually comes to rest on.
-        playlistHoverSuspended = true;
-        if (playlistHoverTimer == null)
+        libraryHoverSuspended = true;
+        if (libraryHoverTimer == null)
         {
-            playlistHoverTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(80));
-            playlistHoverTimer.Tick += ResumePlaylistPointer;
+            libraryHoverTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(80));
+            libraryHoverTimer.Tick += ResumeLibraryPointer;
         }
-        playlistHoverTimer.Start();
-        RefreshPlaylistPointerRows();
+        libraryHoverTimer.Start();
+        RefreshLibraryPointerRows();
     }
 
-    private void ResumePlaylistPointer()
+    private void ResumeLibraryPointer()
     {
-        if (CompactPlaylistVisible && Environment.TickCount64 - lastPlaylistMovement < 90) return;
-        playlistHoverTimer?.Stop();
-        playlistHoverSuspended = false;
-        if (CompactPlaylistVisible) RefreshPlaylistPointerRows();
+        if ((LibraryHoverViewsVisible || TrackPreviewCanMove || PlaybackScrollVisible) &&
+            Environment.TickCount64 - lastLibraryHoverMovement < 90) return;
+        playbackViewportMoving = false;
+        libraryHoverTimer?.Stop();
+        libraryHoverSuspended = false;
+        RefreshLibraryPointerRows();
+        ApplyPendingPlayerPalette();
+        if (queuePresentationPending) RefreshQueue();
     }
 
-    private void RefreshPlaylistPointerRows()
+    private void RefreshLibraryPointerRows()
     {
         foreach (var row in compactTrackRows)
-            if (row.CollectionRow && (row.Hovered || row.Trailing.Animating)) RefreshCompactTrackRow(row);
+            if ((row.Hovered || row.Trailing.Animating) && UsesCompactHoverPause(row)) RefreshCompactTrackRow(row);
+        foreach (var tile in likedTiles.Values)
+            if (tile.Root.IsMouseOver) tile.RefreshHover();
+        if (OperatingSystem.IsLinux())
+        {
+            trackWaveCommentPreview.SetTranslationInProgress(libraryHoverSuspended && TrackPreviewCanMove);
+            var movingCollectionTools = libraryHoverSuspended && page.Value == Page.LibraryCollection &&
+                (playbackViewportMoving ||
+                    collectionMode.Value == TrackViewMode.Waveform && IsSystemCollection(displayedCollection));
+            VisualTree.Visit(collectionTools, element =>
+            {
+                if (element is GlassToolGroup tool) tool.SetTranslationInProgress(movingCollectionTools);
+            });
+            foreach (var (tile, _) in collectionTrackTiles.Values)
+                if (tile.Root.IsMouseOver) tile.RefreshHover();
+            foreach (var row in likedRows.Values)
+                if (row.PauseHoverOnScroll) RefreshWaveRowMotion(row);
+        }
     }
 
     private FrameworkElement PlaylistCollectionPage()
@@ -172,7 +210,7 @@ internal sealed partial class MainWindow
             collectionScrim = new Border().Background(ArtworkBackdrop.CardScrim),
             collectionSheen = new ArtworkGlassSheen())
             { HeroArtworkMinWidth = 224, HeroArtworkMaxWidth = 280 }.Initialize();
-        collectionGlass = AttachCardGlass(hero);
+        collectionGlass = AttachCardGlass(hero, collectionBackdrop);
         var header = collectionHeroShadow = new CardShadow(collectionHeroFrame = new Border().CornerRadius(20).ClipToBounds().BorderThickness(0).Background(Raised).Child(hero))
             .Margin(-12, -8, -12, -16);
         collectionFilterGlyph = new SearchActivityGlyph(TrackButtons.OnSurface);
@@ -229,7 +267,8 @@ internal sealed partial class MainWindow
         if (!playlistCollectionVisible.Value || page.Value != Page.LibraryCollection) return;
         if (IsCurrentTrack(track))
         { await ToggleAsync(); return; }
-        SetQueue(track, sourceIndex); await PlayAsync(track);
+        SetQueue(track, sourceIndex, refreshPresentation: player == null || !CanUseWorkspace);
+        await PlayAsync(track);
     }
 
     private void RefreshCollectionTracks()

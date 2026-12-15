@@ -1,6 +1,7 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Rendering;
 using Aprillz.MewUI.Resources;
+using Pookie.Logging;
 
 namespace Pookie.App;
 
@@ -110,4 +111,95 @@ internal sealed class GlassSheenRaster : IDisposable
     }
 
     public void Dispose() { patch.Dispose(); }
+}
+
+// Virtualized buttons can borrow exact rims across rows and bindings. Only the
+// image creation belongs on the UI thread. Keep admitted images alive while
+// retained draw commands can reference them.
+internal sealed class SharedGlassSheenRaster : IDisposable
+{
+    private const long PixelBudget = 8 * 1024 * 1024;
+    private readonly Dictionary<(IGraphicsFactory Factory, Size Size, CornerRadius Corners, double Scale), Entry> variants = [];
+    private long pixelBytes;
+    private bool disposed;
+
+    internal bool TryDraw(IGraphicsContext context, Rect bounds, CornerRadius corners, double minimumScale, Action invalidate)
+    {
+        if (bounds.IsEmpty) return true;
+        var key = (Factory: Application.Current.GraphicsFactory, bounds.Size, corners, Math.Max(context.DpiScale, minimumScale));
+        if (!variants.TryGetValue(key, out var entry))
+        {
+            var grid = GlassRasterGrid.For(context, bounds, minimumScale);
+            var bytes = (long)grid.Width * grid.Height * 4;
+            if (disposed || pixelBytes + bytes > PixelBudget || Application.Current.Dispatcher is not { } dispatcher) return false;
+            entry = new Entry(grid);
+            variants.Add(key, entry);
+            pixelBytes += bytes;
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    var pixels = GC.AllocateUninitializedArray<byte>((int)bytes);
+                    GlassRimRaster.Fill(pixels, grid.Width, grid.Height, key.Size, corners, grid.Tile, pigment: null);
+                    dispatcher.BeginInvoke(() => Realize(entry, key.Factory, pixels));
+                }
+                catch (Exception error)
+                {
+                    AppLog.For("Pookie.Rendering").Warning(error, "Could not prepare a waveform button rim");
+                    dispatcher.BeginInvoke(() => Complete(entry));
+                }
+            });
+        }
+        if (entry.Failed) return false;
+        if (entry.Raster == null) entry.Waiting.Add(invalidate);
+        else
+        {
+            var alpha = context.GlobalAlpha;
+            context.GlobalAlpha = alpha * (.85f + .15f * .35f);
+            try { context.DrawImage(entry.Raster.Image, entry.Grid.Destination(bounds)); }
+            finally { context.GlobalAlpha = alpha; }
+        }
+        return true;
+    }
+
+    private void Realize(Entry entry, IGraphicsFactory factory, byte[] pixels)
+    {
+        if (disposed) return;
+        try
+        {
+            var bitmap = new WriteableBitmap(new Bgra32PixelBuffer(entry.Grid.Width, entry.Grid.Height, pixels, HasAlpha: true));
+            entry.Raster = new DecorationRaster(factory, bitmap);
+        }
+        catch (Exception error)
+        {
+            AppLog.For("Pookie.Rendering").Warning(error, "Could not create a waveform button rim image");
+        }
+        Complete(entry);
+    }
+
+    private static void Complete(Entry entry)
+    {
+        entry.Failed = entry.Raster == null;
+        foreach (var invalidate in entry.Waiting) invalidate();
+        entry.Waiting.Clear();
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        foreach (var entry in variants.Values)
+        {
+            entry.Waiting.Clear();
+            entry.Raster?.Dispose();
+        }
+        variants.Clear();
+    }
+
+    private sealed class Entry(GlassRasterGrid grid)
+    {
+        internal GlassRasterGrid Grid { get; } = grid;
+        internal HashSet<Action> Waiting { get; } = [];
+        internal DecorationRaster? Raster { get; set; }
+        internal bool Failed { get; set; }
+    }
 }

@@ -27,8 +27,15 @@ internal sealed partial class MainWindow
             progressAnimation.Stop();
             return;
         }
-        // Every animation frame is a display update, never a seek command.
-        SetPlaybackProgress(progressFrom + (progressTarget - progressFrom) * fraction);
+        var position = progressFrom + (progressTarget - progressFrom) * fraction;
+        if (OperatingSystem.IsLinux() && libraryHoverSuspended && fraction < 1 && progress.ActualWidth > 0)
+        {
+            // Subpixel slider changes widen the damaged area to include the
+            // player even while the pointer is moving the page above it.
+            var halfPixel = progress.Maximum / (2 * progress.ActualWidth * Window.DpiScale);
+            if (Math.Abs(position - progress.Value) < Math.Min(.1, halfPixel)) return;
+        }
+        SetPlaybackProgress(position);
     }
 
     private void SetPlaybackProgress(double position)

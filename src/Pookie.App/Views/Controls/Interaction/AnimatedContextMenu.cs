@@ -23,6 +23,7 @@ internal sealed class AnimatedContextMenu : InAppPopup
     private GlassCard? card;
     private StackPanel? rows;
     private readonly List<Button> buttons = [];
+    private HashSet<Command>? dialogCommands;
     private MenuEntry[] rendered = [];
     private Window? sourceWindow;
     private CommandTarget commandTarget;
@@ -52,7 +53,12 @@ internal sealed class AnimatedContextMenu : InAppPopup
             keepTriggerClear: () => keepTriggerClear);
     }
 
-    internal AnimatedContextMenu Item(Command command) { Model.Item(command); return this; }
+    internal AnimatedContextMenu Item(Command command, bool opensDialog = false)
+    {
+        Model.Item(command);
+        if (opensDialog) (dialogCommands ??= []).Add(command);
+        return this;
+    }
     internal AnimatedContextMenu Item(string text, bool isEnabled = true) { Model.AddItem(text, isEnabled); return this; }
     internal AnimatedContextMenu Separator() { Model.AddSeparator(); return this; }
 
@@ -144,7 +150,9 @@ internal sealed class AnimatedContextMenu : InAppPopup
     {
         var window = sourceWindow; var target = commandTarget; var owner = PlacementTarget;
         var root = this; while (root.parent != null) root = root.parent;
-        if (command != ConfirmationCommand) root.Close();
+        // A dialog begins its own transition on this input. Retire the old
+        // glass menu before that transition captures the underlying page.
+        if (command != ConfirmationCommand) root.Close(immediate: dialogCommands?.Contains(command) == true);
         if (window != null) await window.CommandRouter.ExecuteAsync(command, target, owner);
     }
     internal void ShowConfirmation(string title, string detail, string confirmLabel, Action confirm)

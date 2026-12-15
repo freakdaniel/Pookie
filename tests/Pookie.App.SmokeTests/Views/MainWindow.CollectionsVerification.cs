@@ -20,6 +20,11 @@ internal sealed partial class MainWindow
             await ShowWorkspaceAsync();
             await imageDiskCache.WriteAsync(transport.Playlist.ArtworkUrl!, ArtworkFixtureBitmap(500), lifetime.Token);
             var item = LibraryData.FromPlaylist(transport.Playlist with { Tracks = [], TrackCount = 0, Title = "Old title" });
+            if (Environment.GetEnvironmentVariable("POOKIE_OVERLAY_FRAME_BUDGET") == "1")
+            {
+                await VerifyOverlayFrameBudgetAsync(item, transport.Playlist.Tracks[0]);
+                return;
+            }
             if (shareUiSmoke || playlistDialogUiSmoke)
             {
                 await OpenLibraryItemAsync(item);
@@ -210,8 +215,8 @@ internal sealed partial class MainWindow
             CaptureUiPreview("playlist-picker-existing");
             transport.ExistingPickerTrack = null;
             await OpenPlaylistPickerAsync(first);
-            await WaitForLikedLayoutAsync(() => playlistChoices.Children.Count == 2 && playlistChoices.ActualWidth > 100);
-            await WaitForLikedLayoutAsync(() => !playlistDialog.Running);
+            await WaitForLikedLayoutAsync(() => playlistChoices.Children.Count == 2 && playlistChoices.ActualWidth > 100 &&
+                !playlistDialog.Running && !playlistDialogContent.Resizing && !playlistPickerLoading.Skeleton.IsVisible);
             var button = (Button)playlistChoices.Children[0];
             RouteWaveformClick(new(button.Bounds.X + button.ActualWidth / 2, button.Bounds.Y + button.ActualHeight / 2));
             await WaitForLikedLayoutAsync(() => transport.PlaylistWrites == 1);

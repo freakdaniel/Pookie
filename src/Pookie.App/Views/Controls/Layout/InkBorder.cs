@@ -11,6 +11,14 @@ internal sealed class InkBorder : ContentControl
     internal double Strength { get => GetValue(StrengthProperty); set => SetValue(StrengthProperty, value); }
     internal InkBorder() { Padding = new Thickness(0); BorderThickness = 0; BorderBrush = Color.Transparent; }
 
+    internal void SetStrengthImmediately(double strength)
+    {
+        var transitions = Transitions;
+        Transitions = null;
+        Strength = strength;
+        Transitions = transitions;
+    }
+
     protected override void OnMewPropertyChanged(MewProperty property)
     {
         base.OnMewPropertyChanged(property);

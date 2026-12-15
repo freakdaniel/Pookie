@@ -17,6 +17,9 @@ internal static class WindowPresentation
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "PookieHoldWindowFrame")]
     internal static extern ref Func<bool>? HoldFrame(Window owner);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "PookiePresentDirectly")]
+    internal static extern ref Func<bool>? PresentDirectly(Window owner);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "PookieWindowFramePresented")]
     internal static extern ref Action? FramePresented(Window owner);
 

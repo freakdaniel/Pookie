@@ -46,6 +46,7 @@ internal sealed partial class MainWindow
         for (var i = 0; i < 6; i++)
         {
             var row = CreateCompactTrackRow(); row.Root.Margin = new Thickness(-8, 0, -8, 0);
+            if (OperatingSystem.IsLinux()) row.Root.CacheMode = new BitmapCache();
             trackDetailRelatedRows.Add(row); related.Add(row.Root);
         }
         var artistRow = new Grid().Columns("*,40").Rows("Auto").Spacing(12).Children(profile.Column(0),

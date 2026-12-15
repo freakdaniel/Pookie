@@ -13,8 +13,8 @@ internal sealed partial class MainWindow
         public SoundCloudTrack? Track { get; private set; }
         public Grid Root { get; }
         public Image Cover { get; } = new Image().Width(TrackRowLayout.CoverSize).Height(TrackRowLayout.CoverSize).StretchMode(Stretch.UniformToFill);
-        public TextBlock Title { get; } = new TextBlock().FontSize(14).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);
-        public TextBlock Author { get; } = new TextBlock().FontSize(11.5).SemiBold().Foreground(Muted).TextTrimming(TextTrimming.CharacterEllipsis);
+        public TextBlock Title { get; } = new TextBlock().FontSize(TrackRowLayout.TitleFontSize).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);
+        public TextBlock Author { get; } = new TextBlock().FontSize(TrackRowLayout.AuthorFontSize).SemiBold().Foreground(Muted).TextTrimming(TextTrimming.CharacterEllipsis);
         public TrackWaveform Waveform { get; } = new TrackWaveform().Height(TrackRowLayout.WaveformHeight);
         public Image TrackArt { get; } = new Image().StretchMode(Stretch.UniformToFill).IsHitTestVisible(false);
         private readonly Border trackArtFrame;
@@ -38,6 +38,7 @@ internal sealed partial class MainWindow
         private readonly Button likeButton;
         private readonly Button repostButton;
         private readonly Border artworkFrame;
+        private readonly ArtworkHoverZoom artworkZoom;
         private readonly StackPanel metadata;
         private readonly StackPanel actionButtons;
         private readonly Grid actions;
@@ -51,6 +52,7 @@ internal sealed partial class MainWindow
         private readonly Image repostIcon = Icons.View("repeat", 18, TrackButtons.OnSurface);
         private readonly TextBlock repostCount = new TextBlock().FontSize(13).Bold().CenterVertical();
         private bool snapActionColors = true, embedded;
+        public bool PauseHoverOnScroll { get; set; }
         public bool ShowsPause => pause.IsVisible && !play.IsVisible;
 
         public LikedTrackRow(Action<SoundCloudTrack> select, Action<SoundCloudTrack> open, Action<SoundCloudTrack> like,
@@ -74,8 +76,8 @@ internal sealed partial class MainWindow
             positionLabel = new Border().Background(Surface).Padding(3, 1).Left().Bottom().Child(position).IsVisible(false);
             durationLabel = new Border().Background(Surface).Padding(3, 1).Right().Bottom().Child(duration);
             Waveform.SeekRequested += fraction => { if (Track is { } track) seek(track, fraction); };
-            var zoom = new ArtworkHoverZoom(artworkLayer(Cover));
-            artworkFrame = new Border().CornerRadius(TrackRowLayout.CornerRadius).ClipToBounds().Width(TrackRowLayout.CoverSize).Height(TrackRowLayout.CoverSize).Child(zoom);
+            artworkZoom = new ArtworkHoverZoom(artworkLayer(Cover));
+            artworkFrame = new Border().CornerRadius(TrackRowLayout.CornerRadius).ClipToBounds().Width(TrackRowLayout.CoverSize).Height(TrackRowLayout.CoverSize).Child(artworkZoom);
             metadata = new StackPanel().Vertical().Spacing(3).Right().CenterVertical().Children(posted, genreBadge);
             actionButtons = new StackPanel().Horizontal().Spacing(TrackButtons.ActionSpacing).Children(TrackButtons.Connected(likeButton, repostButton),
                 TrackButtons.Icon(Icons.View("arrow-square-out", 18), () => { if (Track is { } track) share?.Invoke(track); }, actionVariant, TrackRowLayout.ActionSize).Hint(UiText.Get("common.share")).IsVisible(share != null), playlistButton);
@@ -103,7 +105,7 @@ internal sealed partial class MainWindow
             Root = new ViewportGrid().Columns($"{TrackRowLayout.CoverSize},*").Rows("*").Spacing(TrackRowLayout.ColumnGap).Height(TrackRowLayout.Height).Children(
                 artworkButton, new Grid().Columns("*").Rows("*").Column(1).Children(trackArtFrame,
                     details.Children(heading.Row(0), wave.Row(1), new Grid().Columns("*").Rows("*").Row(2).Children(actions, collectionTrack))));
-            zoom.Follow(artworkButton);
+            artworkZoom.Follow(artworkButton);
             VisualTree.Visit(actionButtons, element =>
             {
                 if (element is MaterialTrackButton button)
@@ -117,6 +119,21 @@ internal sealed partial class MainWindow
                 Application.Current.Dispatcher?.BeginInvoke(() => Root.InvalidateMeasure());
             };
             ReserveFooter(0);
+        }
+
+        public void SetHoverPaused(bool paused)
+        {
+            artworkZoom.SetHoverPaused(paused);
+            Waveform.SetHoverPaused(paused);
+        }
+
+        public void ShareButtonSheen(SharedGlassSheenRaster sheen)
+        {
+            ((MaterialTrackButton)PlayButton).SharedSheen = sheen;
+            VisualTree.Visit(actionButtons, element =>
+            {
+                if (element is MaterialTrackButton button) button.SharedSheen = sheen;
+            });
         }
 
         // Embedded rows keep the library's waveform and controls, while allowing
@@ -254,6 +271,7 @@ internal sealed partial class MainWindow
 
         public void SetTrackArt(ImageSource? source)
         {
+            if (ReferenceEquals(TrackArt.Source, source)) return;
             TrackArt.Source = source; trackArtFrame.IsVisible = source != null;
             Waveform.OnArtwork = source != null;
             if (source == null) TrackArtGlass.Reset();

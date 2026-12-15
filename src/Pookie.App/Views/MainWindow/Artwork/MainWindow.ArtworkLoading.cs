@@ -11,6 +11,7 @@ internal sealed partial class MainWindow
     // A cover owns its loading layer. Registering it must not keep removed sidebar cards alive.
     private readonly ConditionalWeakTable<Image, ArtworkPresentation> artworkLoading = new();
     private readonly ConditionalWeakTable<Image, TrackArtworkOverlay> artworkPlayback = new();
+    private Func<bool>? deferArtworkGlass;
     private static readonly Storage.CacheBudget ArtworkCacheBudget = new(64L * 1024 * 1024);
     private static long ArtworkBytes(ImageSource source) => (long)source.PixelWidth * source.PixelHeight * 4;
     private readonly Storage.AsyncResourceCache<string, ImageSource> artworkRequests = new(256, ArtworkCacheBudget, ArtworkBytes);
@@ -24,8 +25,17 @@ internal sealed partial class MainWindow
         internal LibrarySkeleton Skeleton { get; } = skeleton;
         internal bool CanFadeLoading => Skeleton.Translucent && Skeleton.IsVisible;
         internal bool FadingSkeleton { get; private set; }
+        internal bool LoadingMotionPaused { get; private set; }
         private Image? placeholder;
         private AnimationClock? fade;
+
+        internal void SetLoadingMotionPaused(bool paused)
+        {
+            if (LoadingMotionPaused == paused) return;
+            LoadingMotionPaused = paused;
+            if (paused) StopReveal();
+            Skeleton.SetActive(!paused && Skeleton.IsVisible && cover.Source == null);
+        }
 
         internal void Reveal(string fallback, bool fromSkeleton)
         {
@@ -140,7 +150,8 @@ internal sealed partial class MainWindow
     {
         var glass = new CoverGlassBackdrop(cover, centeredSampleSize: size + 48);
         var overlay = new TrackArtworkOverlay(glass, play, size, ownsGlass: true, glyphSize: glyphSize,
-            scrim: scrim ?? Color.FromArgb(64, 0, 0, 0), actionGlyph: actionGlyph);
+            scrim: scrim ?? Color.FromArgb(64, 0, 0, 0), actionGlyph: actionGlyph,
+            deferGlass: deferArtworkGlass ??= () => playbackViewportMoving);
         artworkPlayback.Add(cover, overlay);
         return overlay;
     }
@@ -159,7 +170,8 @@ internal sealed partial class MainWindow
         if (!ReferenceEquals(cover.Source, next))
         {
             var fromSkeleton = !pending && cover.Source == null && presentation?.CanFadeLoading == true;
-            if ((fromSkeleton || source != null && wasPlaceholder) && cover.FindVisualRoot() is Window)
+            if (presentation is { LoadingMotionPaused: false } && (fromSkeleton || source != null && wasPlaceholder) &&
+                cover.FindVisualRoot() is Window)
                 presentation?.Reveal(fallback, fromSkeleton);
             else presentation?.StopReveal();
             cover.Source = next;
@@ -168,7 +180,7 @@ internal sealed partial class MainWindow
         if (presentation?.Skeleton is { } skeleton)
         {
             skeleton.IsVisible = pending || presentation.FadingSkeleton;
-            skeleton.SetActive(pending);
+            skeleton.SetActive(pending && !presentation.LoadingMotionPaused);
         }
     }
 

@@ -79,6 +79,13 @@ internal sealed class ShellHeader : Grid
         return left.IsEmpty || right.IsEmpty ? Rect.Empty : new Rect(left.X, left.Y, right.Right - left.X, left.Height);
     }
 
+    internal void InvalidateBackdrop()
+    {
+        glass.Reset();
+        if (Parent is BackdropLayer layer) layer.InvalidateVisual();
+        else InvalidateVisual();
+    }
+
     private static GlassCard Card(FrameworkElement content, double leftInset, double rightInset) =>
         new GlassCard { HoverEnabled = false }.Height(CardHeight).CornerRadius(CardHeight / 2)
             .Padding(leftInset, 0, rightInset, 0).CenterVertical().Child(content);

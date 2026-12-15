@@ -95,8 +95,9 @@ internal sealed class CommentTextBlock : TextBlock
         var origin = new Point(Bounds.X, y);
         if (!clipInk && paragraph.MeasuredSize.Width <= Bounds.Width + .5 && paragraph.ContentHeight <= Bounds.Height + .5)
         { context.Text.Draw(paragraph, origin, in options); return; }
+        var clip = clipInk ? Bounds : LayoutRounding.MakeClipRect(Bounds, GetDpi() / 96d);
         context.Save();
-        try { context.SetClip(Bounds); context.Text.Draw(paragraph, origin, in options); }
+        try { context.SetClip(clip); context.Text.Draw(paragraph, origin, in options); }
         finally { context.Restore(); }
     }
 

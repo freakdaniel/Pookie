@@ -31,6 +31,61 @@ internal sealed partial class MainWindow
     private Border playerArtworkOverlay = null!;
     private Button playerArtworkButton = null!;
     private Button playerPlayButton = null!;
+    private DispatcherTimer? hiddenPlayerWarmup;
+
+    private void ScheduleHiddenPlayerWarmup()
+    {
+        if (disposed || playerVisible.Value) return;
+        if (hiddenPlayerWarmup == null)
+        {
+            hiddenPlayerWarmup = new(TimeSpan.FromMilliseconds(150));
+            hiddenPlayerWarmup.Tick += PrepareHiddenPlayerBackdrop;
+        }
+        hiddenPlayerWarmup.Stop();
+        hiddenPlayerWarmup.Start();
+    }
+
+    private void PrepareHiddenPlayerBackdrop()
+    {
+        hiddenPlayerWarmup?.Stop();
+        if (disposed || playerVisible.Value || Window.ClientSize.Width <= 0 || Window.ClientSize.Height < PlayerBarHeight) return;
+        var viewport = Window.ClientSize;
+        var scale = Window.DpiScale;
+        var graphics = Window.GraphicsFactory;
+        if (!playerBackdrop.PrepareRaster(graphics, (int)Math.Ceiling(viewport.Width * scale))) return;
+
+        // Warm the player gradient's image brush and transport glyphs in a
+        // temporary surface. The first Play can then paint its own live layer.
+        var bounds = new Rect(0, viewport.Height - PlayerBarHeight, viewport.Width, PlayerBarHeight);
+        var width = Math.Min(1440, bounds.Width);
+        playerContentFrame.Measure(new Size(width, bounds.Height));
+        playerContentFrame.Arrange(new Rect((bounds.Width - width) / 2, bounds.Y, width, bounds.Height));
+        using var snapshot = new DialogSnapshot(graphics, bounds, scale);
+        snapshot.Capture(context =>
+        {
+            playerBackdrop.RenderRegion(context, bounds, bounds, 1);
+            playerContentFrame.Render(context);
+        }, Color.Transparent);
+    }
+
+    private void ShowCompactPlayerBar()
+    {
+        if (playerVisible.Value) return;
+        if (!OperatingSystem.IsLinux() || !libraryHoverSuspended || !TrackScrollInMotion())
+        {
+            playerVisible.Value = true;
+            return;
+        }
+
+        // Reserve the new viewport height once if playback opens during a
+        // scroll. Resizing the entire scrolling page on every reveal frame
+        // competes with already-delivered wheel input.
+        var chrome = playerChrome.Transitions;
+        var backdrop = playerBackdrop.Transitions;
+        playerChrome.Transitions = playerBackdrop.Transitions = null;
+        try { playerVisible.Value = true; }
+        finally { playerChrome.Transitions = chrome; playerBackdrop.Transitions = backdrop; }
+    }
 
     private FrameworkElement PlayerBar()
     {

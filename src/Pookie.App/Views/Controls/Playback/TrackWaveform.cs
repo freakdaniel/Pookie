@@ -22,6 +22,7 @@ internal sealed class TrackWaveform : Control
     private byte[] renderedColors = [];
     private double progress;
     private double? hoverPosition;
+    private bool hoverPaused;
     private bool playing;
     private bool onArtwork;
     internal bool OnArtwork
@@ -89,19 +90,50 @@ internal sealed class TrackWaveform : Control
 
     private double TargetEmphasis(int index)
     {
-        var active = playing || hoverPosition != null ? .14 : 0;
+        var pointer = hoverPaused ? null : hoverPosition;
+        var active = playing || pointer != null ? .14 : 0;
         var played = Math.Clamp(progress * bars.Length - index, 0, 1);
-        var hover = hoverPosition is { } point && (index + .5) / bars.Length <= point ? .625 : 0;
+        var hover = pointer is { } point && (index + .5) / bars.Length <= point ? .625 : 0;
         return Math.Max(active + (1 - active) * played, hover);
+    }
+
+    internal void SetHoverPaused(bool paused)
+    {
+        if (hoverPaused == paused) return;
+        hoverPaused = paused;
+        if (!paused)
+        {
+            if (hoverPosition != null) AnimateColors();
+            return;
+        }
+
+        // Finish overlay effects when the viewport moves. Otherwise a wheel
+        // packet starts new color transitions each time a row crosses the pointer.
+        var repaint = revealMotion.IsRunning || colorMotion.IsRunning || hoverPosition != null;
+        revealMotion.Stop();
+        if (!revealPending) reveal = 1;
+        if (repaint) SetColorsImmediately();
     }
 
     private void AnimateColors()
     {
+        if (hoverPaused)
+        {
+            SetColorsImmediately();
+            return;
+        }
         if (bars.Length > 0 && !colorMotion.IsRunning)
         {
             colorTimestamp = Stopwatch.GetTimestamp();
             colorMotion.Start();
         }
+        InvalidateVisual();
+    }
+
+    private void SetColorsImmediately()
+    {
+        colorMotion.Stop();
+        for (var index = 0; index < emphasis.Length; index++) emphasis[index] = TargetEmphasis(index);
         InvalidateVisual();
     }
 
@@ -132,12 +164,17 @@ internal sealed class TrackWaveform : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        hoverPosition = Math.Clamp(e.GetPosition(this).X / Math.Max(1, Bounds.Width), 0, 1);
-        AnimateColors();
+        var next = Math.Clamp(e.GetPosition(this).X / Math.Max(1, Bounds.Width), 0, 1);
+        if (hoverPosition == next) return;
+        hoverPosition = next;
+        if (!hoverPaused) AnimateColors();
     }
     protected override void OnMouseLeave()
     {
-        base.OnMouseLeave(); hoverPosition = null; AnimateColors();
+        base.OnMouseLeave();
+        if (hoverPosition == null) return;
+        hoverPosition = null;
+        if (!hoverPaused) AnimateColors();
     }
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -164,7 +201,7 @@ internal sealed class TrackWaveform : Control
             // Claim a list row's one-time entrance only when actually painted.
             var animate = revealOnce?.Invoke() ?? true;
             revealOnce = null;
-            if (animate) revealMotion.Start(); else reveal = 1;
+            if (animate && !hoverPaused) revealMotion.Start(); else reveal = 1;
         }
         var count = Math.Clamp((int)Math.Ceiling(bounds.Width / 3), 1, 20000);
         if (bars.Length != count)

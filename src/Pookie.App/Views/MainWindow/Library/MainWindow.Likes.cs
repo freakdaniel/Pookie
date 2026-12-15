@@ -59,7 +59,9 @@ internal sealed partial class MainWindow
             .ItemPadding(new Thickness(0, 0, 24, 0)).WrapPresenter(likedArtworkSize + 24, likedArtworkSize + 90);
         grid.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
         {
-            var tile = new LikedTrackTile(this, SelectLibraryTrack, track => Run(() => OpenTrackPageAsync(track)));
+            var tile = new LikedTrackTile(this, SelectLibraryTrack, track => Run(() => OpenTrackPageAsync(track)),
+                pauseHover: () => LibraryPointerPaused && page.Value == Page.LibraryTracks);
+            if (OperatingSystem.IsLinux()) tile.Root.CacheMode = new BitmapCache();
             tile.SetSize(likedArtworkSize);
             AttachTrackQueueMenu(tile.Root, () => tile.Track);
             AttachTrackTitle(tile.Title, () => tile.Track);

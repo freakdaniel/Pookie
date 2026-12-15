@@ -16,7 +16,9 @@ if (assembly.Name.Name == "Aprillz.MewVG.Metal")
     MetalStoragePatch.Apply(assembly, information);
 else if (assembly.Name.Version != new Version(0,22,1,0) || information?.Contains("2f6943d61a85239bf7f8f35bea24aaabdc3a56b3", StringComparison.Ordinal) != true)
     throw new InvalidOperationException("Review Pookie's MewUI extensions for this dependency version.");
-if (assembly.Name.Name == "Aprillz.MewUI")
+if (assembly.Name.Name == "Aprillz.MewUI.Platform.X11")
+    X11FramePacingPatch.Apply(assembly.MainModule);
+else if (assembly.Name.Name == "Aprillz.MewUI")
 {
     var module = assembly.MainModule;
     // Secondary surfaces have their own viewport. Culling there must not mark
@@ -44,6 +46,7 @@ if (assembly.Name.Name == "Aprillz.MewUI")
     AddPopupCompositorHooks(module, visual);
     AddWindowFrameHooks(module);
     AddFrameSurfaceHeadroom(module);
+    AddScrollingPresentation(module);
     foreach (var call in render.Body.Instructions.Where(i => i.Operand is MethodReference m && m.Name is "MarkSubtreeCulled" or "MarkCulledWhileCaching" or "MarkRendered").ToArray())
     {
         var entry = call.Previous;
@@ -103,14 +106,14 @@ if (assembly.Name.Name == "Aprillz.MewUI")
         method.Body.MaxStackSize = Math.Max(2, method.Body.MaxStackSize);
     }
 }
-else if (assembly.Name.Name != "Aprillz.MewVG.Metal") throw new InvalidOperationException("Unsupported MewUI patch target.");
+else if (assembly.Name.Name != "Aprillz.MewVG.Metal") throw new InvalidOperationException("Unsupported Pookie patch target.");
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 var temporary = output + "." + Environment.ProcessId + ".tmp";
 assembly.Write(temporary);
 // Avoid making every incremental build recopy the dependency.
 if (File.Exists(output) && File.ReadAllBytes(output).AsSpan().SequenceEqual(File.ReadAllBytes(temporary))) File.Delete(temporary);
 else File.Move(temporary, output, overwrite: true);
-Console.WriteLine($"MewUI: applied Pookie extension to {assembly.Name.Name}.");
+Console.WriteLine($"Applied Pookie extension to {assembly.Name.Name}.");
 
 static void AddPopupCompositorHooks(ModuleDefinition module, TypeDefinition visual)
 {
@@ -246,6 +249,33 @@ static void AddWindowFrameHooks(ModuleDefinition module)
         Instruction.Create(OpCodes.Callvirt, module.ImportReference(typeof(Func<bool>).GetMethod("Invoke")!)),
         Instruction.Create(OpCodes.Brtrue, complete)
     }) il.InsertBefore(nextItem, instruction);
+}
+
+static void AddScrollingPresentation(ModuleDefinition module)
+{
+    var window = module.GetType("Aprillz.MewUI.Window");
+    var retained = window.Methods.Single(m => m.Name == "TryRenderFrameThroughRetainedSurface");
+    var preserving = window.Fields.Single(f => f.Name == "_preservingTarget" && f.FieldType.MetadataType == MetadataType.Object);
+    var lost = window.Methods.Single(m => m.Name == "NotePresentedFrameLost");
+    var direct = new FieldDefinition("PookiePresentDirectly", FieldAttributes.Public, module.ImportReference(typeof(Func<bool>)));
+    window.Fields.Add(direct);
+
+    // Returning false uses RenderFrameCore on the window, including scene replay
+    // and live backdrop sampling. The offscreen surface has missed this frame:
+    // force a full repaint before allowing partial updates on it again.
+    var il = retained.Body.GetILProcessor();
+    var start = retained.Body.Instructions[0];
+    foreach (var instruction in new[]
+    {
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, direct),
+        Instruction.Create(OpCodes.Brfalse, start),
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, direct),
+        Instruction.Create(OpCodes.Callvirt, module.ImportReference(typeof(Func<bool>).GetMethod("Invoke")!)),
+        Instruction.Create(OpCodes.Brfalse, start),
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Stfld, preserving),
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Call, lost),
+        Instruction.Create(OpCodes.Ldc_I4_0), Instruction.Create(OpCodes.Ret)
+    }) il.InsertBefore(start, instruction);
 }
 
 static void AddFrameSurfaceHeadroom(ModuleDefinition module)

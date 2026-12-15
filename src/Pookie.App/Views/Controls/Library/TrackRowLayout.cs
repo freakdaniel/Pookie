@@ -3,6 +3,8 @@ namespace Pookie.App;
 // Shared by waveform rows, virtualized presenters and their loading placeholders.
 internal static class TrackRowLayout
 {
+    internal const double TitleFontSize = 14;
+    internal const double AuthorFontSize = 11.5;
     internal const double CoverSize = 184;
     internal const double CornerRadius = 6;
     internal const double ColumnGap = 16;

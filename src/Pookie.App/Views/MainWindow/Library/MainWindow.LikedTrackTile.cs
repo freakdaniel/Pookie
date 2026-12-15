@@ -17,13 +17,17 @@ internal sealed partial class MainWindow
             .TextTrimming(TextTrimming.CharacterEllipsis);
         private readonly Border artworkFrame;
         private readonly TrackArtworkOverlay overlay;
+        private readonly ArtworkHoverZoom zoom;
+        private readonly Func<bool>? pauseHover;
         internal Button PlaybackButton => overlay.PlaybackButton!;
         internal bool ShowsPause => overlay.ShowsPause;
 
-        public LikedTrackTile(MainWindow owner, Action<SoundCloudTrack> select, Action<SoundCloudTrack> open, string marker = "heart-filled")
+        public LikedTrackTile(MainWindow owner, Action<SoundCloudTrack> select, Action<SoundCloudTrack> open, string marker = "heart-filled",
+            Func<bool>? pauseHover = null)
         {
+            this.pauseHover = pauseHover;
             overlay = owner.CreateCoverPlayback(Cover, () => { if (Track is { } track) select(track); });
-            var zoom = new ArtworkHoverZoom(owner.ArtworkLayer(Cover).Children(overlay));
+            zoom = new ArtworkHoverZoom(owner.ArtworkLayer(Cover).Children(overlay));
             artworkFrame = new Border().CornerRadius(TrackRowLayout.CornerRadius).ClipToBounds()
                 .Child(zoom);
             Root = new Button().Background(Color.Transparent).BorderBrush(Color.Transparent).BorderThickness(0).Padding(0).Top()
@@ -32,10 +36,9 @@ internal sealed partial class MainWindow
                     new Grid().Columns("14,*").Rows("20").Spacing(4).Margin(0, 7, 0, 0).Children(
                         Icons.View(marker, 13, MutedIcon).CenterVertical().Column(0), Title.Column(1)),
                     Author))
-                .OnMouseEnter(() => overlay.SetHovered(Track != null))
-                .OnMouseLeave(() => overlay.SetHovered(false))
+                .OnMouseEnter(RefreshHover)
+                .OnMouseLeave(RefreshHover)
                 .OnClick(() => { if (Track is { } track) open(track); });
-            zoom.Follow(Root);
             owner.AttachUserLink(Author, () => Track?.User);
         }
 
@@ -49,8 +52,15 @@ internal sealed partial class MainWindow
 
         public void SetPlaying(bool selected, bool playing, bool animate = true)
         {
-            overlay.SetHovered(Track != null && Root.IsMouseOver);
+            RefreshHover();
             overlay.SetPlaying(selected, playing, animate);
+        }
+        internal void RefreshHover()
+        {
+            var scrolling = pauseHover?.Invoke() == true;
+            var hovered = Track != null && Root.IsMouseOver && !scrolling;
+            overlay.SetHovered(hovered, animate: !scrolling);
+            zoom.SetHovered(hovered, animate: !scrolling);
         }
         internal double OverlayOpacity => overlay.Opacity;
         public void Reset() => overlay.Reset();

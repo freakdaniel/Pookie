@@ -6,6 +6,8 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
+    private readonly SharedGlassSheenRaster collectionWaveButtonSheen = new();
+
     private ItemsControl CreateCollectionTrackWaves()
     {
         var result = new ItemsControl().Items(Array.Empty<CollectionTrackEntry>(), entry => entry.Track.Title)
@@ -16,6 +18,7 @@ internal sealed partial class MainWindow
             LikedTrackRow row = null!;
             row = CreateLibraryTrackRow(track => Run(() => PlayCollectionTrackAsync(track, collectionWaveRows[row.Root].Position)),
                 (track, fraction) => Run(() => SeekCollectionTrackAsync(track, collectionWaveRows[row.Root].Position, fraction)), recycleBuffers: true);
+            ConfigureScrollingWaveRow(row);
             collectionWaveRows.Add(row.Root, (row, -1));
             AttachPlaylistTrackEdits(row.Root, () => row.Track, () => collectionWaveRows[row.Root].Position);
             context.Register("row", row.Root); return row.Root;
@@ -30,6 +33,22 @@ internal sealed partial class MainWindow
             ClearLibraryTrackRow(row); collectionWaveRows[row.Root] = (row, -1);
         });
         return result;
+    }
+
+    private void ConfigureScrollingWaveRow(LikedTrackRow row)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        row.Root.CacheMode = new BitmapCache();
+        row.ShareButtonSheen(collectionWaveButtonSheen);
+        row.PauseHoverOnScroll = true;
+        RefreshWaveRowMotion(row);
+    }
+
+    private void RefreshWaveRowMotion(LikedTrackRow row)
+    {
+        var paused = LibraryPointerPaused;
+        row.SetHoverPaused(paused);
+        if (artworkLoading.TryGetValue(row.Cover, out var cover)) cover.SetLoadingMotionPaused(paused);
     }
 
     private async Task SeekCollectionTrackAsync(SoundCloudTrack track, int position, double fraction)

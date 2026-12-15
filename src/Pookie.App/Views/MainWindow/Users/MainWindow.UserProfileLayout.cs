@@ -138,6 +138,16 @@ internal sealed partial class MainWindow
         userCommentsScroll = new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(8, 0, 8, 0).Content(userCommentsBody);
         var sidebar = new StackPanel().Vertical().Spacing(26).Children(userCounters, userSidebarAboutSection, userSidebarLinks,
             userLikesSection, userFollowersSection, userFollowingSection, userCommentsSection);
+        if (OperatingSystem.IsLinux())
+        {
+            // Each section can move without repainting its artwork and text.
+            // Keep the live navigation glass and the scrolling document outside
+            // these caches. A late banner or avatar invalidates only its section.
+            userHero.CacheMode = new BitmapCache();
+            userTabs.CacheMode = new BitmapCache();
+            foreach (var section in sidebar.Children.OfType<UIElement>())
+                if (section != userLikesSection) section.CacheMode = new BitmapCache();
+        }
         userOverview = new TrackPageColumns(activity, sidebar).Initialize();
         userOverviewScroll = new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(0).Margin(-12, 0, -12, 0).Content(userOverview);
         userDescription = new DescriptionTextBlock { FontSize = 14, FontWeight = FontWeight.Normal, Foreground = Muted };

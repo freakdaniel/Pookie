@@ -13,8 +13,12 @@ internal sealed partial class MainWindow
     private readonly List<(LibraryItem Item, Image Icon)> userPlaylistPlayIcons = [];
     private LikedTrackRow CreateUserTrackRow(bool publication = false, bool pooled = false,
         Func<TextBlock, FrameworkElement>? byline = null)
-        => CreateTrackRow(track => Run(() => PlayUserTrackAsync(track)), (track, fraction) => Run(() => SeekUserTrackAsync(track, fraction)),
+    {
+        var row = CreateTrackRow(track => Run(() => PlayUserTrackAsync(track)), (track, fraction) => Run(() => SeekUserTrackAsync(track, fraction)),
             publication ? TrackRowAppearance.Publication : TrackRowAppearance.ProfileTrack, pooled, byline);
+        ConfigureScrollingWaveRow(row);
+        return row;
+    }
 
     private static int UserPlaylistTrackCount(SoundCloudPlaylist playlist) => Math.Max(playlist.TrackCount, playlist.Tracks?.Length ?? 0);
     private static bool UserItemVisible(LibraryItem item) => item.Playlist == null || UserPlaylistTrackCount(item.Playlist) > 0;

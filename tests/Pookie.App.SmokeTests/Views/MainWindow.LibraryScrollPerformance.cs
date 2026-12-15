@@ -22,7 +22,7 @@ internal sealed partial class MainWindow
         const string artUrl = "https://i1.sndcdn.com/scroll-art-original.jpg";
         trackArtRequests[artUrl] = Task.FromResult<ImageSource?>(TrackArtFixture());
         var withArt = fixtures.Select(t => t with { Visuals = new(true, [new(artUrl)]) }).ToArray();
-        foreach (var mode in new[] { TrackViewMode.Cards, TrackViewMode.Waveform })
+        foreach (var mode in new[] { TrackViewMode.Cards, TrackViewMode.List, TrackViewMode.Waveform })
         {
             likesMode.Value = mode;
             ReplaceTracks(new(fixtures, null));
@@ -35,6 +35,8 @@ internal sealed partial class MainWindow
         api.BrowserTransport = transport; me = new() { Id = 42, Username = "Scroll fixture" }; signedIn.Value = true;
         await OpenLibraryItemAsync(LibraryData.FromPlaylist(transport.Playlist));
         activeCollection = new(withArt.Select(LibraryItem.FromTrack).ToArray(), null);
+        collectionMode.Value = TrackViewMode.List; RefreshCollectionTracks();
+        await MeasureScrollCaseAsync("playlist-List");
         collectionMode.Value = TrackViewMode.Waveform; RefreshCollectionTracks();
         await MeasureScrollCaseAsync("playlist-Waveform-art");
         Console.WriteLine("LIBRARY_SCROLL_PERF_OK: cached covers/waves, cold/warm row traversal and wheel bursts");
@@ -90,7 +92,7 @@ internal sealed partial class MainWindow
         }
         finally { Window.FrameRendered -= Sample; motion.Stop(); }
         gaps.Sort(); renders.Sort();
-        Console.WriteLine($"WHEEL_PERF {name} frames={renders.Count} gap95={gaps[(int)(gaps.Count * .95)]:F2} gapMax={gaps[^1]:F2} render95={renders[(int)(renders.Count * .95)]:F2} renderMax={renders[^1]:F2}");
+        Console.WriteLine($"WHEEL_PERF {name} frames={renders.Count} gap95={gaps[(int)(gaps.Count * .95)]:F2} gap99={gaps[(int)(gaps.Count * .99)]:F2} gapMax={gaps[^1]:F2} over33={gaps.Count(gap => gap > 33.4)} render95={renders[(int)(renders.Count * .95)]:F2} renderMax={renders[^1]:F2}");
         if (name.Contains("Waveform")) await VerifyScrollRasterReuseAsync(viewer, start, span);
     }
 

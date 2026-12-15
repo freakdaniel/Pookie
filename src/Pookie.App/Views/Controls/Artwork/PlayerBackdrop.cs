@@ -71,7 +71,14 @@ internal sealed class PlayerBackdrop : Control
         var width = Math.Max(1, (int)Math.Ceiling(gradientBounds.Width * scale));
         var factory = Application.IsRunning ? Application.Current.GraphicsFactory : Application.DefaultGraphicsFactory;
         var reuse = resizing && rasterImage != null && rasterFactory == factory;
-        var changed = !reuse && (rasterImage == null || rasterImage.PixelWidth != width || rasterFactory != factory);
+        if (!reuse) PrepareRaster(factory, width);
+        context.FillRectangle(region, new ImageBrush(rasterImage!, new Rect(0, 0, rasterImage!.PixelWidth, RasterRows),
+            new Rect(gradientBounds.X, gradientBounds.Y, gradientBounds.Width, RasterRows / scale), TileMode.TileY, opacity: opacity));
+    }
+
+    internal bool PrepareRaster(IGraphicsFactory factory, int width)
+    {
+        var changed = rasterImage == null || rasterImage.PixelWidth != width || rasterFactory != factory;
         if (changed)
         {
             ClearRaster();
@@ -92,14 +99,13 @@ internal sealed class PlayerBackdrop : Control
         // frame, with no opacity-dependent endpoint or completion handoff.
         // Keep one texel per physical column so interpolation cannot erase
         // the dither. Only 64 rows are uploaded, then tiled vertically.
-        if (!reuse && (changed || rasterPalette != CurrentGradient))
+        if (changed || rasterPalette != CurrentGradient)
         {
             using var write = rasterSource!.LockForWrite();
             FillRaster(CurrentGradient, columnColors.AsSpan(0, width), write.PixelsBgra32, grain);
             rasterPalette = CurrentGradient;
         }
-        context.FillRectangle(region, new ImageBrush(rasterImage!, new Rect(0, 0, rasterImage!.PixelWidth, RasterRows),
-            new Rect(gradientBounds.X, gradientBounds.Y, gradientBounds.Width, RasterRows / scale), TileMode.TileY, opacity: opacity));
+        return changed;
     }
 
     internal static byte[] CreateRaster(PlayerPalette palette, int width) => CreateRaster(PlayerGradient.FromPalette(palette), width);

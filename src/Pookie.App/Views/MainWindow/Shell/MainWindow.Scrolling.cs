@@ -6,6 +6,18 @@ namespace Pookie.App;
 internal sealed partial class MainWindow
 {
     private readonly Dictionary<ScrollViewer, SmoothScroll> smoothScrolls = [];
+    private bool presentNewPage;
+
+    private bool PresentScrollingPage()
+    {
+        if (!workspace.IsVisible || expandedHost.IsVisible || TrackDialogVisible) return false;
+        // The first paint after navigation already replaces the viewport.
+        // Realize its resources on the same target used by wheel frames.
+        if (!presentNewPage) return TrackScrollInMotion();
+        presentNewPage = false;
+        return true;
+    }
+
     private readonly ObservableValue<bool> paginationLoading = new(false);
     private string? failedPageCursor;
     private readonly HashSet<string> loadedPageCursors = [];
@@ -104,7 +116,11 @@ internal sealed partial class MainWindow
         foreach (var viewer in new[] { NavigationScroll(), queueList.FindVisualChild<ScrollViewer>() as ScrollViewer })
             if (viewer != null && !smoothScrolls.ContainsKey(viewer))
             {
-                smoothScrolls[viewer] = new SmoothScroll(viewer);
+                Func<bool>? responsiveWheel = OperatingSystem.IsLinux() && ReferenceEquals(viewer, shellScroll)
+                    ? () => page.Value is Page.Home or Page.Library or Page.UserProfile ||
+                        page.Value == Page.LibraryCollection && playlistCollectionVisible.Value
+                    : null;
+                smoothScrolls[viewer] = new SmoothScroll(viewer, responsiveWheel);
                 viewer.ScrollChanged += CheckPageEnd;
                 viewer.MouseWheel += OnPageWheel;
             }
@@ -219,6 +235,7 @@ internal sealed partial class MainWindow
 
     private void ResetPageScrolling()
     {
+        startupHeader.InvalidateBackdrop();
         trackDetailSectionSkeleton?.SetActive(false);
         likedEditPositions.Clear();
         foreach (var motion in likedItemMotions.Keys) motion.ResetMotion();
@@ -231,8 +248,8 @@ internal sealed partial class MainWindow
 
     private void DisposePageScrolling()
     {
-        shellScroll.ScrollChanged -= ObservePlaylistPointerMotion;
-        playlistHoverTimer?.Dispose();
+        shellScroll.ScrollChanged -= ObserveLibraryPointerMotion;
+        libraryHoverTimer?.Dispose();
         foreach (var motion in likedItemMotions.Keys) motion.ResetMotion();
         Window.FrameRendered -= ObservePageScrolling;
         foreach (var (viewer, motion) in smoothScrolls)

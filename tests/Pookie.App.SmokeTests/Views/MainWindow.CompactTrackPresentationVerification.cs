@@ -15,13 +15,14 @@ internal sealed partial class MainWindow
         var likeX = LikeX(); var right = row.Duration.Bounds.Right; var titleWidth = row.Title.ActualWidth;
         if (Math.Abs(row.Duration.Bounds.X - likeX - 32 - 8) > 1 / Window.DpiScale)
             throw new InvalidOperationException("Resting like is separated from its statistics.");
+        var expectedPlays = $"{123.5:0.#}K";
         foreach (var seconds in new[] { 59, 200, 3341, 6000 })
         {
             BindCompactTrackRow(row, original with { Duration = seconds * 1000, PlaybackCount = 123456 });
             await WaitForLoginFrameAsync();
             if (Math.Abs(LikeX() - likeX) > 1 / Window.DpiScale || Math.Abs(row.Duration.Bounds.Right - right) > 1 / Window.DpiScale ||
                 row.PlayCountLine.Children[0] is not Image { Source: not null, ActualWidth: > 0 } glyph ||
-                glyph.Bounds.Right >= row.Plays.Bounds.X || row.Plays.Text != "123.5K" || row.Plays.Bounds.Y < row.Duration.Bounds.Bottom)
+                glyph.Bounds.Right >= row.Plays.Bounds.X || row.Plays.Text != expectedPlays || row.Plays.Bounds.Y < row.Duration.Bounds.Bottom)
                 throw new InvalidOperationException("Track statistics changed action columns or lost playback counts below the duration.");
         }
         BindCompactTrackRow(row, original);
@@ -53,7 +54,26 @@ internal sealed partial class MainWindow
             previousButton = button;
         }
         VerifyCompactCoverDimming(row);
-        CaptureUiPreview("track-row-hover-actions");
+
+        var next = compactTrackRows.Single(candidate => candidate.CollectionRow && candidate.Track != null &&
+            candidate.SourceIndex == row.SourceIndex + 1 && candidate.Root.FindVisualRoot() == Window);
+        var savedTrack = current;
+        try
+        {
+            current = next.Track;
+            RefreshCompactTrackRow(next);
+            await WaitForLikedLayoutAsync(() => row.HoverFill.Strength > .999 && next.HoverFill.Strength > .999);
+            var gap = next.HoverFill.Bounds.Y - row.HoverFill.Bounds.Bottom;
+            if (Math.Abs(gap - 4) > 1 / Window.DpiScale)
+                throw new InvalidOperationException($"Hovered and active compact tracks have a highlight gap of {gap} instead of 4.");
+            CaptureUiPreview("track-row-hover-actions");
+        }
+        finally
+        {
+            current = savedTrack;
+            RefreshCompactTrackRow(next);
+        }
+
         row.More!.Focus(); MoveActionPointer(new Point(1, 1)); await WaitForLoginFrameAsync();
         if (row.Actions.Strength < .999) throw new InvalidOperationException("Keyboard focus dismissed the row actions.");
         Window.FrameRendered += SampleClose; Window.FocusManager.ClearFocus();

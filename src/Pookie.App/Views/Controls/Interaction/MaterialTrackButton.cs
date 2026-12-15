@@ -41,6 +41,8 @@ internal sealed class MaterialTrackButton : Button
     private bool glassFinish;
     private bool cardGlassFallback;
     internal bool RetainDecorationOnDetach { get; set; }
+    internal SharedGlassSheenRaster? SharedSheen { get; set; }
+    private Action? invalidateSharedSheen;
     private bool lightGlass, listStateLayer;
     internal bool BakeGlyphOpacity { get; set; }
     private readonly GlassSheenRaster sheen = new();
@@ -252,8 +254,14 @@ internal sealed class MaterialTrackButton : Button
         else if (connected)
             DrawBackgroundAndBorder(context, GetSnappedBorderBounds(Bounds), Background, BorderBrush, new Thickness(BorderThickness), ConnectedCorners);
         else base.OnRender(context);
-        if (glassFinish) sheen.Draw(context, GetSnappedBorderBounds(Bounds),
-            connected ? ConnectedCorners : new CornerRadius(CornerRadius), .35, GetDpi() / 96d);
+        if (glassFinish)
+        {
+            var bounds = GetSnappedBorderBounds(Bounds);
+            var corners = connected ? ConnectedCorners : new CornerRadius(CornerRadius);
+            var scale = GetDpi() / 96d;
+            if (shapeClock.IsRunning || SharedSheen?.TryDraw(context, bounds, corners, scale, invalidateSharedSheen ??= InvalidateVisual) != true)
+                sheen.Draw(context, bounds, corners, .35, scale);
+        }
     }
 
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)

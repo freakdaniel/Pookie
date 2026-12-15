@@ -62,7 +62,7 @@ internal sealed class GlassRimRaster : IDisposable
         finally { context.GlobalAlpha = alpha; }
     }
 
-    private static void Fill(Span<byte> pixels, int width, int height, Size size, CornerRadius corners, Rect tile, Color? pigment)
+    internal static void Fill(Span<byte> pixels, int width, int height, Size size, CornerRadius corners, Rect tile, Color? pigment)
     {
         var radius = Math.Min(size.Width, size.Height) / 2;
         corners = new CornerRadius(Math.Clamp(corners.TopLeft, 0, radius), Math.Clamp(corners.TopRight, 0, radius),

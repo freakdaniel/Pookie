@@ -457,6 +457,71 @@ internal sealed partial class MainWindow
             if (clear != Color.FromRgb(235, 20, 20) || red.R < red.B + 20 || blue.B < blue.R + 20)
                 throw new InvalidOperationException($"The header painted its gap or lost the live card pixels: gap={clear}, red={red}, blue={blue}.");
 
+            var savedPage = page.Value;
+            var savedOffset = shellScroll.VerticalOffset;
+            var savedPreparing = audioPreparing;
+            try
+            {
+                audioPreparing = true;
+                RouteSearchTestWheel(shellScroll.Bounds.Center, -2);
+                await WaitForLikedLayoutAsync(TrackScrollInMotion);
+                versions = cards.Select(card => card.PopupBackdropPaintVersion).ToArray();
+                fixture.Ink = Color.FromRgb(235, 20, 20); fixture.InvalidateVisual();
+                await WaitForLoginFrameAsync();
+                var scrollingRed = Read(inside);
+                if (scrollingRed.R < scrollingRed.B + 20 || cards.Where((card, index) => card.PopupBackdropPaintVersion <= versions[index]).Any())
+                    throw new InvalidOperationException("Header glass reused a previous scene while playback was preparing during scroll.");
+
+                // The window switches back to its retained target on the next
+                // paint. Dirty only a player control, leaving the header alone.
+                // A stale surface would now bring the old blue header back.
+                var display = XOpenDisplay(0);
+                if (display == 0) throw new InvalidOperationException("No display for the header pixel check.");
+                try
+                {
+                    CheckRedHeader();
+                    smoothScrolls[shellScroll].Stop();
+                    var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void OnFrame() => presented.TrySetResult();
+                    WindowPresentation.FramePresented(Window) += OnFrame;
+                    try
+                    {
+                        playerPlayButton.InvalidateVisual();
+                        await presented.Task.WaitAsync(TimeSpan.FromSeconds(4), lifetime.Token);
+                    }
+                    finally { WindowPresentation.FramePresented(Window) -= OnFrame; }
+                    CheckRedHeader();
+
+                    void CheckRedHeader()
+                    {
+                        foreach (var card in cards)
+                        {
+                            var pixel = ReadNativeChatVideoPixel(display, new Point(card.Bounds.Center.X, card.Bounds.Y + 7));
+                            if ((pixel >> 16) < (pixel & 255) + 15)
+                                throw new InvalidOperationException($"Header showed a stale window pixel after scroll: {pixel:X6}.");
+                        }
+                    }
+                }
+                finally { XCloseDisplay(display); }
+
+                fixture.Ink = Color.FromRgb(20, 20, 235); fixture.InvalidateVisual();
+                page.Value = Page.Track;
+                if (HeaderBackdrop(startupHeader).Ready)
+                    throw new InvalidOperationException("Navigation did not retire the previous header backdrop.");
+                await WaitForLoginFrameAsync();
+                var navigatedBlue = Read(inside);
+                if (navigatedBlue.B < navigatedBlue.R + 20)
+                    throw new InvalidOperationException("Header glass painted pixels from the page just left.");
+            }
+            finally
+            {
+                audioPreparing = savedPreparing;
+                smoothScrolls[shellScroll].Stop();
+                page.Value = savedPage;
+                shellScroll.SetScrollOffsets(0, savedOffset);
+            }
+            Console.WriteLine("HEADER_GLASS_SCROLL_NAV_OK: current-frame glass during playback scroll and across navigation");
+
             startupHeader.Opacity = 0;
             await WaitForLoginFrameAsync();
             versions = cards.Select(card => card.PopupBackdropPaintVersion).ToArray();
