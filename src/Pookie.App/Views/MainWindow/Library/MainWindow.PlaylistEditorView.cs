@@ -85,8 +85,8 @@ internal sealed partial class MainWindow
         playlistEditArtworkButton = playlistEditArtworkOverlay.PlaybackButton!.Hint(UiText.Get("playlist.actions.changeArtwork"));
         playlistEditCover = new Border().Width(128).Height(128).CornerRadius(18).BorderThickness(0).ClipToBounds().Child(
             ArtworkLayer(playlistEditArtwork).Children(playlistEditArtworkOverlay));
-        playlistEditCover.MouseEnter += () => playlistEditArtworkOverlay.SetHovered(true);
-        playlistEditCover.MouseLeave += () => playlistEditArtworkOverlay.SetHovered(false);
+        playlistEditCover.MouseEnter += _ => playlistEditArtworkOverlay.SetHovered(true);
+        playlistEditCover.MouseLeave += _ => playlistEditArtworkOverlay.SetHovered(false);
         var basic = new StackPanel().Vertical().Margin(24, 0, 24, 24).Children(
             new Grid().Columns("128,*").Spacing(16).Children(playlistEditCover.Top(), PlaylistEditGroup(
                 PlaylistEditRow(UiText.Get("common.title"), playlistEditName, compact: true),

@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
 
     private FrameworkElement LyricsPanel()
     {
-        lyricsList = new ItemsControl().ItemHeight(84).VariableHeightPresenter().Background(Color.Transparent)
+        lyricsList = new ItemsControl().ItemsLayout(new RowsLayout()).Background(Color.Transparent)
             .BorderThickness(0).Padding(0).ItemPadding(new Thickness(0));
         lyricsList.ItemsSource = lyricsItems.View;
         lyricsList.ItemTemplate = new DelegateTemplate<LyricsDisplayRow>(context =>
@@ -82,8 +82,8 @@ internal sealed partial class MainWindow
             Button button = null!;
             button = new Button().Background(Color.Transparent).BorderThickness(0).Padding(12, 18).Content(content)
                 .OnClick(() => { if (lyricsRows[button].Row is { Index: >= 0 } row) SeekLyricsLine(row.Index); })
-                .OnMouseEnter(() => { lyricsRows[button].Hovered = true; RefreshLyricsRow(lyricsRows[button]); })
-                .OnMouseLeave(() => { lyricsRows[button].Hovered = lyricsRows[button].Pressed = false; RefreshLyricsRow(lyricsRows[button]); });
+                .OnMouseEnter(_ => { lyricsRows[button].Hovered = true; RefreshLyricsRow(lyricsRows[button]); })
+                .OnMouseLeave(_ => { lyricsRows[button].Hovered = lyricsRows[button].Pressed = false; RefreshLyricsRow(lyricsRows[button]); });
             button.MouseDown += args => { if (args.Button == MouseButton.Left) { lyricsRows[button].Pressed = true; RefreshLyricsRow(lyricsRows[button]); } };
             button.MouseUp += _ => { lyricsRows[button].Pressed = false; RefreshLyricsRow(lyricsRows[button]); };
             // Fade the ink, not a composited subtree. On MewVG an Opacity group

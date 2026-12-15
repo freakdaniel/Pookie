@@ -1,5 +1,4 @@
 <Project>
-  <Import Project="$(MSBuildThisFileDirectory)tools/mewui-source/MewUiSource.targets" />
   <Import Project="$(MSBuildThisFileDirectory)tools/mewui-patch/MewUiPatch.targets" />
   <Import Project="$(MSBuildThisFileDirectory)tools/libvlc-linux/LibVlcLinux.targets" />
   <!-- WebView2's SDK adds WPF and WinForms references to every .NET consumer.

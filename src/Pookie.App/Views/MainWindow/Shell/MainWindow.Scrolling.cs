@@ -6,17 +6,6 @@ namespace Pookie.App;
 internal sealed partial class MainWindow
 {
     private readonly Dictionary<ScrollViewer, SmoothScroll> smoothScrolls = [];
-    private bool presentNewPage;
-
-    private bool PresentScrollingPage()
-    {
-        if (!workspace.IsVisible || expandedHost.IsVisible || TrackDialogVisible) return false;
-        // The first paint after navigation already replaces the viewport.
-        // Realize its resources on the same target used by wheel frames.
-        if (!presentNewPage) return TrackScrollInMotion();
-        presentNewPage = false;
-        return true;
-    }
 
     private readonly ObservableValue<bool> paginationLoading = new(false);
     private string? failedPageCursor;
@@ -39,7 +28,12 @@ internal sealed partial class MainWindow
     {
         if (!pageItems.TryGetValue(control, out var source))
         {
+            if (control is not ItemsControl grid || grid.ItemTemplate is not { } template)
+                throw new InvalidOperationException("Set an item template before enabling pagination.");
             source = new PaginationItems(style, PageItemKey, equal); pageItems[control] = source;
+            grid.ItemTemplate = new PaginationTemplate(template, CreateSkeleton);
+            grid.ItemsSource = source.View;
+
             LibrarySkeleton CreateSkeleton()
             {
                 var skeleton = new LibrarySkeleton();
@@ -47,10 +41,6 @@ internal sealed partial class MainWindow
                 pageSkeletons.Add((skeleton, source));
                 return skeleton;
             }
-            if (control is ItemsControl grid)
-            { grid.ItemTemplate = new PaginationTemplate(grid.ItemTemplate, CreateSkeleton); grid.ItemsSource = source.View; }
-            else if (control is ListBox listBox)
-            { listBox.ItemTemplate = new PaginationTemplate(listBox.ItemTemplate, CreateSkeleton); listBox.ItemsSource = source.View; }
         }
         source.Style = style;
         source.SetData(items.Cast<object>());

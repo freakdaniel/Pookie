@@ -6,9 +6,10 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    private async Task VerifyOverlayFrameBudgetAsync(LibraryItem playlist, SoundCloudTrack track)
+    private async Task VerifyOverlayFrameBudgetAsync(LibraryItem playlist, SoundCloudTrack track, bool livePlayback = false)
     {
-        await OpenLibraryItemAsync(playlist);
+        if (!livePlayback) await OpenLibraryItemAsync(playlist);
+        var startPosition = progress.Value;
         await WaitForLikedLayoutAsync(() => collectionShare.ActualWidth > 0 &&
             compactTrackRows.Any(row => row.CollectionRow && row.Track?.Id == track.Id && row.Root.ActualWidth > 200));
         await Task.Delay(300, lifetime.Token);
@@ -17,8 +18,18 @@ internal sealed partial class MainWindow
         await MeasureShareAsync("playlist-header", () => RouteWaveformClick(SettingsCenter(collectionShare)), trackExpected: false);
         await MeasurePickerAsync("playlist-row", collectionRow);
 
-        SetQueue(track);
-        PresentPlayerTrack(track, ++playGeneration, prepareAudio: false);
+        if (livePlayback)
+        {
+            await OpenTrackPageAsync(track);
+            await WaitForLikedLayoutAsync(() => trackDetailState?.Track.Id == track.Id && shellPageScroll.IsReady);
+            await MeasureShareAsync("track", () => ShareTrack(track));
+            await MeasurePickerDialogAsync("track", () => Run(() => OpenPlaylistPickerAsync(track)));
+        }
+        else
+        {
+            SetQueue(track);
+            PresentPlayerTrack(track, ++playGeneration, prepareAudio: false);
+        }
         SetExpandedPlayer(true);
         await WaitForLikedLayoutAsync(() => expandedHost.IsVisible && !expandedAnimation.IsRunning);
         var transport = (UIElement)((Grid)expandedCover.Child!).Children[1];
@@ -31,6 +42,8 @@ internal sealed partial class MainWindow
         await MeasurePickerAsync("expanded-queue", expandedQueueRows.Values.First(VisibleCurrentRow));
         if (!expandedHost.IsVisible || current?.Id != track.Id)
             throw new InvalidOperationException("A dialog dismissed the expanded player or replaced its track.");
+        if (livePlayback && progress.Value <= startPosition)
+            throw new InvalidOperationException("Playback did not advance across overlays.");
         Console.WriteLine("OVERLAY_CONTEXTS_OK: both shared overlays, playlist and expanded player entry points");
 
         bool VisibleCurrentRow(CompactTrackRow row) => row.Track?.Id == track.Id && row.Root.IsVisible &&
@@ -53,7 +66,12 @@ internal sealed partial class MainWindow
             var menu = PopupAppearance.MenuFor(row.Root);
             await WaitForLikedLayoutAsync(() => menu.IsOpen && menu.Reveal == 1);
             var add = menu.Buttons.Single(button => button.Command?.Id == "pookie.queue.playlist");
-            await MeasureAsync($"{source}/picker-open", () => RouteWaveformClick(SettingsCenter(add)),
+            await MeasurePickerDialogAsync(source, () => RouteWaveformClick(SettingsCenter(add)));
+        }
+
+        async Task MeasurePickerDialogAsync(string source, Action open)
+        {
+            await MeasureAsync($"{source}/picker-open", open,
                 () => playlistDialog.IsOpen && !playlistDialog.Running && !playlistDialogContent.Animating &&
                     !playlistDialogContent.Resizing && !playlistPickerLoading.Skeleton.IsVisible);
             if (playlistPickerTarget?.Id != track.Id) throw new InvalidOperationException("Picker opened for the wrong track.");
@@ -83,6 +101,8 @@ internal sealed partial class MainWindow
                 await settled.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
             }
             finally { WindowPresentation.FramePresented(Window) -= Presented; }
+            if (livePlayback && (!audioReady || !isPlaying.Value || current?.Id != track.Id))
+                throw new InvalidOperationException($"Playback interrupted during {name}.");
             if (intervals.Count < 3) throw new InvalidOperationException($"{name} skipped its animated frames.");
             var first = intervals[0];
             intervals.Sort();

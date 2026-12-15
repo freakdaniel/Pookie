@@ -46,23 +46,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang zlib1g-dev libgtk-3-0 libwebkit2gtk-4.1-0 libgl1-mesa-dri libglx-mesa0 xvfb dbus-x11
-      - name: Restore pinned MewUI packages
-        # The source revision and bootstrap implementation determine the feed.
-        # Cache only our small local packages, not the system or toolchain.
-        id: mewui-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: artifacts/mewui-source/packages
-          key: mewui-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/mewui-source/*') }}
-      - name: Prepare pinned MewUI packages
-        shell: pwsh
-        run: ./tools/mewui-source/build.ps1
-      - name: Cache prepared MewUI packages
-        if: steps.mewui-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: artifacts/mewui-source/packages
-          key: ${{ steps.mewui-cache.outputs.cache-primary-key }}
       - name: Enable Media Foundation for Windows native checks
         if: runner.os == 'Windows'
         shell: pwsh

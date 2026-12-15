@@ -18,7 +18,7 @@ internal sealed partial class MainWindow
     private ItemsControl CreateLikedList()
     {
         var result = new ItemsControl().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
-            .ItemHeight(TrackRowLayout.Stride).FixedHeightPresenter().Background(Color.Transparent).BorderThickness(0).Padding(0)
+            .ItemsLayout(new RowsLayout { ItemHeight = TrackRowLayout.Stride }).Background(Color.Transparent).BorderThickness(0).Padding(0)
             .ItemPadding(new Thickness(0, 0, 0, TrackRowLayout.Gap));
         result.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
         {
@@ -82,7 +82,9 @@ internal sealed partial class MainWindow
     private void RefreshPlaybackPosition(double seconds)
     {
         likedPlaybackPosition = seconds;
-        if (current == null) return;
+        // A waveform tick would invalidate the entire cached page under the
+        // modal. Keep the clock live and catch up as the last dialog closes.
+        if (current == null || contentSurface.CacheMode is BitmapCache && TrackDialogVisible) return;
         foreach (var row in likedRows.Values)
             if (row.Track?.Id == current.Id) row.RefreshPosition(LibraryRowSelected(row), seconds);
         foreach (var (_, view) in chatMusicViews)

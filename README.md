@@ -39,7 +39,7 @@ Choose a package from the [Releases page](https://github.com/freakdaniel/Pookie/
 
 ## Build from source
 
-Pookie is written in C# with .NET 10 and MewUI. Install Git and the .NET 10 SDK. The first restore fetches the pinned MewUI revision and builds its packages locally
+Pookie is written in C# with .NET 10 and MewUI. Install Git and the .NET 10 SDK. Restore downloads MewUI 0.23.0 from NuGet. The build [patches private copies](tools/mewui-patch/README.md) of the assemblies used by Pookie.
 
 ```sh
 git clone https://github.com/freakdaniel/Pookie.git

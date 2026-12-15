@@ -98,7 +98,7 @@ internal sealed partial class MainWindow
         chatVideoControls = new Border().Background(Color.FromArgb(235, 8, 8, 8)).BorderThickness(0).CornerRadius(12).Padding(12, 6)
             .Child(new Grid().Columns("*").Rows("40,20").Spacing(2).Children(top, timeline.Row(1)));
         chatVideoControls.Transitions = [Transition.Create(UIElement.OpacityProperty, 180, Easing.CubicBezier(.2, 0, 0, 1))];
-        chatVideoControls.MouseEnter += RevealChatVideoControls;
+        chatVideoControls.MouseEnter += _ => RevealChatVideoControls();
         chatVideoControls.MouseMove += _ => RevealChatVideoControls();
         chatVideoSpeedValue = new TextBlock().Text("1×").FontSize(12).SemiBold().CenterVertical();
         chatVideoSpeedSlider = ThinSlider().Minimum(.25).Maximum(2).Value(1).CenterVertical();

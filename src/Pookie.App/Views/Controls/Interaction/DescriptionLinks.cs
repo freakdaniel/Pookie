@@ -45,7 +45,7 @@ internal sealed class DescriptionLinks : IDisposable
         this.editor = editor; this.showIcons = showIcons; OpenLink = open;
         editor.Links = this;
         editor.TextChanged += Changed;
-        editor.MouseMove += Move; editor.MouseLeave += Leave;
+        editor.MouseMove += Move; editor.MouseLeave += OnPointerLeave;
         editor.MouseDown += Down; editor.MouseUp += Up;
         motion.TickCallback = progress =>
         {
@@ -149,7 +149,7 @@ internal sealed class DescriptionLinks : IDisposable
         var hit = args.LeftButton ? null : Hit(point);
         editor.Cursor = hit != null ? CursorType.Hand : CursorType.IBeam; Hover(hit);
     }
-    private void Leave() { Hover(null); editor.Cursor = CursorType.IBeam; }
+    private void OnPointerLeave(MouseEventArgs e) { Hover(null); editor.Cursor = CursorType.IBeam; }
     private void Down(MouseEventArgs args)
     {
         pressed = null;
@@ -171,7 +171,7 @@ internal sealed class DescriptionLinks : IDisposable
     {
         loading?.Cancel(); loading?.Dispose(); loading = null; motion.Stop();
         foreach (var icon in icons.Values) icon.Dispose(); icons.Clear();
-        editor.TextChanged -= Changed; editor.MouseMove -= Move; editor.MouseLeave -= Leave;
+        editor.TextChanged -= Changed; editor.MouseMove -= Move; editor.MouseLeave -= OnPointerLeave;
         editor.MouseDown -= Down; editor.MouseUp -= Up;
         editor.Links = null; editor.RefreshLayout();
     }

@@ -57,6 +57,7 @@ internal sealed partial class MainWindow
                 new StackPanel().Vertical().Spacing(5).CenterVertical().Column(1).Children(
                     new TextBlock().Text(title).FontSize(18).Bold(), subtitle), previews.Column(2));
             var card = TrackButtons.Action(content, open, TrackButtons.Tonal, 88).CornerRadius(16).Padding(12);
+            if (OperatingSystem.IsLinux()) card.CacheMode = new BitmapCache();
             ((MaterialTrackButton)card).Palette(TrackButtons.TonalSurface, TrackButtons.OnSurface);
             content.HorizontalAlignment = HorizontalAlignment.Stretch;
             return card;

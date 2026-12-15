@@ -234,6 +234,13 @@ same-frame backdrop updates with clear gaps between cards, square scroll viewpor
 one-to-one page scrolling with virtualized lists, the final item, responsive bounds,
 and back navigation with scroll restoration. The native scrollbar's track and hit
 area start below the glass header; native thumb dragging covers both ends of the range.
+On X11 the fixture samples native pixels in the gap and inside the navigation
+card on consecutive presented wheel frames, including a direction reversal
+and a player-only repaint. These synchronous reads are separate from timing.
+On Xvfb with Mesa 26.2.4 llvmpipe, use `LP_PERF=no_rast_linear` for this
+process if solid fills disappear in 64-pixel blocks before the glass pass.
+The same pixel assertions apply. Keep hardware timing runs free of software
+rasterizer overrides.
 It also runs the search/overview wheel,
 grouped-pagination anchor and continuous-scroll checks. Set `POOKIE_UI_PREVIEW` to
 capture the resting and scrolled chrome at desktop sizes.
@@ -720,6 +727,11 @@ for individual render times. A worker posts one outstanding dispatcher sample
 at a time. The probe logs slow render frames and dispatcher waits separately,
 with stage and UTC timestamps for matching them to a runtime trace.
 
+By default the track probe uses a temporary browser profile. With the normal
+app closed, `POOKIE_LIVE_BROWSER_PROFILE=1` uses Pookie's exclusive browser
+profile lease so SoundCloud can refresh a saved session. The probe still uses
+temporary app data and disables playback history.
+
 On Linux, `POOKIE_LIVE_PLAYLIST_WHEEL=1 --track-page-live-ui-probe` uses a virtual
 mouse through `/dev/uinput` to deliver full wheel notches through the compositor
 to an authenticated playlist. It measures the first changed frame, the first
@@ -735,12 +747,23 @@ personalized mix and send native wheel packets from a worker as soon as the
 tracks become scrollable. It measures the first and second passes separately.
 `POOKIE_LIVE_MIX_INDEX` selects a mix, `POOKIE_LIVE_MIX_MAXIMIZED=1` maximizes the
 window, and `POOKIE_LIVE_MIX_HOME=1` loads the Home shelf and restores the paused
-player snapshot from the saved configuration.
+player snapshot from the saved configuration. Set `POOKIE_LIVE_PLAYLIST_PLAYING=1`
+to start playback before the first mix sweep.
 
 `POOKIE_LIVE_PLAYBACK_WHEEL=1 --track-page-live-ui-probe` maximizes the Linux window
 and sends hardware-style wheel notches from a worker before and during first
 playback, with playback active in all three playlist views, and on the playing
 track's hero and comments. Audio is muted and playback history is disabled.
+The startup sweep can continue for up to 15 extra seconds while the stream
+loads. It must include moving frames from both loading and playback.
+
+On a dedicated X11 server, set `POOKIE_LIVE_XTEST_DISPLAY` to that server's
+exact `DISPLAY` value to send XTEST wheel button events on that display.
+The test then requests a 1536 × 795 DIP window, including on servers
+without a window manager. It never opens `/dev/uinput` in this mode.
+Use a private display with pointer focus and XTEST enabled. Keep measurements
+with driver overrides separate from normal desktop presentation timings.
+
 Add `POOKIE_LIVE_MAIN_WHEEL=1` for the Home and Library overviews or
 `POOKIE_LIVE_PROFILE_WHEEL=1` for the signed-in user's profile. The profile
 probe measures the header and, when there is enough content, a separate
@@ -752,6 +775,21 @@ and a continuous sweep. Gaps are measured between presentations with distinct
 scroll offsets so a player-only repaint cannot hide a missed scroll update.
 `POOKIE_LIVE_PLAYBACK_WHEEL_PAUSE_CONTROL=1` repeats the track-page, profile or overview
 sweeps paused.
+
+For an isolated X11 visual check, combine `POOKIE_LIVE_SCROLL_PIXELS=1` with
+`POOKIE_LIVE_PLAYBACK_WHEEL=1`. By default this routes 20 wheel notches inside
+MewUI without moving the system pointer. With `POOKIE_LIVE_XTEST_DISPLAY`
+it uses the private server’s XTEST events instead. It samples the native header,
+transport and page pixels on each presentation in three playlist layouts and
+on the playing track page. It checks playback advancement, distance and
+reverse motion. Pixel readback is synchronous, so use the separate native
+wheel probe for timing.
+
+Add `POOKIE_LIVE_OVERLAYS=1` to the live playback command to measure Share
+and Add to Playlist during playback from a playlist, track page and expanded
+player. The probe opens and closes the message and creation forms without
+sending a message or saving a playlist. It checks the current track and
+playback progress. Each interval includes presentation time.
 `POOKIE_PERF_CAPTURE` correlates presentation intervals with the render work
 and layout of the same frame.
 

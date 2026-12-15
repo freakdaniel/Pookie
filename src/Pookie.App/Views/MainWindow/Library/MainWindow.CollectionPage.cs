@@ -49,7 +49,7 @@ internal sealed partial class MainWindow
     private SoundCloudUser? CollectionAuthor => displayedCollection?.Playlist?.User;
     private ItemsControl CollectionTrackView => collectionMode.Value switch { TrackViewMode.Waveform => collectionTrackWaves, TrackViewMode.List => collectionTrackList, _ => collectionTrackCards };
     private ScrollViewer? CollectionScroll => (playlistCollectionVisible.Value ? CollectionTrackView : collectionGrid).FindVisualChild<ScrollViewer>() as ScrollViewer;
-    private bool LibraryHoverViewsVisible => workspace.IsVisible && (OperatingSystem.IsLinux() && page.Value == Page.UserProfile ||
+    private bool LibraryHoverViewsVisible => workspace.IsVisible && (OperatingSystem.IsLinux() && page.Value is Page.UserProfile or Page.Home ||
         page.Value == Page.LibraryTracks && likesMode.Value != TrackViewMode.Waveform ||
         page.Value == Page.LibraryCollection && playlistCollectionVisible.Value &&
         (collectionMode.Value == TrackViewMode.List || OperatingSystem.IsLinux()));
@@ -59,7 +59,7 @@ internal sealed partial class MainWindow
     private bool LibraryPointerPaused => libraryHoverSuspended || TrackDialogVisible;
 
     private bool UsesCompactHoverPause(CompactTrackRow row) => row.CollectionRow || likedCompactList.IsAncestorOf(row.Root) ||
-        OperatingSystem.IsLinux() && userOverview.IsAncestorOf(row.Root);
+        OperatingSystem.IsLinux() && (userOverview.IsAncestorOf(row.Root) || homeChartColumns.IsAncestorOf(row.Root));
 
     private void ObserveLibraryPointerMotion()
     {
@@ -239,10 +239,12 @@ internal sealed partial class MainWindow
             new Grid().Columns("*").Rows("*").Children(collectionTrackList, collectionTrackCards, collectionTrackWaves, collectionEmpty));
     }
 
+    private const double CollectionTrackHeight = 64;
+
     private ItemsControl CreateCollectionTrackList()
     {
         var result = new ItemsControl().Items(Array.Empty<CollectionTrackEntry>(), entry => entry.Track.Title)
-            .ItemHeight(64).FixedHeightPresenter().Background(Color.Transparent).BorderThickness(0).Padding(0)
+            .ItemsLayout(new RowsLayout { ItemHeight = CollectionTrackHeight }).Background(Color.Transparent).BorderThickness(0).Padding(0)
             .ItemPadding(new Thickness(0));
         result.ItemTemplate = new DelegateTemplate<CollectionTrackEntry>(context =>
         {
@@ -310,7 +312,7 @@ internal sealed partial class MainWindow
         var toggleHeight = collectionDescriptionToggle.IsVisible ? collectionDescriptionToggle.Height + collectionDescriptionHost.Spacing : 0;
         var spaceBelow = panel.Bounds.Bottom - collectionDescriptionScroll.Bounds.Y;
         // Keep two compact track rows visible below the filter when the description opens.
-        var reserved = toggleHeight + 2 * panel.Spacing + collectionTools.ActualHeight + 2 * collectionTrackList.ItemHeight;
+        var reserved = toggleHeight + 2 * panel.Spacing + collectionTools.ActualHeight + 2 * CollectionTrackHeight;
         collectionDescriptionScroll.MaxHeight = Math.Clamp(spaceBelow - reserved, 48, 180);
     }
 

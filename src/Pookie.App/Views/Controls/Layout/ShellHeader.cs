@@ -34,7 +34,10 @@ internal sealed class ShellHeader : Grid
         // The three cards look through the same scene. Sample and blur that
         // strip once, then refract each card at its own screen coordinates.
         glass = new LiveGlassBackdrop(this, (context, _) => page().Render(context), tint: GlassTint,
-            captureArea: GlassBounds, maximumSampleSide: 2048, sampleDensity: OperatingSystem.IsWindows() ? .375 : .5,
+            // Bound the 20 DIP blur on wide HiDPI windows. The card outline,
+            // reflection, text and icons still use the full device scale.
+            captureArea: GlassBounds, maximumSampleSide: OperatingSystem.IsLinux() ? 1024 : 2048,
+            sampleDensity: OperatingSystem.IsWindows() ? .375 : .5,
             reuseStrip: OperatingSystem.IsWindows(), deferResizeCapture: deferResizeCapture, paceCapture: paceCapture,
             sourceVersion: pageSampleVersion);
         HistoryCard.UseLiveBackdrop(glass);
@@ -87,7 +90,7 @@ internal sealed class ShellHeader : Grid
     }
 
     private static GlassCard Card(FrameworkElement content, double leftInset, double rightInset) =>
-        new GlassCard { HoverEnabled = false }.Height(CardHeight).CornerRadius(CardHeight / 2)
+        new GlassCard { HoverEnabled = false, CacheShadow = OperatingSystem.IsLinux() }.Height(CardHeight).CornerRadius(CardHeight / 2)
             .Padding(leftInset, 0, rightInset, 0).CenterVertical().Child(content);
 
     internal static Rect StateLayerBounds(FrameworkElement control, double dpiScale)

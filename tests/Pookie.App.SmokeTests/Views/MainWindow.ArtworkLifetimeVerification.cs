@@ -60,7 +60,7 @@ internal sealed partial class MainWindow
     {
         using var grid = CreateCollectionGrid(preview: false);
         using var context = new TemplateContext();
-        using var card = grid.ItemTemplate.Build(context);
+        using var card = grid.ItemTemplate!.Build(context);
         var row = CreateCompactTrackRow();
         var sources = ReleaseRecycledArtwork(grid.ItemTemplate, card, context, row);
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();

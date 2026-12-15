@@ -25,6 +25,9 @@ internal sealed partial class MainWindow
         var stage = new Grid().Columns("*").Rows("Auto").Children(
             homeMixCarousel.Top().Margin(0, 2, 0, 0),
             new TextBlock().Text(UiText.Get("home.mixesForYou")).FontSize(26).Bold().CenterHorizontal().Top().IsHitTestVisible(false));
+        // Composite the projected covers together when the page moves.
+        // Changes to the carousel pose or artwork invalidate the stage.
+        if (OperatingSystem.IsLinux()) stage.CacheMode = new BitmapCache();
         return homeMixSection = new StackPanel().Vertical().Spacing(5).Children(
             stage, captionViewport, homeMixStatus).IsVisible(false);
     }

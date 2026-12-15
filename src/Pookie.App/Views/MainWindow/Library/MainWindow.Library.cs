@@ -55,7 +55,7 @@ internal sealed partial class MainWindow
         return new Button().Background(Color.Transparent).BorderThickness(0).Padding(0).Height(fontSize + 12).Left()
             .Content(new StackPanel().Horizontal().Spacing(8).Children(
                 new TextBlock().Text(title).FontSize(fontSize).Bold().CenterVertical(), arrow.CenterVertical()))
-            .OnMouseEnter(() => hover.Value = true).OnMouseLeave(() => hover.Value = false).OnClick(click);
+            .OnMouseEnter(_ => hover.Value = true).OnMouseLeave(_ => hover.Value = false).OnClick(click);
     }
 
     private FrameworkElement OverviewSection(string title, string source, Page target)
@@ -100,7 +100,7 @@ internal sealed partial class MainWindow
     {
         var grid = new ItemsControl().Items(Array.Empty<LibraryItem>(), item => item.Title)
             .Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0, 0, 24, 0))
-            .WrapPresenter(likedArtworkSize + 24, CollectionRowHeight(compactRows));
+            .ItemsLayout(new WrapLayout { ItemWidth = likedArtworkSize + 24, ItemHeight = CollectionRowHeight(compactRows) });
         collectionGrids.Add((grid, preview, compactRows));
         if (preview) SetCollectionPreviewHeight(grid, compactRows);
         grid.ItemTemplate = new DelegateTemplate<LibraryItem>(context =>

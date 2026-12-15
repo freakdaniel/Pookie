@@ -34,8 +34,8 @@ internal sealed partial class MainWindow
             .Content(new StackPanel().Vertical().Spacing(9).Children(label, underline).IsHitTestVisible(false))
             .OnClick(() => { if (!Active(selected.Value)) action(); });
         void RefreshInk() => label.Foreground = Active(selected.Value) || button.IsMouseOver ? Color.White : Muted;
-        button.MouseEnter += RefreshInk;
-        button.MouseLeave += RefreshInk;
+        button.MouseEnter += _ => RefreshInk();
+        button.MouseLeave += _ => RefreshInk();
         var hoverTransition = label.Transitions;
         selected.Changed += () =>
         {

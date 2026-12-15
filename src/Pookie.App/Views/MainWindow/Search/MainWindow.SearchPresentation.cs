@@ -135,8 +135,8 @@ internal sealed partial class MainWindow
             if (item.Track is { } track) Run(() => OpenTrackPageAsync(track));
             else Run(() => OpenLibraryItemAsync(item));
         };
-        button.MouseEnter += () => hover.Opacity = 1;
-        button.MouseLeave += () => hover.Opacity = 0;
+        button.MouseEnter += _ => hover.Opacity = 1;
+        button.MouseLeave += _ => hover.Opacity = 0;
         return hero;
     }
 

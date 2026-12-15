@@ -67,8 +67,8 @@ internal sealed class AvatarGroup : Panel, IVisualTreeHost
             Content = button;
             Padding = new Thickness(0); BorderThickness = 0; CornerRadius = 0;
             Background = Color.Transparent;
-            button.MouseEnter += Refresh;
-            button.MouseLeave += Refresh;
+            button.MouseEnter += _ => Refresh();
+            button.MouseLeave += _ => Refresh();
             button.GotFocus += Refresh;
             button.LostFocus += Refresh;
             button.MouseDown += args => { if (args.Button == MouseButton.Left) { pressed = true; Refresh(); } };

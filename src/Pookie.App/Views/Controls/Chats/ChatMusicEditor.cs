@@ -20,7 +20,7 @@ internal sealed class ChatMusicEditor : ITextElementGenerator, IDisposable
     {
         this.editor = editor; this.open = open;
         editor.Extensions.ElementGenerators.Add(this);
-        editor.MouseMove += Move; editor.MouseLeave += Leave; editor.MouseDown += Click; editor.KeyDown += KeyDown;
+        editor.MouseMove += Move; editor.MouseLeave += OnPointerLeave; editor.MouseDown += Click; editor.KeyDown += KeyDown;
         editor.TextInput += TextInput; editor.TextCompositionStart += CompositionStart;
         editor.SizeChanged += Resize;
     }
@@ -60,7 +60,7 @@ internal sealed class ChatMusicEditor : ITextElementGenerator, IDisposable
     private void Move(MouseEventArgs args) => editor.Cursor = Hit(WindowPoint(args)) != null ? CursorType.Hand : CursorType.IBeam;
     private Point WindowPoint(MouseEventArgs args)
     { var point = args.GetPosition(editor); return new(editor.Bounds.X + point.X, editor.Bounds.Y + point.Y); }
-    private void Leave() => editor.Cursor = CursorType.IBeam;
+    private void OnPointerLeave(MouseEventArgs e) => editor.Cursor = CursorType.IBeam;
     private void Click(MouseEventArgs args)
     {
         if (args.Button != MouseButton.Left || args.Modifiers.HasFlag(ModifierKeys.Shift) || Hit(WindowPoint(args)) is not { } span) return;
@@ -151,7 +151,7 @@ internal sealed class ChatMusicEditor : ITextElementGenerator, IDisposable
     public void Dispose()
     {
         editor.Extensions.ElementGenerators.Remove(this);
-        editor.MouseMove -= Move; editor.MouseLeave -= Leave; editor.MouseDown -= Click; editor.KeyDown -= KeyDown; editor.SizeChanged -= Resize;
+        editor.MouseMove -= Move; editor.MouseLeave -= OnPointerLeave; editor.MouseDown -= Click; editor.KeyDown -= KeyDown; editor.SizeChanged -= Resize;
         editor.TextInput -= TextInput; editor.TextCompositionStart -= CompositionStart;
         foreach (var span in spans) span.Chip.Dispose(); spans.Clear();
     }

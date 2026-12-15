@@ -14,8 +14,7 @@ internal static class AppHost
         KlipyClient.LoadDevelopmentApiKey();
         MetalStorageCompatibility.Install();
         // Intel's Windows OpenGL presentation can stop updating after a driver
-        // reset while input/audio remain alive. Use the native Windows backend;
-        // app-owned bounded blur does not depend on its image-filter pipeline.
+        // reset while input/audio remain alive. Use Direct2D for Windows.
 #if POOKIE_LINUX
         X11Platform.Register(); MewVGX11Backend.Register();
 #elif POOKIE_WINDOWS

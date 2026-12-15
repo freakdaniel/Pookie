@@ -1,27 +1,26 @@
 # MewUI private application extension
 
-Pookie builds MewUI from commit `2f6943d61a85239bf7f8f35bea24aaabdc3a56b3`.
-The package bootstrap is in [`../mewui-source`](../mewui-source/Program.cs).
-Normal `dotnet restore`, `build` and `run` commands prepare the pinned local
-packages automatically on the first restore, using .NET 10 and Git. Subsequent
-restores reuse them. The cache stamp fingerprints all bootstrap/packing inputs
-and records each local package's SHA512. Changing packing policy invalidates the
-feed even when the upstream revision stays unchanged. Under the bootstrap lock,
-only stale extracted copies of the exact private package IDs/version are removed
-from NuGet's configured global package directory, so restore cannot select an
-older same-version assembly. Concurrent restores serialize package preparation through
-a lock in the source cache. The PowerShell entry point used by CI invokes the
-same bootstrap.
+Pookie restores the official MewUI 0.23.0 packages from NuGet. The patcher
+verifies the package assembly version and source revision before rewriting
+private build outputs. No source checkout or local package feed is needed.
+
+The public ShaderFilter API runs a shared two-input glass filter for live
+backdrops. A single capture supplies the sharp and blurred inputs for all
+three header cards. The card bounds are transformed into capture pixels
+on every geometry change. Scratch textures belong to the capture and are
+released with it. Unsupported renderers retain the blur and tint fallback.
+The Linux renderer bounds the header capture to 1024 pixels on its long
+side. The clip, glyphs and rim remain at native resolution. A GL scope
+restores the parent framebuffer, viewport, clip, program and texture state
+after the filter graph finishes inside a frame.
 
 The upstream X11 offscreen frame session now drains `TextCache.ReleasePendingDeletes()`.
 Linux builds patch the X11 invalidation interval to use the reported refresh rate
 above 60 Hz. The backend keeps its original 16 ms interval at 60 Hz or below and
 when XRandR cannot report the rate. Idle windows keep the same event-driven loop.
-During smooth page scrolling on Linux the main window draws the current scene
-directly into the window target, avoiding a full-size intermediate copy. Glass
-still samples the current paint. Each direct frame invalidates the preservation
-state so the next retained frame repaints the whole surface before partial
-updates resume. Other windows keep their own presentation settings.
+The X11 window uses MewUI's retained frame surface throughout page changes,
+scrolling, modal transitions and idle repaints. Switching presentation targets
+mid-gesture can leave the next partial repaint with an older frame.
 
 `MewUiPatch.targets` patches a private Core assembly copy under the consumer's
 obj directory for offscreen rendering, window frame scheduling and compatibility emoji
@@ -32,8 +31,13 @@ MewVG.Metal 0.11.1 so scratch textures use a storage mode supported by the GPU.
 
 The extension checks the exact source SHA in `AssemblyInformationalVersion` and
 its target methods. Update that guard only after reviewing a new upstream revision.
-Inspected source: https://github.com/aprillz/MewUI/tree/2f6943d61a85239bf7f8f35bea24aaabdc3a56b3
+Inspected source: https://github.com/aprillz/MewUI/tree/8dca070e732989d33e18a095d7b8e7e1070a0619
 Upstream license: `licenses/MIT.txt`.
+
+The frame hook adapts the one-argument dirty-rectangle callback to
+`RenderScene.AddDirtyRect(Rect, UIElement?)` with a null source. Pookie's
+repaint shortcut can toggle dirty regions in release builds without enabling
+the rest of DevTools.
 
 ## Offscreen rendering fixes
 

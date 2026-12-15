@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
     private FrameworkElement TrackSectionTracksView()
     {
         trackSectionTrackList = new ItemsControl().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
-            .FixedHeightPresenter().ItemHeight(TrackRowLayout.Stride).ItemPadding(new Thickness(0, 0, 0, TrackRowLayout.Gap))
+            .ItemsLayout(new RowsLayout { ItemHeight = TrackRowLayout.Stride }).ItemPadding(new Thickness(0, 0, 0, TrackRowLayout.Gap))
             .Background(Color.Transparent).BorderThickness(0).Padding(0);
         trackSectionTrackList.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
         {
@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
     private FrameworkElement TrackSectionCardsView()
     {
         trackSectionCardList = new ItemsControl().Items(Array.Empty<TrackSectionCardRow>(), row => row.Key)
-            .FixedHeightPresenter().ItemHeight(250).ItemPadding(new Thickness(0, 0, 0, 24))
+            .ItemsLayout(new RowsLayout { ItemHeight = 250 }).ItemPadding(new Thickness(0, 0, 0, 24))
             .Background(Color.Transparent).BorderThickness(0).Padding(0);
         trackSectionCardList.ItemTemplate = new DelegateTemplate<TrackSectionCardRow>(context =>
         {
@@ -98,7 +98,7 @@ internal sealed partial class MainWindow
         var columns = Math.Clamp((int)((width + 24) / 194), 1, 6);
         var cover = Math.Max(0, (width - 24 * (columns - 1)) / columns);
         var items = trackDetailState?.Sections.GetValueOrDefault(trackDetailSection.Value)?.Items ?? [];
-        trackSectionCardList.ItemHeight = cover + (items.Any(item => item.User != null) ? 53 : 48) + 24;
+        trackSectionCardList.ItemsLayout = new RowsLayout { ItemHeight = cover + (items.Any(item => item.User != null) ? 53 : 48) + 24 };
         if (columns == trackSectionColumns && Math.Abs(cover - trackSectionCardWidth) < .1) return;
         trackSectionColumns = columns; trackSectionCardWidth = cover;
         if (trackDetailState != null && trackDetailSection.Value != TrackSection.Overview)

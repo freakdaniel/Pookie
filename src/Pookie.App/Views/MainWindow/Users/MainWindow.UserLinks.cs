@@ -37,11 +37,11 @@ internal sealed partial class MainWindow
             motion.CompletedCallback = () => text.Foreground = target;
             motion.Start();
         }
-        text.MouseEnter += () =>
+        text.MouseEnter += _ =>
         {
             if (available?.Invoke() == false) return;
             normal ??= text.Foreground; Animate(hoverColour(normal.Value));
         };
-        text.MouseLeave += () => { if (normal is { } resting) Animate(resting); };
+        text.MouseLeave += _ => { if (normal is { } resting) Animate(resting); };
     }
 }

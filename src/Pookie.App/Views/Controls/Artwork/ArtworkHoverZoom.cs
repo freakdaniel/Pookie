@@ -26,8 +26,8 @@ internal sealed class ArtworkHoverZoom : ContentControl
 
     internal void Follow(UIElement owner)
     {
-        owner.MouseEnter += () => SetHovered(true);
-        owner.MouseLeave += () => SetHovered(false);
+        owner.MouseEnter += _ => SetHovered(true);
+        owner.MouseLeave += _ => SetHovered(false);
     }
 
     internal void SetHovered(bool hovered, bool animate = true)

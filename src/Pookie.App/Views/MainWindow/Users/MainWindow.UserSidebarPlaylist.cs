@@ -49,8 +49,8 @@ internal sealed partial class MainWindow
             if (args.Button != MouseButton.Left) return;
             args.Handled = true; Run(() => OpenLibraryItemAsync(item));
         };
-        root.MouseEnter += () => RefreshUserSidebarPlaylist(row);
-        root.MouseLeave += () => RefreshUserSidebarPlaylist(row);
+        root.MouseEnter += _ => RefreshUserSidebarPlaylist(row);
+        root.MouseLeave += _ => RefreshUserSidebarPlaylist(row);
         foreach (var button in new[] { action, overlay.PlaybackButton! })
         {
             KeyboardFocusFeedback.Attach(button);

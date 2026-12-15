@@ -14,7 +14,7 @@ using var assembly = AssemblyDefinition.ReadAssembly(input, new ReaderParameters
 var information = assembly.CustomAttributes.Single(a => a.AttributeType.FullName == "System.Reflection.AssemblyInformationalVersionAttribute").ConstructorArguments[0].Value as string;
 if (assembly.Name.Name == "Aprillz.MewVG.Metal")
     MetalStoragePatch.Apply(assembly, information);
-else if (assembly.Name.Version != new Version(0,22,1,0) || information?.Contains("2f6943d61a85239bf7f8f35bea24aaabdc3a56b3", StringComparison.Ordinal) != true)
+else if (assembly.Name.Version != new Version(0,23,0,0) || information?.Contains("8dca070e732989d33e18a095d7b8e7e1070a0619", StringComparison.Ordinal) != true)
     throw new InvalidOperationException("Review Pookie's MewUI extensions for this dependency version.");
 if (assembly.Name.Name == "Aprillz.MewUI.Platform.X11")
     X11FramePacingPatch.Apply(assembly.MainModule);
@@ -46,7 +46,7 @@ else if (assembly.Name.Name == "Aprillz.MewUI")
     AddPopupCompositorHooks(module, visual);
     AddWindowFrameHooks(module);
     AddFrameSurfaceHeadroom(module);
-    AddScrollingPresentation(module);
+    KeepRepaintShortcut(module);
     foreach (var call in render.Body.Instructions.Where(i => i.Operand is MethodReference m && m.Name is "MarkSubtreeCulled" or "MarkCulledWhileCaching" or "MarkRendered").ToArray())
     {
         var entry = call.Previous;
@@ -115,6 +115,21 @@ if (File.Exists(output) && File.ReadAllBytes(output).AsSpan().SequenceEqual(File
 else File.Move(temporary, output, overwrite: true);
 Console.WriteLine($"Applied Pookie extension to {assembly.Name.Name}.");
 
+// Pookie exposes repaint highlighting as a remappable command even in AOT.
+// Retain only the outline/tint renderer, without the reflection-based DevTools.
+static void KeepRepaintShortcut(ModuleDefinition module)
+{
+    var window = module.GetType("Aprillz.MewUI.Window");
+    foreach (var name in new[] { "get_DirtyRegionOverlayEnabled", "TryRenderFrameWithOverlay" })
+    {
+        var method = window.Methods.Single(m => m.Name == name);
+        var gate = method.Body.Instructions.Single(i => i.OpCode == OpCodes.Call &&
+            i.Operand is MethodReference { Name: "get_IsSupported", DeclaringType.Name: "DevToolsGate" });
+        gate.OpCode = OpCodes.Ldc_I4_1;
+        gate.Operand = null;
+    }
+}
+
 static void AddPopupCompositorHooks(ModuleDefinition module, TypeDefinition visual)
 {
     // Run the backdrop at the layer's place in the finished scene. The popup
@@ -149,6 +164,20 @@ static void AddPopupCompositorHooks(ModuleDefinition module, TypeDefinition visu
     var dirtyRegion = scene.Properties.Single(property => property.Name == "DirtyRegion").GetMethod;
     var areas = dirtyRegion.ReturnType.Resolve().Properties.Single(property => property.Name == "Areas").GetMethod;
     var addDirty = scene.Methods.Single(method => method.Name == "AddDirtyRect");
+    // Optional arguments are a C# call-site feature. Action<Rect> needs a
+    // real one-argument method. A popup damage rect has no single owner.
+    if (addDirty.Parameters.Count != 2 || addDirty.Parameters[0].ParameterType.Name != "Rect" ||
+        addDirty.Parameters[1].ParameterType != visual || !addDirty.Parameters[1].IsOptional)
+        throw new InvalidOperationException("Review AddDirtyRect contract.");
+    var bridge = new MethodDefinition("PookieAddDirtyRect", MethodAttributes.Assembly, module.TypeSystem.Void);
+    scene.Methods.Add(bridge);
+    bridge.Parameters.Add(new("bounds", ParameterAttributes.None, addDirty.Parameters[0].ParameterType));
+    var bridgeIl = bridge.Body.GetILProcessor();
+    bridgeIl.Emit(OpCodes.Ldarg_0);
+    bridgeIl.Emit(OpCodes.Ldarg_1);
+    bridgeIl.Emit(OpCodes.Ldnull);
+    bridgeIl.Emit(OpCodes.Call, addDirty);
+    bridgeIl.Emit(OpCodes.Ret);
     var addType = new GenericInstanceType(module.ImportReference(typeof(Action<>)));
     addType.GenericArguments.Add(addDirty.Parameters[0].ParameterType);
     var addConstructor = module.ImportReference(typeof(Action<>).GetConstructors().Single());
@@ -177,7 +206,7 @@ static void AddPopupCompositorHooks(ModuleDefinition module, TypeDefinition visu
         Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, sceneField),
         Instruction.Create(OpCodes.Callvirt, dirtyRegion), Instruction.Create(OpCodes.Callvirt, areas),
         Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, sceneField),
-        Instruction.Create(OpCodes.Ldftn, addDirty), Instruction.Create(OpCodes.Newobj, addConstructor),
+        Instruction.Create(OpCodes.Ldftn, bridge), Instruction.Create(OpCodes.Newobj, addConstructor),
         Instruction.Create(OpCodes.Callvirt, dirtyInvoke)
     }) il.InsertBefore(entry, instruction);
 }
@@ -249,33 +278,6 @@ static void AddWindowFrameHooks(ModuleDefinition module)
         Instruction.Create(OpCodes.Callvirt, module.ImportReference(typeof(Func<bool>).GetMethod("Invoke")!)),
         Instruction.Create(OpCodes.Brtrue, complete)
     }) il.InsertBefore(nextItem, instruction);
-}
-
-static void AddScrollingPresentation(ModuleDefinition module)
-{
-    var window = module.GetType("Aprillz.MewUI.Window");
-    var retained = window.Methods.Single(m => m.Name == "TryRenderFrameThroughRetainedSurface");
-    var preserving = window.Fields.Single(f => f.Name == "_preservingTarget" && f.FieldType.MetadataType == MetadataType.Object);
-    var lost = window.Methods.Single(m => m.Name == "NotePresentedFrameLost");
-    var direct = new FieldDefinition("PookiePresentDirectly", FieldAttributes.Public, module.ImportReference(typeof(Func<bool>)));
-    window.Fields.Add(direct);
-
-    // Returning false uses RenderFrameCore on the window, including scene replay
-    // and live backdrop sampling. The offscreen surface has missed this frame:
-    // force a full repaint before allowing partial updates on it again.
-    var il = retained.Body.GetILProcessor();
-    var start = retained.Body.Instructions[0];
-    foreach (var instruction in new[]
-    {
-        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, direct),
-        Instruction.Create(OpCodes.Brfalse, start),
-        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, direct),
-        Instruction.Create(OpCodes.Callvirt, module.ImportReference(typeof(Func<bool>).GetMethod("Invoke")!)),
-        Instruction.Create(OpCodes.Brfalse, start),
-        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldnull), Instruction.Create(OpCodes.Stfld, preserving),
-        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Call, lost),
-        Instruction.Create(OpCodes.Ldc_I4_0), Instruction.Create(OpCodes.Ret)
-    }) il.InsertBefore(start, instruction);
 }
 
 static void AddFrameSurfaceHeadroom(ModuleDefinition module)

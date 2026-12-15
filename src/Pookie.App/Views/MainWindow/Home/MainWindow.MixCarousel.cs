@@ -428,9 +428,9 @@ internal sealed partial class MainWindow
             owner.Run(() => owner.OpenLibraryItemAsync(item));
         }
 
-        protected override void OnMouseLeave()
+        protected override void OnMouseLeave(MouseEventArgs e)
         {
-            base.OnMouseLeave();
+            base.OnMouseLeave(e);
             hoverPoint = null;
             AimParallax(null);
             UpdateHover();

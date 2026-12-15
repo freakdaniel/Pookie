@@ -36,8 +36,8 @@ internal sealed partial class MainWindow
                     new Grid().Columns("14,*").Rows("20").Spacing(4).Margin(0, 7, 0, 0).Children(
                         Icons.View(marker, 13, MutedIcon).CenterVertical().Column(0), Title.Column(1)),
                     Author))
-                .OnMouseEnter(RefreshHover)
-                .OnMouseLeave(RefreshHover)
+                .OnMouseEnter(_ => RefreshHover())
+                .OnMouseLeave(_ => RefreshHover())
                 .OnClick(() => { if (Track is { } track) open(track); });
             owner.AttachUserLink(Author, () => Track?.User);
         }

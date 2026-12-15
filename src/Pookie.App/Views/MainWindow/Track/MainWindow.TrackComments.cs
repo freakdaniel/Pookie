@@ -156,8 +156,8 @@ internal sealed partial class MainWindow
             // The cached strip must include complete avatars even when it is
             // captured while their screen positions are partly above the window.
             VisualTree.Visit(marker, element => { if (element is UIElement visual) visual.SkipViewportCull = true; });
-            marker.MouseEnter += () => { trackDetailMarkerLayer.Interact(); trackHoveredComment = slot; RefreshTrackCommentPreview(); };
-            marker.MouseLeave += () => { trackDetailMarkerLayer.Interact(); if (trackHoveredComment == slot) trackHoveredComment = null; RefreshTrackCommentPreview(); };
+            marker.MouseEnter += _ => { trackDetailMarkerLayer.Interact(); trackHoveredComment = slot; RefreshTrackCommentPreview(); };
+            marker.MouseLeave += _ => { trackDetailMarkerLayer.Interact(); if (trackHoveredComment == slot) trackHoveredComment = null; RefreshTrackCommentPreview(); };
             marker.GotFocus += () => { trackFocusedComment = slot; RefreshTrackCommentPreview(); };
             marker.LostFocus += () => { if (trackFocusedComment == slot) trackFocusedComment = null; RefreshTrackCommentPreview(); };
             trackCommentMarkers.Add(slot); trackDetailMarkerLayer.Add(marker);

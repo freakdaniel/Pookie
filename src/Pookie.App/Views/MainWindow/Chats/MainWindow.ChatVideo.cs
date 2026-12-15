@@ -62,7 +62,7 @@ internal sealed partial class MainWindow
         foreach (var arrow in new[] { chatVideoPrevious, chatVideoNext })
         {
             arrow.Transitions = [Transition.Create(UIElement.OpacityProperty, 180)];
-            arrow.MouseEnter += RevealChatVideoControls;
+            arrow.MouseEnter += _ => RevealChatVideoControls();
             arrow.MouseMove += _ => RevealChatVideoControls();
         }
         chatVideoLayout = new ChatVideoLayout(chatVideoImage, chatVideoStatus, chatVideoHeader, chatVideoControls,

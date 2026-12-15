@@ -15,11 +15,11 @@ internal sealed class BoxShadowRaster(double blur, double offset, Color color, b
     private int left, top, right, bottom;
     internal long PixelBytes => raster?.PixelBytes ?? 0;
 
-    internal void Draw(IGraphicsContext context, Rect bounds, double cornerRadius, double opacity = 1, double rasterScale = 0, bool cache = false)
+    internal void Draw(IGraphicsContext context, Rect bounds, double cornerRadius, double opacity = 1, double rasterScale = 0, bool cache = false, bool opaqueCenter = false)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0 || blur <= 0 || color.A == 0) return;
         var nextRadius = Math.Max(0, Math.Min(cornerRadius, Math.Min(bounds.Width, bounds.Height) / 2));
-        if (!softFalloff && !OperatingSystem.IsWindows() && !cache)
+        if (!softFalloff && !OperatingSystem.IsWindows() && !cache && !opaqueCenter)
         {
             context.DrawBoxShadow(bounds, nextRadius, blur,
                 Color.FromArgb((byte)Math.Round(color.A * opacity), color.R, color.G, color.B), offsetY: offset);
@@ -47,7 +47,8 @@ internal sealed class BoxShadowRaster(double blur, double offset, Color color, b
         {
             for (var y = 0; y < 3; y++)
             for (var x = 0; x < 3; x++)
-                if (xs[x + 1] > xs[x] && ys[y + 1] > ys[y])
+                // The center slice lies entirely behind the opaque artwork.
+                if ((!opaqueCenter || x != 1 || y != 1) && xs[x + 1] > xs[x] && ys[y + 1] > ys[y])
                     context.DrawImage(image, new Rect(xs[x], ys[y], xs[x + 1] - xs[x], ys[y + 1] - ys[y]),
                         new Rect(sx[x], sy[y], sx[x + 1] - sx[x], sy[y + 1] - sy[y]));
         }

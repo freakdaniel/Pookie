@@ -33,7 +33,7 @@ internal class GlassCard : ContentControl
         CornerRadius = 20; BorderThickness = 0; Background = GlassSheen.Surface;
         Transitions = [Transition.Create(Control.BackgroundProperty, 180)];
         motion.TickCallback = value => { emphasis = from + (target - from) * value; InvalidateVisual(); };
-        MouseEnter += Refresh; MouseLeave += Refresh;
+        MouseEnter += _ => Refresh(); MouseLeave += _ => Refresh();
     }
 
     internal GlassCard Child(FrameworkElement content) { Content = content; return this; }

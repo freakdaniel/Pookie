@@ -65,6 +65,11 @@ internal sealed partial class MainWindow
         var hero = new Border().ClipToBounds();
         if (OperatingSystem.IsLinux())
         {
+            // Keep the large clipped cover and the static action chrome out
+            // of the scrolling draw list. Playback still updates the waveform
+            // independently, and visual changes invalidate each local cache.
+            coverFrame.CacheMode = new BitmapCache();
+            actions.CacheMode = new BitmapCache();
             // Only the background reaches the rounded corners. Rasterize the
             // mask with the artwork, keeping the inset player controls live.
             var artwork = new Border().CornerRadius(20).ClipToBounds().Background(Raised)
@@ -78,7 +83,7 @@ internal sealed partial class MainWindow
             coverFrame, true, background).Initialize();
         hero.Child(heroColumns);
         trackDetailGlass = AttachCardGlass(heroColumns, trackDetailBackdrop, deferRefraction: true);
-        var heroShadow = new CardShadow(hero).Margin(-12, -8, -12, -16);
+        var heroShadow = new CardShadow(hero, opaqueCenter: OperatingSystem.IsLinux()).Margin(-12, -8, -12, -16);
         trackDetailError = new TextBlock().FontSize(12).Foreground(Muted).TextWrapping(TextWrapping.Wrap);
         trackDetailDescription = new DescriptionTextBlock { FontSize = 14, FontWeight = FontWeight.Normal, Foreground = Muted };
         trackDescriptionLinks = new DescriptionLinks(trackDetailDescription, uri => OpenSettingsUrl(uri.AbsoluteUri))

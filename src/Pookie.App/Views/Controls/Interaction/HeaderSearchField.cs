@@ -61,7 +61,7 @@ internal sealed class HeaderSearchField : ContentControl
                 emphasis = from + (target - from) * value; surface.Emphasis = emphasis;
                 surface.InvalidateVisual(); InvalidateVisual();
             };
-            MouseEnter += Refresh; MouseLeave += Refresh;
+            MouseEnter += _ => Refresh(); MouseLeave += _ => Refresh();
             input.GotFocus += Refresh; input.LostFocus += Refresh;
         }
         else

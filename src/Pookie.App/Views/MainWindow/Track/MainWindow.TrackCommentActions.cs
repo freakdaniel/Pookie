@@ -46,7 +46,7 @@ internal sealed partial class MainWindow
         trackCommentComposer.Transitions = [Transition.Create(Control.BackgroundProperty, 150)];
         void Surface() => trackCommentComposer.Background = trackCommentComposer.IsMouseOver || trackCommentComposer.IsFocusWithin
             ? TrackButtons.HoverColor(TrackButtons.GlassSurface, TrackButtons.OnSurface) : TrackButtons.GlassSurface;
-        trackCommentComposer.MouseEnter += Surface; trackCommentComposer.MouseLeave += Surface;
+        trackCommentComposer.MouseEnter += _ => Surface(); trackCommentComposer.MouseLeave += _ => Surface();
         trackCommentInput.GotFocus += () =>
         {
             if (trackDetailState is { CommentTimestamp: null } state)

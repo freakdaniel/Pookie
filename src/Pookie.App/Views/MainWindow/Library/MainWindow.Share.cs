@@ -49,7 +49,9 @@ internal sealed partial class MainWindow
             contentSurface.CacheMode ??= new BitmapCache();
         else
             contentSurface.CacheMode = null;
-        if (!ReferenceEquals(previous, contentSurface.CacheMode)) startupHeader.InvalidateBackdrop();
+        if (ReferenceEquals(previous, contentSurface.CacheMode)) return;
+        startupHeader.InvalidateBackdrop();
+        if (!disposed && !TrackDialogVisible) RefreshPlaybackPosition(likedPlaybackPosition);
     }
 
     private void ShareTrack(SoundCloudTrack track) => OpenShare(LibraryItem.FromTrack(track));

@@ -98,9 +98,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Build pinned MewUI packages
-        shell: pwsh
-        run: ./tools/mewui-source/build.ps1
       - name: Restore
         run: dotnet restore Pookie.slnx
       - name: Test

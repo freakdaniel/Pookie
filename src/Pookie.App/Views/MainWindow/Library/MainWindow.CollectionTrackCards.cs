@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
     {
         var grid = new ItemsControl().Items(Array.Empty<CollectionTrackEntry>(), entry => entry.Track.Title)
             .Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0, 0, 24, 0))
-            .WrapPresenter(collectionTrackArtworkSize + 24, collectionTrackArtworkSize + 90).IsVisible(false);
+            .ItemsLayout(new WrapLayout { ItemWidth = collectionTrackArtworkSize + 24, ItemHeight = collectionTrackArtworkSize + 90 }).IsVisible(false);
         grid.ItemTemplate = new DelegateTemplate<CollectionTrackEntry>(context =>
         {
             LikedTrackTile tile = null!;
@@ -50,7 +50,7 @@ internal sealed partial class MainWindow
             var size = Math.Max(80, cell - 24);
             if (Math.Abs(size - collectionTrackArtworkSize) < .1) return;
             collectionTrackArtworkSize = size;
-            grid.WrapPresenter(cell, size + 90);
+            grid.ItemsLayout(new WrapLayout { ItemWidth = cell, ItemHeight = size + 90 });
             foreach (var (tile, _) in collectionTrackTiles.Values) tile.SetSize(size);
         };
         return grid;

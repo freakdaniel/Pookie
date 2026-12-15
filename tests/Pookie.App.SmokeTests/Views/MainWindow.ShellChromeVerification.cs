@@ -422,25 +422,26 @@ internal sealed partial class MainWindow
         await WaitForLikedLayoutAsync(() => cards.All(card => card.PopupBackdropPaintVersion > 0));
         if (!OperatingSystem.IsLinux()) return;
 
-        using var fixture = new HeaderSamplingProbe { IsHitTestVisible = false };
-        workspace.Insert(workspace.Children.ToList().IndexOf((UIElement)startupHeader.Parent!), fixture.Row(0));
+        if (cards.Any(card => card.OpticalImage == null || !card.IsOpticsCurrent ||
+            !ReferenceEquals(card.OpticalImage, cards[0].OpticalImage)))
+            throw new InvalidOperationException("Header glass must share a current shader output.");
+
+        using var fixture = new HeaderSamplingProbe { IsHitTestVisible = false, Ink = Surface };
+        var scene = (Grid)contentSurface.Child!;
+        scene.Add(fixture.Height(96).Top());
+        await WaitForLikedLayoutAsync(() => fixture.ActualWidth > 100 && fixture.ActualHeight > 30);
+        await WaitForLoginFrameAsync();
         var nav = startupHeader.NavigationCard.Bounds;
         var gap = new Point((startupHeader.HistoryCard.Bounds.Right + nav.X) / 2, nav.Y + 7);
         var inside = new Point(nav.X + nav.Width / 2, gap.Y);
+        // A replay into a 4x4 offscreen surface can differ from what
+        // reached the window. Read the actual presented X11 pixels.
+        var display = XOpenDisplay(0);
+        if (display == 0) throw new InvalidOperationException("No display for the header pixel check.");
         Color Read(Point point)
         {
-            using var scope = Window.GraphicsFactory.AcquireBackgroundRenderScope();
-            using var target = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.CpuPixels(4, 4, 1));
-            using var context = Window.GraphicsFactory.CreateContext(target);
-            context.BeginFrame(target);
-            context.Translate(2 - point.X, 2 - point.Y);
-            fixture.Render(context);
-            startupHeader.Render(context);
-            context.EndFrame();
-            var pixels = (ICpuPixelSurface)target;
-            var data = pixels.GetReadOnlyPixelSpan();
-            var offset = 2 * pixels.StrideBytes + 8;
-            return Color.FromRgb(data[offset + 2], data[offset + 1], data[offset]);
+            var pixel = ReadNativeChatVideoPixel(display, point);
+            return Color.FromRgb((byte)(pixel >> 16), (byte)(pixel >> 8), (byte)pixel);
         }
         try
         {
@@ -455,7 +456,7 @@ internal sealed partial class MainWindow
             await WaitForLoginFrameAsync();
             var blue = Read(inside);
             if (clear != Color.FromRgb(235, 20, 20) || red.R < red.B + 20 || blue.B < blue.R + 20)
-                throw new InvalidOperationException($"The header painted its gap or lost the live card pixels: gap={clear}, red={red}, blue={blue}.");
+                throw new InvalidOperationException($"The header painted its gap or lost the live card pixels: fixture={fixture.Bounds} gapAt={gap} nav={nav} dpi={Window.DpiScale}, gap={clear}, red={red}, blue={blue}.");
 
             var savedPage = page.Value;
             var savedOffset = shellScroll.VerticalOffset;
@@ -472,37 +473,58 @@ internal sealed partial class MainWindow
                 if (scrollingRed.R < scrollingRed.B + 20 || cards.Where((card, index) => card.PopupBackdropPaintVersion <= versions[index]).Any())
                     throw new InvalidOperationException("Header glass reused a previous scene while playback was preparing during scroll.");
 
-                // The window switches back to its retained target on the next
-                // paint. Dirty only a player control, leaving the header alone.
-                // A stale surface would now bring the old blue header back.
-                var display = XOpenDisplay(0);
-                if (display == 0) throw new InvalidOperationException("No display for the header pixel check.");
+                // Check the actual X11 surface through motion, reversal and
+                // a player-only repaint after the scroll comes to rest.
+                CheckRedHeader();
+                var samples = 0;
+                var moving = 0;
+                var previous = shellScroll.VerticalOffset;
+                var failed = 0;
+                void SampleFrame()
+                {
+                    samples++;
+                    if (previous != shellScroll.VerticalOffset) moving++;
+                    previous = shellScroll.VerticalOffset;
+                    var raw = ReadNativeChatVideoPixel(display, gap);
+                    var lens = ReadNativeChatVideoPixel(display, inside);
+                    if ((raw >> 16) < 210 || (lens >> 16) < (lens & 255) + 15) failed++;
+                }
+                WindowPresentation.FramePresented(Window) += SampleFrame;
                 try
                 {
-                    CheckRedHeader();
-                    smoothScrolls[shellScroll].Stop();
-                    var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    void OnFrame() => presented.TrySetResult();
-                    WindowPresentation.FramePresented(Window) += OnFrame;
-                    try
+                    for (var turn = 0; turn < 24; turn++)
                     {
+                        RouteSearchTestWheel(shellScroll.Bounds.Center, turn % 8 < 4 ? -1 : 1);
                         playerPlayButton.InvalidateVisual();
-                        await presented.Task.WaitAsync(TimeSpan.FromSeconds(4), lifetime.Token);
+                        await WaitForLoginFrameAsync();
                     }
-                    finally { WindowPresentation.FramePresented(Window) -= OnFrame; }
-                    CheckRedHeader();
+                    await WaitForLikedLayoutAsync(() => !TrackScrollInMotion());
+                }
+                finally { WindowPresentation.FramePresented(Window) -= SampleFrame; }
+                Console.WriteLine($"SCROLL_FRAME_PIXELS frames={samples} moving={moving} failed={failed}");
+                if (moving < 8 || failed != 0)
+                    throw new InvalidOperationException("The window lost a header or page sample during wheel movement.");
+                smoothScrolls[shellScroll].Stop();
+                var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnFrame() => presented.TrySetResult();
+                WindowPresentation.FramePresented(Window) += OnFrame;
+                try
+                {
+                    playerPlayButton.InvalidateVisual();
+                    await presented.Task.WaitAsync(TimeSpan.FromSeconds(4), lifetime.Token);
+                }
+                finally { WindowPresentation.FramePresented(Window) -= OnFrame; }
+                CheckRedHeader();
 
-                    void CheckRedHeader()
+                void CheckRedHeader()
+                {
+                    foreach (var card in cards)
                     {
-                        foreach (var card in cards)
-                        {
-                            var pixel = ReadNativeChatVideoPixel(display, new Point(card.Bounds.Center.X, card.Bounds.Y + 7));
-                            if ((pixel >> 16) < (pixel & 255) + 15)
-                                throw new InvalidOperationException($"Header showed a stale window pixel after scroll: {pixel:X6}.");
-                        }
+                        var pixel = ReadNativeChatVideoPixel(display, new Point(card.Bounds.Center.X, card.Bounds.Y + 7));
+                        if ((pixel >> 16) < (pixel & 255) + 15)
+                            throw new InvalidOperationException($"Header showed a stale window pixel after scroll: {pixel:X6}.");
                     }
                 }
-                finally { XCloseDisplay(display); }
 
                 fixture.Ink = Color.FromRgb(20, 20, 235); fixture.InvalidateVisual();
                 page.Value = Page.Track;
@@ -531,7 +553,7 @@ internal sealed partial class MainWindow
             if (cards.Where((card, index) => card.PopupBackdropPaintVersion <= versions[index]).Any())
                 throw new InvalidOperationException("A header card missed the first visible frame of the reveal.");
         }
-        finally { startupHeader.Opacity = 1; workspace.Remove(fixture); }
+        finally { XCloseDisplay(display); startupHeader.Opacity = 1; scene.Remove(fixture); }
         await WaitForLoginFrameAsync();
         Console.WriteLine("HEADER_GLASS_CARDS_OK: separate cards, exact page pixels in the gap, same-frame backdrop changes and first visible reveal frame");
     }

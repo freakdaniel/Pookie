@@ -117,8 +117,8 @@ internal sealed partial class MainWindow
                 likedHeart.CenterHorizontal().CenterVertical(),
                 hoverHeart.CenterHorizontal().CenterVertical()))
             .BindIsEnabled(likeAvailable)
-            .OnMouseEnter(() => { heartHovered = true; RefreshHeart(); })
-            .OnMouseLeave(() => { heartHovered = false; RefreshHeart(); })
+            .OnMouseEnter(_ => { heartHovered = true; RefreshHeart(); })
+            .OnMouseLeave(_ => { heartHovered = false; RefreshHeart(); })
             .OnClick(() => Run(ToggleLikeAsync));
         RefreshHeart();
         ShortcutHint(heartButton, ShortcutAction.Like);
@@ -147,8 +147,8 @@ internal sealed partial class MainWindow
             .Content(new Border().CornerRadius(6).ClipToBounds()
                 .Child(new Grid().Columns("*").Rows("*").Children(artwork, miniArtworkFade, playerArtworkOverlay)))
             .Hint(UiText.Get("player.expand"))
-            .OnMouseEnter(() => playerArtworkOverlay.Opacity = 1)
-            .OnMouseLeave(() => playerArtworkOverlay.Opacity = 0)
+            .OnMouseEnter(_ => playerArtworkOverlay.Opacity = 1)
+            .OnMouseLeave(_ => playerArtworkOverlay.Opacity = 0)
             .OnGotFocus(() => playerArtworkOverlay.Opacity = KeyboardFocusFeedback.IsVisible(playerArtworkButton) || playerArtworkButton.IsMouseOver ? 1 : 0)
             .OnLostFocus(() => playerArtworkOverlay.Opacity = 0)
             .OnClick(() => SetExpandedPlayer(true));
@@ -263,7 +263,7 @@ internal sealed partial class MainWindow
         content.Transitions = [Transition.Create(UIElement.OpacityProperty, 190, Easing.CubicBezier(0.2, 0, 0, 1))];
         return new Button().Background(Color.Transparent).BorderThickness(0).Content(new Grid().Columns("*").Rows("*")
             .Children(content.CenterHorizontal().CenterVertical())).Padding(0).Width(28).Height(28).CenterVertical().CornerRadius(6)
-            .OnMouseEnter(() => { hovered = true; Refresh(); }).OnMouseLeave(() => { hovered = false; Refresh(); }).OnClick(action);
+            .OnMouseEnter(_ => { hovered = true; Refresh(); }).OnMouseLeave(_ => { hovered = false; Refresh(); }).OnClick(action);
     }
 
     private Slider ThinSlider()

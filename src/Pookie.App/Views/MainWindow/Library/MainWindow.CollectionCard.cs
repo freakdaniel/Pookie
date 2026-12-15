@@ -61,8 +61,8 @@ internal sealed partial class MainWindow
         card = new CollectionCardView(root, image, frame, title, author, subtitle, followers, playback);
         collectionPlaybackViews.Add(root, card);
         AttachUserLink(author, () => card.Item?.Playlist?.User ?? card.Item?.Track?.User ?? card.Item?.User);
-        root.MouseEnter += () => playback.SetHovered(card.Item is { Track: not null } or { Playlist: not null });
-        root.MouseLeave += () => playback.SetHovered(false);
+        root.MouseEnter += _ => playback.SetHovered(card.Item is { Track: not null } or { Playlist: not null });
+        root.MouseLeave += _ => playback.SetHovered(false);
         root.Content = responsive
             ? new TrackCollectionTile(frame, new StackPanel().Vertical().Spacing(1).Children(title, subtitle), resize: card.SetSize).Initialize()
             : new StackPanel().Vertical().Spacing(1).Children(frame, title, subtitle);

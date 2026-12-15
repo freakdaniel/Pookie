@@ -54,7 +54,7 @@ internal sealed partial class MainWindow
 
     private FrameworkElement ExpandedQueuePanel()
     {
-        expandedQueue = new ItemsControl().ItemHeight(64).VariableHeightPresenter().Background(Color.Transparent)
+        expandedQueue = new ItemsControl().ItemsLayout(new RowsLayout()).Background(Color.Transparent)
             .BorderThickness(0).Padding(0).ItemPadding(new Thickness(0));
         expandedQueue.ItemsSource = expandedQueueSource.View;
         expandedQueueAnimation = new QueueRowAnimation(expandedQueue.InvalidateVisual);
@@ -140,7 +140,7 @@ internal sealed partial class MainWindow
     }
 
     // Scrollable end space lets even the first and last track reach the middle.
-    private double ExpandedQueueEdgeSpace => Math.Max(1, (expandedQueueScroll.ActualHeight - expandedQueue.ItemHeight) / 2);
+    private double ExpandedQueueEdgeSpace => Math.Max(1, (expandedQueueScroll.ActualHeight - 64) / 2);
 
     private void FollowExpandedQueue()
     {

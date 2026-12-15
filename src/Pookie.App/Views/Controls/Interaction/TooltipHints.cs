@@ -23,8 +23,8 @@ internal static class TooltipHints
         if (owner is Control control) KeyboardFocusFeedback.Attach(control);
         var hint = hints.GetValue(owner, element =>
         {
-            element.MouseEnter += () => Layer(element)?.Request(element, keyboard: false);
-            element.MouseLeave += () => Layer(element)?.Leave(element);
+            element.MouseEnter += _ => Layer(element)?.Request(element, keyboard: false);
+            element.MouseLeave += _ => Layer(element)?.Leave(element);
             element.GotFocus += () => Layer(element)?.Request(element, keyboard: true);
             element.LostFocus += () => Layer(element)?.Leave(element, lostFocus: true);
             element.MouseDown += _ => Layer(element)?.Dismiss(element);

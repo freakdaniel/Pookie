@@ -69,8 +69,8 @@ internal sealed partial class MainWindow
             Content.ResizeTick = () => { if (Bound && FollowMediaResize && owner.page.Value == Page.Chats) owner.RequestChatBottom(owner.chatAnimateBottom); };
             Bubble = new Border().BorderThickness(0).CornerRadius(18).Padding(10, 6).Child(Content).MaxWidth(520).Left();
             Footer.Transitions = [Transition.Create(UIElement.OpacityProperty, 140)];
-            Bubble.MouseEnter += () => UpdateMediaHover(true);
-            Bubble.MouseLeave += () => UpdateMediaHover(false);
+            Bubble.MouseEnter += _ => UpdateMediaHover(true);
+            Bubble.MouseLeave += _ => UpdateMediaHover(false);
             DateBadge = new GlassCard { HoverEnabled = false, ShadowEnabled = false }.Background(Color.FromArgb(222,48,51,56)).CornerRadius(14).Padding(12, 5)
                 .Margin(0, 8, 0, 12).Child(date).CenterHorizontal();
             quote=TrackButtons.Action(Quote,()=>

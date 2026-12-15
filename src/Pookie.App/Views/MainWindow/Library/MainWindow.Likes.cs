@@ -56,7 +56,7 @@ internal sealed partial class MainWindow
     {
         var grid = new ItemsControl().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
             .Background(Color.Transparent).BorderThickness(0).Padding(0)
-            .ItemPadding(new Thickness(0, 0, 24, 0)).WrapPresenter(likedArtworkSize + 24, likedArtworkSize + 90);
+            .ItemPadding(new Thickness(0, 0, 24, 0)).ItemsLayout(new WrapLayout { ItemWidth = likedArtworkSize + 24, ItemHeight = likedArtworkSize + 90 });
         grid.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
         {
             var tile = new LikedTrackTile(this, SelectLibraryTrack, track => Run(() => OpenTrackPageAsync(track)),
@@ -229,12 +229,12 @@ internal sealed partial class MainWindow
         foreach (var view in libraryLoadingViews)
             view.Skeleton.SetGeometry(artworkSize, columns, view == homeLoadingView || (view == searchLoadingView ? searchSection.Value == SearchSection.Tracks : (view == likesLoadingView && likesMode.Value != TrackViewMode.Cards || view == collectionLoadingView && playlistCollectionVisible.Value && collectionMode.Value != TrackViewMode.Cards)));
         foreach (var grid in new[] { libraryGrid, likedGrid })
-            if (grid != null) { grid.WrapPresenter(cellWidth, artworkSize + 90); grid.InvalidateMeasure(); }
+            if (grid != null) { grid.ItemsLayout(new WrapLayout { ItemWidth = cellWidth, ItemHeight = artworkSize + 90 }); grid.InvalidateMeasure(); }
         foreach (var tile in likedTiles.Values.Concat(libraryTiles.Values)) tile.SetSize(artworkSize);
         if (libraryGrid != null) libraryGrid.Height = Math.Max(1, Math.Ceiling(Math.Min(6, tracks.Count) / (double)columns)) * (artworkSize + 90);
         foreach (var (grid, preview, compactRows) in collectionGrids)
         {
-            grid.WrapPresenter(cellWidth, CollectionRowHeight(compactRows)); grid.InvalidateMeasure();
+            grid.ItemsLayout(new WrapLayout { ItemWidth = cellWidth, ItemHeight = CollectionRowHeight(compactRows) }); grid.InvalidateMeasure();
             if (preview) SetCollectionPreviewHeight(grid, compactRows);
         }
         foreach (var (root, card) in collectionCards) SetCollectionCardSize(root, card.Cover, card.Frame);

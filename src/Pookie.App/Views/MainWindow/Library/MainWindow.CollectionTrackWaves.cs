@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
     private ItemsControl CreateCollectionTrackWaves()
     {
         var result = new ItemsControl().Items(Array.Empty<CollectionTrackEntry>(), entry => entry.Track.Title)
-            .ItemHeight(TrackRowLayout.Stride).FixedHeightPresenter().Background(Color.Transparent).BorderThickness(0).Padding(0)
+            .ItemsLayout(new RowsLayout { ItemHeight = TrackRowLayout.Stride }).Background(Color.Transparent).BorderThickness(0).Padding(0)
             .ItemPadding(new Thickness(0, 0, 0, TrackRowLayout.Gap)).IsVisible(false);
         result.ItemTemplate = new DelegateTemplate<CollectionTrackEntry>(context =>
         {

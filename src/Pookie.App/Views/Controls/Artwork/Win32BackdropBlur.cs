@@ -5,8 +5,7 @@ using Aprillz.MewUI.Resources;
 
 namespace Pookie.App;
 
-// MewUI 0.22.1 loads the GL 1.1 glDrawArrays entry through wglGetProcAddress.
-// Windows exports it from opengl32.dll, so that loader disables its GPU filters.
+// Legacy Win32 GL reference path for the framebuffer preservation test.
 // Use the public external-write contract and import core GL functions directly.
 internal sealed unsafe partial class Win32BackdropBlur : IDisposable
 {

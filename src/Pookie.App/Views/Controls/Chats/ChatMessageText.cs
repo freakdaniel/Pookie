@@ -39,7 +39,7 @@ internal sealed class ChatMessageText : SelectableTextBlock
     {
         Focusable=true;
         MouseMove += args => Cursor = Hit(args) != null ? CursorType.Hand : CursorType.Arrow;
-        MouseLeave += () => Cursor = CursorType.Arrow;
+        MouseLeave += _ => Cursor = CursorType.Arrow;
     }
     protected override ITextLayout SelectionLayout(double width) => Layout(width);
     protected override bool SelectionPressed(MouseEventArgs args)

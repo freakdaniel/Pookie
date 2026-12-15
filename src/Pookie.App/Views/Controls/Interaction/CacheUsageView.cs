@@ -96,8 +96,8 @@ internal sealed class CacheUsageLegend : Panel
         Label = new TextBlock().Text(name).FontSize(13).Foreground(color);
         content = new StackPanel().Vertical().Spacing(7).Children(Label, amount, share);
         Add(content);
-        MouseEnter += () => hovered(true);
-        MouseLeave += () => hovered(false);
+        MouseEnter += _ => hovered(true);
+        MouseLeave += _ => hovered(false);
     }
 
     protected override Size MeasureContent(Size availableSize)
@@ -197,7 +197,7 @@ internal sealed class CacheUsageChart : Control
             }
         Hover(hovered);
     }
-    protected override void OnMouseLeave() { base.OnMouseLeave(); Hover(-1); }
+    protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); Hover(-1); }
     internal void Hover(int index)
     {
         if (HoveredCategory == index) return;

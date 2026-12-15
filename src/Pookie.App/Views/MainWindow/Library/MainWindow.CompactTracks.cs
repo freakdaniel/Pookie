@@ -107,8 +107,8 @@ internal sealed partial class MainWindow
             else Run(() => OpenTrackFromRowAsync(item, root));
         };
         like.Click += () => { if (row.Track is { } item) Run(() => ToggleTrackLikeAsync(item)); };
-        root.MouseEnter += () => { row.Hovered = true; RefreshCompactTrackRow(row); };
-        root.MouseLeave += () => { row.Hovered = false; RefreshCompactTrackRow(row); };
+        root.MouseEnter += _ => { row.Hovered = true; RefreshCompactTrackRow(row); };
+        root.MouseLeave += _ => { row.Hovered = false; RefreshCompactTrackRow(row); };
         return row;
     }
 

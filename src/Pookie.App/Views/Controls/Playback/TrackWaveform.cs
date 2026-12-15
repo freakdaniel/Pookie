@@ -33,6 +33,10 @@ internal sealed class TrackWaveform : Control
     private long colorTimestamp;
     private WriteableBitmap? raster;
     private IImage? image;
+    // MewVG replaces a complete texture whenever its source version changes.
+    // Once playback starts, advance a few bars without uploading the full wave.
+    private const int StripWidth = 256;
+    private readonly List<(WriteableBitmap Bitmap, IImage Image)> strips = [];
     private IGraphicsFactory? factory;
     private bool rasterDirty = true;
     private Size rasterSize;
@@ -78,6 +82,7 @@ internal sealed class TrackWaveform : Control
     {
         if (ReferenceEquals(samples, values)) return;
         colorMotion.Stop(); revealMotion.Stop();
+        if (values.Length == 0) ReleaseStrips();
         samples = values; bars = []; emphasis = []; renderedColors = [];
         revealPending = values.Length > 0;
         reveal = revealPending ? 0 : 1;
@@ -169,9 +174,9 @@ internal sealed class TrackWaveform : Control
         hoverPosition = next;
         if (!hoverPaused) AnimateColors();
     }
-    protected override void OnMouseLeave()
+    protected override void OnMouseLeave(MouseEventArgs e)
     {
-        base.OnMouseLeave();
+        base.OnMouseLeave(e);
         if (hoverPosition == null) return;
         hoverPosition = null;
         if (!hoverPaused) AnimateColors();
@@ -226,25 +231,56 @@ internal sealed class TrackWaveform : Control
         }
         if (rasterSize != bounds.Size || rasterScale != scale) rasterDirty = true;
         rasterSize = bounds.Size; rasterScale = scale;
-        var colorsChanged = rasterDirty;
+        var split = OperatingSystem.IsLinux() && width >= 3 * StripWidth && reveal >= 1 && (playing || progress > 0);
+        if (!split && strips.Count != 0) ReleaseStrips();
+        var colorsChanged = rasterDirty || (split && strips.Count == 0);
         for (var index = 0; !colorsChanged && index < count; index++) colorsChanged = renderedColors[index] != BarColor(index).R;
         if (colorsChanged)
         {
             using var write = raster.LockForWrite();
             var pixels = write.PixelsBgra32;
             if (rasterDirty) pixels.Clear();
-            DrawBars(pixels, width, pixelHeight, scale);
+            var (left, right) = DrawBars(pixels, width, pixelHeight, scale);
+            if (split) RefreshStrips(graphics, pixels, width, pixelHeight, left, right);
             rasterDirty = false;
         }
-        if (reveal >= 1)
+        if (split)
+        {
+            for (int i = 0; i < strips.Count; i++)
+            {
+                var strip = strips[i];
+                context.DrawImage(strip.Image, new Rect(bounds.X + i * StripWidth / scale, bounds.Y,
+                    strip.Bitmap.PixelWidth / scale, pixelHeight / scale));
+            }
+        }
+        else if (reveal >= 1)
             context.DrawImage(image!, new Rect(bounds.X, bounds.Y, width / scale, pixelHeight / scale));
         else DrawReveal(context, width, pixelHeight, scale);
+    }
+
+    private void RefreshStrips(IGraphicsFactory graphics, ReadOnlySpan<byte> pixels, int width, int pixelHeight, int left, int right)
+    {
+        if (strips.Count == 0)
+        {
+            for (int x = 0; x < width; x += StripWidth)
+            {
+                var bitmap = new WriteableBitmap(Math.Min(StripWidth, width - x), pixelHeight, clear: false);
+                strips.Add((bitmap, BitmapImage.Create(graphics, bitmap)));
+            }
+            left = 0;
+            right = width;
+        }
+        for (int index = left / StripWidth; index * StripWidth < right; index++)
+        {
+            var bitmap = strips[index].Bitmap;
+            bitmap.WritePixels(0, 0, bitmap.PixelWidth, pixelHeight, pixels[(index * StripWidth * 4)..], width * 4);
+        }
     }
 
     private void DrawReveal(IGraphicsContext context, int width, int height, double scale)
     {
         // Animate slices of the existing raster. No waveform reshaping, pixel
-        // rewrites or layout passes on animation frames; one image draw at rest.
+        // rewrites or layout passes on animation frames.
         var bounds = Bounds;
         var alpha = context.GlobalAlpha;
         var groups = Math.Min(16, bars.Length);
@@ -275,7 +311,7 @@ internal sealed class TrackWaveform : Control
         finally { context.GlobalAlpha = alpha; context.Restore(); }
     }
 
-    private void DrawBars(Span<byte> pixels, int width, int pixelHeight, double scale)
+    private (int Left, int Right) DrawBars(Span<byte> pixels, int width, int pixelHeight, double scale)
     {
         var words = MemoryMarshal.Cast<byte, uint>(pixels);
         var upper = Bounds.Height * .7;
@@ -284,6 +320,7 @@ internal sealed class TrackWaveform : Control
         var barWidth = Math.Max(1, pitch - 1);
         var baseline = upper * scale;
         var count = bars.Length;
+        int dirtyLeft = width, dirtyRight = 0;
         var premultiplied = OperatingSystem.IsWindows();
         for (var index = 0; index < count; index++)
         {
@@ -294,10 +331,13 @@ internal sealed class TrackWaveform : Control
             var reflection = Math.Max(1, Math.Floor(bars[index] * lower));
             var x = index * pitch * scale;
             var right = x + barWidth * scale;
+            dirtyLeft = Math.Min(dirtyLeft, (int)Math.Floor(x));
+            dirtyRight = Math.Min(width, (int)Math.Ceiling(right));
             FillBar(words, width, pixelHeight, x, baseline - height * scale, right, baseline, color, premultiplied);
             FillBar(words, width, pixelHeight, x, baseline + scale, right, baseline + (1 + reflection) * scale,
                 Color.FromArgb(80, color.R, color.G, color.B), premultiplied);
         }
+        return rasterDirty ? (0, width) : (dirtyLeft, dirtyRight);
     }
 
     private Color BarColor(int index) => (onArtwork ? Color.FromRgb(188, 188, 188) : IdleColor).Lerp(PlayedColor, emphasis[index]);
@@ -335,8 +375,15 @@ internal sealed class TrackWaveform : Control
         return alpha << 24 | red << 16 | green << 8 | blue;
     }
 
+    private void ReleaseStrips()
+    {
+        foreach (var strip in strips) { strip.Image.Dispose(); strip.Bitmap.Dispose(); }
+        strips.Clear();
+    }
+
     internal void ReleaseRaster()
     {
+        ReleaseStrips();
         image?.Dispose(); image = null;
         raster?.Dispose(); raster = null;
         factory = null; rasterDirty = true;

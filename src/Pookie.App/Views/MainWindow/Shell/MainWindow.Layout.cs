@@ -85,7 +85,6 @@ internal sealed partial class MainWindow
         page.Changed += () =>
         {
             EndTrackResizeCoalescing();
-            presentNewPage = page.Value is Page.Home or Page.Library or Page.UserProfile;
             startupHeader.InvalidateBackdrop();
             var inset = page.Value == Page.Chats ? 16 : 36;
             contentFrame.Padding = new Thickness(inset, ShellHeader.HeaderHeight + 30, inset, 0);
@@ -448,7 +447,7 @@ internal sealed partial class MainWindow
 
     private ListBox CreateTrackList()
     {
-        var result = new ListBox().Items(Array.Empty<string>()).ItemHeight(64)
+        var result = new ListBox().Items(Array.Empty<string>()).ItemsLayout(new RowsLayout { ItemHeight = 64 })
             .Background(Color.Transparent).BorderThickness(0).CornerRadius(12);
         result.ZebraStriping = false;
         result.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>

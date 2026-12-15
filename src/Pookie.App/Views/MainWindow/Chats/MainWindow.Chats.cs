@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
 
     private FrameworkElement ChatsPage()
     {
-        chatInbox = new ItemsControl().Items(Array.Empty<ChatConversation>(), c => c.Id).ItemHeight(82).FixedHeightPresenter()
+        chatInbox = new ItemsControl().Items(Array.Empty<ChatConversation>(), c => c.Id).ItemsLayout(new RowsLayout { ItemHeight = 82 })
             .Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0, 0, 0, 6));
         chatInbox.ItemTemplate = ChatConversationTemplate();
         chatInbox.ItemsSource = ItemsView.Create(chatInboxItems, c => c.Recipient.Username, c => c.Id);
@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
         chatMore = TrackButtons.Action(new TextBlock().Text(UiText.Get("chats.loadMore.conversations")).FontSize(12), () => Run(LoadMoreChatsAsync), TrackButtons.Text, 34).IsVisible(false);
         var searchModes = ChatGlobalSearchModes();
         chatSidebarNormal = chatInboxLoading.Root;
-        var people = new ItemsControl().ItemHeight(82).FixedHeightPresenter().Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0,0,0,6));
+        var people = new ItemsControl().ItemsLayout(new RowsLayout { ItemHeight = 82 }).Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0,0,0,6));
         people.ItemTemplate = ChatConversationTemplate(); people.ItemsSource = ItemsView.Create(chatInboxItems, c => c.Recipient.Username, c => c.Id);
         chatPeopleSearch = people; chatSearchLanding = new Border().BorderThickness(0).Background(Color.Transparent).IsVisible(false);
         chatSidebarSearch = new DockPanel().LastChildFill().Spacing(10).Children(searchModes.DockTop(),
@@ -85,7 +85,7 @@ internal sealed partial class MainWindow
 
         chatName = new TextBlock().Text(UiText.Get("chats.messages.heading")).FontSize(16).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);
         chatBack = TrackButtons.Icon(Icons.View("arrow-left", 20), () => { SaveChatDraft(); chatColumns.Selected = false; }, TrackButtons.Text, 36).IsVisible(false);
-        chatMessagesView = new ItemsControl().Items(Array.Empty<ChatMessageItem>(), m => m.Key).ItemHeight(84).VariableHeightPresenter()
+        chatMessagesView = new ItemsControl().Items(Array.Empty<ChatMessageItem>(), m => m.Key).ItemsLayout(new RowsLayout())
             .Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0, 0, 0, 0));
         chatMessagesView.MouseWheel += _ => BeginChatUserScroll();
         chatMessagesView.ItemTemplate = ChatMessageTemplate();

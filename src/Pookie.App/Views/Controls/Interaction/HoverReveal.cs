@@ -14,14 +14,16 @@ internal sealed class HoverReveal : IDisposable
     public HoverReveal(FrameworkElement owner, Action<bool> reveal, Func<bool>? hold = null)
     {
         this.owner = owner; this.reveal = reveal; this.hold = hold ?? (() => owner.IsMouseCaptured);
-        owner.MouseEnter += Show;
-        owner.MouseLeave += HideLater;
+        owner.MouseEnter += OnPointerShow;
+        owner.MouseLeave += OnPointerHideLater;
         owner.MouseDown += OnMouseDown;
         owner.MouseUp += OnMouseUp;
         timer.Tick += Hide;
     }
 
+    private void OnPointerShow(MouseEventArgs e) => Show();
     private void Show() { timer.Stop(); reveal(true); }
+    private void OnPointerHideLater(MouseEventArgs e) => HideLater();
     private void HideLater() { timer.Stop(); timer.Start(); }
     private void OnMouseDown(MouseEventArgs args) { if (args.Button == MouseButton.Left) Show(); }
     private void OnMouseUp(MouseEventArgs args) { if (!owner.IsMouseOver) HideLater(); }
@@ -35,7 +37,7 @@ internal sealed class HoverReveal : IDisposable
     public void Dispose()
     {
         timer.Dispose();
-        owner.MouseEnter -= Show; owner.MouseLeave -= HideLater;
+        owner.MouseEnter -= OnPointerShow; owner.MouseLeave -= OnPointerHideLater;
         owner.MouseDown -= OnMouseDown; owner.MouseUp -= OnMouseUp;
     }
 }

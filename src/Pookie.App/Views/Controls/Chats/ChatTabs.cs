@@ -53,8 +53,8 @@ internal sealed class ChatTabs : Panel
         if (glass)
         {
             ((MaterialTrackButton)button).SuppressStateLayer();
-            button.MouseEnter += () => RefreshInk(index);
-            button.MouseLeave += () => RefreshInk(index);
+            button.MouseEnter += _ => RefreshInk(index);
+            button.MouseLeave += _ => RefreshInk(index);
         }
     }
     private void RefreshInk(int index, bool animate = true)

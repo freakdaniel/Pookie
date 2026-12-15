@@ -18,7 +18,11 @@ internal sealed partial class MainWindow
             var account = savedVault.Load() ?? throw new InvalidOperationException("No saved account for the live track page check.");
             // Use the saved account with a private browser profile so this
             // probe can run while the user's normal Pookie session is open.
-            var connected = new NativeBrowserSession(account, profilePath: Path.Combine(dataPaths.Browser, "LiveProbe"));
+            // The opt-in profile uses the normal exclusive browser lease so
+            // the website can renew an expired session through its own flow.
+            var profilePath = Environment.GetEnvironmentVariable("POOKIE_LIVE_BROWSER_PROFILE") == "1"
+                ? BrowserProfile.DefaultPath() : Path.Combine(dataPaths.Browser, "LiveProbe");
+            var connected = new NativeBrowserSession(account, profilePath: profilePath);
             AttachBrowser(connected);
             me = await RestoreSoundCloudProfileAsync(connected, timeout.Token);
             api.Session = connected.Account; signedIn.Value = true;

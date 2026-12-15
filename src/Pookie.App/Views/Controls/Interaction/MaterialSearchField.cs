@@ -20,7 +20,7 @@ internal static class MaterialSearchField
         field.Transitions = [Transition.Create(Control.BackgroundProperty, 150)];
         void Refresh() => field.Background = TrackButtons.StateColor(TrackButtons.TonalSurface, TrackButtons.OnSurface,
             input.IsFocused ? .12 : field.IsMouseOver ? .08 : 0);
-        field.MouseEnter += Refresh; field.MouseLeave += Refresh;
+        field.MouseEnter += _ => Refresh(); field.MouseLeave += _ => Refresh();
         field.MouseDown += args => { if (args.Button == MouseButton.Left) input.Focus(); };
         input.GotFocus += Refresh; input.LostFocus += Refresh;
         return field;

@@ -136,8 +136,8 @@ internal sealed class MaterialSelect : GlassCard
         Focus(); IsDropDownOpen = !IsDropDownOpen; e.Handled = true;
     }
 
-    protected override void OnMouseEnter() { base.OnMouseEnter(); headerHovered = true; RefreshState(); }
-    protected override void OnMouseLeave() { base.OnMouseLeave(); headerHovered = false; RefreshState(); }
+    protected override void OnMouseEnter(MouseEventArgs e) { base.OnMouseEnter(e); headerHovered = true; RefreshState(); }
+    protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); headerHovered = false; RefreshState(); }
     protected override void OnMouseMove(MouseEventArgs e)
     { base.OnMouseMove(e); headerHovered = IsHeaderHit(e); RefreshState(); }
 

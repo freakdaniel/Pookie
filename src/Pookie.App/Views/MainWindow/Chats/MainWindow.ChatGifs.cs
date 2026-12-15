@@ -60,7 +60,7 @@ internal sealed partial class MainWindow
         chatGifScroll.ScrollChanged += QueueVisibleChatGifPreviews;
         chatGifBody = new Grid().Columns("*").Rows("*").Children(chatGifScroll,
             new StackPanel().Vertical().Spacing(8).Center().Children(chatGifStatus, chatGifRetry));
-        chatEmojiResults = new ItemsControl().Items(Array.Empty<EmojiRow>(), r => r.Key).ItemHeight(40).VariableHeightPresenter()
+        chatEmojiResults = new ItemsControl().Items(Array.Empty<EmojiRow>(), r => r.Key).ItemsLayout(new RowsLayout())
             .Background(Color.Transparent).BorderThickness(0).Padding(8, 0).ItemPadding(new Thickness(0));
         chatEmojiResults.ItemTemplate = ChatEmojiRowTemplate();
         chatEmojiBody = chatEmojiResultsFade = new ChatEmojiResultsFade(chatEmojiResults).Initialize();
@@ -83,8 +83,8 @@ internal sealed partial class MainWindow
             chatEmojiLeaveTimer.Stop();
             if (!chatEmojiCard.IsMouseOver && !chatGif.IsMouseOver) CloseChatGifs();
         };
-        chatEmojiCard.MouseEnter += () => chatEmojiLeaveTimer.Stop();
-        chatEmojiCard.MouseLeave += () => { chatEmojiLeaveTimer.Stop(); chatEmojiLeaveTimer.Start(); };
+        chatEmojiCard.MouseEnter += _ => chatEmojiLeaveTimer.Stop();
+        chatEmojiCard.MouseLeave += _ => { chatEmojiLeaveTimer.Stop(); chatEmojiLeaveTimer.Start(); };
         chatEmojiPopup = new ChatPopupLayer(chatEmojiCard, () => chatEmojiAnchor ?? chatGif.Bounds, () => chatColumns.Bounds).Initialize();
         chatEmojiPopup.Closed = () => { chatEmojiTarget = null; chatEmojiAnchor = null; ClearChatGifResults(); };
         chatEmojiCard.OnKeyDown(e => { if (e.Key == Key.Escape) { e.Handled = true; CloseChatGifs(); chatInput.Focus(); } });

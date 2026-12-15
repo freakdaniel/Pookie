@@ -27,7 +27,7 @@ internal sealed partial class MainWindow
     private FrameworkElement UserPublicationListView()
     {
         userPublicationList = new ItemsControl().Items(Array.Empty<LibraryItem>(), item => item.Key)
-            .VariableHeightPresenter().ItemHeight(TrackRowLayout.Stride).Background(Color.Transparent).BorderThickness(0).Padding(0)
+            .ItemsLayout(new RowsLayout()).Background(Color.Transparent).BorderThickness(0).Padding(0)
             .ItemPadding(new Thickness(0, 0, 0, 36));
         userPublicationList.ItemTemplate = new DelegateTemplate<LibraryItem>(context =>
         {

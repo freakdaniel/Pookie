@@ -22,14 +22,7 @@ internal sealed partial class MainWindow
         await OpenLibraryItemAsync(playlist).WaitAsync(token);
         Window.Activate();
         await WaitForTrackPageLiveAsync(() => Window.IsActive && shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1500);
-        if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYLIST_PLAYING") == "1")
-        {
-            var items = activeCollection!.Items;
-            var index = Array.FindIndex(items, item => item.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 60 });
-            if (index < 0) throw new InvalidOperationException("The selected playlist has no playable track for the probe.");
-            await PlayCollectionTrackAsync(items[index].Track!, index).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
-        }
+        await StartWheelPlaybackIfRequestedAsync(token);
         Console.WriteLine($"PLAYLIST_NOTCH_SETUP tracks={activeCollection?.Items.Length} viewport={Window.ClientSize} dpi={Window.DpiScale:F2} playing={isPlaying.Value}");
         using var wheel = new LiveProbeWheel();
         await Task.Delay(750, token); // Let the compositor attach the virtual mouse.
@@ -175,17 +168,57 @@ internal sealed partial class MainWindow
     {
         if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("This wheel probe uses X11 events.");
         var playlist = await FindLiveWheelPlaylistAsync(token);
-        var width = Window.ClientSize.Width;
-        Window.WindowState = WindowState.Maximized;
-        await WaitForTrackPageLiveAsync(() => Window.WindowState == WindowState.Maximized && Window.ClientSize.Width > width);
+        var checkPixels = Environment.GetEnvironmentVariable("POOKIE_LIVE_SCROLL_PIXELS") == "1";
+        if (LiveProbeWheel.IsIsolated)
+        {
+            // The test X server has no window manager to maximize the window.
+            Window.WindowSize = WindowSize.Resizable(1536, 795);
+            await WaitForTrackPageLiveAsync(() => Math.Abs(Window.ClientSize.Width - 1536) < 1 &&
+                Math.Abs(Window.ClientSize.Height - 795) < 1);
+        }
+        else if (!checkPixels)
+        {
+            var width = Window.ClientSize.Width;
+            Window.WindowState = WindowState.Maximized;
+            await WaitForTrackPageLiveAsync(() => Window.WindowState == WindowState.Maximized && Window.ClientSize.Width > width);
+        }
         collectionMode.Value = TrackViewMode.Waveform;
         await OpenLibraryItemAsync(playlist).WaitAsync(token);
         Window.Activate();
         await WaitForTrackPageLiveAsync(() => Window.IsActive && shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1500);
+        if (Environment.GetEnvironmentVariable("POOKIE_LIVE_OVERLAYS") == "1")
+        {
+            collectionMode.Value = TrackViewMode.List;
+            bool Visible(CompactTrackRow row) => row.CollectionRow && row.Root.FindVisualRoot() == Window &&
+                row.Root.IsVisible && row.Root.ActualWidth > 200 && shellScroll.Bounds.Contains(row.Cover.Bounds.Center) &&
+                row.Cover.Bounds.Center.Y < Window.ClientSize.Height - 110 &&
+                row.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 60 };
+            await WaitForTrackPageLiveAsync(() => compactTrackRows.Any(Visible));
+            var selected = compactTrackRows.Where(Visible).OrderBy(row => row.Root.Bounds.Y).First().Track!;
+            var position = Array.FindIndex(activeCollection!.Items, item => item.Track?.Id == selected.Id);
+            await PlayCollectionTrackAsync(selected, position).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+            await VerifyOverlayFrameBudgetAsync(playlist, selected, livePlayback: true);
+            return;
+        }
         var (track, index) = activeCollection!.Items.Select((item, position) => (Track: item.Track, Position: position))
             .Where(entry => entry.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 100 })
             .OrderByDescending(entry => entry.Track!.CommentCount >= 40)
             .First();
+        if (checkPixels)
+        {
+            await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+            await CheckLiveScrollPixelsAsync("wave", token);
+            collectionMode.Value = TrackViewMode.List;
+            await CheckLiveScrollPixelsAsync("list", token);
+            collectionMode.Value = TrackViewMode.Cards;
+            await CheckLiveScrollPixelsAsync("cards", token);
+            await OpenTrackPageAsync(current!).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => current?.Id == trackDetailState?.Track.Id && trackDetailWaveform.HasSamples);
+            await CheckLiveScrollPixelsAsync("track", token);
+            return;
+        }
         using var wheel = new LiveProbeWheel();
         await Task.Delay(750, token);
         using var process = Process.GetCurrentProcess();
@@ -383,6 +416,7 @@ internal sealed partial class MainWindow
             var origin = Stopwatch.GetTimestamp();
             var startPosition = progress.Value;
             var playAt = 0d;
+            var playingFrames = 0;
             void Sample()
             {
                 var now = Stopwatch.GetTimestamp();
@@ -394,6 +428,8 @@ internal sealed partial class MainWindow
                     frames.Add((Stopwatch.GetElapsedTime(previous, now).TotalMilliseconds, stats.FrameMs, stats.LayoutMs, stats.FrameIndex,
                         Stopwatch.GetElapsedTime(origin, now).TotalMilliseconds, currentOffset, audioPreparing ? "loading" : audioReady ? paused ? "paused" : "playing" : "idle",
                         stats.Gen0Collections + stats.Gen1Collections + stats.Gen2Collections > 0));
+                    if (startPlayback != null && playAt > 0 && frames[^1].State == "playing")
+                        Interlocked.Increment(ref playingFrames);
                 }
                 previous = now; previousOffset = currentOffset;
             }
@@ -405,8 +441,12 @@ internal sealed partial class MainWindow
                 var burst = Task.Run(async () =>
                 {
                     using var clock = new PeriodicTimer(TimeSpan.FromMilliseconds(34));
-                    for (var i = 0; i < packets; i++)
+                    // A cold stream may need longer than the fixed sweep.
+                    // Keep the wheel moving through startup for up to 15 extra seconds.
+                    var limit = packets + (startPlayback == null ? 0 : 440);
+                    for (var i = 0; i < limit; i++)
                     {
+                        if (i >= packets && Volatile.Read(ref playingFrames) >= 30) break;
                         wheel.Turn(Window, i / leg % 2 == 0 ? -1 : 1);
                         await clock.WaitForNextTickAsync(token);
                     }
@@ -422,9 +462,9 @@ internal sealed partial class MainWindow
             }
             finally { WindowPresentation.FramePresented(Window) -= Sample; }
             if (playback != null) await playback.WaitAsync(token);
-            if (frames.Count < 150) throw new InvalidOperationException($"Wheel input did not reach the scroll viewport in {name}.");
-            if (startPlayback != null && (!frames.Any(frame => frame.State == "loading") || !frames.Any(frame => frame.State == "playing")))
-                throw new InvalidOperationException("The wheel sweep did not span both playback preparation and real playback.");
+            if (frames.Count < 150) throw new InvalidOperationException($"Insufficient moving frames in {name} ({frames.Count}).");
+            if (startPlayback != null && (!frames.Any(frame => frame.State == "loading") || playingFrames == 0))
+                throw new InvalidOperationException($"Incomplete startup sweep: loading={frames.Count(frame => frame.State == "loading")}, playing={playingFrames}.");
             frames.Sort((a, b) => a.Gap.CompareTo(b.Gap));
             Console.WriteLine($"PLAYBACK_WHEEL {name} n={frames.Count} p50={frames[frames.Count / 2].Gap:F2} p95={frames[(int)Math.Ceiling(frames.Count * .95) - 1].Gap:F2} p99={frames[(int)Math.Ceiling(frames.Count * .99) - 1].Gap:F2} max={frames[^1].Gap:F2} over10={frames.Count(frame => frame.Gap > 10)} advance={progress.Value - startPosition:F1}");
             foreach (var frame in frames.TakeLast(8).Reverse())
@@ -436,6 +476,91 @@ internal sealed partial class MainWindow
                 var handoff = frames.Where(frame => Math.Abs(frame.At - ready) < 100).MaxBy(frame => frame.Gap);
                 Console.WriteLine($"PLAYBACK_WHEEL_COLD selection_gap={selection.Gap:F2} first_ready={ready:F1} ready_gap={handoff.Gap:F2}");
             }
+        }
+    }
+
+    // Readbacks deliberately run outside the timing probes. This path can
+    // also run on an isolated X display without ever attaching a system mouse.
+    private async Task CheckLiveScrollPixelsAsync(string pageName, CancellationToken token)
+    {
+        await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1050);
+        shellScroll.SetScrollOffsets(0, 0);
+        await Task.Delay(350, token);
+        using var wheel = LiveProbeWheel.IsIsolated ? new LiveProbeWheel() : null;
+        if (wheel != null)
+        {
+            wheel.PointAt(Window, shellScroll.Bounds);
+            await WaitForTrackPageLiveAsync(wheel.AtTarget);
+        }
+        var display = XOpenDisplay(0);
+        if (display == 0) throw new InvalidOperationException("No display for live pixel verification.");
+        var start = progress.Value;
+        var last = shellScroll.VerticalOffset;
+        var reverse = 0d;
+        var frames = 0;
+        int failures = 0, missingHeader = 0, missingPlayer = 0, missingContent = 0;
+        var scale = Window.DpiScale;
+        bool HasContrast(Point center, double width, double height)
+        {
+            int w = (int)(width * scale), h = (int)(height * scale);
+            var image = ChatXGetImage(display, Window.Handle, (int)(center.X * scale) - w / 2,
+                (int)(center.Y * scale) - h / 2, (uint)w, (uint)h, nuint.MaxValue, 2);
+            if (image == 0) throw new InvalidOperationException("The X server could not read the presented window.");
+            try
+            {
+                int low = 255, high = 0;
+                for (var y = 0; y < h; y += 2)
+                for (var x = 0; x < w; x += 2)
+                {
+                    var value = (int)(ChatXGetPixel(image, x, y) >> 8 & 255);
+                    low = Math.Min(low, value); high = Math.Max(high, value);
+                    if (high - low > 45) return true;
+                }
+                return false;
+            }
+            finally { ChatXDestroyImage(image); }
+        }
+        void Frame()
+        {
+            var y = shellScroll.VerticalOffset;
+            reverse = Math.Max(reverse, last - y);
+            last = y;
+            frames++;
+            var header = HasContrast(startupHeader.NavigationCard.Bounds.Center, 220, 32);
+            var player = HasContrast(playerPlayButton.Bounds.Center, 32, 32);
+            var content = HasContrast(shellScroll.Bounds.Center, Window.ClientSize.Width - 100, 260);
+            if (!header) missingHeader++;
+            if (!player) missingPlayer++;
+            if (!content) missingContent++;
+            if (!header || !player || !content) failures++;
+        }
+        WindowPresentation.FramePresented(Window) += Frame;
+        try
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                if (wheel != null) wheel.Turn(Window, -1);
+                else RouteSearchTestWheel(shellScroll.Bounds.Center, -1);
+                await Task.Delay(55, token);
+            }
+            await WaitForTrackPageLiveAsync(() => !TrackScrollInMotion() && shellPageScroll.IsReady);
+        }
+        finally { WindowPresentation.FramePresented(Window) -= Frame; XCloseDisplay(display); }
+        Console.WriteLine($"LIVE_SCROLL_PIXELS {pageName} frames={frames} blank={failures} reverse={reverse:F1} end={last:F1} advance={progress.Value - start:F1} input={(wheel != null ? "XTEST" : "MewUI")} missing={missingHeader}/{missingPlayer}/{missingContent}");
+        if (frames < 10 || failures != 0 || reverse > 1 || Math.Abs(last - 20 * ThemeManager.DefaultMetrics.ScrollWheelStep) > 1 ||
+            !audioReady || !isPlaying.Value || progress.Value <= start)
+            throw new InvalidOperationException($"Live pixel or playback check failed on {pageName}.");
+    }
+
+    private async Task StartWheelPlaybackIfRequestedAsync(CancellationToken token)
+    {
+        if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYLIST_PLAYING") == "1")
+        {
+            var items = activeCollection!.Items;
+            var index = Array.FindIndex(items, item => item.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 60 });
+            if (index < 0) throw new InvalidOperationException("The selected playlist has no playable track for the probe.");
+            await PlayCollectionTrackAsync(items[index].Track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
         }
     }
 
@@ -477,11 +602,13 @@ internal sealed partial class MainWindow
         var moving = new List<(double Gap, double Offset, long Index, double Render, double Layout, double Time, bool Loading)>();
         var opening = OpenLibraryItemAsync(mixes[index]);
         await WaitForTrackPageLiveAsync(() => activeCollection is { Items.Length: > 0 } && SmoothScroll.Maximum(shellScroll) > 200);
+        await StartWheelPlaybackIfRequestedAsync(token);
         Console.WriteLine($"LIVE_MIX_READY tracks={activeCollection!.Items.Length} viewport={Window.ClientSize} dpi={Window.DpiScale:F2} player={playerVisible.Value} ms={stopwatch.Elapsed.TotalMilliseconds:F1} frame={Window.LastFramePerformanceStats.FrameIndex}");
 
         foreach (var pass in new[] { "cold", "warm" })
         {
             moving.Clear();
+            var startPosition = progress.Value;
             var previous = Stopwatch.GetTimestamp();
             var lastOffset = shellScroll.VerticalOffset;
             void Sample()
@@ -493,8 +620,8 @@ internal sealed partial class MainWindow
                     var stats = Window.LastFramePerformanceStats;
                     moving.Add((Stopwatch.GetElapsedTime(previous, now).TotalMilliseconds, offset, stats.FrameIndex,
                         stats.FrameMs, stats.LayoutMs, stopwatch.Elapsed.TotalMilliseconds, collectionLoadingView.Skeleton.IsVisible));
+                    previous = now; lastOffset = offset;
                 }
-                previous = now; lastOffset = offset;
             }
             WindowPresentation.FramePresented(Window) += Sample;
             try
@@ -510,6 +637,9 @@ internal sealed partial class MainWindow
                 }, token);
             }
             finally { WindowPresentation.FramePresented(Window) -= Sample; }
+            if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYLIST_PLAYING") == "1" &&
+                (!audioReady || !isPlaying.Value || progress.Value <= startPosition))
+                throw new InvalidOperationException("Mix playback did not advance while scrolling.");
             if (moving.Count < 200) throw new InvalidOperationException("Native wheel did not move the live mix.");
             moving.Sort((a, b) => a.Gap.CompareTo(b.Gap));
             Console.WriteLine($"LIVE_MIX_WHEEL {pass} n={moving.Count} p95={moving[(int)Math.Ceiling(moving.Count * .95) - 1].Gap:F2} p99={moving[(int)Math.Ceiling(moving.Count * .99) - 1].Gap:F2} max={moving[^1].Gap:F2} over10={moving.Count(f => f.Gap > 10)} over20={moving.Count(f => f.Gap > 20)} fading={moving.Count(f => f.Loading)}");
@@ -526,7 +656,8 @@ internal sealed partial class MainWindow
 
     private sealed class LiveProbeWheel : IDisposable
     {
-        private readonly FileStream device = new("/dev/uinput", FileMode.Open, FileAccess.Write, FileShare.ReadWrite, bufferSize: 1);
+        internal static bool IsIsolated => Environment.GetEnvironmentVariable("POOKIE_LIVE_XTEST_DISPLAY") != null;
+        private readonly FileStream? device;
         private nint display, root;
         private int originalX, originalY;
         private int localX, localY;
@@ -537,15 +668,24 @@ internal sealed partial class MainWindow
         {
             try
             {
-                Set(0x40045564, 1); // UI_SET_EVBIT, EV_KEY
-                Set(0x40045564, 2); // UI_SET_EVBIT, EV_REL
-                Set(0x40045565, 0x110); // UI_SET_KEYBIT, BTN_LEFT
-                foreach (var axis in new[] { 0, 1, 8, 11 }) Set(0x40045566, axis); // REL_X/Y/WHEEL/WHEEL_HI_RES
-                var setup = new byte[92]; // input_id, 80-byte name, ff_effects_max
-                setup[0] = 3; // BUS_USB
-                "Pookie wheel test"u8.CopyTo(setup.AsSpan(8));
-                if (Setup(device.SafeFileHandle, 0x405c5503, setup) != 0) throw Error("configure");
-                Set(0x5501, 0); // UI_DEV_CREATE
+                if (Environment.GetEnvironmentVariable("POOKIE_LIVE_XTEST_DISPLAY") is { } isolated)
+                {
+                    if (isolated.Length == 0 || isolated != Environment.GetEnvironmentVariable("DISPLAY"))
+                        throw new InvalidOperationException("The selected XTEST display does not match DISPLAY.");
+                }
+                else
+                {
+                    device = new("/dev/uinput", FileMode.Open, FileAccess.Write, FileShare.ReadWrite, bufferSize: 1);
+                    Set(0x40045564, 1); // UI_SET_EVBIT, EV_KEY
+                    Set(0x40045564, 2); // UI_SET_EVBIT, EV_REL
+                    Set(0x40045565, 0x110); // UI_SET_KEYBIT, BTN_LEFT
+                    foreach (var axis in new[] { 0, 1, 8, 11 }) Set(0x40045566, axis); // REL_X/Y/WHEEL/WHEEL_HI_RES
+                    var setup = new byte[92]; // input_id, 80-byte name, ff_effects_max
+                    setup[0] = 3; // BUS_USB
+                    "Pookie wheel test"u8.CopyTo(setup.AsSpan(8));
+                    if (Setup(device.SafeFileHandle, 0x405c5503, setup) != 0) throw Error("configure");
+                    Set(0x5501, 0); // UI_DEV_CREATE
+                }
                 display = XOpenDisplay(0);
                 if (display == 0) throw new InvalidOperationException("No X11 display for the wheel probe.");
                 root = XDefaultRootWindow(display);
@@ -556,6 +696,7 @@ internal sealed partial class MainWindow
 
         internal void PointAt(Window window, Rect viewport)
         {
+            var firstTarget = windowHandle == 0;
             windowHandle = window.Handle;
             viewportPixels = new Rect(viewport.X * window.DpiScale, (viewport.Y + ShellHeader.HeaderHeight) * window.DpiScale,
                 viewport.Width * window.DpiScale, (viewport.Height - ShellHeader.HeaderHeight) * window.DpiScale);
@@ -563,6 +704,13 @@ internal sealed partial class MainWindow
             localY = (int)Math.Round(viewport.Center.Y * window.DpiScale);
             XWarpPointer(display, 0, windowHandle, 0, 0, 0, 0, localX, localY);
             XFlush(display);
+            // Give the newly attached virtual mouse pointer focus in the
+            // compositor too. XWarpPointer alone may only move the X11 cursor.
+            if (device != null && firstTarget && window.IsActive && AtTarget())
+            {
+                Span<WheelInput> motion = [new(2, 0, 1), new(0, 0, 0)];
+                device.Write(MemoryMarshal.AsBytes(motion));
+            }
         }
 
         private bool ReadPointer(out int x, out int y) =>
@@ -576,12 +724,21 @@ internal sealed partial class MainWindow
             if (!window.IsActive) throw new InvalidOperationException("The wheel probe window lost focus.");
             if (!ReadPointer(out var x, out var y) || !viewportPixels.Contains(new Point(x, y)))
                 throw new InvalidOperationException("The pointer moved outside the wheel probe viewport.");
+            if (device == null)
+            {
+                var button = direction > 0 ? 4u : 5u;
+                if (XTestFakeButtonEvent(display, button, 1, 0) == 0 ||
+                    XTestFakeButtonEvent(display, button, 0, 0) == 0)
+                    throw new InvalidOperationException("The isolated X server rejected the wheel event.");
+                XFlush(display);
+                return;
+            }
             Span<WheelInput> events = [new(2, 11, 120 * direction), new(2, 8, direction), new(0, 0, 0)];
             device.Write(MemoryMarshal.AsBytes(events));
         }
 
         private void Set(nuint request, int value)
-        { if (Control(device.SafeFileHandle, request, value) != 0) throw Error("initialize"); }
+        { if (Control(device!.SafeFileHandle, request, value) != 0) throw Error("initialize"); }
 
         private static InvalidOperationException Error(string action) =>
             new($"Could not {action} the virtual wheel (errno {Marshal.GetLastPInvokeError()}).");
@@ -593,6 +750,7 @@ internal sealed partial class MainWindow
                 if (AtTarget()) XWarpPointer(display, 0, root, 0, 0, 0, 0, originalX, originalY);
                 XCloseDisplay(display);
             }
+            if (device == null) return;
             Control(device.SafeFileHandle, 0x5502, 0); // UI_DEV_DESTROY
             device.Dispose();
         }
@@ -605,6 +763,8 @@ internal sealed partial class MainWindow
             private readonly int value = eventValue;
         }
 
+        [DllImport("libXtst.so.6")]
+        private static extern int XTestFakeButtonEvent(nint display, uint button, int pressed, nuint delay);
         [DllImport("libc", EntryPoint = "ioctl", SetLastError = true)]
         private static extern int Control(SafeFileHandle fd, nuint request, int value);
         [DllImport("libc", EntryPoint = "ioctl", SetLastError = true)]

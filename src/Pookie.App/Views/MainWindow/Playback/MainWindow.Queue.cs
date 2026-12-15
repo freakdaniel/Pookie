@@ -296,7 +296,7 @@ internal sealed partial class MainWindow
 
     private ItemsControl CreatePlaybackQueueList()
     {
-        var result = new ItemsControl().ItemHeight(64).VariableHeightPresenter().Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(16, 0, 16, 0));
+        var result = new ItemsControl().ItemsLayout(new RowsLayout()).Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(16, 0, 16, 0));
         result.ItemsSource = popupQueueSource.View;
         popupQueueAnimation = new QueueRowAnimation(result.InvalidateVisual);
         result.ItemTemplate = new DelegateTemplate<QueueBlock>(context =>

@@ -172,7 +172,6 @@ internal sealed partial class MainWindow : IDisposable
         if (OperatingSystem.IsLinux()) Window.ClientSizeChanged += _ => ScheduleHiddenPlayerWarmup();
         trackResizeCoalescer.Tick += EndTrackResizeCoalescing;
         WindowPresentation.HoldFrame(Window) = HoldTrackResizeFrame;
-        if (OperatingSystem.IsLinux()) WindowPresentation.PresentDirectly(Window) = PresentScrollingPage;
         WindowPresentation.FramePresented(Window) += TrackWindowFramePresented;
         if (OperatingSystem.IsWindows())
         {
@@ -914,7 +913,6 @@ internal sealed partial class MainWindow : IDisposable
         Window.FrameRendered -= ObserveChatPopups;
         Window.FrameRendered -= ScheduleCardGlass;
         WindowPresentation.HoldFrame(Window) = null;
-        WindowPresentation.PresentDirectly(Window) = null;
         WindowPresentation.FramePresented(Window) -= TrackWindowFramePresented;
         if (OperatingSystem.IsWindows()) WindowPresentation.YieldDispatcher(null) = null;
         trackResizeCoalescer.Dispose();

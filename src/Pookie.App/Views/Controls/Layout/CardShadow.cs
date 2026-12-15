@@ -12,6 +12,7 @@ internal sealed class CardShadow : Panel
     private readonly double radius;
     private readonly FrameworkElement child;
     private readonly BoxShadowRaster shadow;
+    private readonly bool opaqueCenter;
     private double shadowOpacity = 1;
     internal double ShadowOpacity
     {
@@ -20,9 +21,9 @@ internal sealed class CardShadow : Panel
     }
 
     internal CardShadow(FrameworkElement child, double blur = 12, double offset = 4, double radius = 20, Color? color = null,
-        bool softFalloff = false)
+        bool softFalloff = false, bool opaqueCenter = false)
     {
-        this.child = child; this.radius = radius;
+        this.child = child; this.radius = radius; this.opaqueCenter = opaqueCenter;
         shadowPadding = new Thickness(blur, Math.Max(0, blur - offset), blur, Math.Max(0, blur + offset));
         shadow = new BoxShadowRaster(blur, offset, color ?? Color.FromArgb(60, 0, 0, 0), softFalloff);
         Add(child);
@@ -46,7 +47,7 @@ internal sealed class CardShadow : Panel
     {
         if (shadowOpacity <= 0 || child.Bounds.Width <= 0 || child.Bounds.Height <= 0) return;
         // The window and the half-resolution header capture share one raster.
-        shadow.Draw(context, child.Bounds, radius, shadowOpacity, rasterScale: GetDpi() / 96d);
+        shadow.Draw(context, child.Bounds, radius, shadowOpacity, rasterScale: GetDpi() / 96d, opaqueCenter: opaqueCenter);
     }
 
     protected override UIElement? OnHitTest(Point point) =>

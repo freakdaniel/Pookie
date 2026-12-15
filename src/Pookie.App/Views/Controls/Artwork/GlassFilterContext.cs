@@ -1,0 +1,44 @@
+using Aprillz.MewUI;
+using Aprillz.MewUI.Rendering;
+using Aprillz.MewUI.Rendering.Filters;
+
+namespace Pookie.App;
+
+// The blur and lens are evaluated in order. Keep their two texture views
+// attached to this capture, even across a dialog's height animation. They
+// are never leased to another backdrop while draw commands reference them.
+internal sealed class GlassFilterContext(DefaultFilterContext source) : IImageFilterContext, IDisposable
+{
+    private readonly ScratchSurfacePool pool = new(source.Factory, source.LogicalToPixelScaleX);
+    private readonly List<(ScratchSurfaceLease Lease, IImage View)> targets = [];
+    private int next;
+    public FilterResult Source => source.Source;
+    public Rect SourceBounds => source.SourceBounds;
+    public IGraphicsFactory Factory => source.Factory;
+    public double LogicalToPixelScaleX => source.LogicalToPixelScaleX;
+    public double LogicalToPixelScaleY => source.LogicalToPixelScaleY;
+    public IImageFilterContext WithSource(FilterResult replacement) => source.WithSource(replacement);
+    internal int Allocations => targets.Count;
+    internal void BeginPass() => next = 0;
+
+    public ScratchFilterResult AcquireScratch(int pixelWidth, int pixelHeight, Rect bounds)
+    {
+        if (next == targets.Count)
+        {
+            var lease = pool.RentLease(pixelWidth, pixelHeight);
+            try { targets.Add((lease, Factory.CreateImageView(lease.Surface))); }
+            catch { lease.Dispose(); throw; }
+        }
+        var (target, image) = targets[next++];
+        if (target.Surface.PixelWidth != pixelWidth || target.Surface.PixelHeight != pixelHeight)
+            throw new NotSupportedException("The glass filter changed its surface dimensions.");
+        return new(target, image, bounds, static _ => { }); // Owned until this capture is detached.
+    }
+
+    public void Dispose()
+    {
+        foreach (var (lease, image) in targets) { image.Dispose(); lease.Dispose(); }
+        targets.Clear();
+        pool.Dispose();
+    }
+}

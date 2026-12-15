@@ -1,6 +1,7 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Rendering;
+using Aprillz.MewUI.Rendering.Filters;
 using System.Diagnostics;
 
 namespace Pookie.App;
@@ -14,7 +15,10 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
 {
     private static readonly HashSet<LiveGlassBackdrop> active = [];
     private static readonly HashSet<Window> warming = [];
-    private static readonly Dictionary<Window, OpenGlPopupLens> glLenses = [];
+    private readonly float[] parameters = new float[4 + GlassShader.MaxCards * 5];
+    private ShaderFilter? filter;
+    private IImage? optical;
+    private bool shaderUnavailable;
     private readonly Dictionary<GlassCard, CardInk> cards = [];
     private const double Halo = 40;
     private Window? window;
@@ -24,7 +28,6 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
     private Size captureViewport;
     private double captureDpi;
     private bool capturing;
-    private bool gpuSample;
     private bool holdResizeCapture;
     private bool translationInProgress;
     private DispatcherTimer? captureRetry;
@@ -32,7 +35,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
     internal long Version { get; private set; }
     internal long OpticalPaints { get; private set; }
     internal int OpticalAllocations { get; private set; }
-    internal IImage? OpticalImage(GlassCard card) => cards.TryGetValue(card, out var ink) ? ink.Output?.Image : null;
+    internal IImage? OpticalImage(GlassCard card) => IsOpticsCurrent(card) ? optical : null;
     internal bool IsOpticsCurrent(GlassCard card) => cards.TryGetValue(card, out var ink) &&
         ink.Version == Version && ink.PaintedBounds == PresentedBounds(card.Bounds);
     internal bool Ready => sample != null && (capturedBounds == SampleBounds || resizeBounds == SampleBounds);
@@ -40,7 +43,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
     private bool CanReuseStaticSample => (staticBackdrop || capturedSourceVersion is { } version && sourceVersion?.Invoke() == version) &&
         Ready && capturedBounds == SampleBounds &&
         window is { } owner && captureViewport == owner.ClientSize && captureDpi == owner.DpiScale;
-    internal bool HasGpuOptics => Ready && cards.Values.Any(ink => ink.Version == Version && ink.Output?.Image != null);
+    internal bool HasGpuOptics => Ready && optical != null;
     internal Rect CaptureBounds => Ready ? capturedBounds : Rect.Empty;
     private Rect SurfaceBounds => popup?.SurfaceBounds ?? captureArea?.Invoke() ?? surface.Bounds;
     private Rect SampleBounds => SurfaceBounds.Inflate(Halo, Halo);
@@ -54,11 +57,8 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
             return true;
         }
     }
-    internal void Register(GlassCard card) => cards.Add(card, new());
-    internal void Unregister(GlassCard card)
-    {
-        if (cards.Remove(card, out var ink)) ink.Output?.Dispose();
-    }
+    internal void Register(GlassCard card) { cards.Add(card, new()); filter = null; }
+    internal void Unregister(GlassCard card) { cards.Remove(card); filter = null; }
 
     internal static void WarmWindow(Window owner)
     {
@@ -68,7 +68,6 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
         owner.Closed += () =>
         {
             if (warming.Remove(owner)) ReleaseHooksIfIdle();
-            if (glLenses.Remove(owner, out var lens)) lens.Dispose();
         };
     }
 
@@ -78,34 +77,14 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
         try
         {
             if (OpenGlBackdropCopy.GetCurrentContext() == 0) return;
-            var graphics = owner.GraphicsFactory;
-            var lens = new OpenGlPopupLens(graphics);
-            try
-            {
-                // Specialize both the filter and its composition in the
-                // window's GL context while the startup screen is up.
-                // Real menu textures have arbitrary dimensions. Warm a
-                // non-power-of-two sample and output, like the actual lens.
-                const int warmWidth = 67, warmHeight = 53;
-                var dpi = frame.DpiScale;
-                var bounds = new Rect(0, 0, warmWidth / dpi, warmHeight / dpi);
-                using var warm = new DialogSnapshot(graphics, bounds, dpi * .5);
-                using var output = new OpenGlPopupLens.Output(bounds.Size);
-                if (!warm.CopyBackdrop(frame, new Rect(0, 0, warmWidth, warmHeight)))
-                    warm.Capture(static _ => { }, PopupAppearance.AppBackground);
-                warm.Blur(20);
-                if (lens.Paint(output, warm, bounds, 8, dpi, Color.FromArgb(174, 22, 22, 27)))
-                {
-                    using var composite = new DialogSnapshot(graphics, bounds, 1);
-                    composite.Capture(context =>
-                    {
-                        var shape = GlassSheen.Shape(bounds, new CornerRadius(8));
-                        context.FillPath(shape, new ImageBrush(output.Image!, bounds, bounds, TileMode.None));
-                    }, Color.Transparent);
-                }
-                glLenses.Add(owner, lens);
-            }
-            catch { lens.Dispose(); throw; }
+            const int width = 67, height = 53;
+            var bounds = new Rect(0, 0, width, height);
+            using var warm = new DialogSnapshot(owner.GraphicsFactory, bounds, 1);
+            if (!warm.CopyBackdrop(frame, bounds)) warm.Capture(static _ => { }, PopupAppearance.AppBackground);
+            Span<float> values = stackalloc float[4 + GlassShader.MaxCards * 5];
+            values.Clear();
+            values[6] = width; values[7] = height;
+            if (GlassShader.Create(values) is { } shader) warm.PaintGlass(shader);
         }
         catch (NotSupportedException error)
         {
@@ -195,7 +174,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
             // same output surface on every frame, including the last one.
             if (resizing() && ReuseForResizedFrame())
             {
-                PaintOptics(context.DpiScale);
+                PaintOptics();
                 return;
             }
             if (holdResizeCapture) ResumeCapture();
@@ -211,7 +190,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
         // Reuse its optical sample until the viewport, card geometry or DPI changes.
         if (CanReuseStaticSample && captureDpi == dpi)
         {
-            PaintOptics(dpi);
+            PaintOptics();
             return;
         }
         // Scroll can trigger several paints in one display interval. Keep the
@@ -254,7 +233,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
                 existing.Height == bounds.Height && existing.Width >= bounds.Width;
             if (sample == null || (!reusable && existing != bounds) || sample.Scale != scale)
             {
-                sample?.Dispose();
+                sample?.Dispose(); optical = null; filter = null;
                 // The pinned header always starts at the client origin. Give
                 // its Windows repaint surface spare columns so a resize does
                 // not also recreate the renderer and blur filter surfaces.
@@ -263,7 +242,6 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
                 sample = new(owner.GraphicsFactory, capacity, scale);
             }
             var copied = !reuseStrip && context.GetTransform().IsIdentity && sample.CopyBackdrop(context, pixels);
-            gpuSample = copied;
             if (!copied)
             {
                 sample.Capture(target =>
@@ -272,43 +250,68 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
                     renderBehind(target, root);
                 }, PopupAppearance.AppBackground);
             }
-            sample.Blur(20);
             lastCapture = Stopwatch.GetTimestamp();
             capturedSourceVersion = sourceVersion?.Invoke();
             capturedBounds = requested;
             resizeBounds = Rect.Empty;
             Version++;
-            PaintOptics(dpi);
+            PaintOptics();
         }
         finally { capturing = false; }
     }
 
-    private void PaintOptics(double dpi)
+    private void PaintOptics()
     {
-        if (!gpuSample || sample == null || window == null || !glLenses.TryGetValue(window, out var lens)) return;
+        if (sample == null) return;
+        var count = 0;
+        var repaint = optical == null;
+        var changed = filter == null;
+        var source = sample.Bounds;
+        var scale = sample.Scale;
+        var tint = Tint;
+        parameters[0] = tint.R / 255f; parameters[1] = tint.G / 255f;
+        parameters[2] = tint.B / 255f; parameters[3] = tint.A / 255f;
         foreach (var (card, ink) in cards)
         {
-            if (!card.IsVisible || card.Bounds.IsEmpty) continue;
-            var visual = PresentedBounds(card.Bounds);
-            if (ink.Version == Version && ink.PaintedBounds == visual) continue;
-            // Height-animated cards sample their maximum envelope once. The
-            // optical output keeps that capacity even when the body is smaller.
-            var capacity = resizing == null ? card.Bounds.Size
-                : new Size(card.Bounds.Width, Math.Max(card.Bounds.Height, SurfaceBounds.Height));
-            if (ink.Output?.Size != capacity)
+            var bounds = card.IsVisible && !card.Bounds.IsEmpty ? PresentedBounds(card.Bounds) : Rect.Empty;
+            changed |= ink.PaintedBounds != bounds || ink.Radius != card.CornerRadius;
+            ink.PaintedBounds = bounds;
+            ink.Radius = card.CornerRadius;
+            if (bounds.IsEmpty) continue;
+            repaint |= ink.Version != Version;
+            if (count == GlassShader.MaxCards) { count++; break; }
+            var i = 4 + 4 * count;
+            parameters[i] = (float)((bounds.X - source.X) * scale);
+            parameters[i + 1] = (float)((bounds.Y - source.Y) * scale);
+            parameters[i + 2] = (float)(bounds.Width * scale);
+            parameters[i + 3] = (float)(bounds.Height * scale);
+            parameters[4 + 4 * GlassShader.MaxCards + count++] = (float)(card.CornerRadius * bounds.Width / card.Bounds.Width);
+        }
+        if (!repaint && !changed) return;
+        optical = null;
+        if (!shaderUnavailable && count is > 0 and <= GlassShader.MaxCards)
+        {
+            if (count < GlassShader.MaxCards) parameters[4 + 4 * count + 2] = 0;
+            if (changed) filter = GlassShader.Create(parameters);
+            if (filter != null)
             {
-                ink.Output?.Dispose();
-                ink.Output = new(capacity);
-                OpticalAllocations++;
-            }
-            if (lens.Paint(ink.Output, sample, visual, card.CornerRadius * visual.Width / card.Bounds.Width, dpi, Tint))
-            {
-                ink.Version = Version;
-                ink.PaintedBounds = visual;
-                ink.PaintedSize = card.Bounds.Size;
-                OpticalPaints++;
+                var before = sample.GlassAllocations;
+                try
+                {
+                    optical = sample.PaintGlass(filter);
+                    OpticalAllocations += sample.GlassAllocations - before;
+                    OpticalPaints++;
+                    foreach (var ink in cards.Values) ink.Version = Version;
+                    return;
+                }
+                catch (NotSupportedException error)
+                {
+                    shaderUnavailable = true;
+                    Pookie.Logging.AppLog.For("Pookie.Rendering").Warning(error, "Glass shader unavailable. Using backdrop blur.");
+                }
             }
         }
+        sample.Blur(20);
     }
 
     internal void Draw(GlassCard card, IGraphicsContext context, bool presented)
@@ -321,19 +324,18 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
             if (popup == null) context.FillPath(shape, Tint);
             return;
         }
-        if (ink.Version == Version && ink.Output?.Image is { } optical)
+        if (optical != null && ink.Version == Version)
         {
-            if (holdResizeCapture && ink.PaintedSize.Width == local.Width && ink.PaintedSize.Height != local.Height)
-            {
-                context.Save();
-                try
-                {
-                    context.SetClipRoundedRect(local, card.CornerRadius, card.CornerRadius);
-                    VerticalRasterStretch.Draw(context, optical, local, card.CornerRadius + 4, ink.PaintedSize.Height);
-                }
-                finally { context.Restore(); }
-            }
-            else context.FillPath(shape, new ImageBrush(optical, new Rect(0, 0, optical.PixelWidth, optical.PixelHeight), local, TileMode.None));
+            // MewVG maps the entire texture to the brush destination. Translate
+            // the common sample into this card's pre-animation coordinates.
+            var painted = ink.PaintedBounds;
+            if (painted.IsEmpty) return;
+            var area = sample!.Bounds;
+            var sx = local.Width / painted.Width;
+            var sy = local.Height / painted.Height;
+            var destination = new Rect(local.X + (area.X - painted.X) * sx, local.Y + (area.Y - painted.Y) * sy,
+                area.Width * sx, area.Height * sy);
+            context.FillPath(shape, new ImageBrush(optical, new Rect(0, 0, optical.PixelWidth, optical.PixelHeight), destination, TileMode.None));
             if (presented) card.PopupBackdropPaintVersion = Version;
             return;
         }
@@ -380,8 +382,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
         window = null;
         sample?.Dispose();
         sample = null;
-        gpuSample = false;
-        foreach (var ink in cards.Values) { ink.Output?.Dispose(); ink.Output = null; }
+        optical = null; filter = null; shaderUnavailable = false;
         Reset();
         ResumeCapture();
         captureRetry?.Dispose();
@@ -394,9 +395,8 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
     private sealed class CardInk
     {
         internal readonly GlassGeometry Geometry = new();
-        internal OpenGlPopupLens.Output? Output;
         internal long Version;
         internal Rect PaintedBounds;
-        internal Size PaintedSize;
+        internal double Radius;
     }
 }

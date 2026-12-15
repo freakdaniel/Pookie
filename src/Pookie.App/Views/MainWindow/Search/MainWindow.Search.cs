@@ -33,7 +33,7 @@ internal sealed partial class MainWindow
     private FrameworkElement SearchPage()
     {
         searchList = new ItemsControl().Items(Array.Empty<SearchBlock>(), block => block.Title)
-            .ItemHeight(64).VariableHeightPresenter().Background(Color.Transparent).BorderThickness(0).Padding(0)
+            .ItemsLayout(new RowsLayout()).Background(Color.Transparent).BorderThickness(0).Padding(0)
             .ItemPadding(new Thickness(SearchShadowGutter, 0, SearchShadowGutter, 0));
         searchList.ItemTemplate = SearchResultTemplate();
         searchList.SizeChanged += e =>
@@ -108,7 +108,7 @@ internal sealed partial class MainWindow
     {
         if (searchList == null) return;
         renderedSearchColumns = libraryColumns;
-        searchList.ItemHeight = searchSection.Value == SearchSection.Tracks ? TrackRowLayout.Stride : 64;
+
         var blocks = SearchBlocks();
         if (pageItems.TryGetValue(searchList, out var source))
         {

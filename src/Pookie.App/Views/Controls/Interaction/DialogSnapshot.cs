@@ -22,8 +22,18 @@ internal sealed class DialogSnapshot : IDisposable
     internal double Scale { get; }
     internal IImage Image => blurred?.AsImage() ?? image!;
     internal Rect ImageBounds => blurred?.Bounds ?? Bounds;
-    internal IRenderSurface CaptureSurface => surface;
-    internal IRenderSurface? BlurSurface => blurred?.UnderlyingSurface;
+    private GlassFilterContext? glass;
+    internal int GlassAllocations => glass?.Allocations ?? 0;
+
+    internal IImage PaintGlass(ShaderFilter filter)
+    {
+        using var scope = graphics.AcquireBackgroundRenderScope();
+        using var state = new OpenGlBackdropCopy.FilterScope(OperatingSystem.IsLinux());
+        glass ??= new(filters!);
+        glass.BeginPass();
+        using var result = executor.Execute(filter, glass);
+        return result.AsImage(); // GlassFilterContext keeps both images alive.
+    }
 
     internal DialogSnapshot(IGraphicsFactory graphics, Rect bounds, double scale, bool reduceBlur = false)
     {
@@ -75,12 +85,14 @@ internal sealed class DialogSnapshot : IDisposable
         next = Math.Max(0, next);
         if (Math.Abs(radius - next) < .001) return;
         using var scope = graphics.AcquireBackgroundRenderScope();
+        using var state = new OpenGlBackdropCopy.FilterScope(OperatingSystem.IsLinux() && next > .01);
         var result = next > .01 ? executor.Execute(new BlurFilter(next), filters!) : null;
         var previous = blurred; blurred = result; previous?.Dispose(); radius = next;
     }
 
     public void Dispose()
     {
+        glass?.Dispose(); glass = null;
         blurred?.Dispose(); blurred = null; filters?.Dispose();
         image?.Dispose(); renderer.Dispose(); surface.Dispose();
     }

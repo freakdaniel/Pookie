@@ -52,7 +52,7 @@ internal class SegmentedSelector : Panel
         if (liquidGlass)
         {
             ((MaterialTrackButton)button).SuppressStateLayer();
-            button.MouseEnter += () => RefreshInk(); button.MouseLeave += () => RefreshInk();
+            button.MouseEnter += _ => RefreshInk(); button.MouseLeave += _ => RefreshInk();
         }
         return button;
     }
