@@ -52,6 +52,29 @@ internal sealed partial class MainWindow
         };
     }
 
+    // Let an immediate close or panel selection win before realizing the hidden first viewport.
+    private async Task PrepareQueueViewportAsync()
+    {
+        await Task.Delay(50, lifetime.Token);
+        Application.Current.Dispatcher!.BeginInvoke(DispatcherPriority.Idle, () =>
+        {
+            if (!disposed && expandedOpen && !expandedAnimation.IsRunning && expandedPanel.Content == null)
+                SetExpandedPanelContent(PlayerPanel.Queue, animate: false);
+        });
+    }
+
+    // A skeleton or a cover crossfade dirties a cached row every frame. Keep loading
+    // the images, but don't animate each thumbnail while moving the whole viewport.
+    private bool QueueArtworkPaused => !expandedOpen || expandedPanelMode != PlayerPanel.Queue ||
+        expandedAnimation.IsRunning || panelAnimation.IsRunning || expandedPanel.ContentOpacity < 1;
+
+    private void UpdateQueueArtworkMotion()
+    {
+        var paused = QueueArtworkPaused;
+        foreach (var row in expandedQueueRows.Values)
+            if (artworkLoading.TryGetValue(row.Cover, out var cover)) cover.SetLoadingMotionPaused(paused);
+    }
+
     private FrameworkElement ExpandedQueuePanel()
     {
         expandedQueue = new ItemsControl().ItemsLayout(new RowsLayout()).Background(Color.Transparent)
@@ -63,6 +86,7 @@ internal sealed partial class MainWindow
             CompactTrackRow row = null!;
             row = CreateCompactTrackRow(_ =>
                 { if (row.EntryId is { } id) Run(() => PlayQueueEntryAsync(id)); }, PlayerSecondaryText, queueRow: true);
+            if (artworkLoading.TryGetValue(row.Cover, out var cover)) cover.SetLoadingMotionPaused(QueueArtworkPaused);
             AttachTrackQueueMenu(row.Root, () => row.Track, () => row.EntryId);
             var label = new TextBlock().FontSize(12).SemiBold().Foreground(PlayerSecondaryText);
             var title = new TextBlock().FontSize(22).Bold().Foreground(Color.White).TextTrimming(TextTrimming.CharacterEllipsis);

@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
     private enum LoginButtonState { Idle, Waiting, Connecting }
     private readonly string brandFontFamily;
     private readonly ObservableValue<bool> loginBusy = new(false);
-    private Grid workspace = null!;
+    private PlayerWorkspace workspace = null!;
     private Border loginScreen = null!;
     private StackPanel loginContent = null!;
     private Button loginButton = null!;

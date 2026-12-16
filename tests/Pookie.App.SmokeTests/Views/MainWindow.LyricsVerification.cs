@@ -174,7 +174,7 @@ internal sealed partial class MainWindow
             ToggleExpandedPanel(PlayerPanel.Queue);
             await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning && expandedPanel.ContentOpacity == 1);
             ToggleExpandedPanel(PlayerPanel.Lyrics);
-            if (expandedPanel.Transition.Kind != ContentTransitionKind.Slide || expandedPanel.ContentOpacity >= 1)
+            if (panelAnimation.IsRunning || expandedPanel.Transition.Kind != ContentTransitionKind.Slide || expandedPanel.ContentOpacity >= 1)
                 throw new InvalidOperationException("Switching two visible panels lost the content transition.");
             await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning && expandedPanel.ContentOpacity == 1);
 

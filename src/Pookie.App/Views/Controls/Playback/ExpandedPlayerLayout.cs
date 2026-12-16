@@ -4,6 +4,27 @@ using Aprillz.MewUI.Rendering;
 
 namespace Pookie.App;
 
+// Only paint the part of the page still exposed above the opaque player. Leave
+// the compact bar and the header's sampling area intact during the handoff.
+internal sealed class PlayerWorkspace(Border page) : Grid
+{
+    private double reveal;
+
+    internal void SetPlayerReveal(double amount)
+    {
+        if (reveal == amount) return;
+        reveal = amount;
+        InvalidateVisual();
+    }
+
+    protected override ChildClip? GetChildClip(UIElement child)
+    {
+        if (reveal <= 0 || !ReferenceEquals(child, page)) return base.GetChildClip(child);
+        var height = Math.Max(ShellHeader.HeaderHeight + 32, page.ActualHeight * (1 - reveal) + 1);
+        return new ChildClip(new Rect(page.Bounds.X, page.Bounds.Y, page.Bounds.Width, height));
+    }
+}
+
 internal sealed class ExpandedPlayerViewport(ExpandedPlayerBackdrop backdrop) : Grid
 {
     private double reveal;
@@ -31,7 +52,7 @@ internal sealed class ExpandedPlayerViewport(ExpandedPlayerBackdrop backdrop) : 
 // The cover and its details remain one retained subtree throughout the transition.
 internal sealed class ExpandedPlayerLayout(PlayerMotionLayer card, PlayerMotionLayer panel, Border cover, Button miniArtwork, Thickness coverShadowPadding) : Panel
 {
-    private double sideAmount, revealAmount, sideTarget, panelReveal;
+    private double sideAmount, revealAmount, sideTarget;
     private double coverSize, panelWidth, gap;
     private double center, split;
     private readonly double expandedCornerRadius = cover.CornerRadius;
@@ -46,13 +67,12 @@ internal sealed class ExpandedPlayerLayout(PlayerMotionLayer card, PlayerMotionL
         InvalidateArrange();
     }
 
-    internal void SetMotion(double reveal, double side, double panelAmount)
+    internal void SetMotion(double reveal, double side)
     {
         revealAmount = reveal;
         sideAmount = side;
-        panelReveal = panelAmount;
         card.InkStrength = ReduceMotion ? reveal : reveal > 0 ? 1 : 0;
-        panel.InkStrength = panelAmount * reveal;
+        panel.InkStrength = side * reveal;
         ApplyMotion();
     }
 
@@ -78,10 +98,10 @@ internal sealed class ExpandedPlayerLayout(PlayerMotionLayer card, PlayerMotionL
             cover.CornerRadius = expandedCornerRadius;
             card.Move(animatedX - restingX, y, settled);
         }
-        // Keep room between the cover and the panel throughout the same spring
+        // Keep room between the cover and the panel throughout the motion
         // in either direction. No delayed fade is needed to hide an intersection.
         var closedOffset = Math.Max(36, center - split - gap + 24);
-        panel.Move(closedOffset * (1 - sideAmount), y, settled && panelReveal > .999999);
+        panel.Move(closedOffset * (1 - sideAmount), y, settled && sideAmount > .999999);
     }
 
     // FrameworkElement removes the outer margin before MeasureContent. Using

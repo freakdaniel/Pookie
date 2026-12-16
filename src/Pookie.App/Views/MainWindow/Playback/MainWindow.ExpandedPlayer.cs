@@ -11,9 +11,9 @@ internal sealed partial class MainWindow
     private enum PlayerPanel { None, Lyrics, Queue }
     private const double CoverHeaderButtonSize = 38, CoverHeaderInset = 14, CoverHeaderGap = 8, ExpandedVolumeMaxWidth = 160;
     private ExpandedPlayerBackdrop expandedBackdrop = null!;
-    private const int ExpandedDurationMs = 440;
-    private readonly AnimationClock expandedAnimation = new(TimeSpan.FromMilliseconds(ExpandedDurationMs), Easing.CubicBezier(.77, 0, .175, 1));
-    private readonly AnimationClock panelAnimation = new(TimeSpan.FromMilliseconds(460), PanelSpring);
+    private const int ExpandedDurationMs = 440, PanelDurationMs = 460;
+    private readonly AnimationClock expandedAnimation = new(TimeSpan.FromMilliseconds(ExpandedDurationMs), PlayerEase);
+    private readonly AnimationClock panelAnimation = new(TimeSpan.FromMilliseconds(PanelDurationMs), PlayerEase);
     private readonly ObservableValue<bool> expandedQueueActive = new(false), expandedLyricsActive = new(false);
     private readonly BufferedTrack expandedBuffer = new();
     private readonly LoadingTrack expandedLoading = new();
@@ -45,16 +45,10 @@ internal sealed partial class MainWindow
     private bool expandedOpen, syncingExpandedProgress;
     private PlayerPanel expandedPanelMode;
     private double expandedReveal, expandedFrom, expandedTo, panelFrom, panelTo;
-    private double panelReveal, panelRevealFrom;
+    private double panelReveal => expandedLayout.SideAmount;
 
-    private static double PanelSpring(double time)
-    {
-        // Settle within a fraction of a device pixel before the endpoint. The
-        // framework's spring normalizes to four decay constants, leaving a
-        // visible endpoint jump for a panel that travels several hundred pixels.
-        static double Position(double t) => 1 - Math.Exp(-9.1 * t) * (Math.Cos(10.639 * t) + 9.1 / 10.639 * Math.Sin(10.639 * t));
-        return Position(Math.Clamp(time, 0, 1)) / Position(1);
-    }
+    // Zero velocity at both ends, with no overshoot or short burst of motion in the middle.
+    private static double PlayerEase(double t) => t * t * (3 - 2 * t);
 
     private FrameworkElement ExpandedPlayer()
     {
@@ -155,10 +149,8 @@ internal sealed partial class MainWindow
 
         expandedQueueContent = ExpandedQueuePanel();
         expandedLyricsContent = LyricsPanel();
-        expandedPanel = new TransitionContentControl
-        {
-            Transition = ContentTransition.CreateSlide(SlideDirection.Up, durationMs: 280)
-        };
+        expandedPanel = new TransitionContentControl { Transition = ContentTransition.CreateNone() };
+        expandedPanel.TransitionCompleted += UpdateQueueArtworkMotion;
         var panelViewport = new Border().ClipToBounds().Child(expandedPanel);
         var cardLayer = new PlayerMotionLayer(card);
         var panelLayer = new PlayerMotionLayer(panelViewport, fadeClippedContent: true);
@@ -182,6 +174,8 @@ internal sealed partial class MainWindow
             if (expandedOpen)
             {
                 workspace.IsVisible = false;
+                UpdateQueueArtworkMotion();
+                if (expandedPanel.Content == null) Run(PrepareQueueViewportAsync);
                 return;
             }
             expandedHost.IsVisible = expandedHost.IsHitTestVisible = false;
@@ -193,14 +187,10 @@ internal sealed partial class MainWindow
         };
         panelAnimation.TickCallback = amount =>
         {
-            panelReveal = Math.Clamp(panelRevealFrom + (panelTo - panelRevealFrom) * amount, 0, 1);
-            expandedLayout.SetMotion(expandedReveal, panelFrom + (panelTo - panelFrom) * amount, panelReveal);
+            var side = panelFrom + (panelTo - panelFrom) * amount;
+            expandedLayout.SetMotion(expandedReveal, side);
         };
-        panelAnimation.CompletedCallback = () =>
-        {
-            panelReveal = panelTo > 0 ? 1 : 0;
-            expandedLayout.SetMotion(expandedReveal, panelTo, panelReveal);
-        };
+        panelAnimation.CompletedCallback = UpdateQueueArtworkMotion;
         progress.OnValueChanged(_ => SyncExpandedTimeline());
         playerVisible.Changed += () => { if (!playerVisible.Value) ResetExpandedPlayer(); };
         return expandedHost;
@@ -210,13 +200,14 @@ internal sealed partial class MainWindow
     {
         expandedReveal = expandedHeader.Opacity = reveal;
         expandedHost.SetReveal(reveal, expandedLayout.ReduceMotion);
+        workspace.SetPlayerReveal(expandedLayout.ReduceMotion ? 0 : reveal);
         expandedCoverShadow.ShadowOpacity = expandedLayout.ReduceMotion ? 1 : reveal;
         playerContentFrame.Opacity = expandedLayout.ReduceMotion ? 1 - reveal : Math.Clamp(1 - reveal / .32, 0, 1);
         // The moving cover takes over the mini cover at its original bounds.
         playerArtworkButton.Opacity = expandedLayout.ReduceMotion || reveal == 0 ? 1 : 0;
         expandedMetadata.Opacity = Math.Clamp((reveal - .38) / .50, 0, 1);
         expandedTimeline.Opacity = Math.Clamp((reveal - .58) / .42, 0, 1);
-        expandedLayout.SetMotion(reveal, expandedLayout.SideAmount, panelReveal);
+        expandedLayout.SetMotion(reveal, panelReveal);
     }
 
     private ExpandedGlassSurface ExpandedVolumeControl()
@@ -304,6 +295,7 @@ internal sealed partial class MainWindow
         expandedTo = open ? 1 : 0;
         expandedAnimation.Duration = TimeSpan.FromMilliseconds(Math.Max(1, (expandedLayout.ReduceMotion ? 150 : ExpandedDurationMs) * Math.Abs(expandedTo - expandedFrom)));
         expandedAnimation.Start();
+        UpdateQueueArtworkMotion();
     }
 
     private void ToggleExpandedPanel(PlayerPanel mode)
@@ -314,9 +306,11 @@ internal sealed partial class MainWindow
         expandedPanelMode = next;
         expandedQueueActive.Value = next == PlayerPanel.Queue;
         expandedLyricsActive.Value = next == PlayerPanel.Lyrics;
-        panelAnimation.Stop();
-        BeginExpandedPanelMotion(next != PlayerPanel.None);
-        if (next == PlayerPanel.Queue) { FollowExpandedQueue(); RefreshExpandedQueue(); }
+        // Switching visible pages only moves their contents, even during a reveal.
+        if (panelTo != (next == PlayerPanel.None ? 0 : 1))
+            BeginExpandedPanelMotion(next != PlayerPanel.None);
+        UpdateQueueArtworkMotion();
+        if (next == PlayerPanel.Queue) FollowExpandedQueue();
         SetLyricsPanelActive(next == PlayerPanel.Lyrics && expandedOpen);
     }
 
@@ -324,22 +318,28 @@ internal sealed partial class MainWindow
     {
         // A hidden panel has no visible outgoing page. Its reveal belongs to the
         // outer player motion, not a slide from the last retained panel content.
-        if (!animate)
-        {
-            expandedPanel.Transition = ContentTransition.CreateNone();
-            expandedPanel.Content = null;
-        }
-        expandedPanel.Content = mode == PlayerPanel.Queue ? expandedQueueContent : expandedLyricsContent;
-        expandedPanel.Transition = ContentTransition.CreateSlide(SlideDirection.Up, durationMs: 280);
+        var content = mode == PlayerPanel.Queue ? expandedQueueContent : expandedLyricsContent;
+        if (expandedPanel.Content == content && expandedPanel.ContentOpacity == 1) return;
+        expandedPanel.Transition = animate && !expandedLayout.ReduceMotion
+            ? ContentTransition.CreateSlide(mode == PlayerPanel.Lyrics ? SlideDirection.Up : SlideDirection.Down,
+                durationMs: 380, easing: PlayerEase)
+            : ContentTransition.CreateNone();
+        if (expandedPanel.Content == content) expandedPanel.Content = null;
+        expandedPanel.Content = content;
     }
 
     private void BeginExpandedPanelMotion(bool open)
     {
-        panelFrom = expandedLayout.SideAmount;
+        panelFrom = panelReveal;
         panelTo = open ? 1 : 0;
-        panelRevealFrom = panelReveal;
         expandedLayout.SetSideTarget(panelTo);
-        panelAnimation.Duration = TimeSpan.FromMilliseconds(460);
+        if (expandedLayout.ReduceMotion || panelFrom == panelTo)
+        {
+            panelAnimation.Stop();
+            expandedLayout.SetMotion(expandedReveal, panelTo);
+            return;
+        }
+        panelAnimation.Duration = TimeSpan.FromMilliseconds(PanelDurationMs * Math.Sqrt(Math.Abs(panelTo - panelFrom)));
         panelAnimation.Start();
     }
 
@@ -361,12 +361,12 @@ internal sealed partial class MainWindow
         if (expandedHost.IsVisible) workspace.IsVisible = true;
         expandedOpen = false; expandedReveal = expandedFrom = expandedTo = panelFrom = panelTo = 0;
         expandedPanelMode = PlayerPanel.None;
+        UpdateQueueArtworkMotion();
         expandedQueueActive.Value = expandedLyricsActive.Value = false;
         expandedPositionLabel.Opacity = expandedDurationLabel.Opacity = 0;
         SetExpandedVolumeOpen(false);
-        panelReveal = panelRevealFrom = 0;
         expandedLayout.SetSideTarget(0);
-        expandedLayout.SetMotion(0, 0, 0);
+        expandedLayout.SetMotion(0, 0);
         ApplyExpandedReveal(0);
         expandedHost.IsVisible = expandedHost.IsHitTestVisible = false;
         if (!disposed) RefreshPendingOverview();

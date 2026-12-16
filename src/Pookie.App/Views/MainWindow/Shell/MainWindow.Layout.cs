@@ -118,7 +118,8 @@ internal sealed partial class MainWindow
                 if (ReferenceEquals(menu.State, queueOpen)) menu.Layer.Close(true);
             playerBackdrop.Height = 0;
         };
-        workspace = new Grid().Columns("*").Rows("64,*,Auto").Children(
+        workspace = new PlayerWorkspace(contentSurface);
+        workspace.Columns("*").Rows("64,*,Auto").Children(
             playerBackdrop.Row(1).RowSpan(2),
             contentSurface.Row(0).RowSpan(2),
             contentBottomFade.Row(0).RowSpan(2),

@@ -205,6 +205,13 @@ internal sealed partial class MainWindow
             .Where(entry => entry.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 100 })
             .OrderByDescending(entry => entry.Track!.CommentCount >= 40)
             .First();
+        if (Environment.GetEnvironmentVariable("POOKIE_PLAYER_MOTION_PROBE") == "1")
+        {
+            await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+            await MeasurePlayerMotionAsync();
+            return;
+        }
         if (checkPixels)
         {
             await PlayCollectionTrackAsync(track!, index).WaitAsync(token);

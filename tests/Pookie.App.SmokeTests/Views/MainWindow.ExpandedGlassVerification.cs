@@ -46,8 +46,11 @@ internal sealed partial class MainWindow
             }
             var bounds = expandedArtwork.Bounds;
             using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
+            // The cover is aligned to device pixels. At 150% its last column in a
+            // 1x capture can be only partly covered, darkening the premultiplied sample.
+            var scale = Window.DpiScale;
             using var surface = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.CpuPixels(
-                (int)Math.Ceiling(bounds.Width), (int)Math.Ceiling(bounds.Height), 1));
+                (int)Math.Round(bounds.Width * scale), (int)Math.Round(bounds.Height * scale), scale));
             using var context = Window.GraphicsFactory.CreateContext(surface);
             context.BeginFrame(surface); context.Clear(Color.Transparent); context.Translate(-bounds.X, -bounds.Y);
             if (blur) expandedGlassBackdrop.Draw(context, bounds, new CornerRadius(0)); else expandedArtwork.Render(context);
@@ -87,7 +90,9 @@ internal sealed partial class MainWindow
             await WaitForLoginFrameAsync();
             var replaced = await ReadCover(true);
             if (replaced.Max() > 55 || replaced.Min() < 35 || Math.Abs(replaced.Average(value => (double)value) - blurred.Average(value => (double)value)) < 30)
-                throw new InvalidOperationException("The glass backdrop retained pixels from the previous artwork.");
+                throw new InvalidOperationException($"Unexpected replacement artwork glass at {expandedArtwork.Bounds}, dpi={Window.DpiScale}, " +
+                    $"green range={replaced.Min()}..{replaced.Max()}, mean={replaced.Average(value => (double)value)}, " +
+                    $"edges={replaced[0]}/{replaced[^1]}, samples={replaced.Length}, previous mean={blurred.Average(value => (double)value)}.");
             shuffle.Value = false;
             RouteExpandedPointer(new Point(expandedCover.Bounds.X + 8, expandedCover.Bounds.Y + expandedCover.ActualHeight / 2));
             await WaitForLoginFrameAsync();

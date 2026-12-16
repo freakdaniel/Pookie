@@ -219,7 +219,12 @@ transform and clip. OpenGL passes preserve independent read/draw framebuffer
 bindings, viewport, program, VAO and texture bindings. The chat music/media scenarios
 also check wrapped text and timestamp placement at 96, 110, 144 and 192 DPI.
 Expanded-player checks
-require spring overshoot in both directions, retained layout and no panel overlap.
+require monotonic cover motion in both directions, retained layout and no panel overlap.
+Set `POOKIE_PLAYER_MOTION_PROBE=1` with `--expanded-ui-smoke-test` or the live playback
+wheel probe to measure first and repeat player, queue and lyrics transitions.
+`POOKIE_PLAYER_PROBE_FPS` optionally overrides the render loop cap during this probe.
+`p95` includes the gap from input to first presentation and subsequent presentation
+intervals. `work_p95` reports framework frame time separately.
 
 `--external-browser-smoke-test` checks Linux external URL launching with a private
 `xdg-open` fixture: exact argument passing, stdout/stderr isolation including
