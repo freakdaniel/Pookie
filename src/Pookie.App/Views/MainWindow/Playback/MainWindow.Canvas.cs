@@ -16,14 +16,36 @@ internal sealed partial class MainWindow
     private NetworkAddressChangedEventHandler? canvasNetworkChanged;
     private readonly AnimationClock canvasFade = new(TimeSpan.FromMilliseconds(440), Easing.CubicBezier(.22, 0, .15, 1));
     private double canvasFrom, canvasTarget, canvasAmount;
-    private CancellationTokenSource? canvasDownload, canvasPlayback;
+    // Two owners (playing track and visible detail page), at most one native
+    // decoder. A shared clip includes both the pending request and a cached miss.
+    private sealed class CanvasClip(long id)
+    {
+        internal long Id => id;
+        internal CancellationTokenSource? Request = new();
+        internal byte[]? Bytes;
+
+        internal void Cancel()
+        {
+            if (Request is not { } request) return;
+            Request = null;
+            _ = CancelAsync(request);
+
+            static async Task CancelAsync(CancellationTokenSource request)
+            {
+                using (request) await request.CancelAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private CanvasClip? playerCanvas, decodingCanvas;
+    private CancellationTokenSource? canvasPlayback;
     private ChatVideoSession? canvasSession;
     private Action? wakeCanvas;
     private Task canvasCleanup = Task.CompletedTask;
-    private byte[]? canvasBytes;
-    private long? canvasCachedTrack;
     private long canvasFrame;
-    private bool CanvasPlaying => expandedOpen && isPlaying.Value && !playbackLoading.Value && Window.WindowState != WindowState.Minimized;
+    private bool CanvasPlaying => Window.WindowState != WindowState.Minimized &&
+        (expandedOpen ? isPlaying.Value && !playbackLoading.Value :
+            ShowTrackCanvas && (current?.Id != trackCanvas!.Id || isPlaying.Value && !playbackLoading.Value));
 
     private void InitializeCanvas()
     {
@@ -47,11 +69,12 @@ internal sealed partial class MainWindow
             if (canvasClient?.ResetRegion() != true) return;
             dispatcher.BeginInvoke(() =>
             {
-                if (disposed || canvasCachedTrack == null || current?.Id != canvasCachedTrack ||
-                    canvasBytes != null || canvasSession != null) return;
+                if (disposed) return;
                 // A previous miss should not survive a change of network.
-                StopCanvas(reset: true);
+                if (trackCanvas is { Request: null, Bytes: null }) ReleaseTrackCanvas();
+                if (playerCanvas is { Request: null, Bytes: null }) playerCanvas = null;
                 RefreshCanvas();
+                if (page.Value == Page.Track) RefreshTrackCanvas();
             });
         };
         try { NetworkChange.NetworkAddressChanged += canvasNetworkChanged; }
@@ -91,67 +114,74 @@ internal sealed partial class MainWindow
         canvasFade.Start();
     }
 
+    private static bool IsPublicCanvasTrack(SoundCloudTrack track) =>
+        string.Equals(track.Sharing, "public", StringComparison.OrdinalIgnoreCase);
+
     private void RefreshCanvas()
     {
-        if (disposed || canvasClient == null || !audioReady || current == null) return;
-        if (canvasSession != null)
-        {
-            wakeCanvas?.Invoke();
-            return;
-        }
-        if (!isPlaying.Value || playbackLoading.Value ||
-            !string.Equals(current.Sharing, "public", StringComparison.OrdinalIgnoreCase)) return;
-
-        // The download belongs to the playing track, not to the expanded view.
-        // A completed miss also stays cached until the selection changes.
-        if (canvasCachedTrack != current.Id)
-        {
-            if (canvasDownload == null)
-            {
-                canvasDownload = new CancellationTokenSource();
-                _ = DownloadCanvasAsync(canvasClient, current, canvasDownload);
-            }
-            return;
-        }
-        if (CanvasPlaying && canvasBytes != null) StartCanvas(canvasBytes);
+        if (disposed || canvasClient == null) return;
+        if (playerCanvas != null && (current?.Id != playerCanvas.Id || !IsPublicCanvasTrack(current)))
+            StopCanvas();
+        if (audioReady && current != null && isPlaying.Value && !playbackLoading.Value &&
+            IsPublicCanvasTrack(current) && playerCanvas == null)
+            playerCanvas = trackCanvas?.Id == current.Id ? trackCanvas : LoadCanvas(current);
+        RefreshCanvasPlayback();
     }
 
-    private void StartCanvas(byte[] bytes)
+    private CanvasClip LoadCanvas(SoundCloudTrack track)
     {
-        if (canvasPlayback != null) return;
-        canvasPlayback = new CancellationTokenSource();
-        _ = StartCanvasAsync(bytes, canvasPlayback.Token);
+        var clip = new CanvasClip(track.Id);
+        _ = DownloadCanvasAsync(canvasClient!, track, clip);
+        return clip;
     }
 
-    private async Task DownloadCanvasAsync(CanvasClient client, SoundCloudTrack track, CancellationTokenSource request)
+    private async Task DownloadCanvasAsync(CanvasClient client, SoundCloudTrack track, CanvasClip clip)
     {
+        var request = clip.Request!;
         var token = request.Token;
         try
         {
+            // Publish the owner before even a synchronous cache hit can complete.
+            await Task.Yield();
             var bytes = await Task.Run(() => client.FindAsync(IdentifyLyrics(track), token), token);
-            // Compare the request itself as well as the ID for rapid A -> B -> A.
-            if (disposed || canvasDownload != request || current?.Id != track.Id ||
-                !string.Equals(current.Sharing, "public", StringComparison.OrdinalIgnoreCase)) return;
-            canvasCachedTrack = track.Id;
-            canvasBytes = bytes;
+            if (disposed || token.IsCancellationRequested || clip != playerCanvas && clip != trackCanvas) return;
+            clip.Bytes = bytes;
             if (client.RegionUnavailable) SubscribeCanvasNetwork();
-            if (bytes != null && isPlaying.Value && audioReady && Window.WindowState != WindowState.Minimized)
-                StartCanvas(bytes);
+            RefreshCanvasPlayback(prewarm: clip == playerCanvas);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error)
         {
-            if (canvasDownload != request) return;
+            if (token.IsCancellationRequested) return;
             AppLog.Failure("Pookie.Canvas", "Не удалось загрузить видео трека", error, Serilog.Events.LogEventLevel.Debug);
         }
         finally
         {
-            if (canvasDownload == request)
+            if (clip.Request == request)
             {
-                canvasDownload = null;
+                clip.Request = null;
                 request.Dispose();
             }
         }
+    }
+
+    private void RefreshCanvasPlayback(bool prewarm = false)
+    {
+        if (disposed) return;
+        var target = ShowTrackCanvas ? trackCanvas : playerCanvas;
+        if (decodingCanvas != null && decodingCanvas != target) StopCanvasPlayback();
+        if (target?.Bytes is not { } bytes) return;
+        if (canvasPlayback != null)
+        {
+            wakeCanvas?.Invoke();
+            return;
+        }
+        if (Window.WindowState == WindowState.Minimized) return;
+        var playOrPrepare = (expandedOpen || prewarm) && audioReady && isPlaying.Value && !playbackLoading.Value;
+        if (!ShowTrackCanvas && !playOrPrepare) return;
+        decodingCanvas = target;
+        canvasPlayback = new CancellationTokenSource();
+        _ = StartCanvasAsync(bytes, canvasPlayback.Token);
     }
 
     private async Task StartCanvasAsync(byte[] bytes, CancellationToken token)
@@ -190,9 +220,18 @@ internal sealed partial class MainWindow
                     }
                     // CopyFrame is nonblocking. If the decoder was busy the
                     // next frame signal can still prepare the hidden texture.
-                    if (!running && !expandedHost.IsVisible && canvasFrame == 0)
+                    if (ShowTrackCanvas && decodingCanvas == trackCanvas)
+                    {
+                        if (running && play || trackCanvasLayer.Frame == 0)
+                        {
+                            trackCanvasLayer.Update(session);
+                            trackDetailGlass?.SetLiveBackground(trackCanvasLayer.Frame != 0);
+                            trackDetailWaveform.OnArtwork = trackCanvasLayer.Frame != 0;
+                        }
+                    }
+                    else if (!running && !expandedHost.IsVisible && canvasFrame == 0)
                         expandedBackdrop.Canvas.UpdateFrame(session, ref canvasFrame, notify: false);
-                    else if (running && play)
+                    else if (running && play && expandedOpen && decodingCanvas == playerCanvas)
                     {
                         expandedBackdrop.Canvas.UpdateFrame(session, ref canvasFrame);
                         if (!presented && canvasFrame != 0)
@@ -220,27 +259,20 @@ internal sealed partial class MainWindow
         {
             if (token.IsCancellationRequested) return;
             AppLog.Failure("Pookie.Canvas", "Не удалось показать видео трека", error, Serilog.Events.LogEventLevel.Debug);
+            if (decodingCanvas != null)
+            {
+                decodingCanvas.Bytes = null;
+                if (decodingCanvas == trackCanvas) ResetTrackCanvasFrame();
+            }
             StopCanvasPlayback();
         }
     }
 
     private void StopCanvas(bool reset = false)
     {
-        if (canvasDownload is { } download)
-        {
-            canvasDownload = null;
-            _ = CancelDownloadAsync(download);
-        }
-        canvasCachedTrack = null;
-        canvasBytes = null;
-        StopCanvasPlayback(reset);
-
-        // HTTP cancellation can close several proxy connections. Do not run
-        // their callbacks on the thread handling the Next button.
-        static async Task CancelDownloadAsync(CancellationTokenSource download)
-        {
-            using (download) await download.CancelAsync().ConfigureAwait(false);
-        }
+        if (playerCanvas != trackCanvas) playerCanvas?.Cancel();
+        playerCanvas = null;
+        if (reset || !ShowTrackCanvas || decodingCanvas != trackCanvas) StopCanvasPlayback(reset);
     }
 
     private void StopCanvasPlayback(bool reset = false)
@@ -248,6 +280,7 @@ internal sealed partial class MainWindow
         canvasPlayback?.Cancel();
         canvasPlayback?.Dispose();
         canvasPlayback = null;
+        decodingCanvas = null;
         wakeCanvas = null;
         canvasFrame = 0;
         if (canvasSession is { } session)

@@ -256,7 +256,7 @@ internal sealed partial class MainWindow
             fixture.State = new(40, 180, true, false, false) { BufferedEnd = 120 };
             Poll();
             await WaitForLikedLayoutAsync(() => !progressAnimation.IsRunning && playerChrome.Height == PlayerBarHeight);
-            if (Environment.GetEnvironmentVariable("POOKIE_CANVAS_PROBE") is "fixture" or "network" or "network-ru")
+            if (Environment.GetEnvironmentVariable("POOKIE_CANVAS_PROBE") is "fixture" or "fixture-wide" or "network" or "network-ru" or "network-dynasty")
             {
                 await VerifyCanvasAsync();
                 return;

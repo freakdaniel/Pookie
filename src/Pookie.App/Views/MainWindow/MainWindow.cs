@@ -914,6 +914,7 @@ internal sealed partial class MainWindow : IDisposable
         shortcutDialog.Close(immediate: true);
         tooltipLayer.Dispose();
         UnsubscribeCanvasNetwork();
+        ClearTrackCanvas();
         ResetExpandedPlayer();
         displayRefresh.Dispose();
         pageRefreshTimer.Dispose();

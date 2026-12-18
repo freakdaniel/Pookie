@@ -60,8 +60,9 @@ internal sealed partial class MainWindow
             new StackPanel().Horizontal().Spacing(TrackButtons.ActionSpacing).Children(ShareTrackButton(() => trackDetailState?.Track), playlist, queue));
         var coverFrame = ArtworkPreviewButton(trackDetailCover, () => trackDetailState?.Track.Title,
             () => trackDetailState?.Track.ArtworkUrl ?? trackDetailState?.Track.User?.AvatarUrl, out trackCoverMenu).Column(1);
+        // Video is already darkened by the player's blur. Apply the scrim only to still artwork.
         FrameworkElement[] background = [trackDetailBackdrop, trackDetailScrim = new Border().Background(ArtworkBackdrop.CardScrim),
-            new ArtworkGlassSheen(deferResize: true)];
+            trackCanvasLayer, new ArtworkGlassSheen(deferResize: true)];
         var hero = new Border().ClipToBounds();
         if (OperatingSystem.IsLinux())
         {
@@ -99,7 +100,7 @@ internal sealed partial class MainWindow
         page.Changed += () =>
         {
             trackCommentsLoadingView.Skeleton.SetActive(page.Value == Page.Track && trackCommentsLoadingView.Loading);
-            if (page.Value != Page.Track) ResetTrackCommentPreview();
+            if (page.Value != Page.Track) { ResetTrackCommentPreview(); ClearTrackCanvas(); }
         };
         trackDetailMoreComments = TrackButtons.Action(new TextBlock().Text(UiText.Get("comments.loadMore")).FontSize(14).SemiBold()
             .Foreground(TrackButtons.OnSurface), () => Run(MoreTrackCommentsAsync), TrackButtons.Text).Left();

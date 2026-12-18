@@ -23,7 +23,7 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
     private ImageSource? failedCrop;
     private Size size, sampledArtworkSize;
     private double sampledOpacity;
-    private bool dirty, preparing;
+    private bool dirty, preparing, liveBackground;
     private bool invalidRetainedArtwork;
     private long revision;
     private IImageSource? observedSource;
@@ -35,7 +35,7 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
     internal bool IsBlending => outgoing != null;
     internal bool IsCurrent => HasBlurredArtwork && !preparing && !dirty && source == artwork.Source &&
         sampledOpacity == artwork.Opacity && sampledArtworkSize == ArtworkBounds.Size;
-    internal bool NeedsPrepare => !preparing && !IsCurrent;
+    internal bool NeedsPrepare => !liveBackground && !preparing && !IsCurrent;
     internal bool CanReuseWhileScrolling => deferRefraction && (HasBlurredArtwork || resizeSample != null);
     internal bool IsCard => card != null || background != null;
     private Rect ArtworkBounds => card?.Bounds ?? background?.Bounds ?? artwork.Bounds;
@@ -51,6 +51,17 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
         }
     }
     internal event Action? Changed;
+
+    // The video behind the controls is already blurred. Composite the tint
+    // and rim directly over it, without freezing a frame in each lens or
+    // reading the card back from the GPU on every frame.
+    internal void SetLiveBackground(bool active)
+    {
+        if (liveBackground == active) return;
+        liveBackground = active;
+        Reset();
+    }
+
     // Keep the last prepared image until the next frame snapshot is ready.
     internal void Invalidate() => dirty = true;
     internal void RefreshArtwork(bool keepCurrent = false)
@@ -68,7 +79,7 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
     internal bool Prepare()
     {
         var bounds = BackgroundBounds;
-        if (preparing || (card == null && background == null && artwork.Source == null) ||
+        if (liveBackground || preparing || (card == null && background == null && artwork.Source == null) ||
             bounds.Width <= 0 || bounds.Height <= 0) return false;
         var graphics = Application.Current.GraphicsFactory;
         if (dirty || blurred == null || source != artwork.Source || sampledOpacity != artwork.Opacity ||
@@ -229,6 +240,11 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
     internal void Draw(IGraphicsContext context, Rect region, CornerRadius corners, PathGeometry? shape = null,
         LiquidGlassLens? lens = null, double minimumScale = 1, Action? invalidate = null)
     {
+        if (liveBackground)
+        {
+            lens?.Dispose();
+            return;
+        }
         var redrawLens = deferRefraction ? invalidate : null;
         var bounds = BackgroundBounds;
         // A reused buffer still contains the outgoing track until its new

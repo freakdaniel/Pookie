@@ -282,10 +282,13 @@ public static partial class LyricsMatcher
         return edits + a.Length - i + b.Length - j == 1;
     }
 
+    internal static bool IsFragmentMatch(LyricsIdentity identity, LyricsQuery query, LyricsCandidate hit) =>
+        Math.Abs(hit.Duration - identity.Duration) <= 2 && ArtistSimilarity(query.Artist, hit.ArtistName) == 1 &&
+        CloseTitle(query.Title, hit.TrackName);
+
     internal static LyricsCandidate? ChooseFragmentMatch(LyricsIdentity identity, LyricsQuery query, LyricsCandidate[] hits)
     {
-        var matches = hits.Where(hit => Math.Abs(hit.Duration - identity.Duration) <= 2 &&
-            ArtistSimilarity(query.Artist, hit.ArtistName) == 1 && CloseTitle(query.Title, hit.TrackName)).ToArray();
+        var matches = hits.Where(hit => IsFragmentMatch(identity, query, hit)).ToArray();
         if (matches.Select(hit => Normalize(hit.TrackName)).Distinct().Skip(1).Any()) return null;
         return Choose(identity, matches);
     }

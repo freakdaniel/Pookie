@@ -58,7 +58,7 @@ internal sealed partial class MainWindow
             trackDetailScrim.Background = scrim;
             trackDetailGlass?.Invalidate();
         }
-        trackDetailWaveform.OnArtwork = customArt;
+        trackDetailWaveform.OnArtwork = customArt || trackCanvasLayer.Frame != 0;
         trackDetailGlass?.RefreshArtwork(keepCurrent: true);
     }
 }

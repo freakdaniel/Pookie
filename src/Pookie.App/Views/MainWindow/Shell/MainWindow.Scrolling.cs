@@ -87,6 +87,7 @@ internal sealed partial class MainWindow
         ClearUnboundExpandedQueueRows();
         if (expandedQueueAnchor == null) expandedQueuePositions.Clear();
         RefreshHomeMixMotion();
+        if (page.Value == Page.Track) ObserveTrackCanvasViewport();
         // The expanded player owns input throughout its reveal. Resume page
         // maintenance when the underlying viewport is interactive again.
         if (!workspace.IsVisible || expandedAnimation.IsRunning) { trackTimelineVisible = false; return; }

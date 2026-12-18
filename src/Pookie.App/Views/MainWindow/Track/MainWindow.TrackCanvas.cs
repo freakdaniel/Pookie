@@ -1,0 +1,60 @@
+using Aprillz.MewUI.Controls;
+
+namespace Pookie.App;
+
+internal sealed partial class MainWindow
+{
+    private readonly TrackCanvasLayer trackCanvasLayer = new();
+    private CanvasClip? trackCanvas;
+    private bool trackCanvasVisible;
+    private bool ShowTrackCanvas => !expandedOpen && trackCanvasVisible && trackCanvas?.Bytes != null;
+
+    private void ObserveTrackCanvasViewport()
+    {
+        var visible = workspace.IsVisible && !expandedOpen && Window.WindowState != WindowState.Minimized &&
+            trackDetailBackdrop.Bounds.IntersectsWith(trackDetailScroll.Bounds.Intersect(shellScroll.Bounds));
+        if (visible == trackCanvasVisible) return;
+        trackCanvasVisible = visible;
+        RefreshTrackCanvas();
+    }
+
+    private void RefreshTrackCanvas()
+    {
+        // A sparse list entry may not contain the artist's Track Art yet.
+        // Wait for page metadata, and never replace a declared (even slow) image.
+        if (disposed || canvasClient == null || page.Value != Page.Track ||
+            trackDetailState is not { MetadataLoading: false, Track: var track } ||
+            !string.IsNullOrWhiteSpace(track.TrackArtUrl) || !IsPublicCanvasTrack(track) || expandedLayout.ReduceMotion)
+        {
+            ReleaseTrackCanvas();
+            return;
+        }
+        if (trackCanvas?.Id != track.Id) ReleaseTrackCanvas();
+        if (trackCanvasVisible && trackCanvas == null)
+            trackCanvas = playerCanvas?.Id == track.Id ? playerCanvas : LoadCanvas(track);
+        RefreshCanvasPlayback();
+    }
+
+    private void ClearTrackCanvas()
+    {
+        trackCanvasVisible = false;
+        ReleaseTrackCanvas();
+    }
+
+    private void ReleaseTrackCanvas()
+    {
+        if (trackCanvas == null) return;
+        var previous = trackCanvas;
+        trackCanvas = null;
+        ResetTrackCanvasFrame();
+        if (previous != playerCanvas) previous.Cancel();
+        RefreshCanvasPlayback();
+    }
+
+    private void ResetTrackCanvasFrame()
+    {
+        trackCanvasLayer.Reset();
+        trackDetailWaveform.OnArtwork = false;
+        trackDetailGlass?.SetLiveBackground(false);
+    }
+}

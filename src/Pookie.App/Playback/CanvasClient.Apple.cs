@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Pookie.Lyrics;
 
 namespace Pookie.App.Playback;
 
@@ -9,10 +8,29 @@ internal sealed partial class CanvasClient
     private const string AppleMediaHost = "mvod.itunes.apple.com";
     private long appleRetryAt;
 
-    private async Task<byte[]?> MotionArtworkAsync(LyricsIdentity track, string query, CancellationToken token)
+    private async Task<byte[]?> MotionArtworkAsync(CanvasQuery[] queries, CancellationToken token)
     {
-        if (Environment.TickCount64 < Volatile.Read(ref appleRetryAt)) return null;
-        var country = query.Any(c => c is >= 'А' and <= 'я' or 'ё' or 'Ё') ? "ru" : "us";
+        var checkedAlbums = new HashSet<long>();
+        var search = new CatalogSearch(queries, Catalog.Apple);
+        while (search.Current is { } query && Environment.TickCount64 >= Volatile.Read(ref appleRetryAt))
+        {
+            token.ThrowIfCancellationRequested();
+            var country = query.Text.Any(c => c is >= 'А' and <= 'я' or 'ё' or 'Ё') ? "ru" : "us";
+            using var results = await SearchAppleAsync(country, query.Text, token).ConfigureAwait(false);
+            if (results == null || !Property(results.RootElement, "results", out var items)) break;
+            foreach (var item in search.Read(items))
+            {
+                if (!Property(item, "collectionId", out var id) || id.ValueKind != JsonValueKind.Number ||
+                    !id.TryGetInt64(out var album) || album <= 0 || !checkedAlbums.Add(album)) continue;
+                if (await AlbumLoopAsync(country, album, token).ConfigureAwait(false) is { } clip) return clip;
+                if (checkedAlbums.Count == 2) return null;
+            }
+        }
+        return null;
+    }
+
+    private async Task<JsonDocument?> SearchAppleAsync(string country, string query, CancellationToken token)
+    {
         // Look up the song first. Album titles alone can match unrelated releases.
         var search = $"https://itunes.apple.com/search?country={country}&media=music&entity=song&limit=12&term={Uri.EscapeDataString(query)}";
         using var response = await http.GetAsync(search, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
@@ -23,29 +41,8 @@ internal sealed partial class CanvasClient
         }
         if (!response.IsSuccessStatusCode) return null;
         await response.Content.LoadIntoBufferAsync(512 * 1024, token).ConfigureAwait(false);
-        try
-        {
-            using var results = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false));
-            if (!Property(results.RootElement, "results", out var items) || items.ValueKind != JsonValueKind.Array) return null;
-            var checkedAlbums = new HashSet<long>();
-            foreach (var item in items.EnumerateArray())
-            {
-                if (Text(item, "kind") != "song" || !Property(item, "collectionId", out var id) ||
-                    id.ValueKind != JsonValueKind.Number || !id.TryGetInt64(out var album) || album <= 0 ||
-                    !Property(item, "trackTimeMillis", out var ms) || ms.ValueKind != JsonValueKind.Number ||
-                    !ms.TryGetInt32(out var duration) || Math.Abs(track.Duration - duration / 1000d) > 2) continue;
-                var artist = Text(item, "artistName");
-                var expected = track.Queries()[0].Artist;
-                if (SameTransliteratedArtist(expected, artist) || SameTransliteratedArtist(artist, expected)) artist = expected;
-                if (!LyricsMatcher.IsExact(track, new LyricsCandidate
-                    { ArtistName = artist, TrackName = Text(item, "trackName"), Duration = duration / 1000d }) ||
-                    !checkedAlbums.Add(album)) continue;
-                if (await AlbumLoopAsync(country, album, token).ConfigureAwait(false) is { } clip) return clip;
-                if (checkedAlbums.Count == 2) break;
-            }
-        }
-        catch (JsonException) { }
-        return null;
+        try { return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false)); }
+        catch (JsonException) { return null; }
     }
 
     private async Task<byte[]?> AlbumLoopAsync(string country, long album, CancellationToken token)
@@ -119,8 +116,8 @@ internal sealed partial class CanvasClient
             if (field < 0) continue;
             var size = line[(field + 11)..].Split(',')[0].Split('x');
             if (size.Length != 2 || !int.TryParse(size[0], out var width) || !int.TryParse(size[1], out var height) ||
-                width < 128 || width > height || height >= smallest || AppleAsset(origin, lines[i + 1], ".m3u8") is not { } url) continue;
-            smallest = height;
+                Math.Min(width, height) < 128 || Math.Max(width, height) >= smallest || AppleAsset(origin, lines[i + 1], ".m3u8") is not { } url) continue;
+            smallest = Math.Max(width, height);
             selected = url;
         }
         return selected;

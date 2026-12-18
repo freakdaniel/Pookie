@@ -9,8 +9,8 @@ namespace Pookie.App;
 // This is deliberately separate from the cover, its transition and the controls.
 internal sealed class CanvasBackdrop
 {
-    private const int BlurHeight = 64;
-    private int blurWidth;
+    private const int BlurSize = 64;
+    private int blurWidth, blurHeight;
     private WriteableBitmap? pixels;
     private BackdropBlur? blur;
     private IGraphicsFactory? factory;
@@ -26,9 +26,12 @@ internal sealed class CanvasBackdrop
         if (previous != pixels || graphics != factory)
         {
             blur?.Dispose();
-            // Keep the square album loops and portrait videos in their source aspect ratio.
-            blurWidth = Math.Clamp((int)Math.Round((double)pixels!.PixelWidth * BlurHeight / pixels.PixelHeight), 1, BlurHeight);
-            blur = new BackdropBlur(graphics, blurWidth, BlurHeight, opaque: true);
+            // Bound the long edge for either orientation. Drawing and queue
+            // sampling must use the same crop of this texture.
+            var scale = (double)BlurSize / Math.Max(pixels!.PixelWidth, pixels.PixelHeight);
+            blurWidth = Math.Max(1, (int)Math.Round(pixels.PixelWidth * scale));
+            blurHeight = Math.Max(1, (int)Math.Round(pixels.PixelHeight * scale));
+            blur = new BackdropBlur(graphics, blurWidth, blurHeight, opaque: true);
             factory = graphics;
         }
         blur!.UpdateVideo(pixels!);
@@ -51,6 +54,12 @@ internal sealed class CanvasBackdrop
             blur.BlendVideo(gradient, Amount);
             blended = Amount < 1;
         }
+        DrawFrame(context, bounds, opacity);
+    }
+
+    internal void DrawFrame(IGraphicsContext context, Rect bounds, double opacity)
+    {
+        if (blur == null || bounds.IsEmpty) return;
         var image = blur.Image;
         var scale = Math.Max(bounds.Width / image.PixelWidth, bounds.Height / image.PixelHeight);
         var w = bounds.Width / scale;
@@ -69,13 +78,13 @@ internal sealed class CanvasBackdrop
     {
         // Match DrawImage's linear filtering at texel centres, including the
         // half-pixel offset. Nearest sampling leaves blocks at the panel edges.
-        var scale = Math.Max(bounds.Width / blurWidth, bounds.Height / BlurHeight);
+        var scale = Math.Max(bounds.Width / blurWidth, bounds.Height / blurHeight);
         var sx = Math.Clamp((x - bounds.Center.X) / scale + (blurWidth - 1) * .5, 0, blurWidth - 1);
-        var sy = Math.Clamp((y - bounds.Center.Y) / scale + (BlurHeight - 1) * .5, 0, BlurHeight - 1);
+        var sy = Math.Clamp((y - bounds.Center.Y) / scale + (blurHeight - 1) * .5, 0, blurHeight - 1);
         var left = (int)sx;
         var top = (int)sy;
         var right = Math.Min(blurWidth - 1, left + 1);
-        var bottom = Math.Min(BlurHeight - 1, top + 1);
+        var bottom = Math.Min(blurHeight - 1, top + 1);
         return Vector3.Lerp(Row(top), Row(bottom), (float)(sy - top));
 
         Vector3 Row(int row) => Vector3.Lerp(Read(left, row), Read(right, row), (float)(sx - left));

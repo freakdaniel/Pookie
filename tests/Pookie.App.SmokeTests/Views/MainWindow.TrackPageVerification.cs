@@ -37,6 +37,16 @@ internal sealed partial class MainWindow
                 PermalinkUrl = "https://soundcloud.com/kar-tonw/dipins-etazhi-speed-up"
             }).ToArray();
             if (fixtures.Length != 2) throw new InvalidOperationException("Demo tracks unavailable.");
+            var canvasProbe = Environment.GetEnvironmentVariable("POOKIE_TRACK_CANVAS_PROBE");
+            if (canvasProbe is "fixture" or "network-dynasty")
+            {
+                fixtures[0] = fixtures[0] with { Sharing = "public" };
+                fixtures[1] = fixtures[1] with
+                {
+                    Sharing = "public", Title = "ДИНАСТИЯ", Duration = 150558, FullDuration = 150511, Media = null,
+                    PublisherMetadata = new() { Artist = "VILLIAN & madk1d", Isrc = canvasProbe == "fixture" ? "USRC12204584" : "QZMHL2662110" }
+                };
+            }
             var trackArt = TrackArtFixture();
             trackArtRequests[fixtures[0].TrackArtUrl!] = Task.FromResult<ImageSource?>(trackArt);
             await imageDiskCache.WriteAsync(fixtures[0].ArtworkUrl!, ArtworkFixtureBitmap(500), lifetime.Token);
@@ -59,6 +69,8 @@ internal sealed partial class MainWindow
                 !navigationHistory[navigationIndex].Pending && trackDetailWaveform.HasSamples && trackDetailCover.Source is ImageSource &&
                 trackDetailWaveform.ActualWidth > 100 && trackDetailMarkerLayer.ActualHeight > 0 && !trackDetailScroll.IsArrangeDirty);
             VerifyDetailHeadingCentered(trackDetailPlay, trackDetailTitle, trackDetailMetadataLine);
+            if (canvasProbe is "fixture" or "network-dynasty")
+            { await VerifyTrackCanvasAsync(fixtures, trackArt, canvasProbe == "network-dynasty"); return; }
             if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_PROBE") == "1")
             { await ProbeDetailScrollingAsync(); return; }
             if (Environment.GetEnvironmentVariable("POOKIE_TRACK_QUALITY_ONLY") == "1")

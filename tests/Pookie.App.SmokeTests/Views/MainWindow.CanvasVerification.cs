@@ -8,13 +8,17 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
+    private CancellationTokenSource? canvasDownload => playerCanvas?.Request;
+    private byte[]? canvasBytes => playerCanvas?.Bytes;
+    private long? canvasCachedTrack => playerCanvas is { Request: null } clip ? clip.Id : null;
+
     private async Task VerifyCanvasAsync()
     {
         var probe = Environment.GetEnvironmentVariable("POOKIE_CANVAS_PROBE");
-        var network = probe is "network" or "network-ru";
+        var network = probe is "network" or "network-ru" or "network-dynasty";
         if (int.TryParse(Environment.GetEnvironmentVariable("POOKIE_PLAYER_PROBE_FPS"), out var cap) && cap > 0)
             Application.Current.RenderLoopSettings.TargetFps = cap;
-        using var handler = new CanvasFixture();
+        using var handler = new CanvasFixture(probe == "fixture-wide");
         using var local = new HttpClient(handler);
         var track = current! with
         {
@@ -37,16 +41,27 @@ internal sealed partial class MainWindow
         await MeasureCanvasAsync("still-queue", () => ToggleExpandedPanel(PlayerPanel.Queue));
         ToggleExpandedPanel(PlayerPanel.Queue);
         await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning);
-        canvasClient = new CanvasClient(network ? http : local);
+        using var live = new HttpClient(new ShotRequests(null)) { Timeout = http.Timeout };
+        canvasClient = new CanvasClient(network ? live : local);
         current = track with { Sharing = "private" };
         RefreshCanvas();
         if (canvasDownload != null || canvasPlayback != null) throw new InvalidOperationException("Private metadata sent to a Canvas service.");
-        // The text hit has no video. A second release with its ISRC does.
-        current = probe == "network-ru" ? track with
+        current = probe switch
         {
-            Title = "Дорадура", Duration = 134034, FullDuration = 134034,
-            PublisherMetadata = new() { Artist = "Дора" }, Media = null
-        } : track;
+            // The text hit has no video. A second release with its ISRC does.
+            "network-ru" => track with
+            {
+                Title = "Дорадура", Duration = 134034, FullDuration = 134034,
+                PublisherMetadata = new() { Artist = "Дора" }, Media = null
+            },
+            // SoundCloud and Spotify assigned different ISRCs to this duet.
+            "network-dynasty" => track with
+            {
+                Title = "ДИНАСТИЯ", Duration = 150558, FullDuration = 150511,
+                PublisherMetadata = new() { Artist = "VILLIAN & madk1d", Isrc = "QZMHL2662110" }, Media = null
+            },
+            _ => track
+        };
         RefreshCanvas();
         if (!network) await handler.Downloading.Task.WaitAsync(TimeSpan.FromSeconds(4));
         CheckCover();
@@ -54,7 +69,7 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("Artwork faded before the first video frame.");
         if (!network) CaptureUiPreview("canvas-before");
         handler.Release.TrySetResult();
-        await WaitForLikedLayoutAsync(() => canvas.Amount > 0 || canvasDownload == null && canvasPlayback == null, 22000);
+        await WaitForLikedLayoutAsync(() => canvas.Amount > 0 || canvasDownload == null && canvasPlayback == null, network ? 35000 : 22000);
         if (canvasFrame == 0 || canvas.Amount <= 0 || !expandedLayout.ReduceMotion && canvas.Amount >= 1)
             throw new InvalidOperationException($"Missing Canvas reveal, frame={canvasFrame}, amount={canvas.Amount}.");
         CheckCover();
@@ -284,7 +299,7 @@ internal sealed partial class MainWindow
             Console.WriteLine($"PREFETCH_PEAK index={worst.index} render_ms={worst.render:F2} present_ms={worst.present:F2} layout_ms={worst.layout:F2} gc={worst.gc}");
     }
 
-    private sealed class CanvasFixture : HttpMessageHandler
+    private sealed class CanvasFixture(bool wide = false) : HttpMessageHandler
     {
         internal readonly TaskCompletionSource Downloading = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -305,7 +320,8 @@ internal sealed partial class MainWindow
             Downloading.TrySetResult();
             try { await Release.Task.WaitAsync(token); }
             catch (OperationCanceledException) { Cancelled.TrySetResult(); throw; }
-            var content = new StreamContent(typeof(MainWindow).Assembly.GetManifestResourceStream("Pookie.TestFixtures.Media.chat-video-portrait.mp4")!);
+            var content = new StreamContent(typeof(MainWindow).Assembly.GetManifestResourceStream(
+                wide ? "Pookie.TestFixtures.Media.chat-video.mp4" : "Pookie.TestFixtures.Media.chat-video-portrait.mp4")!);
             content.Headers.ContentType = new("video/mp4");
             return new(HttpStatusCode.OK) { Content = content };
         }

@@ -15,16 +15,17 @@ internal sealed partial class CanvasClient(HttpClient http, YandexVideoSearch? v
     internal async Task<byte[]?> FindAsync(LyricsIdentity track, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var spotify = CancellationTokenSource.CreateLinkedTokenSource(token);
-        spotify.CancelAfter(TimeSpan.FromSeconds(15));
+        var queries = SearchQueries(track);
         try
         {
-            if (await SpotifyAsync(track, spotify.Token).ConfigureAwait(false) is { } canvas) return canvas;
+            if (await SpotifyAsync(track, queries, token).ConfigureAwait(false) is { } canvas) return canvas;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
 
         token.ThrowIfCancellationRequested();
-        if (SearchText(track) is not { } query) return null;
+        if (queries.Length == 0) return null;
+        var shots = new CatalogSearch(queries, Catalog.Yandex);
+        var attempted = new HashSet<Uri>();
         bool retryRegionalSearch = false;
         if (await TryYandexAsync().ConfigureAwait(false) is { } shot) return shot;
 
@@ -33,7 +34,7 @@ internal sealed partial class CanvasClient(HttpClient http, YandexVideoSearch? v
         apple.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
-            if (await MotionArtworkAsync(track, query, apple.Token).ConfigureAwait(false) is { } loop) return loop;
+            if (await MotionArtworkAsync(queries, apple.Token).ConfigureAwait(false) is { } loop) return loop;
         }
         catch (Exception e) when (!token.IsCancellationRequested && e is OperationCanceledException or HttpRequestException or IOException) { }
 
@@ -48,42 +49,56 @@ internal sealed partial class CanvasClient(HttpClient http, YandexVideoSearch? v
             yandex.CancelAfter(TimeSpan.FromSeconds(15));
             try
             {
-                using var response = await yandexSearch.FindAsync(http, query, yandex.Token).ConfigureAwait(false);
-                if (response != null) return await VideoShotAsync(track, response, yandex.Token).ConfigureAwait(false);
-                retryRegionalSearch = yandexSearch.CanRetryRegion;
+                while (shots.Current is { } query && attempted.Count < 2)
+                {
+                    using var response = await yandexSearch.FindAsync(http, query.Text, yandex.Token).ConfigureAwait(false);
+                    if (response == null)
+                    {
+                        retryRegionalSearch = yandexSearch.CanRetryRegion;
+                        break;
+                    }
+                    if (!Property(response.RootElement, "result", out var result) ||
+                        !Property(result, "tracks", out var tracks) || !Property(tracks, "results", out var hits)) break;
+                    var matches = shots.Read(hits);
+                    if (await VideoShotAsync(query, matches, attempted, yandex.Token).ConfigureAwait(false) is { } data)
+                        return data;
+                }
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
             return null;
         }
     }
 
-    private async Task<byte[]?> SpotifyAsync(LyricsIdentity track, CancellationToken token)
+    private async Task<byte[]?> SpotifyAsync(LyricsIdentity track, CanvasQuery[] queries, CancellationToken token)
     {
-        var ids = FindRecordingsAsync(track, token);
+        using var lookup = CancellationTokenSource.CreateLinkedTokenSource(token);
+        lookup.CancelAfter(TimeSpan.FromSeconds(15));
+        var ids = FindRecordingsAsync(track, queries, lookup.Token);
         await foreach (var id in ids.Distinct().Take(3).ConfigureAwait(false))
         {
-            using var result = await MetadataAsync($"https://canvas.auramusic.site/api/canvas?trackId={id}", token).ConfigureAwait(false);
+            using var result = await MetadataAsync($"https://canvas.auramusic.site/api/canvas?trackId={id}", lookup.Token).ConfigureAwait(false);
             if (result == null || Text(result.RootElement, "trackId") != id ||
                 !TryVideoUri(Text(result.RootElement, "canvasUrl"), out var url) || url.Host != "canvaz.scdn.co") continue;
-            if (await DownloadAsync(url, token).ConfigureAwait(false) is { } data) return data;
+            // Several catalog lookups can consume most of the search budget.
+            // Allow the selected MP4 to finish, still cancelling on track change.
+            lookup.Token.ThrowIfCancellationRequested();
+            using var download = CancellationTokenSource.CreateLinkedTokenSource(token);
+            download.CancelAfter(TimeSpan.FromSeconds(15));
+            if (await DownloadAsync(url, download.Token).ConfigureAwait(false) is { } data) return data;
         }
         return null;
     }
 
-    private async Task<byte[]?> VideoShotAsync(LyricsIdentity track, JsonDocument response, CancellationToken token)
+    private async Task<byte[]?> VideoShotAsync(CanvasQuery query, List<JsonElement> matches, HashSet<Uri> attempted, CancellationToken token)
     {
         // Only a track's backgroundVideoUri is a video shot. Albums and artists
         // can also carry animated artwork unrelated to the playing recording.
-        if (!Property(response.RootElement, "result", out var result) ||
-            !Property(result, "tracks", out var tracks) || !Property(tracks, "results", out var hits) ||
-            hits.ValueKind != JsonValueKind.Array) return null;
-        var code = LrcRedSearch.NormalizeIsrc(track.Isrc);
-        var attempted = new HashSet<Uri>();
-        foreach (var hit in hits.EnumerateArray())
+        var code = query.Original ? null : LrcRedSearch.NormalizeIsrc(query.Track.Isrc);
+        foreach (var hit in matches)
         {
             if (!TryVideoUri(Text(hit, "backgroundVideoUri"), out var url) || !IsVideoShot(url) ||
                 code != null && LrcRedSearch.NormalizeIsrc(Text(hit, "isrc")) is { } other && code != other ||
-                !Matches(track, hit, yandex: true) || !attempted.Add(url)) continue;
+                !attempted.Add(url)) continue;
             if (await DownloadAsync(url, token).ConfigureAwait(false) is { } data) return data;
             if (attempted.Count >= 2) break;
         }
@@ -145,76 +160,57 @@ internal sealed partial class CanvasClient(HttpClient http, YandexVideoSearch? v
         return null;
     }
 
-    private static string? SearchText(LyricsIdentity track)
-    {
-        var text = track.Queries()[0];
-        if (!track.TimingAvailable || !double.IsFinite(track.Duration) || track.Duration <= 0 ||
-            string.IsNullOrWhiteSpace(text.Artist) || string.IsNullOrWhiteSpace(text.Title) ||
-            text.Artist.Length + text.Title.Length > 300) return null;
-        var query = $"{text.Artist} {text.Title}";
-        return query.Contains("://", StringComparison.Ordinal) ? null : query;
-    }
-
-    // Resolve the other catalog lazily. Its Spotify edition of the same
-    // recording can have a video when the first one has only a still.
-    private async IAsyncEnumerable<string> FindRecordingsAsync(LyricsIdentity track,
+    private async IAsyncEnumerable<string> FindRecordingsAsync(LyricsIdentity track, CanvasQuery[] queries,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
     {
         var code = LrcRedSearch.NormalizeIsrc(track.Isrc);
-        string query;
         if (code != null)
         {
             foreach (var id in await ReissuesAsync(code, token).ConfigureAwait(false)) yield return id;
-            query = $"isrc:{code}";
-        }
-        else
-        {
-            if (SearchText(track) is not { } text) yield break;
-            query = text;
-        }
-
-        using var results = await MetadataAsync($"https://tools.wallstream.com/api/spotify/isrc?q={Uri.EscapeDataString(query)}", token).ConfigureAwait(false);
-        if (results == null || !Property(results.RootElement, "items", out var items) ||
-            !Property(items, "tracks", out var tracks) || !Property(tracks, "items", out var hits) ||
-            hits.ValueKind != JsonValueKind.Array) yield break;
-        var checkedReissues = false;
-        foreach (var item in hits.EnumerateArray())
-        {
-            var id = Text(item, "id");
-            if (!ValidId(id)) continue;
-            var isrc = item.TryGetProperty("external_ids", out var ids) ? LrcRedSearch.NormalizeIsrc(Text(ids, "isrc")) : null;
-            if (code != null ? isrc != code : !Matches(track, item)) continue;
-            yield return id;
-            if (code == null && !checkedReissues && isrc != null)
+            using var results = await SearchSpotifyAsync($"isrc:{code}", token).ConfigureAwait(false);
+            if (results == null) yield break;
+            if (SpotifyHits(results) is { ValueKind: JsonValueKind.Array } hits)
             {
-                checkedReissues = true;
-                foreach (var reissue in await ReissuesAsync(isrc, token).ConfigureAwait(false)) yield return reissue;
+                foreach (var item in hits.EnumerateArray())
+                {
+                    var id = Text(item, "id");
+                    if (ValidId(id) && SpotifyCode(item) == code) yield return id;
+                }
             }
         }
+
+        // SoundCloud distributors can assign a different ISRC. Never trust a
+        // different code from an ISRC lookup. Re-find the song by its credits.
+        var checkedReissues = false;
+        var search = new CatalogSearch(queries, Catalog.Spotify);
+        while (search.Current is { } query)
+        {
+            token.ThrowIfCancellationRequested();
+            using var results = await SearchSpotifyAsync(query.Text, token).ConfigureAwait(false);
+            if (results == null) yield break;
+            foreach (var item in search.Read(SpotifyHits(results)))
+            {
+                var id = Text(item, "id");
+                if (!ValidId(id)) continue;
+                yield return id;
+                if (!checkedReissues && SpotifyCode(item) is { } isrc && isrc != code)
+                {
+                    checkedReissues = true;
+                    foreach (var reissue in await ReissuesAsync(isrc, token).ConfigureAwait(false)) yield return reissue;
+                }
+            }
+        }
+
+        static string? SpotifyCode(JsonElement item) => Property(item, "external_ids", out var ids)
+            ? LrcRedSearch.NormalizeIsrc(Text(ids, "isrc")) : null;
     }
 
-    private static bool Matches(LyricsIdentity track, JsonElement item, bool yandex = false)
-    {
-        if (!item.TryGetProperty(yandex ? "durationMs" : "duration_ms", out var ms) || ms.ValueKind != JsonValueKind.Number || !ms.TryGetDouble(out var duration) ||
-            !double.IsFinite(duration) || Math.Abs(duration / 1000 - track.Duration) > 2 ||
-            !item.TryGetProperty("artists", out var artists) || artists.ValueKind != JsonValueKind.Array) return false;
-        var title = Text(item, yandex ? "title" : "name");
-        if (yandex && Text(item, "version") is { Length: > 0 } version) title += $" ({version})";
-        var expected = track.Queries()[0].Artist;
-        if (yandex && artists.GetArrayLength() > 1 && LyricsMatcher.IsExact(track, new LyricsCandidate
-            {
-                TrackName = title, Duration = duration / 1000,
-                ArtistName = string.Join(", ", artists.EnumerateArray().Select(artist => Text(artist, "name")))
-            })) return true;
-        foreach (var artist in artists.EnumerateArray())
-        {
-            var name = Text(artist, "name");
-            if (SameTransliteratedArtist(expected, name) || yandex && SameTransliteratedArtist(name, expected)) name = expected;
-            if (LyricsMatcher.IsExact(track, new LyricsCandidate
-                { TrackName = title, ArtistName = name, Duration = duration / 1000 })) return true;
-        }
-        return false;
-    }
+    private Task<JsonDocument?> SearchSpotifyAsync(string query, CancellationToken token) =>
+        MetadataAsync($"https://tools.wallstream.com/api/spotify/isrc?q={Uri.EscapeDataString(query)}", token);
+
+    private static JsonElement SpotifyHits(JsonDocument results) =>
+        Property(results.RootElement, "items", out var items) && Property(items, "tracks", out var tracks) &&
+        Property(tracks, "items", out var hits) && hits.ValueKind == JsonValueKind.Array ? hits : default;
 
     // Spotify sometimes lists a Russian artist only in Latin script. Accept an
     // exact transliteration, keeping the title, version and timing checks intact.

@@ -122,8 +122,8 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
         try
         {
             if (sourceWidth is 0 or > 32768 || sourceHeight is 0 or > 32768) return 0;
-            if (canvas && (sourceWidth > 2160 || sourceHeight > 3840 || sourceWidth > sourceHeight)) return 0;
-            var scale = Math.Min(1, Math.Min((preview ? 380d : 1920d) / sourceWidth, (preview ? 380d : canvas ? 256d : 1080d) / sourceHeight));
+            if (canvas && (Math.Max(sourceWidth, sourceHeight) > 3840 || Math.Min(sourceWidth, sourceHeight) > 2160)) return 0;
+            var scale = Math.Min(1, Math.Min((preview ? 380d : canvas ? 256d : 1920d) / sourceWidth, (preview ? 380d : canvas ? 256d : 1080d) / sourceHeight));
             lock (frameSync)
             {
                 // Stop can finish a pending format negotiation. Keep callbacks

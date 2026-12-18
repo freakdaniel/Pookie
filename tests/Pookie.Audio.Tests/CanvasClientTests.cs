@@ -97,6 +97,146 @@ public sealed class CanvasClientTests
         Assert.Equal(Bytes, await new CanvasClient(http).FindAsync(Recording with { Isrc = null, Artist = artist }, default));
     }
 
+    private const string EmptySpotify = """{"items":{"tracks":{"items":[]}}}""";
+
+    [Theory]
+    [InlineData("VILLIAN", "madk1d")]
+    [InlineData("madk1d", "VILLIAN")]
+    public async Task DynastyFallsBackFromSoundCloudIsrcAndRequiresBothArtists(string first, string second)
+    {
+        var track = new LyricsIdentity(2405352657, "ДИНАСТИЯ", "VILLIAN & madk1d", 150.511) { Isrc = "QZMHL2662110" };
+        const string id = "6MtUSSf9h4s2lKkkkXdu5J";
+        var requests = new List<string>();
+        using var http = new HttpClient(new Handler(uri =>
+        {
+            requests.Add(uri.Host);
+            return uri.Host switch
+            {
+                "api.reccobeats.com" when uri.Query == "?ids=QZMHL2662110" => Json("""{"content":[]}"""),
+                "tools.wallstream.com" when uri.Query == "?q=isrc%3AQZMHL2662110" => Json(EmptySpotify),
+                "tools.wallstream.com" when Uri.UnescapeDataString(uri.Query) == "?q=VILLIAN & madk1d ДИНАСТИЯ" => Json($$$$"""
+                    {"items":{"tracks":{"items":[
+                        {"name":"ДИНАСТИЯ","artists":[{"name":"VILLIAN"},{"name":"Other"}],"duration_ms":150425,"id":"1111111111111111111111"},
+                        {"name":"ДИНАСТИЯ","artists":[{"name":"madk1d"}],"duration_ms":150425,"id":"2222222222222222222222"},
+                        {"name":"ДИНАСТИЯ","artists":[{"name":"{{{{first}}}}"},{"name":"{{{{second}}}}"}],"duration_ms":150425,
+                         "external_ids":{"isrc":"RUAGW2626371"},"id":"{{{{id}}}}"}
+                    ]}}}
+                    """),
+                "canvas.auramusic.site" when uri.Query == "?trackId=" + id => Result(id, Video),
+                "canvaz.scdn.co" => Clip(),
+                _ => throw new InvalidOperationException(uri.AbsoluteUri)
+            };
+        }));
+        Assert.Equal(Bytes, await new CanvasClient(http).FindAsync(track, default));
+        Assert.Equal(new[] { "api.reccobeats.com", "tools.wallstream.com", "tools.wallstream.com",
+            "canvas.auramusic.site", "canvaz.scdn.co" }, requests);
+    }
+
+    [Theory]
+    [InlineData("Night (official audio)", "Sky", "Sky Night", "Night", "Sky", 180000)]
+    [InlineData("Sky", "Night", "Sky Night", "Night", "Sky", 180000)]
+    [InlineData("Cloudy Nighht", "Sky", "Sky cloudy", "Cloudy Night", "Sky", 180000)]
+    [InlineData("Night (sped up)", "Sky", "Sky Night", "Night", "Sky", 212000)]
+    [InlineData("Sky - Night", "Uploader", "Uploader Sky - Night", "Night", "Sky", 180000)]
+    [InlineData("Night", "Sky feat. Rain", "Sky Night", "Night", "Rain & Sky", 180000)]
+    public async Task AlternativeTermsRetrieveButDoNotReplaceTheFullRecording(string title, string artist, string term,
+        string hitTitle, string hitArtist, int duration)
+    {
+        var searched = new HashSet<string>();
+        using var http = new HttpClient(new Handler(uri =>
+        {
+            if (uri.Host == "tools.wallstream.com")
+            {
+                var query = Uri.UnescapeDataString(uri.Query[3..]);
+                Assert.True(searched.Add(query));
+                if (query != term) return Json(EmptySpotify);
+                return Json($$$$"""
+                    {"items":{"tracks":{"items":[
+                      {"name":"{{{{hitTitle}}}}","artists":[{"name":"{{{{hitArtist}}}}"}],"duration_ms":{{{{duration}}}},"id":"1111111111111111111111"}
+                    ]}}}
+                    """);
+            }
+            return uri.AbsoluteUri switch
+            {
+                "https://canvas.auramusic.site/api/canvas?trackId=" + First => Result(First, Video),
+                Video => Clip(),
+                _ => throw new InvalidOperationException(uri.AbsoluteUri)
+            };
+        }));
+        Assert.Equal(Bytes, await new CanvasClient(http).FindAsync(new(1, title, artist, 180), default));
+        Assert.InRange(searched.Count, 2, 8);
+    }
+
+    [Theory]
+    [InlineData("Night (sped up)", "Night", 180000)]
+    [InlineData("Night (sped up)", "Night", 361000)]
+    [InlineData("Night (sped up)", "Night (Remix)", 210000)]
+    [InlineData("Night (Live)", "Night", 180000)]
+    [InlineData("Cloudy Night", "Cloudy", 180000)]
+    [InlineData("Cloudy Night", "Cloudy Night", 182001)]
+    public async Task FallbackRejectsOtherEditsDurationsAndPartialTitles(string title, string hitTitle, int duration)
+    {
+        using var http = new HttpClient(new Handler(uri => uri.Host switch
+        {
+            "tools.wallstream.com" => Json($$$$"""
+                {"items":{"tracks":{"items":[
+                  {"name":"{{{{hitTitle}}}}","artists":[{"name":"Sky"}],"duration_ms":{{{{duration}}}},"id":"1111111111111111111111"}
+                ]}}}
+                """),
+            "api.music.yandex.net" or "itunes.apple.com" => new(HttpStatusCode.NotFound),
+            _ => throw new InvalidOperationException(uri.AbsoluteUri)
+        }));
+        Assert.Null(await new CanvasClient(http).FindAsync(new(1, title, "Sky", 180), default));
+    }
+
+    [Fact]
+    public async Task FragmentWithTwoPlausibleSpellingsIsAmbiguous()
+    {
+        using var http = new HttpClient(new Handler(uri => uri.Host switch
+        {
+            "tools.wallstream.com" => Json("""
+                {"items":{"tracks":{"items":[
+                  {"name":"Cloudy Night","artists":[{"name":"Sky"}],"duration_ms":180000,"id":"1111111111111111111111"},
+                  {"name":"Cloudy Light","artists":[{"name":"Sky"}],"duration_ms":180000,"id":"2222222222222222222222"}
+                ]}}}
+                """),
+            "api.music.yandex.net" or "itunes.apple.com" => new(HttpStatusCode.NotFound),
+            _ => throw new InvalidOperationException(uri.AbsoluteUri)
+        }));
+        Assert.Null(await new CanvasClient(http).FindAsync(new(1, "Cloudy Sight", "Sky", 180), default));
+    }
+
+    [Fact]
+    public async Task YandexRetriesCleanTitleAfterEmptySearch()
+    {
+        using var http = new HttpClient(new Handler(uri => uri.AbsoluteUri switch
+        {
+            _ when uri.Host == "tools.wallstream.com" => new(HttpStatusCode.NotFound),
+            _ when uri.AbsoluteUri == Search.Replace("Night", "Night%20%28demo%29") => Json("""{"result":{"tracks":{"results":[]}}}"""),
+            Search => Shots(),
+            Resolver => Clip(),
+            _ => throw new InvalidOperationException(uri.AbsoluteUri)
+        }));
+        Assert.Equal(Bytes, await new CanvasClient(http).FindAsync(new(1, "Night (demo)", "Sky", 180), default));
+    }
+
+    [Fact]
+    public async Task AppleRetriesCleanTitleAndAcceptsLandscapeArtwork()
+    {
+        using var http = new HttpClient(new Handler(uri => uri.AbsoluteUri switch
+        {
+            _ when uri.Host is "tools.wallstream.com" or "api.music.yandex.net" => new(HttpStatusCode.NotFound),
+            _ when uri.AbsoluteUri == AppleSearch + "%20%28demo%29" => Json("""{"results":[]}"""),
+            AppleSearch => Json(AppleCatalog),
+            AppleAlbum => Json(AppleCover),
+            AppleRoot + "index.m3u8" => Json(AppleManifest.Replace("360x360", "480x270")),
+            AppleRoot + "small.m3u8" => Json(AppleVideo),
+            AppleRoot + "video.mp4" => Clip(),
+            _ => throw new InvalidOperationException(uri.AbsoluteUri)
+        }));
+        Assert.Equal(Bytes, await new CanvasClient(http).FindAsync(new(1, "Night (demo)", "Sky", 180), default));
+    }
+
     [Fact]
     public async Task TextSearchChecksArtistVersionAndDuration()
     {

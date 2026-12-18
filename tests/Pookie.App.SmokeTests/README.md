@@ -1120,6 +1120,12 @@ diagnostic profile under `artifacts/drm-probe-*`; it does not copy browser cooki
 `--drm-service-certificate` exercises the native certificate exchange separately
 from the Windows browser EME route.
 
+Set `POOKIE_TRACK_CANVAS_PROBE=fixture` with `--track-page-ui-smoke-test --no-audio`
+to check artist artwork priority, a silent preview, translucent controls over
+playing and paused video, restoration of static glass, offscreen behavior,
+private tracks, cancellation and reuse of the download and decoder in the player.
+Use `network-dynasty` for the same card with the public Spotify Canvas for *ДИНАСТИЯ*.
+
 Set `POOKIE_CANVAS_PROBE=fixture` with `--expanded-ui-smoke-test` to check
 the first-frame fade, unchanged cover, playback across a loop boundary,
 pause, reopening, missing clips and cancellation on a track switch.
@@ -1128,10 +1134,11 @@ The video must meet the bottom edge without a colour seam and leave the
 compact controls uncovered as they fade back in.
 It also verifies that a compact-player download survives opening and closing
 the player, pauses at the first frame and is reused without a second download.
-The fixture uses the bundled portrait MP4. The optional `network` mode uses
+The fixture uses the bundled portrait MP4. Use `fixture-wide` for the landscape MP4. The optional `network` mode uses
 public metadata for SZA's *Kill Bill* and the real Canvas services, with a
 local audio fixture. `network-ru` uses Дора's *Дорадура* without an ISRC
-to exercise discovery of another edition. Set `POOKIE_SCROLL_PROFILE=1` for render times and
+to exercise discovery of another edition. `network-dynasty` uses the SoundCloud credits
+and ISRC of *ДИНАСТИЯ* by VILLIAN & madk1d to check cross-catalog lookup. Set `POOKIE_SCROLL_PROFILE=1` for render times and
 `POOKIE_PLAYER_PROBE_FPS=144` to pace this test at 144 Hz. Add
 `POOKIE_HANDOFF_PROBE=1` to the X11 fixture to compare native navigation
 pixels during expansion and after reversal and verify release on resize.

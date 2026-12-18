@@ -394,6 +394,7 @@ internal sealed partial class MainWindow
             track = track with { Duration = playing.Duration, FullDuration = playing.FullDuration };
             trackDetailState = state = state with { Track = track };
         }
+        RefreshTrackCanvas();
         RenderTrackCommentComposer();
         trackDetailTitle.Text = track.Title; trackDetailAuthor.Text = trackDetailAuthorName.Text = track.Author;
         trackDetailMeta.Text = UiText.Compose($"· {UiText.Join(" · ", new[] { track.Genre, DetailAge(track.CreatedAt) }.Where(value => !string.IsNullOrWhiteSpace(value)))}");

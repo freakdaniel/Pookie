@@ -304,13 +304,16 @@ internal sealed partial class MainWindow
         }
         else
         {
-            StopCanvasPlayback();
+            // The same decoder can continue directly on the track card.
+            if (decodingCanvas == null || decodingCanvas != trackCanvas) StopCanvasPlayback();
             if (!workspace.IsVisible)
             {
                 workspace.IsVisible = true;
                 // Descendant damage can stop at a hidden page. Sample its header glass again on return.
                 contentSurface.InvalidateVisual();
             }
+            if (page.Value == Page.Track) ObserveTrackCanvasViewport();
+            wakeCanvas?.Invoke();
             CancelSeek(); SetExpandedVolumeOpen(false);
             if (expandedArtworkFade.ContentOpacity == 0) CompleteExpandedArtworkFade();
         }
