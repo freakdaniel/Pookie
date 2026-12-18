@@ -36,12 +36,16 @@ internal static class AppHost
             Application.Shutdown();
             eventArgs.Handled = true;
         };
+        // MewUI deletes each cached font on the last release in this process.
+        // Give isolated runs their own files so closing either window cannot
+        // break a later FreeType size lookup in the other process.
+        var fontSuffix = options.IsolatedData && OperatingSystem.IsLinux() ? $"-{Environment.ProcessId}" : "";
         using var fontStream = typeof(AppHost).Assembly.GetManifestResourceStream("Pookie.App.Assets.Fonts.GoogleSans.ttf")
             ?? throw new InvalidOperationException(UiText.Get("startup.font.googleSansMissing"));
-        using var appFont = FontResources.Register(fontStream, ".ttf", "Google Sans");
+        using var appFont = FontResources.Register(fontStream, ".ttf", "Google Sans" + fontSuffix);
         using var brandStream = typeof(AppHost).Assembly.GetManifestResourceStream("Pookie.App.Assets.Fonts.Bungee-Regular.ttf")
             ?? throw new InvalidOperationException(UiText.Get("startup.font.bungeeMissing"));
-        using var brandFont = FontResources.Register(brandStream, ".ttf", "Bungee");
+        using var brandFont = FontResources.Register(brandStream, ".ttf", "Bungee" + fontSuffix);
         ThemeManager.DefaultDarkSeed = ThemeSeed.DefaultDark with
         {
             WindowBackground = PopupAppearance.AppBackground,

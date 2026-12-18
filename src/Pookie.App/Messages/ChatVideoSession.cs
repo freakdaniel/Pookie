@@ -24,7 +24,9 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
     private void* plane;
     private int width, height, pitch, naturalWidth, naturalHeight;
     private long frameVersion;
-    private bool disposed, preview;
+    internal bool HasFrame => Interlocked.Read(ref frameVersion) != 0;
+    private bool disposed, preview, canvas;
+    internal event Action? FrameReady;
     private static readonly object initialization = new();
     private readonly MediaPlayer.LibVLCVideoFormatCb setup;
     private readonly MediaPlayer.LibVLCVideoLockCb videoLock;
@@ -35,14 +37,16 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
         this.bytes = bytes;
         setup = Configure; videoLock = Lock; videoUnlock = Unlock; display = Display;
     }
-    internal static Task<ChatVideoSession> StartAsync(byte[] data, bool silent = false, bool preview = false)
+    internal static Task<ChatVideoSession> StartAsync(byte[] data, bool silent = false, bool preview = false, bool canvas = false)
     {
         // Capture before yielding: the account-scoped original cache can evict
         // and zero its buffers while the decoder worker is being scheduled.
-        var owned = data.ToArray();
+        // Public Canvas clips have an immutable, in-memory owner across reopens.
+        // Avoid cloning the whole MP4 on the UI thread for these clips.
+        var owned = canvas ? data : data.ToArray();
         return Task.Run(() =>
         {
-        var session = new ChatVideoSession(owned) { preview = preview };
+        var session = new ChatVideoSession(owned) { preview = preview, canvas = canvas };
         try
         {
             lock (initialization)
@@ -75,9 +79,18 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
             session.media = new VlcMedia(session.vlc, session.input);
             // The macOS runtime provides native MP4/MKV/AVI demuxers rather
             // than an avformat module; let VLC select one for the attachment.
-            if (!OperatingSystem.IsMacOS()) session.media.AddOption(":demux=avformat");
+            if (canvas)
+            {
+                // Keep decoded frames local to one worker. The video output may
+                // already be closed when H.264 drains its reference frames.
+                session.media.AddOption(":demux=mp4");
+                session.media.AddOption(":avcodec-threads=1");
+                session.media.AddOption(":no-avcodec-dr");
+                session.media.AddOption(":input-repeat=65535");
+            }
+            else if (!OperatingSystem.IsMacOS()) session.media.AddOption(":demux=avformat");
             session.media.AddOption(":no-sub-autodetect-file");
-            if (silent) session.media.AddOption(":no-audio");
+            if (silent || canvas) session.media.AddOption(":no-audio");
             if (!session.player.Play(session.media)) throw new InvalidDataException(UiText.Get("chats.video.openFailed"));
             return session;
         }
@@ -109,7 +122,8 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
         try
         {
             if (sourceWidth is 0 or > 32768 || sourceHeight is 0 or > 32768) return 0;
-            var scale = Math.Min(1, Math.Min((preview ? 380d : 1920d) / sourceWidth, (preview ? 380d : 1080d) / sourceHeight));
+            if (canvas && (sourceWidth > 2160 || sourceHeight > 3840 || sourceWidth > sourceHeight)) return 0;
+            var scale = Math.Min(1, Math.Min((preview ? 380d : 1920d) / sourceWidth, (preview ? 380d : canvas ? 256d : 1080d) / sourceHeight));
             lock (frameSync)
             {
                 // Stop can finish a pending format negotiation. Keep callbacks
@@ -132,10 +146,21 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
     private nint Lock(nint opaque, nint planes)
     { Monitor.Enter(frameSync); Marshal.WriteIntPtr(planes, (nint)plane); return 0; }
     private void Unlock(nint opaque, nint picture, nint planes) => Monitor.Exit(frameSync);
-    private void Display(nint opaque, nint picture) => Interlocked.Increment(ref frameVersion);
+    private void Display(nint opaque, nint picture)
+    {
+        Interlocked.Increment(ref frameVersion);
+        try { FrameReady?.Invoke(); }
+        catch { } // The UI dispatcher may already be shutting down.
+    }
     internal bool CopyFrame(ref WriteableBitmap? bitmap, ref long version)
     {
-        lock (frameSync)
+        // A busy decoder will signal another frame. Never block a player animation on a copy.
+        if (canvas)
+        {
+            if (!Monitor.TryEnter(frameSync)) return false;
+        }
+        else Monitor.Enter(frameSync);
+        try
         {
             var next = Interlocked.Read(ref frameVersion);
             if (disposed || plane == null || version == next || next == 0) return false;
@@ -150,6 +175,7 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
             }
             version = next; return true;
         }
+        finally { Monitor.Exit(frameSync); }
     }
     internal (long Time, long Length, bool Playing, bool Failed, bool Ended) Snapshot()
     {
@@ -219,7 +245,7 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
             {
                 player?.Dispose(); player = null; media?.Dispose(); input?.Dispose(); stream?.Dispose(); vlc?.Dispose();
                 lock (frameSync) { if (plane != null) NativeMemory.AlignedFree(plane); plane = null; }
-                CryptographicOperations.ZeroMemory(bytes);
+                if (!canvas) CryptographicOperations.ZeroMemory(bytes);
                 GC.KeepAlive(setup); GC.KeepAlive(videoLock); GC.KeepAlive(videoUnlock); GC.KeepAlive(display);
             }
         }

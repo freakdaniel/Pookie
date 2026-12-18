@@ -33,7 +33,7 @@ internal sealed class BackdropBlur : IDisposable
         return lensPixels = new(SharpPixels.ToArray(), pixels.Buffer.ToArray(), width, height);
     }
 
-    internal BackdropBlur(IGraphicsFactory factory, int width, int height, bool preserveSharp = false)
+    internal BackdropBlur(IGraphicsFactory factory, int width, int height, bool preserveSharp = false, bool opaque = false)
     {
         this.width = width; this.height = height;
         first = new byte[width * height * 4]; second = new byte[first.Length];
@@ -42,7 +42,7 @@ internal sealed class BackdropBlur : IDisposable
             capturedSharp = new byte[first.Length];
             publishedSharp = new byte[first.Length];
         }
-        bitmap = new WriteableBitmap(width, height, clear: false);
+        bitmap = new WriteableBitmap(width, height, clear: false, hasAlpha: !opaque);
         Image = ((IImageSource)bitmap).CreateImage(factory);
     }
 
@@ -58,6 +58,47 @@ internal sealed class BackdropBlur : IDisposable
         if (capturedSharp != null) first.CopyTo(capturedSharp, 0);
         Process(sigma); Upload();
     }
+
+    // Sample four points per texel, darkening before the blur. The cost depends
+    // on the small destination (not the video resolution or window size).
+    internal void UpdateVideo(WriteableBitmap source)
+    {
+        using var read = source.LockForWrite(markDirtyOnDispose: false);
+        var pixels = read.PixelsBgra32;
+        var stride = source.StrideBytes;
+        for (var y = 0; y < height; y++)
+        {
+            var top = ((y * 4 + 1) * source.PixelHeight / (4 * height)) * stride;
+            var bottom = ((y * 4 + 3) * source.PixelHeight / (4 * height)) * stride;
+            for (var x = 0; x < width; x++)
+            {
+                var left = ((x * 4 + 1) * source.PixelWidth / (4 * width)) * 4;
+                var right = ((x * 4 + 3) * source.PixelWidth / (4 * width)) * 4;
+                var index = (y * width + x) * 4;
+                for (var c = 0; c < 3; c++)
+                    first[index + c] = (byte)((pixels[top + left + c] + pixels[top + right + c] +
+                        pixels[bottom + left + c] + pixels[bottom + right + c]) / 10);
+                first[index + 3] = 255;
+            }
+        }
+        Process(2.8);
+        Upload();
+    }
+    internal void CaptureCenter(ImageSource source, int cropWidth, int cropHeight)
+    {
+        var stride = source.PixelWidth * 4;
+        var pixels = System.Buffers.ArrayPool<byte>.Shared.Rent(stride * source.PixelHeight);
+        try
+        {
+            source.CopyPixels(pixels, stride);
+            var start = (source.PixelHeight - cropHeight) / 2 * stride + (source.PixelWidth - cropWidth) / 2 * 4;
+            downsample ??= new BackdropDownsample();
+            downsample.Resize(pixels.AsSpan(start), cropWidth, cropHeight, stride, first, width, height);
+            if (capturedSharp != null) first.CopyTo(capturedSharp, 0);
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(pixels); }
+    }
+
     // Capture while the render scope is current; process after it is released.
     // Only one job may own these scratch arrays at a time.
     internal void Capture(ICpuPixelSurface source)
@@ -85,6 +126,30 @@ internal sealed class BackdropBlur : IDisposable
         (publishedSharp, capturedSharp) = (capturedSharp, publishedSharp);
         lensPixels = null;
         Ready = true;
+    }
+
+    // Blend in texture space. The unmodified blur remains in 'first' so even
+    // a paused clip can finish fading without another frame from the decoder.
+    internal void BlendVideo(PlayerGradient gradient, double amount)
+    {
+        using var write = bitmap.LockForWrite();
+        var target = write.PixelsBgra32;
+        if (amount >= 1)
+        {
+            first.CopyTo(target);
+            return;
+        }
+        for (var x = 0; x < width; x++)
+        {
+            var color = gradient.Sample((x + .5) / width) * (float)(1 - amount);
+            for (var i = x * 4; i < first.Length; i += width * 4)
+            {
+                target[i] = (byte)(color.Z + first[i] * amount + .5);
+                target[i + 1] = (byte)(color.Y + first[i + 1] * amount + .5);
+                target[i + 2] = (byte)(color.X + first[i + 2] * amount + .5);
+                target[i + 3] = 255;
+            }
+        }
     }
 
     private void Box(byte[] input, byte[] output, int radius, bool horizontal)

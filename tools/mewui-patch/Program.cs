@@ -24,6 +24,12 @@ else if (assembly.Name.Name == "Aprillz.MewUI")
     // Secondary surfaces have their own viewport. Culling there must not mark
     // a live window node offscreen or discard its cached resources.
     var visual = module.Types.Single(t => t.FullName == "Aprillz.MewUI.Controls.UIElement");
+    // Let the moving player panel use the same per-draw fade as MewUI's
+    // TransitionContentControl, without an offscreen surface per video frame.
+    var transitionSlot = module.GetType("Aprillz.MewUI.Controls.TransitionContentControl")
+        .NestedTypes.Single(t => t.Name == "TransitionSlot");
+    foreach (var type in new[] { visual, transitionSlot })
+        type.Methods.Single(m => m.Name == "get_ChildAlpha" && m.IsAssembly && m.IsVirtual).IsFamilyOrAssembly = true;
     // A zero-alpha child is omitted from its parent's retained plan. State-only
     // invalidation stops at that culled child and cannot bring it back. Opacity
     // changes must also invalidate composition, without forcing a layout pass.
@@ -220,6 +226,28 @@ static void AddWindowFrameHooks(ModuleDefinition module)
     var presented = new FieldDefinition("PookieWindowFramePresented", FieldAttributes.Public, module.ImportReference(typeof(Action)));
     window.Fields.Add(hold);
     window.Fields.Add(presented);
+    // Let an opaque animation draw straight into its own window target. Like
+    // ToggleDirtyRegionOverlay, forget the old surface before switching back.
+    // Otherwise an unchanged rectangle could still contain a pre-animation frame.
+    var direct = new FieldDefinition("PookiePresentDirectly", FieldAttributes.Public, hold.FieldType);
+    window.Fields.Add(direct);
+    var retained = window.Methods.Single(m => m.Name == "TryRenderFrameThroughRetainedSurface");
+    var first = retained.Body.Instructions[0];
+    var presentIl = retained.Body.GetILProcessor();
+    foreach (var instruction in new[]
+    {
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, direct),
+        Instruction.Create(OpCodes.Brfalse, first),
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, direct),
+        Instruction.Create(OpCodes.Callvirt, module.ImportReference(typeof(Func<bool>).GetMethod("Invoke")!)),
+        Instruction.Create(OpCodes.Brfalse, first),
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldnull),
+        Instruction.Create(OpCodes.Stfld, window.Fields.Single(f => f.Name == "_preservingTarget")),
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldc_I4_1),
+        Instruction.Create(OpCodes.Stfld, window.Fields.Single(f => f.Name == "_presentedFrameLost")),
+        Instruction.Create(OpCodes.Ldc_I4_0), Instruction.Create(OpCodes.Ret)
+    }) presentIl.InsertBefore(first, instruction);
+
     var il = method.Body.GetILProcessor();
     var start = method.Body.Instructions[0];
     var render = Instruction.Create(OpCodes.Ldarg_0);

@@ -1,0 +1,97 @@
+using System.Numerics;
+using Aprillz.MewUI;
+using Aprillz.MewUI.Rendering;
+using Pookie.App.Messages;
+
+namespace Pookie.App;
+
+// A single low-resolution frame feeds the fullscreen background and queue edges.
+// This is deliberately separate from the cover, its transition and the controls.
+internal sealed class CanvasBackdrop
+{
+    private const int BlurHeight = 64;
+    private int blurWidth;
+    private WriteableBitmap? pixels;
+    private BackdropBlur? blur;
+    private IGraphicsFactory? factory;
+    private bool blended;
+    internal double Amount { get; private set; }
+    internal event Action? Changed;
+
+    internal void UpdateFrame(ChatVideoSession session, ref long version, bool notify = true)
+    {
+        var previous = pixels;
+        if (!session.CopyFrame(ref pixels, ref version)) return;
+        var graphics = Application.Current.GraphicsFactory;
+        if (previous != pixels || graphics != factory)
+        {
+            blur?.Dispose();
+            // Keep the square album loops and portrait videos in their source aspect ratio.
+            blurWidth = Math.Clamp((int)Math.Round((double)pixels!.PixelWidth * BlurHeight / pixels.PixelHeight), 1, BlurHeight);
+            blur = new BackdropBlur(graphics, blurWidth, BlurHeight, opaque: true);
+            factory = graphics;
+        }
+        blur!.UpdateVideo(pixels!);
+        blended = false;
+        if (notify) Changed?.Invoke();
+    }
+
+    internal void SetAmount(double value)
+    {
+        if (Amount == value) return;
+        Amount = value;
+        Changed?.Invoke();
+    }
+
+    internal void DrawBackground(IGraphicsContext context, Rect bounds, double opacity, PlayerGradient gradient)
+    {
+        if (blur == null || Amount <= 0 || bounds.IsEmpty) return;
+        if (Amount < 1 || blended)
+        {
+            blur.BlendVideo(gradient, Amount);
+            blended = Amount < 1;
+        }
+        var image = blur.Image;
+        var scale = Math.Max(bounds.Width / image.PixelWidth, bounds.Height / image.PixelHeight);
+        var w = bounds.Width / scale;
+        var h = bounds.Height / scale;
+        var alpha = context.GlobalAlpha;
+        try
+        {
+            context.GlobalAlpha = alpha * (float)opacity;
+            context.DrawImage(image, bounds, new Rect((image.PixelWidth - w) / 2, (image.PixelHeight - h) / 2, w, h));
+        }
+        finally { context.GlobalAlpha = alpha; }
+    }
+
+    // The top and bottom of the queue have different colours over video.
+    internal Vector3 Sample(Rect bounds, double x, double y)
+    {
+        // Match DrawImage's linear filtering at texel centres, including the
+        // half-pixel offset. Nearest sampling leaves blocks at the panel edges.
+        var scale = Math.Max(bounds.Width / blurWidth, bounds.Height / BlurHeight);
+        var sx = Math.Clamp((x - bounds.Center.X) / scale + (blurWidth - 1) * .5, 0, blurWidth - 1);
+        var sy = Math.Clamp((y - bounds.Center.Y) / scale + (BlurHeight - 1) * .5, 0, BlurHeight - 1);
+        var left = (int)sx;
+        var top = (int)sy;
+        var right = Math.Min(blurWidth - 1, left + 1);
+        var bottom = Math.Min(BlurHeight - 1, top + 1);
+        return Vector3.Lerp(Row(top), Row(bottom), (float)(sy - top));
+
+        Vector3 Row(int row) => Vector3.Lerp(Read(left, row), Read(right, row), (float)(sx - left));
+        Vector3 Read(int column, int row)
+        {
+            var i = (row * blurWidth + column) * 4;
+            var data = blur!.Pixels;
+            return new(data[i + 2], data[i + 1], data[i]);
+        }
+    }
+
+    internal void ReleaseFrame()
+    {
+        SetAmount(0);
+        blur?.Dispose(); blur = null;
+        pixels?.Dispose(); pixels = null;
+        factory = null;
+    }
+}

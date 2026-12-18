@@ -22,6 +22,8 @@ internal sealed partial class MainWindow
     private (string Key, double Y)? expandedQueueAnchor;
     private bool expandedQueueFollowing = true;
     private bool expandedQueueLayoutQueued;
+    private bool preparingQueue;
+    private TaskCompletionSource? queueSlideFinished;
     private string? expandedCurrentKey;
     private long expandedSourceVersion = -1;
     private bool expandedRowsNeedCleanup;
@@ -52,15 +54,50 @@ internal sealed partial class MainWindow
         };
     }
 
+    private bool canHoldPlayerPage;
+
+    // Begin on the retained page, then reuse only the strip above the opaque
+    // player. The leading edge moves monotonically until close or reversal.
+    private bool PresentPlayerDirectly()
+    {
+        if (!expandedOpen) return false;
+        var unobstructed = !TrackDialogVisible && !InAppPopup.IsPresenting(Window);
+        if (!expandedAnimation.IsRunning)
+            return unobstructed && !workspace.IsVisible && (canvasAmount > 0 ||
+                (preparingQueue || panelAnimation.IsRunning) && expandedPanel.Content == expandedQueueContent);
+
+        if (!canHoldPlayerPage || expandedReveal <= 0) return false;
+        var frame = WindowPresentation.RetainedFrame(Window);
+        if (!unobstructed || frame == null || frame.PixelWidth != Display.RenderWidth ||
+            frame.PixelHeight != Display.RenderHeight || Math.Abs(frame.DpiScale - Window.DpiScale) >= .0001 ||
+            (workspace.PageImage.Source is { } held ? held != frame : WindowPresentation.PresentedFrameLost(Window)))
+        {
+            canHoldPlayerPage = false;
+            workspace.PageImage.Release();
+            return false;
+        }
+        if (workspace.PageImage.Source == null) workspace.PageImage.Hold(Window, frame);
+        return true;
+    }
+
     // Let an immediate close or panel selection win before realizing the hidden first viewport.
     private async Task PrepareQueueViewportAsync()
     {
         await Task.Delay(50, lifetime.Token);
         Application.Current.Dispatcher!.BeginInvoke(DispatcherPriority.Idle, () =>
         {
-            if (!disposed && expandedOpen && !expandedAnimation.IsRunning && expandedPanel.Content == null)
-                SetExpandedPanelContent(PlayerPanel.Queue, animate: false);
+            if (disposed || !expandedOpen || expandedAnimation.IsRunning || expandedPanel.Content != null) return;
+            SetExpandedPanelContent(PlayerPanel.Queue, animate: false);
+            preparingQueue = true;
+            expandedLayout.PreparePanel();
+            Window.FrameRendered += FinishQueuePreparation;
         });
+    }
+
+    private void FinishQueuePreparation()
+    {
+        Window.FrameRendered -= FinishQueuePreparation;
+        preparingQueue = false;
     }
 
     // A skeleton or a cover crossfade dirties a cached row every frame. Keep loading
@@ -70,6 +107,11 @@ internal sealed partial class MainWindow
 
     private void UpdateQueueArtworkMotion()
     {
+        if (!panelAnimation.IsRunning)
+        {
+            queueSlideFinished?.TrySetResult();
+            queueSlideFinished = null;
+        }
         var paused = QueueArtworkPaused;
         foreach (var row in expandedQueueRows.Values)
             if (artworkLoading.TryGetValue(row.Cover, out var cover)) cover.SetLoadingMotionPaused(paused);
@@ -179,7 +221,7 @@ internal sealed partial class MainWindow
 
     private bool RestoreExpandedQueueAnchor()
     {
-        if (!expandedOpen || expandedPanelMode != PlayerPanel.Queue || expandedQueueScroll.ViewportHeight <= 0) return false;
+        if (!expandedOpen || expandedPanel.Content != expandedQueueContent || expandedQueueScroll.ViewportHeight <= 0) return false;
         var target = expandedQueueAnchor;
         if (expandedQueueFollowing && expandedCurrentKey != null)
             target = (expandedCurrentKey, expandedQueueScroll.ViewportHeight / 2);

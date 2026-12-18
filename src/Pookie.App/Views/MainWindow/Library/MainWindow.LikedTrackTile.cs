@@ -22,6 +22,8 @@ internal sealed partial class MainWindow
         internal Button PlaybackButton => overlay.PlaybackButton!;
         internal bool ShowsPause => overlay.ShowsPause;
 
+        // A bitmap cache on Root would rebuild two offscreen surfaces whenever
+        // the play buttons crossfade. Keep their live opacity in the scene.
         public LikedTrackTile(MainWindow owner, Action<SoundCloudTrack> select, Action<SoundCloudTrack> open, string marker = "heart-filled",
             Func<bool>? pauseHover = null)
         {

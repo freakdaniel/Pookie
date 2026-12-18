@@ -226,6 +226,13 @@ wheel probe to measure first and repeat player, queue and lyrics transitions.
 `p95` includes the gap from input to first presentation and subsequent presentation
 intervals. `work_p95` reports framework frame time separately.
 
+Set `POOKIE_LIVE_QUEUE=1` with `POOKIE_LIVE_PLAYBACK_WHEEL=1` and
+`--track-page-live-ui-probe` to play a real muted track and measure one first
+and two repeat queue reveals with Canvas disabled. Each `QUEUE_OPEN` sample
+starts at the panel command and ends with the fully open frame. The probe
+requires the same track to keep advancing through each reveal. Use
+`POOKIE_SCROLL_PROFILE=1` for frame work timings.
+
 `--external-browser-smoke-test` checks Linux external URL launching with a private
 `xdg-open` fixture: exact argument passing, stdout/stderr isolation including
 browser descendants, independent browser lifetime and nonzero opener exit codes.
@@ -1065,7 +1072,7 @@ Media Foundation are called from C# in the smoke host process.
 dotnet run --project tests/Pookie.App.SmokeTests -- --native-playready-audio-probe https://soundcloud.com/billboards21/tyazhelo
 ```
 
-Regional playback uses the authenticated primary connection first. Only fresh
+Regional SoundCloud playback uses the authenticated primary connection first. Only fresh
 `SNIP`/`BLOCK` metadata activates the anonymous pool. It discovers ProxyScrape and
 Proxifly JSON lists and the current public relay configuration of Sound Unblocker
 from Mozilla's extension API. The extension is read as data, never installed or
@@ -1083,7 +1090,15 @@ variable is unset. Add `--isolated-browser-profile` to avoid leasing the user's
 browser profile and `--default-stream-selection` to use normal format ordering.
 These probes are muted.
 `--regional-cache-probe` resolves a fresh link a second time through the same pool
-and reports the warm resolution time before playing it.
+and reports the initial and repeat attempt counts and the warm resolution time
+before playback. These counts include cancelled candidates.
+
+Routing tests cover per-track restrictions, failed exits, stalled winners,
+rotation beyond 24 candidates and restart with a changed catalog. An exit
+that returned a playable stream gets a 0.5 to 3 second head start, shortened
+on immediate failure. A transport failure demotes the endpoint for two minutes.
+A restriction skips it for that recording only. The optional connectivity
+check never promotes an endpoint to a verified playback route.
 
 `--record-playback-history` is an explicit opt-in **real account write**, only
 after actual playback exceeds one second. It submits one authenticated play through
@@ -1105,8 +1120,84 @@ diagnostic profile under `artifacts/drm-probe-*`; it does not copy browser cooki
 `--drm-service-certificate` exercises the native certificate exchange separately
 from the Windows browser EME route.
 
+Set `POOKIE_CANVAS_PROBE=fixture` with `--expanded-ui-smoke-test` to check
+the first-frame fade, unchanged cover, playback across a loop boundary,
+pause, reopening, missing clips and cancellation on a track switch.
+On a paused frame, `CANVAS_BAR_OK` checks both directions of the transition.
+The video must meet the bottom edge without a colour seam and leave the
+compact controls uncovered as they fade back in.
+It also verifies that a compact-player download survives opening and closing
+the player, pauses at the first frame and is reused without a second download.
+The fixture uses the bundled portrait MP4. The optional `network` mode uses
+public metadata for SZA's *Kill Bill* and the real Canvas services, with a
+local audio fixture. `network-ru` uses Дора's *Дорадура* without an ISRC
+to exercise discovery of another edition. Set `POOKIE_SCROLL_PROFILE=1` for render times and
+`POOKIE_PLAYER_PROBE_FPS=144` to pace this test at 144 Hz. Add
+`POOKIE_HANDOFF_PROBE=1` to the X11 fixture to compare native navigation
+pixels during expansion and after reversal and verify release on resize.
+`CANVAS_STAGE`
+reports render time and the interval between presentations separately.
+
+Set `POOKIE_LIVE_CANVAS_PREFETCH=1` and
+`POOKIE_LIVE_VIDEOSHOTS='1498651663|2221982177|936654451'` with
+`--track-page-live-ui-probe` to skip the first track during its download
+and test the following public tracks in the saved session with history and
+sound off. Use the same FPS and profiling options as above. The probe
+drives continuous redraws of the compact player through each real Next
+command and background load. With four or more IDs it also skips the
+second track while the prepared clip is parked in the compact player.
+It checks that the decoder is paused before
+opening and that the first frame appears during expansion without a new
+lookup. `PREFETCH_READY` includes the wait for network and decoder startup.
+`PREFETCH_OK` measures time from the open command until a presented frame
+contains video. `MOTION_STAGE prefetch-open` and `MOTION_STAGE prefetch-close`
+report presentation intervals in each direction. A missing clip fails this probe.
+
+Set `POOKIE_LIVE_VIDEOSHOTS='1498651663'` with
+`--track-page-live-ui-probe` to play public SoundCloud track IDs in the
+saved session with volume and playback history off. A search phrase in
+place of an ID lists public candidates. `SHOT_REQUEST` reports each host
+and status without logging signed URLs. The probe checks video and audio
+progress, cover visibility and the queue transition. `CANVAS_STAGE` drives
+continuous UI updates during playback. `MOTION_STAGE video-queue` measures
+the actual transition from the button command through the fully open frame.
+To exercise Yandex regional lookup, use `POOKIE_LIVE_VIDEOSHOTS='936654451|1853533545'`
+on a connection where the direct anonymous search returns 451. This live
+probe enables the same proxy discovery as production. Look for a 451 followed
+by `SHOT_ROUTE <country> 200` and a successful Yandex video CDN request.
+The next lookup can reuse the working exit. Status 0 indicates a transport or
+JSON error and -1 indicates an attempt timeout. The probe never logs proxy URLs.
+The search uses the shared catalog, excludes the SoundCloud-specific relay
+and keeps its working HTTP client for up to ten minutes. It tries up to
+four candidates at a time, with up to 12 exits in a nine-second round.
+If the regional search fails to connect and Apple has no clip, Pookie
+can try one more round, skipping exits on cooldown. A valid search with
+no matching shot ends the lookup. A direct 403, any 401 or 429, or an explicit
+retry delay stops further attempts. A bare 403 or 451 from one pool exit
+only puts that exit on cooldown.
+To exercise Apple Music fallback with the example track, set
+`POOKIE_REGIONAL_PROXY=off` on the same connection and check for a response
+from `mvod.itunes.apple.com` after HTTP 451.
+`LIVE_SHOT_LOOP` records a backward timestamp jump or at least three
+distinct matching frames one loop apart for clips with a fixed playhead.
+
+For a reproducible catalog test, set `POOKIE_VIDEOSHOT_SEARCH_JSON` to a
+local Yandex search response with `result.tracks.results`. Only the Yandex
+metadata request is replayed, explicitly marked `REPLAY`. Spotify discovery,
+SoundCloud playback, MP4 redirects and decoding remain live. Omit the
+variable to test the region's catalog availability.
+
+Set `POOKIE_DISPLAY_PROBE=1` with `--scrolling-ui-smoke-test --no-audio` to
+exercise fractional wheel input, three playback changes at rest and one-pixel
+changes of direction in a nested playlist. Run at multiple system DPI settings.
+Display logs separate logical client dimensions, window render pixels,
+desktop geometry and the monitor's active output mode. On Linux,
+`--linux-display-info` queries the monitor at the desktop origin without
+opening a window. An unavailable physical mode is reported as unknown.
+
 `--lyrics-ui-smoke-test` uses a fake provider and local player. It checks 1000
-virtualized lines, smooth hover/click-to-seek with native and speed-adjusted
+virtualized lines, active-line scaling with stable row bounds and reduced motion,
+smooth hover/click-to-seek with native and speed-adjusted
 timestamps, the real seven-second idle timer
 and its reset on wheel input, larger dots with lyric shading and smooth wave
 start/settling, skeleton crossfade to text/missing, direct hidden-panel reveal

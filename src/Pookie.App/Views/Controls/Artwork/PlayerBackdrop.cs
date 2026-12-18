@@ -16,7 +16,7 @@ internal sealed class PlayerBackdrop : Control
     private IGraphicsFactory? rasterFactory;
     private PlayerGradient rasterPalette;
     private float[] grain = [];
-    private Vector3[] columnColors = [];
+    private float[] columnColors = [];
     private PlayerGradient from = PlayerGradient.FromPalette(PlayerPalette.Neutral);
     internal PlayerGradient CurrentGradient { get; private set; } = PlayerGradient.FromPalette(PlayerPalette.Neutral);
     internal PlayerPalette Current => CurrentGradient.ToPalette();
@@ -68,7 +68,7 @@ internal sealed class PlayerBackdrop : Control
     {
         if (opacity <= 0 || gradientBounds.IsEmpty) return;
         var scale = Math.Max(context.DpiScale, GetDpi() / 96d);
-        var width = Math.Max(1, (int)Math.Ceiling(gradientBounds.Width * scale));
+        var width = Math.Max(1, LayoutRounding.RoundToPixelInt(gradientBounds.Width, scale));
         var factory = Application.IsRunning ? Application.Current.GraphicsFactory : Application.DefaultGraphicsFactory;
         var reuse = resizing && rasterImage != null && rasterFactory == factory;
         if (!reuse) PrepareRaster(factory, width);
@@ -85,10 +85,10 @@ internal sealed class PlayerBackdrop : Control
             rasterSource = new WriteableBitmap(width, RasterRows, clear: false, hasAlpha: false);
             rasterImage = ((IImageSource)rasterSource).CreateImage(factory);
             rasterFactory = factory;
-            if (width > columnColors.Length)
+            if (width * 3 > columnColors.Length)
             {
                 var capacity = (width + 255) / 256 * 256;
-                columnColors = new Vector3[capacity];
+                columnColors = new float[capacity * 3];
                 grain = new float[capacity * RasterRows];
                 for (var y = 0; y < RasterRows; y++)
                 for (var x = 0; x < capacity; x++) grain[y * capacity + x] = (float)PlayerGradient.Noise(x, y);
@@ -102,7 +102,7 @@ internal sealed class PlayerBackdrop : Control
         if (changed || rasterPalette != CurrentGradient)
         {
             using var write = rasterSource!.LockForWrite();
-            FillRaster(CurrentGradient, columnColors.AsSpan(0, width), write.PixelsBgra32, grain);
+            FillRaster(CurrentGradient, columnColors.AsSpan(0, width * 3), write.PixelsBgra32, grain);
             rasterPalette = CurrentGradient;
         }
         return changed;
@@ -113,26 +113,46 @@ internal sealed class PlayerBackdrop : Control
     internal static byte[] CreateRaster(PlayerGradient gradient, int width)
     {
         var pixels = new byte[checked(width * RasterRows * 4)];
-        FillRaster(gradient, new Vector3[width], pixels);
+        FillRaster(gradient, new float[width * 3], pixels);
         return pixels;
     }
 
-    private static void FillRaster(PlayerGradient gradient, Span<Vector3> colors, Span<byte> pixels, ReadOnlySpan<float> grain = default)
+    private static void FillRaster(PlayerGradient gradient, Span<float> colors, Span<byte> pixels, ReadOnlySpan<float> grain = default)
     {
-        var width = colors.Length;
+        var width = colors.Length / 3;
         var grainWidth = grain.Length / RasterRows;
-        for (var x = 0; x < width; x++) colors[x] = gradient.Sample((x + .5) / width);
-        var words = MemoryMarshal.Cast<byte, uint>(pixels);
+        var red = colors[..width];
+        var green = colors.Slice(width, width);
+        var blue = colors[(width * 2)..];
+        for (var x = 0; x < width; x++)
+        {
+            var color = gradient.Sample((x + .5) / width);
+            red[x] = color.X; green[x] = color.Y; blue[x] = color.Z;
+        }
+        // The same noise is added to all channels. Pack a vector of adjacent
+        // physical columns at once during the 950 ms palette transition.
+        var words = MemoryMarshal.Cast<byte, int>(pixels);
+        var lanes = Vector<float>.Count;
+        var opaque = new Vector<int>(unchecked((int)0xff000000));
         for (var y = 0; y < RasterRows; y++)
         {
             var row = words.Slice(y * width, width);
             var noiseRow = grain.Slice(y * grainWidth, grainWidth);
-            for (var x = 0; x < width; x++)
+            int x = 0;
+            if (System.Numerics.Vector.IsHardwareAccelerated && !noiseRow.IsEmpty)
+                for (; x <= width - lanes; x += lanes)
+                {
+                    var noise = new Vector<float>(noiseRow[x..]);
+                    var r = System.Numerics.Vector.ConvertToInt32(new Vector<float>(red[x..]) + noise);
+                    var g = System.Numerics.Vector.ConvertToInt32(new Vector<float>(green[x..]) + noise);
+                    var b = System.Numerics.Vector.ConvertToInt32(new Vector<float>(blue[x..]) + noise);
+                    (opaque | (r << 16) | (g << 8) | b).CopyTo(row[x..]);
+                }
+            for (; x < width; x++)
             {
-                var color = colors[x];
-                var noise = noiseRow.IsEmpty ? PlayerGradient.Noise(x, y) : noiseRow[x];
-                row[x] = 0xff000000u | (uint)(byte)(color.X + noise) << 16 |
-                    (uint)(byte)(color.Y + noise) << 8 | (byte)(color.Z + noise);
+                var noise = noiseRow.IsEmpty ? (float)PlayerGradient.Noise(x, y) : noiseRow[x];
+                row[x] = unchecked((int)0xff000000) | (byte)(red[x] + noise) << 16 |
+                    (byte)(green[x] + noise) << 8 | (byte)(blue[x] + noise);
             }
         }
     }
@@ -162,6 +182,7 @@ internal sealed class PlayerBackdrop : Control
 internal sealed class ExpandedPlayerBackdrop : Control
 {
     internal PlayerBackdrop Source { get; }
+    internal CanvasBackdrop Canvas { get; } = new();
     internal double CompactTop => Bounds.Bottom - Math.Min(Source.ActualHeight, Bounds.Height);
     private double brushOpacity = 1;
     internal double BrushOpacity
@@ -175,16 +196,22 @@ internal sealed class ExpandedPlayerBackdrop : Control
         Source = source;
         IsHitTestVisible = false;
         source.PaletteChanged += InvalidateVisual;
+        Canvas.Changed += InvalidateVisual;
     }
 
     protected override void OnRender(IGraphicsContext context)
     {
-        Source.RenderRegion(context, Bounds, new Rect(Bounds.X, CompactTop, Bounds.Width, Bounds.Height), brushOpacity);
+        if (Canvas.Amount == 0)
+            Source.RenderRegion(context, Bounds, new Rect(Bounds.X, CompactTop, Bounds.Width, Bounds.Height), brushOpacity);
+        else
+            Canvas.DrawBackground(context, Bounds, brushOpacity, Source.CurrentGradient);
     }
 
     protected override void OnDispose()
     {
         Source.PaletteChanged -= InvalidateVisual;
+        Canvas.Changed -= InvalidateVisual;
+        Canvas.ReleaseFrame();
         base.OnDispose();
     }
 }

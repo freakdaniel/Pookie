@@ -4,11 +4,43 @@ using Aprillz.MewUI.Rendering;
 
 namespace Pookie.App;
 
+// While the player draws directly to the X11 window the last complete page
+// remains in the retained surface. Only the exposed area above the bar is used.
+internal sealed class PlayerPageImage : Control
+{
+    private IImage? image;
+    internal IRenderSurface? Source { get; private set; }
+
+    internal void Hold(Window owner, IRenderSurface surface)
+    {
+        image = owner.GraphicsFactory.CreateImageView(surface);
+        Source = surface;
+        InvalidateVisual();
+    }
+
+    internal void Release()
+    {
+        if (image == null) return;
+        image.Dispose();
+        image = null;
+        Source = null;
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(IGraphicsContext context)
+    {
+        if (image == null || Source == null) return;
+        var scale = Source.DpiScale;
+        context.DrawImage(image, Bounds, new Rect(0, 0, Bounds.Width * scale, Bounds.Height * scale));
+    }
+}
+
 // Only paint the part of the page still exposed above the opaque player. Leave
 // the compact bar and the header's sampling area intact during the handoff.
 internal sealed class PlayerWorkspace(Border page) : Grid
 {
     private double reveal;
+    internal PlayerPageImage PageImage { get; } = new() { IsHitTestVisible = false };
 
     internal void SetPlayerReveal(double amount)
     {
@@ -19,7 +51,9 @@ internal sealed class PlayerWorkspace(Border page) : Grid
 
     protected override ChildClip? GetChildClip(UIElement child)
     {
-        if (reveal <= 0 || !ReferenceEquals(child, page)) return base.GetChildClip(child);
+        if (PageImage.Source != null && (child == page || child is ShellHeader.BackdropLayer or ContentEdgeFade))
+            return new ChildClip(Rect.Empty);
+        if (reveal <= 0 || child != page && child != PageImage) return base.GetChildClip(child);
         var height = Math.Max(ShellHeader.HeaderHeight + 32, page.ActualHeight * (1 - reveal) + 1);
         return new ChildClip(new Rect(page.Bounds.X, page.Bounds.Y, page.Bounds.Width, height));
     }
@@ -43,8 +77,9 @@ internal sealed class ExpandedPlayerViewport(ExpandedPlayerBackdrop backdrop) : 
         if (reveal == 1) return base.GetChildClip(child);
         var barTop = backdrop.CompactTop;
         var top = Bounds.Y + (barTop - Bounds.Y) * (1 - reveal);
-        // The compact player paints its own strip while its controls are fading.
-        var bottom = ReferenceEquals(child, backdrop) ? barTop : Bounds.Bottom;
+        // The compact strip already has the matching gradient. Once Canvas
+        // takes over, keep its single, full-window crop through the bottom edge.
+        var bottom = ReferenceEquals(child, backdrop) && backdrop.Canvas.Amount == 0 ? barTop : Bounds.Bottom;
         return new ChildClip(new Rect(Bounds.X, top, Bounds.Width, bottom - top));
     }
 }
@@ -60,6 +95,13 @@ internal sealed class ExpandedPlayerLayout(PlayerMotionLayer card, PlayerMotionL
     internal bool ReduceMotion { get; set; }
     internal double SideAmount => sideAmount;
 
+    // Keep the prepared rows in MewUI's scene through the first reveal, even
+    // as thumbnails arrive. The child alpha stays zero and input stays off.
+    internal void PreparePanel()
+    {
+        if (panel.InkStrength == 0) panel.Opacity = 1;
+    }
+
     internal void SetSideTarget(double target)
     {
         if (sideTarget == target) return;
@@ -72,7 +114,6 @@ internal sealed class ExpandedPlayerLayout(PlayerMotionLayer card, PlayerMotionL
         revealAmount = reveal;
         sideAmount = side;
         card.InkStrength = ReduceMotion ? reveal : reveal > 0 ? 1 : 0;
-        panel.InkStrength = side * reveal;
         ApplyMotion();
     }
 
@@ -87,7 +128,10 @@ internal sealed class ExpandedPlayerLayout(PlayerMotionLayer card, PlayerMotionL
         var remaining = 1 - revealAmount;
         if (!ReduceMotion && from.Width > 0 && to.Width > 0)
         {
-            var x = (animatedX - restingX) * revealAmount + (from.X - to.X) * remaining;
+            // Lead the vertical reveal by up to 8% of the horizontal distance.
+            // The same arc runs backwards if the user changes direction mid-flight.
+            var across = revealAmount + .32 * revealAmount * remaining;
+            var x = (animatedX - restingX) * across + (from.X - to.X) * (1 - across);
             var scale = revealAmount + from.Width / to.Width * remaining;
             // Interpolate the visible radius, then undo the scale applied to the whole card.
             cover.CornerRadius = (miniArtwork.CornerRadius * remaining + expandedCornerRadius * revealAmount) / scale;
@@ -98,10 +142,13 @@ internal sealed class ExpandedPlayerLayout(PlayerMotionLayer card, PlayerMotionL
             cover.CornerRadius = expandedCornerRadius;
             card.Move(animatedX - restingX, y, settled);
         }
-        // Keep room between the cover and the panel throughout the motion
-        // in either direction. No delayed fade is needed to hide an intersection.
+        // Let the cover make room first. Derive the trailing position from the
+        // cover so an interrupted reveal keeps the same gap without a second clock.
+        var follow = sideAmount * (1 + sideAmount) / 2;
         var closedOffset = Math.Max(36, center - split - gap + 24);
-        panel.Move(closedOffset * (1 - sideAmount), y, settled && sideAmount > .999999);
+        panel.InkStrength = follow * revealAmount;
+        if (revealAmount < 1 && panel.InkStrength == 0) panel.Opacity = 0;
+        panel.Move(closedOffset * (1 - follow), y, settled && sideAmount > .999999);
     }
 
     // FrameworkElement removes the outer margin before MeasureContent. Using

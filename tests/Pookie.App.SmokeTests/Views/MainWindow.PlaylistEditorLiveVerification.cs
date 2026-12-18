@@ -132,7 +132,7 @@ internal sealed partial class MainWindow
         finally { ChatXDestroyImage(image); }
     }
 
-    private int ReadPlaylistEditorTextPeak(nint display, Rect bounds)
+    private int ReadWindowTextPeak(nint display, Rect bounds)
     {
         var scale = Window.DpiScale;
         var x = Math.Max(0, (int)(bounds.X * scale)); var y = Math.Max(0, (int)(bounds.Y * scale));

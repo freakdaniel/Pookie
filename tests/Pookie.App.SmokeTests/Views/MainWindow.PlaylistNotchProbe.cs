@@ -23,7 +23,7 @@ internal sealed partial class MainWindow
         Window.Activate();
         await WaitForTrackPageLiveAsync(() => Window.IsActive && shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1500);
         await StartWheelPlaybackIfRequestedAsync(token);
-        Console.WriteLine($"PLAYLIST_NOTCH_SETUP tracks={activeCollection?.Items.Length} viewport={Window.ClientSize} dpi={Window.DpiScale:F2} playing={isPlaying.Value}");
+        Console.WriteLine($"PLAYLIST_NOTCH_SETUP tracks={activeCollection?.Items.Length} {Display} playing={isPlaying.Value}");
         using var wheel = new LiveProbeWheel();
         await Task.Delay(750, token); // Let the compositor attach the virtual mouse.
 
@@ -205,6 +205,15 @@ internal sealed partial class MainWindow
             .Where(entry => entry.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 100 })
             .OrderByDescending(entry => entry.Track!.CommentCount >= 40)
             .First();
+        if (Environment.GetEnvironmentVariable("POOKIE_LIVE_QUEUE") == "1")
+        {
+            // Exercise the standard backdrop even if this particular track has a video.
+            canvasClient = null;
+            await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+            await ProbeFirstQueueAsync(token);
+            return;
+        }
         if (Environment.GetEnvironmentVariable("POOKIE_PLAYER_MOTION_PROBE") == "1")
         {
             await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
@@ -229,7 +238,7 @@ internal sealed partial class MainWindow
         using var wheel = new LiveProbeWheel();
         await Task.Delay(750, token);
         using var process = Process.GetCurrentProcess();
-        Console.WriteLine($"PLAYBACK_WHEEL_SETUP tracks={activeCollection.Items.Length} viewport={Window.ClientSize} dpi={Window.DpiScale:F2}");
+        Console.WriteLine($"PLAYBACK_WHEEL_SETUP tracks={activeCollection.Items.Length} {Display}");
 
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PROFILE_WHEEL") == "1")
         {
@@ -610,7 +619,7 @@ internal sealed partial class MainWindow
         var opening = OpenLibraryItemAsync(mixes[index]);
         await WaitForTrackPageLiveAsync(() => activeCollection is { Items.Length: > 0 } && SmoothScroll.Maximum(shellScroll) > 200);
         await StartWheelPlaybackIfRequestedAsync(token);
-        Console.WriteLine($"LIVE_MIX_READY tracks={activeCollection!.Items.Length} viewport={Window.ClientSize} dpi={Window.DpiScale:F2} player={playerVisible.Value} ms={stopwatch.Elapsed.TotalMilliseconds:F1} frame={Window.LastFramePerformanceStats.FrameIndex}");
+        Console.WriteLine($"LIVE_MIX_READY tracks={activeCollection!.Items.Length} {Display} player={playerVisible.Value} ms={stopwatch.Elapsed.TotalMilliseconds:F1} frame={Window.LastFramePerformanceStats.FrameIndex}");
 
         foreach (var pass in new[] { "cold", "warm" })
         {

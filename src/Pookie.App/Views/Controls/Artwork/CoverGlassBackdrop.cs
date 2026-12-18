@@ -1,3 +1,4 @@
+using Aprillz.MewUI.Resources;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Rendering;
@@ -19,6 +20,7 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
     private Func<double>? outgoingOpacity;
     private IGraphicsFactory? factory;
     private IImageSource? source;
+    private ImageSource? failedCrop;
     private Size size, sampledArtworkSize;
     private double sampledOpacity;
     private bool dirty, preparing;
@@ -56,6 +58,7 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
         if (observedSource == artwork.Source && observedOpacity == artwork.Opacity) return;
         var changed = observedSource != artwork.Source;
         observedSource = artwork.Source; observedOpacity = artwork.Opacity;
+        if (changed) failedCrop = null;
         if (changed && !keepCurrent) { ResetBuffers(); Changed?.Invoke(); }
         else dirty = true;
     }
@@ -71,47 +74,58 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
         if (dirty || blurred == null || source != artwork.Source || sampledOpacity != artwork.Opacity ||
             sampledArtworkSize != ArtworkBounds.Size || factory != graphics)
         {
-            var rendering = graphics.AcquireBackgroundRenderScope();
-            try
+            // The play button samples a small centred crop of an opaque cover.
+            // Avoid making a GL context and synchronously reading its framebuffer
+            // on the same thread that has just handled Next.
+            var width = (int)Math.Ceiling(bounds.Width);
+            var height = (int)Math.Ceiling(bounds.Height);
+            var cover = artwork.Source as ImageSource;
+            var fast = failedCrop != cover && OperatingSystem.IsLinux() && !IsCard && !retainBuffers && width <= 512 && height <= 512 &&
+                artwork.Opacity == 1 && artwork.StretchMode == Stretch.UniformToFill &&
+                cover is { HasAlpha: false, Orientation: ImageOrientation.Identity, PixelWidth: > 0 and <= 1536, PixelHeight: > 0 and <= 1536 };
+            var factor = fast ? Math.Min(cover!.PixelWidth / ArtworkBounds.Width, cover.PixelHeight / ArtworkBounds.Height) : 0;
+            fast &= factor >= 1;
+            var cropWidth = (int)Math.Round(factor * bounds.Width);
+            var cropHeight = (int)Math.Round(factor * bounds.Height);
+            if (fast)
             {
-            if (raster == null || size != bounds.Size || factory != graphics)
+                if (raster != null || size != bounds.Size || factory != graphics)
+                {
+                    Clear();
+                    factory = graphics; size = bounds.Size;
+                }
+                blurred ??= new BackdropBlur(graphics, width, height, preserveSharp: true);
+                source = observedSource = cover;
+                sampledOpacity = observedOpacity = artwork.Opacity;
+                sampledArtworkSize = ArtworkBounds.Size;
+            }
+            else
             {
-                var previous = deferRefraction && factory == graphics && source == artwork.Source
-                    ? blurred is { Ready: true } ? blurred : resizeSample : null;
-                if (ReferenceEquals(previous, blurred)) blurred = null;
-                if (ReferenceEquals(previous, resizeSample)) resizeSample = null;
-                Clear(); factory = graphics; size = bounds.Size;
-                resizeSample = previous;
-                var scale = Math.Min(1, 512 / Math.Max(bounds.Width, bounds.Height));
-                raster = graphics.CreateSurface(RenderSurfaceDescriptor.CpuPixels(
-                    Math.Max(1, (int)Math.Ceiling(bounds.Width * scale)), Math.Max(1, (int)Math.Ceiling(bounds.Height * scale)),
-                    scale, debugName: "ArtworkControlGlass"));
-                renderer = graphics.CreateContext(raster);
+                CaptureArtwork(graphics, bounds);
+                width = raster!.PixelWidth;
+                height = raster.PixelHeight;
             }
-            blurred ??= new BackdropBlur(graphics, raster.PixelWidth, raster.PixelHeight, preserveSharp: true);
-            source = artwork.Source; sampledOpacity = artwork.Opacity; sampledArtworkSize = ArtworkBounds.Size;
-            observedSource = source; observedOpacity = sampledOpacity;
-            renderer!.BeginFrame(raster); renderer.Save();
-            using var captureViewport = WindowPresentation.CaptureViewport(raster);
-            try
-            {
-                renderer.Clear(Color.FromRgb(29, 29, 29)); renderer.Translate(-bounds.X, -bounds.Y);
-                if (card != null) card.RenderGlassBackground(renderer);
-                else if (background != null) background.Render(renderer);
-                else artwork.Render(renderer);
-            }
-            finally { renderer.Restore(); renderer.EndFrame(); }
-            blurred!.Capture((ICpuPixelSurface)raster);
-            }
-            finally { rendering.Dispose(); }
             dirty = false; preparing = true;
             var target = blurred!; var captured = revision;
-            var width = raster!.PixelWidth; var height = raster.PixelHeight;
             var sigma = BlurRadius * Math.Min(1,512 / Math.Max(bounds.Width,bounds.Height)) / 3;
             var dispatcher = Application.Current.Dispatcher!;
             // No background work starts while the offscreen GL scope is held.
             _ = Task.Run(() =>
             {
+                if (fast)
+                {
+                    try { target.CaptureCenter(cover!, cropWidth, cropHeight); }
+                    catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+                    {
+                        dispatcher.BeginInvoke(() =>
+                        {
+                            preparing = false;
+                            if (captured == revision) { failedCrop = cover; dirty = true; }
+                            Changed?.Invoke();
+                        });
+                        return;
+                    }
+                }
                 target.Process(sigma);
                 dispatcher.BeginInvoke(() =>
                 {
@@ -132,6 +146,39 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
             return true;
         }
         return false;
+    }
+
+    private void CaptureArtwork(IGraphicsFactory graphics, Rect bounds)
+    {
+        using var rendering = graphics.AcquireBackgroundRenderScope();
+        if (raster == null || size != bounds.Size || factory != graphics)
+        {
+            var previous = deferRefraction && factory == graphics && source == artwork.Source
+                ? blurred is { Ready: true } ? blurred : resizeSample : null;
+            if (ReferenceEquals(previous, blurred)) blurred = null;
+            if (ReferenceEquals(previous, resizeSample)) resizeSample = null;
+            Clear(); factory = graphics; size = bounds.Size;
+            resizeSample = previous;
+            var scale = Math.Min(1, 512 / Math.Max(bounds.Width, bounds.Height));
+            raster = graphics.CreateSurface(RenderSurfaceDescriptor.CpuPixels(
+                Math.Max(1, (int)Math.Ceiling(bounds.Width * scale)), Math.Max(1, (int)Math.Ceiling(bounds.Height * scale)),
+                scale, debugName: "ArtworkControlGlass"));
+            renderer = graphics.CreateContext(raster);
+        }
+        blurred ??= new BackdropBlur(graphics, raster.PixelWidth, raster.PixelHeight, preserveSharp: true);
+        source = artwork.Source; sampledOpacity = artwork.Opacity; sampledArtworkSize = ArtworkBounds.Size;
+        observedSource = source; observedOpacity = sampledOpacity;
+        renderer!.BeginFrame(raster); renderer.Save();
+        using var captureViewport = WindowPresentation.CaptureViewport(raster);
+        try
+        {
+            renderer.Clear(Color.FromRgb(29, 29, 29)); renderer.Translate(-bounds.X, -bounds.Y);
+            if (card != null) card.RenderGlassBackground(renderer);
+            else if (background != null) background.Render(renderer);
+            else artwork.Render(renderer);
+        }
+        finally { renderer.Restore(); renderer.EndFrame(); }
+        blurred!.Capture((ICpuPixelSurface)raster);
     }
 
     internal void BeginBlend(CoverGlassBackdrop staged, Func<double> previousOpacity)
@@ -283,7 +330,7 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
 
     public void Dispose()
     {
-        observedSource = null; observedOpacity = double.NaN;
+        failedCrop = null; observedSource = null; observedOpacity = double.NaN;
         Clear(); Changed?.Invoke();
     }
 }

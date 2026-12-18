@@ -61,7 +61,6 @@ internal sealed partial class MainWindow
         {
             var tile = new LikedTrackTile(this, SelectLibraryTrack, track => Run(() => OpenTrackPageAsync(track)),
                 pauseHover: () => LibraryPointerPaused && page.Value == Page.LibraryTracks);
-            if (OperatingSystem.IsLinux()) tile.Root.CacheMode = new BitmapCache();
             tile.SetSize(likedArtworkSize);
             AttachTrackQueueMenu(tile.Root, () => tile.Track);
             AttachTrackTitle(tile.Title, () => tile.Track);

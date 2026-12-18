@@ -40,38 +40,115 @@ internal sealed partial class MainWindow
         finally { WindowPresentation.FramePresented(Window) -= Presented; }
     }
 
-    private async Task MeasurePlayerMotionAsync()
+    private async Task ProbeFirstQueueAsync(CancellationToken token)
     {
-        async Task Measure(string stage, Action start, Func<bool> finished)
+        var settings = Application.Current.RenderLoopSettings;
+        if (int.TryParse(Environment.GetEnvironmentVariable("POOKIE_PLAYER_PROBE_FPS"), out var cap) && cap > 0)
+            settings.TargetFps = cap;
+        var id = current!.Id;
+        await MeasurePlayerTransitionAsync("still-open", () => SetExpandedPlayer(true),
+            () => !expandedAnimation.IsRunning && expandedReveal == 1);
+        await WaitForLikedLayoutAsync(() => expandedReveal == 1 && !expandedAnimation.IsRunning && !playerBackdrop.Running);
+        await WaitForLikedLayoutAsync(() => expandedQueueScroll.ViewportHeight > 0);
+        Console.WriteLine($"QUEUE_SETUP {Display} tracks={expandedQueueData.Length} cap={settings.TargetFps} playing={isPlaying.Value}");
+        // Read the native window outside the measured interval. The right edge
+        // of the queue should return to the same gradient after every close.
+        int QueuePeak()
         {
-            await Task.Delay(180, lifetime.Token);
+            var display = XOpenDisplay(0);
+            if (display == 0) throw new InvalidOperationException("The queue probe requires an X11 display.");
+            var bounds = expandedQueueScroll.Bounds;
+            try { return ReadWindowTextPeak(display, new Rect(bounds.Right - 94, bounds.Center.Y - 120, 94, 240)); }
+            finally { XCloseDisplay(display); }
+        }
+        var background = QueuePeak();
+        await Task.Delay(250, token);
+        for (var pass = 1; pass <= 3; pass++)
+        {
+            var start = progress.Value;
+            var gaps = new List<double>(80);
+            var heldThumbnails = false;
+            var work = new List<double>(80);
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var intervals = new List<double>(100);
-            var work = new List<double>(100);
-            long last = Stopwatch.GetTimestamp();
+            var last = Stopwatch.GetTimestamp();
             void Presented()
             {
                 if (done.Task.IsCompleted) return;
                 var now = Stopwatch.GetTimestamp();
-                intervals.Add(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+                gaps.Add(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+                heldThumbnails |= queueSlideFinished != null;
                 last = now;
                 if (Window.LastFramePerformanceStats is { IsEmpty: false } stats) work.Add(stats.FrameMs);
-                if (finished()) done.TrySetResult();
+                if (!panelAnimation.IsRunning && panelReveal == 1) done.TrySetResult();
             }
-
             WindowPresentation.FramePresented(Window) += Presented;
             try
             {
-                start();
-                await done.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
+                ToggleExpandedPanel(PlayerPanel.Queue);
+                await done.Task.WaitAsync(TimeSpan.FromSeconds(4), token);
             }
             finally { WindowPresentation.FramePresented(Window) -= Presented; }
-            static double P95(List<double> samples) => samples.Order().ElementAt((int)Math.Ceiling(samples.Count * .95) - 1);
-            var profile = work.Count == 0 ? "" : $" work_p95={P95(work):F2} last={Window.LastFramePerformanceStats.FrameIndex}";
-            Console.WriteLine($"MOTION_STAGE {stage} frames={intervals.Count} avg={intervals.Average():F2} " +
-                $"p95={P95(intervals):F2} max={intervals.Max():F2}{profile}");
+            static double P95(List<double> values) => values.Count == 0 ? 0 : values.Order().ElementAt((int)Math.Ceiling(.95 * values.Count) - 1);
+            Console.WriteLine($"QUEUE_OPEN pass={pass} frames={gaps.Count} work_p95_ms={P95(work):F2} interval_p95_ms={P95(gaps):F2} " +
+                $"first_ms={gaps[0]:F2} max_ms={gaps.Max():F2} over10={gaps.Count(ms => ms > 10)} " +
+                $"progress={progress.Value - start:F2} canvas={expandedBackdrop.Canvas.Amount} held_thumbnails={heldThumbnails}");
+            if (canvasSession != null || expandedBackdrop.Canvas.Amount != 0 || !isPlaying.Value || !audioReady ||
+                current?.Id != id || progress.Value <= start || expandedQueueScroll.ViewportHeight <= 0 ||
+                !expandedQueueBlocks.Values.Any(block => block?.EntryId != null))
+                throw new InvalidOperationException("The live queue did not open over uninterrupted audio without Canvas.");
+            var visible = QueuePeak();
+            ToggleExpandedPanel(PlayerPanel.Queue);
+            await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning && panelReveal == 0);
+            await Task.Delay(350, token);
+            var closed = QueuePeak();
+            Console.WriteLine($"QUEUE_PIXELS before={background} open={visible} closed={closed}");
+            if (visible <= background + 35 || Math.Abs(closed - background) > 3)
+                throw new InvalidOperationException("Missing queue text or stale pixels after closing.");
+        }
+        Console.WriteLine("LIVE_QUEUE_OK");
+    }
+
+    private async Task MeasurePlayerTransitionAsync(string stage, Action start, Func<bool> finished)
+    {
+        await Task.Delay(180, lifetime.Token);
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var intervals = new List<double>(100);
+        var work = new List<double>(100);
+        var frames = new List<(double Reveal, double Work, double Layout, double Render, double Present, bool Held)>(100);
+        long last = Stopwatch.GetTimestamp();
+        void Presented()
+        {
+            if (done.Task.IsCompleted) return;
+            var now = Stopwatch.GetTimestamp();
+            intervals.Add(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+            last = now;
+            if (Window.LastFramePerformanceStats is { IsEmpty: false } stats)
+            {
+                work.Add(stats.FrameMs);
+                frames.Add((expandedReveal, stats.FrameMs, stats.LayoutMs, stats.RenderBodyMs, stats.PresentMs, workspace.PageImage.Source != null));
+            }
+            if (finished()) done.TrySetResult();
         }
 
+        WindowPresentation.FramePresented(Window) += Presented;
+        try
+        {
+            start();
+            await done.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
+        }
+        finally { WindowPresentation.FramePresented(Window) -= Presented; }
+        static double P95(List<double> samples) => samples.Order().ElementAt((int)Math.Ceiling(samples.Count * .95) - 1);
+        var profile = work.Count == 0 ? "" : $" work_p95={P95(work):F2} last={Window.LastFramePerformanceStats.FrameIndex}";
+        Console.WriteLine($"MOTION_STAGE {stage} frames={intervals.Count} avg={intervals.Average():F2} " +
+            $"p95={P95(intervals):F2} max={intervals.Max():F2} first={intervals[0]:F2} over10={intervals.Count(x => x > 10)}{profile}");
+        if (frames.Count == intervals.Count && stage is "prefetch-open" or "still-open")
+            for (var i = 0; i < frames.Count; i++)
+                if (intervals[i] > 10 || i == 0 || frames[i].Held != frames[i - 1].Held)
+                    Console.WriteLine($"OPEN_FRAME index={i+1} reveal={frames[i].Reveal:F2} interval={intervals[i]:F2} work={frames[i].Work:F2} layout={frames[i].Layout:F2} render={frames[i].Render:F2} present={frames[i].Present:F2} held={frames[i].Held}");
+    }
+
+    private async Task MeasurePlayerMotionAsync()
+    {
         var settings = Application.Current.RenderLoopSettings;
         var previous = settings.TargetFps;
         if (int.TryParse(Environment.GetEnvironmentVariable("POOKIE_PLAYER_PROBE_FPS"), out var cap) && cap > 0)
@@ -81,12 +158,12 @@ internal sealed partial class MainWindow
             Console.WriteLine($"MOTION_SETUP viewport={Window.ClientSize} dpi={Window.DpiScale} playing={isPlaying.Value} cap={settings.TargetFps}");
             for (var pass = 0; pass < 2; pass++)
             {
-                await Measure("open", () => SetExpandedPlayer(true), () => !expandedAnimation.IsRunning && expandedReveal == 1);
-                await Measure("queue", () => ToggleExpandedPanel(PlayerPanel.Queue), () => !panelAnimation.IsRunning && panelReveal == 1);
-                await Measure("lyrics", () => ToggleExpandedPanel(PlayerPanel.Lyrics), () => expandedPanel.ContentOpacity == 1);
-                await Measure("back", () => ToggleExpandedPanel(PlayerPanel.Queue), () => expandedPanel.ContentOpacity == 1);
-                await Measure("hide", () => ToggleExpandedPanel(PlayerPanel.Queue), () => !panelAnimation.IsRunning && panelReveal == 0);
-                await Measure("close", () => SetExpandedPlayer(false), () => !expandedHost.IsVisible);
+                await MeasurePlayerTransitionAsync("open", () => SetExpandedPlayer(true), () => !expandedAnimation.IsRunning && expandedReveal == 1);
+                await MeasurePlayerTransitionAsync("queue", () => ToggleExpandedPanel(PlayerPanel.Queue), () => !panelAnimation.IsRunning && panelReveal == 1);
+                await MeasurePlayerTransitionAsync("lyrics", () => ToggleExpandedPanel(PlayerPanel.Lyrics), () => expandedPanel.ContentOpacity == 1);
+                await MeasurePlayerTransitionAsync("back", () => ToggleExpandedPanel(PlayerPanel.Queue), () => expandedPanel.ContentOpacity == 1);
+                await MeasurePlayerTransitionAsync("hide", () => ToggleExpandedPanel(PlayerPanel.Queue), () => !panelAnimation.IsRunning && panelReveal == 0);
+                await MeasurePlayerTransitionAsync("close", () => SetExpandedPlayer(false), () => !expandedHost.IsVisible);
             }
         }
         finally { settings.TargetFps = previous; }
@@ -149,7 +226,7 @@ internal sealed partial class MainWindow
             var x = expandedCover.Bounds.X + cardLayer.OffsetX;
             var panelX = panelLayer.Children[0].Bounds.X + panelLayer.OffsetX;
             frames.Add((expandedReveal, expandedLayout.SideAmount, x,
-                panelX - x - expandedCover.Bounds.Width, panelReveal, panelX));
+                panelX - x - expandedCover.Bounds.Width, panelLayer.InkStrength, panelX));
         }
         timer.Stop(); player = fixture;
         Window.FrameRendered += Sample;
@@ -179,6 +256,11 @@ internal sealed partial class MainWindow
             fixture.State = new(40, 180, true, false, false) { BufferedEnd = 120 };
             Poll();
             await WaitForLikedLayoutAsync(() => !progressAnimation.IsRunning && playerChrome.Height == PlayerBarHeight);
+            if (Environment.GetEnvironmentVariable("POOKIE_CANVAS_PROBE") is "fixture" or "network" or "network-ru")
+            {
+                await VerifyCanvasAsync();
+                return;
+            }
             if (Environment.GetEnvironmentVariable("POOKIE_PLAYER_MOTION_PROBE") == "1")
             {
                 await MeasurePlayerMotionAsync();
@@ -242,8 +324,11 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning && expandedQueue.ActualHeight > 100);
             if (escapedMotionBounds != 0)
                 throw new InvalidOperationException($"Animated drawing escaped its repaint region in {escapedMotionBounds} rendered samples: {escapedMotionDetail}");
-            if (panelAnimation.EasingFunction(.2) > .2 || panelAnimation.EasingFunction(.8) < .8)
-                throw new InvalidOperationException("The cover moved too abruptly at the beginning or end of its travel.");
+            if (panelAnimation.EasingFunction(.2) > .2 || panelAnimation.EasingFunction(.5) <= .6 ||
+                panelAnimation.EasingFunction(.8) < .9)
+                throw new InvalidOperationException("The cover should start gently and slow down before the panel settles.");
+            if (!frames.Any(frame => frame.Side is > .2 and < .8 && frame.PanelReveal > 0 && frame.PanelReveal < frame.Side))
+                throw new InvalidOperationException("The queue should follow the moving cover.");
             if (expandedUpcoming.Length != 999 || expandedCover.Bounds.X >= centeredX - 100 ||
                 frames.Count(frame => frame.Side is > 0 and < 1) < 3 ||
                 frames.Zip(frames.Skip(1)).Any(pair => pair.Second.Side < pair.First.Side || pair.Second.X > pair.First.X + 1))
@@ -377,6 +462,8 @@ internal sealed partial class MainWindow
             {
                 ApplyExpandedReveal(reveal);
                 var painted = expandedCover.TranslateRect(new Rect(Point.Zero, expandedCover.Bounds.Size), Window);
+                if (reveal == .5 && painted.X <= (playerArtworkButton.Bounds.X + expandedCover.Bounds.X) / 2)
+                    throw new InvalidOperationException("The opening cover lost its curved path from the mini-player.");
                 var visibleRadius = expandedCover.CornerRadius * painted.Width / expandedCover.ActualWidth;
                 var expectedRadius = playerArtworkButton.CornerRadius * (1 - reveal) + radius * reveal;
                 if (Math.Abs(visibleRadius - expectedRadius) > .1)

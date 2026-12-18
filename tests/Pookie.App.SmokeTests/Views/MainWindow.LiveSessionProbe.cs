@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
             WindowPresentation.FramePresented(Window) += SampleMovement;
             try { await ScrollLiveSessionAsync(token); }
             finally { WindowPresentation.FramePresented(Window) -= SampleMovement; }
-            Console.WriteLine($"LIVE_SESSION_SCROLL {name} distance={maximum - minimum:F1} viewport={Window.ClientSize} dpi={Window.DpiScale:F2}");
+            Console.WriteLine($"LIVE_SESSION_SCROLL {name} distance={maximum - minimum:F1} {Display}");
         }
 
         WindowPresentation.FramePresented(Window) += Frame;

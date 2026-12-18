@@ -157,9 +157,18 @@ internal sealed partial class MainWindow
         var cached = libraryCoverCache.GetValueOrDefault(row.Track.Id) ??
             (url == null ? current : collectionImages.GetValueOrDefault(url));
         var request = CompactArtworkAsync(url, side, cached);
-        if (!request.IsCompletedSuccessfully && current == null)
+        var loading = !request.IsCompletedSuccessfully;
+        if (loading && current == null)
             SetCardArtwork(row.Cover, null, url, fallback);
         var source = await request;
+        // A late thumbnail invalidates the entire moving row. Keep fetching in
+        // parallel and commit it after the slide, if the row is still bound.
+        if (loading && !disposed && generation == row.ArtworkGeneration &&
+            panelAnimation.IsRunning && expandedQueueRows.ContainsKey(row.Root))
+        {
+            queueSlideFinished ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+            await queueSlideFinished.Task.WaitAsync(lifetime.Token);
+        }
         if (disposed || generation != row.ArtworkGeneration) return null;
         SetCardArtwork(row.Cover, source ?? current, url, fallback, finished: true);
         return source ?? current;

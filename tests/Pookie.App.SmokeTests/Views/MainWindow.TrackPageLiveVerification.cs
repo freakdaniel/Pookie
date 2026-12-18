@@ -30,6 +30,11 @@ internal sealed partial class MainWindow
             await ShowWorkspaceAsync();
             volume.Value = 0; // Exercise real audio decoding without sound or an OS media session.
             Window.WindowSize = WindowSize.Resizable(1160, 900, minWidth: 1000, minHeight: 680);
+            if (Environment.GetEnvironmentVariable("POOKIE_LIVE_VIDEOSHOTS") is { Length: > 0 } shots)
+            {
+                await ProbeVideoShotsAsync(shots, timeout.Token);
+                return;
+            }
             if (Environment.GetEnvironmentVariable("POOKIE_TRENDS_PROBE") == "1")
             {
                 await VerifyLiveTrendingActionPixelsAsync(timeout.Token);

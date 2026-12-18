@@ -32,10 +32,11 @@ internal sealed partial class MainWindow
     private Button playerArtworkButton = null!;
     private Button playerPlayButton = null!;
     private DispatcherTimer? hiddenPlayerWarmup;
+    private bool expandedLayoutPrepared;
 
     private void ScheduleHiddenPlayerWarmup()
     {
-        if (disposed || playerVisible.Value) return;
+        if (disposed || playerVisible.Value && expandedLayoutPrepared) return;
         if (hiddenPlayerWarmup == null)
         {
             hiddenPlayerWarmup = new(TimeSpan.FromMilliseconds(150));
@@ -48,11 +49,34 @@ internal sealed partial class MainWindow
     private void PrepareHiddenPlayerBackdrop()
     {
         hiddenPlayerWarmup?.Stop();
-        if (disposed || playerVisible.Value || Window.ClientSize.Width <= 0 || Window.ClientSize.Height < PlayerBarHeight) return;
-        var viewport = Window.ClientSize;
-        var scale = Window.DpiScale;
+        if (disposed || Window.ClientSize.Width <= 0 || Window.ClientSize.Height < PlayerBarHeight) return;
+        if (!expandedLayoutPrepared && !expandedHost.IsVisible)
+        {
+            expandedLayoutPrepared = true;
+            // Prepare the same two slots as the expanded viewport. No player
+            // visibility, playback state or animation clock changes here.
+            var viewportWidth = Window.ClientSize.Width;
+            var height = Math.Max(0, Window.ClientSize.Height - ExpandedHeaderHeight);
+            expandedHeader.Measure(new Size(viewportWidth, ExpandedHeaderHeight));
+            expandedHeader.Arrange(new Rect(0, 0, viewportWidth, ExpandedHeaderHeight));
+            expandedLayout.Measure(new Size(viewportWidth, height));
+            expandedLayout.Arrange(new Rect(0, ExpandedHeaderHeight, viewportWidth, height));
+
+            // Rasterize the two immutable SVGs at their arranged sizes before
+            // the first frame that switches to direct presentation. Skip the
+            // glass itself: the background here is not the live player.
+            using var header = new DialogSnapshot(Window.GraphicsFactory, expandedHeader.Bounds, Display.RenderScale);
+            header.Capture(context => VisualTree.Visit(expandedHeader, child =>
+            {
+                if (child is Image icon) icon.Render(context);
+            }), Color.Transparent);
+        }
+        if (playerVisible.Value) return;
+        var display = Display;
+        var viewport = display.ClientDip;
+        var scale = display.RenderScale;
         var graphics = Window.GraphicsFactory;
-        if (!playerBackdrop.PrepareRaster(graphics, (int)Math.Ceiling(viewport.Width * scale))) return;
+        if (!playerBackdrop.PrepareRaster(graphics, display.RenderWidth)) return;
 
         // Warm the player gradient's image brush and transport glyphs in a
         // temporary surface. The first Play can then paint its own live layer.

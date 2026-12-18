@@ -38,6 +38,12 @@ internal static class Program
         long lastFrame = -1;
         try
         {
+            if (OperatingSystem.IsLinux() && args is ["--linux-display-info"])
+            {
+                var monitor = await Pookie.App.Platform.LinuxDisplay.ReadAsync(Point.Zero);
+                Console.WriteLine($"DISPLAY_INFO desktop_px={monitor.Desktop} output_px={monitor.Output}");
+                return;
+            }
             if (args.Contains("--chat-video-smoke-test")) { await ChatVideoSmokeTest.RunAsync(); return; }
             if (args.Length == 2 && args[0] == "--session-vault-child")
             { SessionVaultSmokeTest.RunChild(args[1]); return; }

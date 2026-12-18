@@ -15,12 +15,12 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
     private readonly HttpClient? discoveryHttp;
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim resolution = new(1, 1);
-    private readonly ConcurrentDictionary<Uri, DateTimeOffset> cooldowns = new();
-    private readonly Dictionary<long, Uri> preferredTracks = [];
-    private readonly Dictionary<Uri, DateTimeOffset> healthy = [];
+    private readonly RegionalPlaybackRoutes routes;
     private string? cachedClientId;
     private DateTimeOffset clientIdExpires;
     internal event Action<string, string, int, string>? ProbeCompleted;
+    internal event Action? ProbeStarted;
+    internal YandexVideoSearch VideoSearch { get; }
 
     internal static RegionalPlaybackPool? FromEnvironment(bool enabledByDefault = true, string? cacheDirectory = null)
     {
@@ -34,7 +34,7 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
         var catalog = new RegionalProxyCatalog(http);
         var pool = new RegionalPlaybackPool(fixedProxy == null ? catalog.GetAsync : _ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>([new(fixedProxy, "", 0)]),
             token => new SoundCloudWebClient(http).GetClientIdAsync(token), (proxy, clientId) => new RegionalPlaybackSource(proxy, clientId),
-            discoveryHttp: http);
+            discoveryHttp: http, cacheDirectory: fixedProxy == null ? cacheDirectory : null);
         if (cacheDirectory != null)
         {
             var token = pool.lifetime.Token;
@@ -46,10 +46,12 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
 
     internal RegionalPlaybackPool(Func<CancellationToken, Task<IReadOnlyList<RegionalProxyEndpoint>>> candidates,
         Func<CancellationToken, Task<string>> publicClientId, Func<Uri, string, ISoundCloudPlaybackSource> createSource,
-        TimeProvider? timeProvider = null, HttpClient? discoveryHttp = null)
+        TimeProvider? timeProvider = null, HttpClient? discoveryHttp = null, string? cacheDirectory = null)
     {
         this.candidates = candidates; this.publicClientId = publicClientId; this.createSource = createSource;
         clock = timeProvider ?? TimeProvider.System; this.discoveryHttp = discoveryHttp;
+        routes = new(clock, cacheDirectory);
+        VideoSearch = new YandexVideoSearch(candidates, lifetime.Token);
     }
 
     public async Task<ResolvedPlayback> ResolveAsync(long trackId, CancellationToken cancellationToken = default, string[]? protocols = null)
@@ -69,14 +71,27 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
             var listTask = candidates(token);
             var clientTask = GetPublicClientIdAsync(token);
             await Task.WhenAll(listTask, clientTask).ConfigureAwait(false);
-            var list = Order(await listTask.ConfigureAwait(false), trackId);
-            available = list.Count;
+            var catalog = await listTask.ConfigureAwait(false);
+            await routes.RestoreAsync(catalog, token).ConfigureAwait(false);
+            var (list, leadMs) = routes.Order(catalog, trackId);
+            available = list.Length;
             var clientId = await clientTask.ConfigureAwait(false);
             AppLog.For("Pookie.RegionalPlayback").Debug("Трек {TrackId}: начинаем проверку подключений, отобрано {Candidates}", trackId, available);
             using var race = CancellationTokenSource.CreateLinkedTokenSource(token);
             var pending = new ConcurrentQueue<RegionalProxyEndpoint>(list);
-            // A worker stops immediately after finding a complete, validated playback link.
-            var workers = Enumerable.Range(0, Math.Min(4, list.Count)).Select(_ => WorkerAsync()).ToList();
+            // Give the last verified route a head start. A quick failure releases
+            // the other workers immediately, a slow exit cannot monopolize playback.
+            var workers = new List<Task<(RegionalProxyEndpoint Endpoint, ResolvedPlayback Playback, TimeSpan Elapsed)?>>();
+            if (leadMs > 0)
+            {
+                var preferred = WorkerAsync(single: true);
+                workers.Add(preferred);
+                if (list.Length > 1 && !preferred.IsCompleted)
+                    await Task.WhenAny(preferred, Task.Delay(leadMs, race.Token)).ConfigureAwait(false);
+            }
+            var slots = 4 - workers.Count(task => !task.IsCompleted);
+            for (var i = 0; i < slots && !pending.IsEmpty && !race.IsCancellationRequested; i++)
+                workers.Add(WorkerAsync());
             while (workers.Count > 0)
             {
                 var completed = await Task.WhenAny(workers).ConfigureAwait(false);
@@ -87,14 +102,14 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
                 await Task.WhenAll(workers).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 token.ThrowIfCancellationRequested();
-                Remember(trackId, success.Proxy);
+                await routes.RememberAsync(trackId, success.Endpoint, success.Elapsed, token).ConfigureAwait(false);
                 AppLog.For("Pookie.RegionalPlayback").Debug("Полный поток трека {TrackId} найден через анонимное региональное соединение", trackId);
                 return success.Playback with { UsedRegionalSource = true };
             }
             token.ThrowIfCancellationRequested();
             throw new SoundCloudException(UiText.Get("audio.region.poolUnavailable"));
 
-            async Task<(Uri Proxy, ResolvedPlayback Playback)?> WorkerAsync()
+            async Task<(RegionalProxyEndpoint Endpoint, ResolvedPlayback Playback, TimeSpan Elapsed)?> WorkerAsync(bool single = false)
             {
                 while (!race.IsCancellationRequested && pending.TryDequeue(out var endpoint))
                 {
@@ -104,25 +119,26 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
                     try
                     {
                         Interlocked.Increment(ref attempted);
+                        ProbeStarted?.Invoke();
+                        var started = clock.GetTimestamp();
                         source = createSource(endpoint.Address, clientId);
                         var playback = await new SoundCloudStreamResolver(source).ResolveAsync(trackId, attempt.Token, protocols).ConfigureAwait(false);
-                        Interlocked.Increment(ref full);
+                        if (race.IsCancellationRequested || Interlocked.CompareExchange(ref full, 1, 0) != 0) return null;
                         ProbeCompleted?.Invoke(endpoint.Country, endpoint.Address.Scheme, 200, "full-stream");
                         race.Cancel();
-                        return (endpoint.Address, playback);
+                        return (endpoint, playback, clock.GetElapsedTime(started));
                     }
-                    catch (Exception error) when (error is SoundCloudException or HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+                    catch (Exception error) when (error is SoundCloudException or HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)
                     {
                         if (race.IsCancellationRequested) return null;
                         ProbeCompleted?.Invoke(endpoint.Country, endpoint.Address.Scheme, (error as SoundCloudException)?.StatusCode ?? 0,
                             error is SoundCloudException { TrackUnavailable: true } ? "restricted" : error.GetType().Name);
                         // A regional restriction belongs to this track; a network failure belongs to the exit.
-                        if (error is SoundCloudException { TrackUnavailable: true }) Interlocked.Increment(ref restricted);
-                        else
-                        {
-                            Interlocked.Increment(ref failed);
-                            cooldowns[endpoint.Address] = clock.GetUtcNow().AddMinutes(2);
-                        }
+                        var trackOnly = error is SoundCloudException { TrackUnavailable: true };
+                        if (trackOnly) Interlocked.Increment(ref restricted);
+                        else Interlocked.Increment(ref failed);
+                        lock (routes) routes.Reject(trackId, endpoint.Address, trackOnly);
+                        if (single) return null;
                     }
                     finally { (source as IDisposable)?.Dispose(); }
                 }
@@ -138,39 +154,6 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
         }
     }
 
-    private IReadOnlyList<RegionalProxyEndpoint> Order(IReadOnlyList<RegionalProxyEndpoint> list, long trackId)
-    {
-        var now = clock.GetUtcNow();
-        foreach (var key in cooldowns.Where(pair => pair.Value <= now).Select(pair => pair.Key)) cooldowns.TryRemove(key, out _);
-        foreach (var key in healthy.Where(pair => pair.Value <= now).Select(pair => pair.Key).ToArray()) healthy.Remove(key);
-        preferredTracks.TryGetValue(trackId, out var preferred);
-        // Round-robin countries and networks rather than trying a whole country or subnet first.
-        var diverse = list.Where(endpoint => !cooldowns.ContainsKey(endpoint.Address)).GroupBy(endpoint => endpoint.Country)
-            .SelectMany(country => country.OrderBy(endpoint => endpoint.Address.Scheme == "https" ? 1 : 0).ThenBy(endpoint => endpoint.LatencyMs)
-                .DistinctBy(endpoint => string.Join('.', endpoint.Address.Host.Split('.').Take(3)))
-                .Select((endpoint, index) => (endpoint, index)))
-            .OrderBy(item => item.index).ThenBy(item => CountryPriority(item.endpoint.Country)).ThenBy(item => item.endpoint.LatencyMs)
-            .Select(item => item.endpoint);
-        var recent = healthy.Keys.Select(address => new RegionalProxyEndpoint(address, "", 0))
-            .Concat(list.Where(endpoint => endpoint.Address == preferred || healthy.ContainsKey(endpoint.Address) || endpoint.MaintainedRelay))
-            .OrderBy(endpoint => endpoint.Address == preferred ? 0 : healthy.ContainsKey(endpoint.Address) ? 1 : 2);
-        return recent.Concat(diverse).DistinctBy(endpoint => endpoint.Address).Where(endpoint => !cooldowns.ContainsKey(endpoint.Address)).Take(24).ToArray();
-    }
-
-    private static int CountryPriority(string country) => country switch
-    {
-        "SE" or "FI" or "NO" or "DK" => 0,
-        "NL" or "DE" or "GB" or "US" or "FR" => 1,
-        _ => 2
-    };
-
-    private void Remember(long trackId, Uri proxy)
-    {
-        if (preferredTracks.Count >= 128) preferredTracks.Remove(preferredTracks.Keys.First());
-        preferredTracks[trackId] = proxy;
-        healthy[proxy] = clock.GetUtcNow().AddMinutes(10);
-    }
-
     private async Task<string> GetPublicClientIdAsync(CancellationToken token)
     {
         if (cachedClientId != null && clock.GetUtcNow() < clientIdExpires) return cachedClientId;
@@ -179,5 +162,5 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
         return cachedClientId;
     }
 
-    public void Dispose() { lifetime.Cancel(); discoveryHttp?.Dispose(); }
+    public void Dispose() { lifetime.Cancel(); VideoSearch.CloseConnection(); discoveryHttp?.Dispose(); }
 }

@@ -123,6 +123,9 @@ internal static class DiagnosticsRunner
             else track = await protectedApi.ResolveAsync(args[flag + 1], timeout.Token);
             Console.WriteLine($"PROTECTED_TRACK_OK: track {track.Id}; credentials redacted");
             using var regionalSource = args.Contains("--no-regional-fallback") ? null : RegionalPlaybackPool.FromEnvironment();
+            int probes = 0;
+            if (regionalSource != null && args.Contains("--regional-cache-probe"))
+                regionalSource.ProbeStarted += () => Interlocked.Increment(ref probes);
             if (regionalSource != null && Environment.GetEnvironmentVariable("POOKIE_DRM_DIAGNOSTICS") == "1")
                 regionalSource.ProbeCompleted += (country, protocol, httpStatus, outcome) =>
                     Console.WriteLine($"REGIONAL_PROBE: country={country}; protocol={protocol}; http={httpStatus}; outcome={outcome}; credentials redacted");
@@ -132,10 +135,11 @@ internal static class DiagnosticsRunner
             Console.WriteLine($"PROTECTED_STREAM_OK: track {track.Id}; {resolved.Stream.Protocol}; regional={resolved.UsedRegionalSource}; duration={resolved.Stream.Duration:F3}; credentials redacted");
             if (args.Contains("--regional-cache-probe"))
             {
+                var coldProbes = Interlocked.Exchange(ref probes, 0);
                 var warmStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 resolved = await playbackResolver.ResolveAsync(track.Id, timeout.Token,
                     args.Contains("--default-stream-selection") ? null : ["ctr-encrypted-hls"]);
-                Console.WriteLine($"REGIONAL_CACHE_PROBE_OK: fresh stream resolved again; regional={resolved.UsedRegionalSource}; elapsed_ms={System.Diagnostics.Stopwatch.GetElapsedTime(warmStarted).TotalMilliseconds:F0}; credentials redacted");
+                Console.WriteLine($"REGIONAL_CACHE_PROBE_OK: fresh stream resolved again; regional={resolved.UsedRegionalSource}; initial_probes={coldProbes}; repeat_probes={probes}; elapsed_ms={System.Diagnostics.Stopwatch.GetElapsedTime(warmStarted).TotalMilliseconds:F0}; credentials redacted");
             }
             if (!resolved.Stream.Protected)
             {

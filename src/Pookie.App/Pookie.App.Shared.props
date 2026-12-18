@@ -23,6 +23,7 @@
     <Compile Remove="$(MSBuildThisFileDirectory)Browser/Windows/InfiniFrameLoginWindow.cs;$(MSBuildThisFileDirectory)Browser/Windows/BrowserWindowVisibility.cs" />
   </ItemGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows10.0.19041.0'">
+    <ApplicationManifest>$(MSBuildThisFileDirectory)app.manifest</ApplicationManifest>
     <VlcWindowsX64Enabled>true</VlcWindowsX64Enabled>
     <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
     <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>

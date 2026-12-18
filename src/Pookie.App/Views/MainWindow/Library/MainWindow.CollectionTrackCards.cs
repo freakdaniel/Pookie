@@ -17,7 +17,6 @@ internal sealed partial class MainWindow
             tile = new(this, track => Run(() => PlayCollectionTrackAsync(track, collectionTrackTiles[tile.Root].Position)),
                 track => Run(() => OpenTrackFromRowAsync(track, tile.Root)), "music-notes",
                 pauseHover: OperatingSystem.IsLinux() ? () => LibraryPointerPaused : null);
-            if (OperatingSystem.IsLinux()) tile.Root.CacheMode = new BitmapCache();
             tile.SetSize(collectionTrackArtworkSize);
             collectionTrackTiles.Add(tile.Root, (tile, -1));
             AttachTrackQueueMenu(tile.Root, () => tile.Track, extraActions: true);

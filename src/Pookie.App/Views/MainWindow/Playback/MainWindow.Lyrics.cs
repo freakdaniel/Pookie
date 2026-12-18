@@ -1,3 +1,4 @@
+using System.Numerics;
 using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
@@ -28,10 +29,15 @@ internal sealed partial class MainWindow
     private static readonly TimeSpan NearbyLyricsFollowDelay = TimeSpan.FromSeconds(2.5);
     private readonly PaginationItems lyricsItems = new(LoadingRowStyle.Compact, item => ((LyricsDisplayRow)item).Index);
     private sealed record LyricsDisplayRow(int Index, string Text, double Spacer = 0);
-    private sealed class LyricsRowVisual(Grid root, TextBlock text, LyricsWaveDots dots)
+    private static readonly Matrix3x2 ActiveLyricScale = Matrix3x2.CreateScale(1.06f);
+    private static readonly Transition[] LyricScaleTransition =
+        [Transition.Create(TransformDecorator.TransformProperty, 220, Easing.CubicBezier(.23, 1, .32, 1))];
+    private sealed class LyricsRowVisual(Grid root, TextBlock text, TransformDecorator zoom, LyricsWaveDots dots)
     {
         internal Grid Root = root;
         internal TextBlock Text = text;
+        internal TransformDecorator Zoom = zoom;
+        internal bool Emphasized;
         internal LyricsWaveDots Dots = dots;
         internal Button? Credit;
         internal string? CreditProvider;
@@ -78,7 +84,9 @@ internal sealed partial class MainWindow
                 .TextAlignment(TextAlignment.Center).TextWrapping(TextWrapping.Wrap);
             text.LineSpacing = 6;
             var dots = new LyricsWaveDots().Foreground(Color.White).Width(90).Height(60).CenterHorizontal().CenterVertical();
-            var content = new Grid().Columns("*").Rows("*").Children(text, dots);
+            // Scale around the line center without remeasuring wrapped lines or moving the scroll anchor.
+            var zoom = new TransformDecorator { Child = text };
+            var content = new Grid().Columns("*").Rows("*").Children(zoom, dots);
             Button button = null!;
             button = new Button().Background(Color.Transparent).BorderThickness(0).Padding(12, 18).Content(content)
                 .OnClick(() => { if (lyricsRows[button].Row is { Index: >= 0 } row) SeekLyricsLine(row.Index); })
@@ -91,7 +99,7 @@ internal sealed partial class MainWindow
             text.Transitions = [Transition.Create(Control.ForegroundProperty, 220, Easing.CubicBezier(.2, 0, 0, 1))];
             dots.Transitions = [Transition.Create(Control.ForegroundProperty, 220, Easing.CubicBezier(.2, 0, 0, 1))];
             var root = new Grid().Columns("*").Rows("Auto").Children(button);
-            lyricsRows[button] = new(root, text, dots);
+            lyricsRows[button] = new(root, text, zoom, dots);
             context.Register("button", button);
             return root;
         }, (_, row, _, context) =>
@@ -107,6 +115,9 @@ internal sealed partial class MainWindow
             view.Text.Text = row.Index == -3 ? UiText.Compose($"{UiText.Get("lyrics.creditPrefix")}{row.Text}") : row.Text;
             var gap = row.Index >= 0 && row.Text.Length == 0 && lyricsResult.Status == LyricsStatus.Synced;
             view.Text.IsVisible = !gap; view.Dots.IsVisible = gap;
+            // Reserve horizontal room for the enlarged glyphs even while this line is inactive.
+            view.Zoom.Margin = row.Index >= 0 && lyricsResult.Status == LyricsStatus.Synced
+                ? new Thickness(12, 0) : default;
             button.Height = row.Spacer > 0 ? row.Spacer : double.NaN;
             button.IsHitTestVisible = button.Focusable = row.Index >= 0 && lyricsResult.Status == LyricsStatus.Synced;
             view.Root.IsHitTestVisible = branded || button.IsHitTestVisible;
@@ -280,9 +291,18 @@ internal sealed partial class MainWindow
         lyricsSkeleton.SetActive(expandedOpen && expandedPanelMode == PlayerPanel.Lyrics && lyricsSkeleton.IsVisible);
     }
 
-    private void RefreshLyricsRow(LyricsRowVisual view)
+    private void RefreshLyricsRow(LyricsRowVisual view, bool animateScale = false)
     {
         if (view.Row is not { } row || view.Credit?.IsVisible == true) { view.Dots.Reset(); return; }
+        var active = lyricsResult.Status == LyricsStatus.Synced && row.Index >= 0 &&
+            row.Index == lyricsActiveLine && row.Text.Length > 0;
+        if (view.Emphasized != active)
+        {
+            // Recycled rows bind at their final scale. Only a timestamp change animates.
+            view.Emphasized = active;
+            view.Zoom.Transitions = animateScale && !expandedLayout.ReduceMotion ? LyricScaleTransition : null;
+            view.Zoom.Transform = active ? ActiveLyricScale : Matrix3x2.Identity;
+        }
         var opacity = row.Index == -3 ? .5 : row.Index < 0 ? 0 : view.Pressed ? .75 :
             view.Hovered || row.Index == lyricsActiveLine ? 1 : lyricsResult.Status == LyricsStatus.Plain ? .85 :
             Math.Abs(row.Index - lyricsActiveLine) == 1 ? .48 : .23;
@@ -312,7 +332,7 @@ internal sealed partial class MainWindow
             if (view.Row is not { Index: >= 0 } row) continue;
             if (previous == lyricsActiveLine ? row.Index == lyricsActiveLine :
                 Math.Abs(row.Index - previous) <= 1 || Math.Abs(row.Index - lyricsActiveLine) <= 1)
-                RefreshLyricsRow(view);
+                RefreshLyricsRow(view, animateScale: true);
         }
     }
 

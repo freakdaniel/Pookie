@@ -230,7 +230,7 @@ internal sealed partial class MainWindow
 
     private void EndPlayback()
     {
-        ++playGeneration; playLoading?.Cancel(); CancelSeek(); if (player != null) Run(player.StopAsync);
+        ++playGeneration; playLoading?.Cancel(); CancelSeek(); StopCanvas(); if (player != null) Run(player.StopAsync);
         audioReady = audioPreparing = paused = false;
         isPlaying.Value = playbackLoading.Value = false;
         presence?.Clear(); RefreshLikedPlayback(); RefreshQueue();

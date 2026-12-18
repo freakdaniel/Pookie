@@ -505,9 +505,10 @@ internal sealed partial class MainWindow
     {
         if (Environment.GetEnvironmentVariable("POOKIE_UI_PREVIEW") is not { Length: > 0 } directory) return;
         Directory.CreateDirectory(directory);
-        var scale = Window.DpiScale;
-        var width = (int)Math.Ceiling(Window.ClientSize.Width * scale);
-        var height = (int)Math.Ceiling(Window.ClientSize.Height * scale);
+        var metrics = Display;
+        var scale = metrics.RenderScale;
+        var width = metrics.RenderWidth;
+        var height = metrics.RenderHeight;
         using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
         using var surface = Window.GraphicsFactory.CreateSurface(Aprillz.MewUI.Rendering.RenderSurfaceDescriptor.CpuPixels(width, height, scale));
         using var context = Window.GraphicsFactory.CreateContext(surface);

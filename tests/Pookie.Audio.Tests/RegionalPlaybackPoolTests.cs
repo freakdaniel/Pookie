@@ -136,6 +136,147 @@ public sealed class RegionalPlaybackPoolTests
         finally { directory.Delete(true); }
     }
 
+    [Fact]
+    public async Task WarmRouteKeepsItsCountryAndResolvesFreshStreamWithoutRacingThreeOtherExits()
+    {
+        var exits = new[] { Endpoint(1), Endpoint(2), Endpoint(3), Endpoint(4) };
+        var calls = new List<Uri>();
+        var countries = new List<string>();
+        using var pool = Pool(exits, uri =>
+        {
+            calls.Add(uri);
+            return new Source(() => null, preview: uri == exits[0].Address);
+        });
+        pool.ProbeCompleted += (country, _, _, result) => { if (result == "full-stream") countries.Add(country); };
+        await pool.ResolveAsync(10);
+        calls.Clear();
+        await pool.ResolveAsync(10);
+        Assert.Equal(exits[1].Address, Assert.Single(calls));
+        Assert.Equal(new[] { "SE", "SE" }, countries);
+    }
+
+    [Fact]
+    public async Task RestrictedExitRotatesForThisRecordingOnlyAndRemainsEligibleForAnotherTrack()
+    {
+        var clock = new Clock();
+        var exits = new[] { Endpoint(1), Endpoint(2) };
+        var calls = new List<Uri>();
+        var preview = true;
+        using var pool = Pool(exits, uri => { calls.Add(uri); return new Source(() => null, preview); }, clock);
+        await Assert.ThrowsAsync<SoundCloudException>(() => pool.ResolveAsync(10));
+        Assert.Equal(2, calls.Count);
+        calls.Clear();
+        preview = false;
+        await Assert.ThrowsAsync<SoundCloudException>(() => pool.ResolveAsync(10));
+        Assert.Empty(calls);
+        await pool.ResolveAsync(11);
+        Assert.Equal(exits[0].Address, Assert.Single(calls));
+        clock.Now += TimeSpan.FromMinutes(3);
+        await pool.ResolveAsync(10);
+        Assert.Equal(2, calls.Count);
+    }
+
+    [Fact]
+    public async Task NextAttemptReachesExitsOutsideTheFirstBatchIncludingAnotherHostOnOneSubnet()
+    {
+        var extra = new RegionalProxyEndpoint(new("socks5://8.8.1.2:1080"), "SE", 32);
+        var exits = Enumerable.Range(1, 24).Select(Endpoint).Append(extra).ToArray();
+        var attempts = 0;
+        using var pool = Pool(exits, uri =>
+        {
+            attempts++;
+            return new Source(() => null, preview: uri != extra.Address);
+        });
+        await Assert.ThrowsAsync<SoundCloudException>(() => pool.ResolveAsync(10));
+        Assert.Equal(24, attempts);
+        Assert.True((await pool.ResolveAsync(10)).UsedRegionalSource);
+        Assert.Equal(25, attempts);
+    }
+
+    [Fact]
+    public async Task StalledPreferredExitIsCancelledOnceAnotherRouteSucceeds()
+    {
+        var exits = new[] { Endpoint(1), Endpoint(2) };
+        var stalled = false;
+        var disposed = false;
+        var calls = new List<Uri>();
+        using var pool = Pool(exits, uri =>
+        {
+            calls.Add(uri);
+            return stalled && uri == exits[0].Address
+                ? new WaitingSource(() => { }, () => disposed = true) : new Source(() => null);
+        });
+        await pool.ResolveAsync(10);
+        stalled = true;
+        await pool.ResolveAsync(10).WaitAsync(TimeSpan.FromSeconds(4));
+        Assert.True(disposed);
+        calls.Clear();
+        await pool.ResolveAsync(10);
+        Assert.Equal(exits[1].Address, Assert.Single(calls));
+    }
+
+    [Fact]
+    public async Task SuccessfulRouteSurvivesRestartOnlyWhileFreshAndInTheCatalog()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var clock = new Clock();
+            var exits = new[] { Endpoint(1), Endpoint(2) };
+            var calls = new List<Uri>();
+            RegionalPlaybackPool NewPool(RegionalProxyEndpoint[] list, bool broken = false) => new(
+                _ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>(list), _ => Task.FromResult("publicId"),
+                (uri, _) =>
+                {
+                    calls.Add(uri);
+                    return new Source(() => broken ? new IOException("disconnected") : null);
+                }, clock, cacheDirectory: directory.FullName);
+            using (var first = NewPool([exits[1]])) await first.ResolveAsync(42);
+            var cache = Assert.Single(directory.GetFiles());
+            Assert.Equal(40, cache.Length);
+            var persisted = await File.ReadAllBytesAsync(cache.FullName);
+            calls.Clear();
+            using (var restart = NewPool(exits)) await restart.ResolveAsync(27);
+            Assert.Equal(exits[1].Address, Assert.Single(calls));
+            using (var failed = NewPool(exits, broken: true))
+                await Assert.ThrowsAsync<SoundCloudException>(() => failed.ResolveAsync(42));
+            Assert.False(File.Exists(cache.FullName));
+            await File.WriteAllBytesAsync(cache.FullName, persisted);
+            calls.Clear();
+            using (var changed = NewPool([exits[0]])) await changed.ResolveAsync(42);
+            Assert.Equal(exits[0].Address, Assert.Single(calls));
+            await File.WriteAllBytesAsync(cache.FullName, persisted);
+            clock.Now += TimeSpan.FromMinutes(11);
+            calls.Clear();
+            using (var expired = NewPool(exits)) await expired.ResolveAsync(42);
+            Assert.Equal(exits[0].Address, Assert.Single(calls));
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
+    public async Task FailedWarmRouteIsDemotedAndSuccessfulReplacementWinsTheNextElection()
+    {
+        var clock = new Clock();
+        var exits = new[] { Endpoint(1), Endpoint(2) };
+        var fail = false;
+        var calls = new List<Uri>();
+        using var pool = Pool(exits, uri =>
+        {
+            calls.Add(uri);
+            return new Source(() => fail && uri == exits[0].Address ? new HttpRequestException() : null);
+        }, clock);
+        await pool.ResolveAsync(41);
+        calls.Clear();
+        fail = true;
+        await pool.ResolveAsync(42);
+        Assert.Equal(exits.Select(p => p.Address), calls);
+        clock.Now += TimeSpan.FromMinutes(3);
+        calls.Clear();
+        await pool.ResolveAsync(41);
+        Assert.Equal(exits[1].Address, Assert.Single(calls));
+    }
+
     private static RegionalProxyEndpoint Endpoint(int index) => new(new($"socks5://8.8.{index}.1:1080"), "SE", index);
     private static RegionalPlaybackPool Pool(IReadOnlyList<RegionalProxyEndpoint> endpoints, Func<Uri, ISoundCloudPlaybackSource> create, TimeProvider? clock = null) =>
         new(_ => Task.FromResult(endpoints), _ => Task.FromResult("publicId"), (uri, clientId) =>

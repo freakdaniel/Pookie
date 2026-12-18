@@ -169,7 +169,11 @@ internal sealed partial class MainWindow : IDisposable
         Window.FrameRendered += DismissUnfocusedShellMenus;
         Window.FrameRendered += ObserveChatPopups;
         Window.FrameRendered += ScheduleCardGlass;
-        if (OperatingSystem.IsLinux()) Window.ClientSizeChanged += _ => ScheduleHiddenPlayerWarmup();
+        if (OperatingSystem.IsLinux())
+        {
+            Window.ClientSizeChanged += _ => ScheduleHiddenPlayerWarmup();
+            WindowPresentation.PresentDirectly(Window) = PresentPlayerDirectly;
+        }
         trackResizeCoalescer.Tick += EndTrackResizeCoalescing;
         WindowPresentation.HoldFrame(Window) = HoldTrackResizeFrame;
         WindowPresentation.FramePresented(Window) += TrackWindowFramePresented;
@@ -178,9 +182,16 @@ internal sealed partial class MainWindow : IDisposable
             WindowPresentation.YieldDispatcher(null) = HoldTrackResizeFrame;
             WindowPresentation.RetainedFrameSlack(Window) = 384;
         }
-        Window.DpiChanged += (_, _) => RefreshCompactArtworkDpi();
+        displayRefresh = new DebouncedAction(() => Run(RefreshDisplayAsync));
+        Window.NativeMessage += ObserveDisplayChange;
+        Window.DpiChanged += (_, _) =>
+        {
+            RefreshCompactArtworkDpi();
+            displayRefresh.Schedule();
+        };
         Window.ClientSizeChanged += size =>
         {
+            displayRefresh.Schedule();
             if (playlistEditor?.IsOpen == true) FitPlaylistEditor(animate: false);
             if (page.Value == Page.Track)
             {
@@ -234,6 +245,7 @@ internal sealed partial class MainWindow : IDisposable
         pageRefreshTimer.Start();
         Window.Activated += () =>
         {
+            displayRefresh.Schedule();
             RefreshHomeMixMotion();
             foreach (var motion in smoothScrolls.Values) motion.Stop();
             chatNextPoll = default;
@@ -243,6 +255,7 @@ internal sealed partial class MainWindow : IDisposable
         };
         Window.WindowStateChanged += state =>
         {
+            RefreshCanvas();
             RefreshHomeMixMotion();
             if (state == WindowState.Minimized) { progressAnimation.Stop(); ResetTrackCommentPreview(); }
             if (Window.Content is UIElement content) content.InvalidateVisual();
@@ -252,7 +265,9 @@ internal sealed partial class MainWindow : IDisposable
     private void OnWindowLoaded()
     {
         StartupLog.Event("app.window-loaded");
+        if (OperatingSystem.IsLinux()) ScheduleHiddenPlayerWarmup();
         Pookie.App.Platform.LinuxDesktopIdentity.Apply(Window.Handle);
+        displayRefresh.Schedule();
         if (enableSystemMedia && player != null) Run(InitializeSystemMediaAsync);
         var size = Window!.ClientSize;
         UpdateLibraryCardSize(size.Width);
@@ -476,6 +491,9 @@ internal sealed partial class MainWindow : IDisposable
 
     private void PresentPlayerTrack(SoundCloudTrack track, long generation, bool prepareAudio)
     {
+        if (current?.Id == track.Id && string.Equals(track.Sharing, "public", StringComparison.OrdinalIgnoreCase))
+            StopCanvasPlayback();
+        else StopCanvas();
         current = track;
         RefreshPlayerRepostState();
         BeginLyricsTrack(track);
@@ -564,6 +582,7 @@ internal sealed partial class MainWindow : IDisposable
             RefreshHomeShortcuts();
             RefreshOverviewSections();
             audioReady = true;
+            RefreshCanvas();
             RememberPlayerTrack(track);
             if (trackDetailState?.Track.Id == track.Id)
             {
@@ -889,11 +908,14 @@ internal sealed partial class MainWindow : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        Window.NativeMessage -= ObserveDisplayChange;
         topSearchMotion.Stop();
         embeddedLogin?.Stop();
         shortcutDialog.Close(immediate: true);
         tooltipLayer.Dispose();
+        UnsubscribeCanvasNetwork();
         ResetExpandedPlayer();
+        displayRefresh.Dispose();
         pageRefreshTimer.Dispose();
         hiddenPlayerWarmup?.Dispose();
         DisposeFeed();
@@ -958,7 +980,7 @@ internal sealed partial class MainWindow : IDisposable
         Dispose();
         // Admit every teardown before awaiting one: a failed settings write must
         // not abandon browser/audio/chat ownership or temporary-file cleanup.
-        var closing = new List<Task> { FlushChatPersistenceAsync(), configuration.FlushAsync(), browserClosing };
+        var closing = new List<Task> { FlushChatPersistenceAsync(), configuration.FlushAsync(), browserClosing, canvasCleanup };
         if (shareWidgetPreview != null) closing.Add(shareWidgetPreview.Shutdown);
         foreach (var session in browserSessions) closing.Add(session.DisposeAsync().AsTask());
         if (player != null) closing.Add(player.DisposeAsync().AsTask());

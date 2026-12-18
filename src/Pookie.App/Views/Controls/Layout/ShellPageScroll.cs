@@ -19,8 +19,13 @@ internal sealed class ShellPageScroll : Panel
     private double prefix, tail, extent, collapse;
     private bool applyingOffset;
     private bool layoutFrameQueued;
+    // ScrollViewer retains fractional input in DIPs, but places children on
+    // whole device pixels. Split that placement between the header and list
+    // only after rounding, or they can disagree by one pixel at the handoff.
+    private double Snap(double dip) => LayoutRounding.RoundToPixel(dip, GetDpi() / 96d);
+    private double HalfPixel => 48d / GetDpi();
     internal bool IsReady => ReferenceEquals(inner, current()) && !IsMeasureDirty && !IsArrangeDirty &&
-        Math.Abs(extent - ContentExtent()) <= .5;
+        Math.Abs(extent - ContentExtent()) <= HalfPixel;
 
     internal ShellPageScroll(FrameworkElement content, ScrollViewer owner, Func<ScrollViewer?> current,
         Func<MouseWheelEventArgs, bool> scroll, Func<double> trailingSpace, Func<double> maximumContentWidth,
@@ -51,8 +56,8 @@ internal sealed class ShellPageScroll : Panel
                 void Changed()
                 {
                     if (applyingOffset || !ReferenceEquals(inner, viewer)) return;
-                    var expected = Math.Clamp(owner.VerticalOffset - prefix, 0, SmoothScroll.Maximum(viewer));
-                    if (Math.Abs(viewer.VerticalOffset - expected) > 1)
+                    var expected = Math.Clamp(Snap(owner.VerticalOffset) - prefix, 0, SmoothScroll.Maximum(viewer));
+                    if (Math.Abs(Snap(viewer.VerticalOffset) - expected) > HalfPixel)
                         owner.SetScrollOffsets(0, prefix + viewer.VerticalOffset);
                 }
                 void Wheel(MouseWheelEventArgs args)
@@ -68,14 +73,14 @@ internal sealed class ShellPageScroll : Panel
         if (inner != null)
         {
             inner.CornerRadius = 0;
-            prefix = Math.Max(0, inner.Bounds.Y - content.Bounds.Y);
-            tail = Math.Max(0, content.Bounds.Bottom - inner.Bounds.Bottom);
+            prefix = Snap(Math.Max(0, inner.Bounds.Y - content.Bounds.Y));
+            tail = Snap(Math.Max(0, content.Bounds.Bottom - inner.Bounds.Bottom));
             if (VerticalBar(inner) is { } bar) { bar.Opacity = 0; bar.IsHitTestVisible = false; }
         }
-        var nextCollapse = inner == null ? 0 : Math.Min(owner.VerticalOffset, prefix);
+        var nextCollapse = inner == null ? 0 : Math.Min(Snap(owner.VerticalOffset), prefix);
         if (Math.Abs(collapse - nextCollapse) > .001) { collapse = nextCollapse; layoutChanged = true; }
         var next = ContentExtent();
-        if (Math.Abs(extent - next) > .5) { extent = next; layoutChanged = true; }
+        if (Math.Abs(extent - next) > HalfPixel) { extent = next; layoutChanged = true; }
         // A descendant can request another arrange while an ancestor is still
         // completing this pass. The ancestor then clears its own dirty flag.
         // Reissue that pending request at the frame boundary, including when
@@ -102,7 +107,7 @@ internal sealed class ShellPageScroll : Panel
         var height = maximum + inner.ViewportHeight;
         if (maximum <= 0 && inner.Content is FrameworkElement element)
             height = Math.Min(height, Math.Min(inner.DesiredSize.Height, element.DesiredSize.Height));
-        var total = prefix + height + tail + trailingSpace();
+        var total = Snap(prefix + height + tail + trailingSpace());
         // Independent pixel rounding of the heading/list/footer can leave a
         // sub-DIP remainder on a page that otherwise fits its viewport.
         return total <= owner.ActualHeight + 1 ? owner.ActualHeight : total;
@@ -128,16 +133,14 @@ internal sealed class ShellPageScroll : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var offset = owner.VerticalOffset;
+        // Use the actual arranged position. The observable offset isn't
+        // published until after this pass when a new viewport clamps it.
+        var offset = Snap(Math.Max(0, owner.Bounds.Y - Bounds.Y));
         var maximum = inner == null ? 0 : SmoothScroll.Maximum(inner);
         var desired = Math.Clamp(offset - prefix, 0, maximum);
         // The final breathing room scrolls with the page. Mid-list viewports
         // reach the player, so rows pass through the fade instead of a blank gutter.
         var endShift = inner == null ? 0 : Math.Max(0, offset - prefix - maximum);
-        // ScrollViewer rounds its offset to physical pixels. Reapplying a
-        // subpixel residual on every arrange dirties the same viewport again
-        // and sends popup-dismiss notifications even though nothing moved.
-        var pixel = 96d / GetDpi();
         // Measure only in MeasureContent. At fractional DPI the final rounded
         // width can differ from the constraint and remeasurement here oscillates.
         // Refresh reconciles the heading/viewport changes at the frame boundary.
@@ -150,7 +153,7 @@ internal sealed class ShellPageScroll : Panel
         applyingOffset = true;
         try
         {
-            if (inner != null && (Math.Abs(inner.VerticalOffset - desired) > pixel + .001 || inner.HorizontalOffset != 0))
+            if (inner != null && (Math.Abs(Snap(inner.VerticalOffset) - desired) > HalfPixel || inner.HorizontalOffset != 0))
                 inner.SetScrollOffsets(0, desired);
             applyingOffset = keepOffsetDuringLayout();
             content.Arrange(new Rect(Bounds.X + (finalSize.Width - width) / 2, Bounds.Y + offset - collapse - endShift,

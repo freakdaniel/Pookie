@@ -249,7 +249,7 @@ internal sealed partial class MainWindow
                     if (nativeDisplay != 0 && ReadPlaylistEditorEdgeError(nativeDisplay) is { } error) edgeErrors.Add(error);
                     if (nativeDisplay != 0 && incoming.Opacity is > .45 and < .85 && caption is { ActualHeight: > 0 })
                     {
-                        if (ReadPlaylistEditorTextPeak(nativeDisplay, caption.Bounds.Inflate(24, 0)) > 70) midFadeFrames++;
+                        if (ReadWindowTextPeak(nativeDisplay, caption.Bounds.Inflate(24, 0)) > 70) midFadeFrames++;
                     }
                 }
                 previous = now; wasMoving = moving;

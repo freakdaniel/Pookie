@@ -8,6 +8,12 @@ namespace Pookie.App;
 // Typed build-time extension of our pinned MewUI assembly; no runtime patching.
 internal static class WindowPresentation
 {
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_retainedFrameSurface")]
+    internal static extern ref IRenderSurface? RetainedFrame(Window owner);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_presentedFrameLost")]
+    internal static extern ref bool PresentedFrameLost(Window owner);
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ToggleDirtyRegionOverlay")]
     internal static extern void ToggleDirtyRegionOverlay(Window owner);
 
@@ -16,6 +22,9 @@ internal static class WindowPresentation
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "PookieHoldWindowFrame")]
     internal static extern ref Func<bool>? HoldFrame(Window owner);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "PookiePresentDirectly")]
+    internal static extern ref Func<bool>? PresentDirectly(Window owner);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "PookieWindowFramePresented")]
     internal static extern ref Action? FramePresented(Window owner);

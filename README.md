@@ -22,6 +22,59 @@
 | **Library** | Revisit your likes and listening history, edit playlists and change their covers |
 | **Chats** | Share tracks and playlists in your SoundCloud conversations. With other Pookie users, you can send photos, videos and voice messages, reply to a specific message or react with an emoji. Search the conversation to find a track someone sent you |
 
+### Regional playback
+
+When fresh SoundCloud metadata indicates a regional block or a preview,
+Pookie can ask anonymous proxy servers for a full stream. Listening still
+requires a playable stream and any required license. A proxy may see the
+destination host. The anonymous client uses HTTPS without your SoundCloud
+cookies or account token. Playback traffic stays on the regular connection.
+
+Automatic selection gives a recently successful exit a short head start.
+The cache retains a timestamp and a fingerprint of the last verified proxy
+for ten minutes. It contains no track history or stream URLs. After a
+restart, Pookie only considers the saved exit if it appears in the current
+catalog. Set `POOKIE_REGIONAL_PROXY=off` to disable these proxies or set
+it to a trusted HTTP, HTTPS or SOCKS5 proxy URI to use that one exclusively.
+
+### Fullscreen Canvas
+
+When a public track starts playing, Pookie begins looking for a video
+background even if the player is still compact. It looks up the track's
+ISRC on ReccoBeats and can check Wallstream for other editions with the same code.
+Without an ISRC it searches Wallstream by artist and title, checks the credits,
+version and duration, and can look up the matched ISRC on ReccoBeats.
+Pookie sends up to three distinct matching Spotify IDs to the unofficial AuraMusic Canvas
+service and loads the silent MP4 from Spotify's CDN.
+
+If Spotify supplies no usable clip, Pookie sends the public artist and title
+to Yandex Music's anonymous track search. It checks the recording's credits,
+version, duration and any available ISRC before following a track's
+`backgroundVideoUri` to Yandex's video CDN. If a VPN or the current network
+puts the listener outside [Yandex's supported regions](https://yandex.ru/support/music/ru/registration-and-login)
+and search returns HTTP 451, Pookie retries the public search over HTTPS
+through its regional proxy pool. The video
+itself loads over the usual connection. Public proxies can be unreliable.
+Set `POOKIE_REGIONAL_PROXY` to a trusted HTTP, HTTPS or SOCKS5 proxy URI to
+choose a fixed exit, or to `off` to disable regional proxies for both Yandex
+and SoundCloud. A network address change clears a regional refusal without
+clearing rate limits or a server's explicit retry delay.
+
+If neither service returns a clip, including when Yandex refuses the
+lookup, Pookie searches the iTunes catalog by artist and title. For a
+matching recording it checks up to two editions for Apple Music album
+motion artwork. It selects a small H.264 rendition of the published
+animation and loads a single MP4 from Apple's CDN. Several tracks on the
+same album may share that animation. Music video previews are excluded.
+
+These requests use no account cookies or authorization headers. Pookie
+keeps only the current track's clip in memory and pauses the decoder after
+the first frame while the player is compact. Changing tracks cancels the
+previous download. Opening the player uses any download already in progress.
+If the video arrives later, the usual background fades into the darkened,
+blurred loop. The album cover and controls stay in place. Tracks without
+a matching video keep their usual background.
+
 ## Download and run
 
 Choose a package from the [Releases page](https://github.com/freakdaniel/Pookie/releases). Each download includes the .NET runtime. The commands below use version `0.0.1` as an example.

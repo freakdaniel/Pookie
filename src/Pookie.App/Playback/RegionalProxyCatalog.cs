@@ -5,7 +5,24 @@ using Pookie.Logging;
 
 namespace Pookie.App.Playback;
 
-internal sealed record RegionalProxyEndpoint(Uri Address, string Country, double LatencyMs, bool MaintainedRelay = false);
+internal sealed record RegionalProxyEndpoint(Uri Address, string Country, double LatencyMs, bool MaintainedRelay = false)
+{
+    internal static HttpClientHandler CreateHandler(Uri proxy)
+    {
+        if (!proxy.IsAbsoluteUri || proxy.Scheme is not ("http" or "https" or "socks5") ||
+            proxy.Host.Length == 0 || proxy.Fragment.Length != 0 || proxy.Query.Length != 0)
+            throw new ArgumentException(UiText.Get("network.proxy.invalidScheme"), nameof(proxy));
+        var target = new WebProxy(proxy);
+        if (proxy.UserInfo.Length > 0)
+        {
+            var parts = proxy.UserInfo.Split(':', 2);
+            target.Credentials = new NetworkCredential(Uri.UnescapeDataString(parts[0]),
+                parts.Length == 2 ? Uri.UnescapeDataString(parts[1]) : "");
+        }
+        return new() { Proxy = target, UseProxy = true, UseCookies = false, AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli };
+    }
+}
 
 // Lists are discovery data, never an authority on playback availability or TLS trust.
 internal sealed partial class RegionalProxyCatalog(HttpClient http, Uri[]? feeds = null, TimeProvider? timeProvider = null)

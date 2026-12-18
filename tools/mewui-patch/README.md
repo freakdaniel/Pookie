@@ -4,6 +4,11 @@ Pookie restores the official MewUI 0.23.0 packages from NuGet. The patcher
 verifies the package assembly version and source revision before rewriting
 private build outputs. No source checkout or local package feed is needed.
 
+The build exposes MewUI's existing `ChildAlpha` getter to derived controls
+and keeps its `TransitionSlot` override at the same accessibility. The
+expanded player's moving panel uses this per-draw fade to avoid compositing
+a separate viewport-sized opacity surface over the Canvas video.
+
 The public ShaderFilter API runs a shared two-input glass filter for live
 backdrops. A single capture supplies the sharp and blurred inputs for all
 three header cards. The card bounds are transformed into capture pixels
@@ -21,6 +26,14 @@ when XRandR cannot report the rate. Idle windows keep the same event-driven loop
 The X11 window uses MewUI's retained frame surface throughout page changes,
 scrolling, modal transitions and idle repaints. Switching presentation targets
 mid-gesture can leave the next partial repaint with an older frame.
+Fullscreen video, expansion over a stationary page and the opaque queue
+slide over a static gradient share a per-window fast path when there are no
+dialogs or popups. During expansion a GPU view of the last retained page
+supplies the shrinking area above the player. The app drops that view on
+reversal, completion, resize, DPI change or surface replacement. The fast
+path draws into the X11 window target, invalidating both the retained
+target identity and the presented frame. Returning to the normal path forces a
+full repaint before partial updates can resume.
 
 `MewUiPatch.targets` patches a private Core assembly copy under the consumer's
 obj directory for offscreen rendering, window frame scheduling and compatibility emoji

@@ -124,6 +124,7 @@ internal sealed partial class MainWindow
             contentSurface.Row(0).RowSpan(2),
             contentBottomFade.Row(0).RowSpan(2),
             new ShellHeader.BackdropLayer(startupHeader).Row(0),
+            workspace.PageImage.Row(0).RowSpan(2),
             playerBar.Row(2),
             QueuePanel().Row(0).RowSpan(3),
             ProfilePanel().Row(0).RowSpan(3));

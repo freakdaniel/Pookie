@@ -43,6 +43,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Active lyric was not centered/highlighted.");
             if (lyricsRows.Count > 64) throw new InvalidOperationException("Lyrics materialized all 1000 rows instead of virtualizing them.");
             CaptureExpandedPanelPreview("lyrics-synced");
+            await VerifyLyricEmphasisAsync();
             await VerifyLyricsFollowPixelAlignmentAsync();
             var restingGap = lyricsRows.Values.Single(view => view.Row?.Index == 3);
             if (LyricsWaveDots.Diameter <= 10 || restingGap.Dots.WaveAmount != 0 ||
@@ -80,7 +81,7 @@ internal sealed partial class MainWindow
             if (next.Value.Text.Foreground.A / 255d <= beforeHover || next.Value.Text.Foreground.A / 255d >= 1)
                 throw new InvalidOperationException($"Lyric hover had no intermediate animation: before={beforeHover}, after={next.Value.Text.Foreground.A / 255d}, hovered={next.Value.Hovered}, active={Window.IsActive}, bounds={next.Key.Bounds}.");
             await Task.Delay(220, lifetime.Token);
-            if (next.Value.Text.Foreground.A / 255d < .99 || next.Key.Background != Color.Transparent)
+            if (next.Value.Text.Foreground.A / 255d < .99 || next.Key.Background != Color.Transparent || !next.Value.Zoom.Transform.IsIdentity)
                 throw new InvalidOperationException("Lyric hover did not highlight the text transparently.");
             RouteWaveformClick(new Point(next.Key.Bounds.X + next.Key.ActualWidth / 2, next.Key.Bounds.Y + next.Key.ActualHeight / 2));
             await WaitForLikedLayoutAsync(() => audio.SeekCount > 0);
@@ -120,7 +121,8 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Wave dots snapped into movement or active color.");
             await Task.Delay(350, lifetime.Token);
             var gap = lyricsRows.Values.Single(view => view.Row?.Index == 3);
-            if (!gap.Dots.IsVisible || gap.Text.IsVisible) throw new InvalidOperationException("Timed gap did not use the white wave dots.");
+            if (!gap.Dots.IsVisible || gap.Text.IsVisible || !gap.Zoom.Transform.IsIdentity)
+                throw new InvalidOperationException("Timed gap did not use the unscaled wave dots.");
             var phase = gap.Dots.Phase; await Task.Delay(150, lifetime.Token);
             if (phase == gap.Dots.Phase) throw new InvalidOperationException("Wave dots did not move while playing.");
             audio.State = audio.State with { Playing = false }; Poll();
@@ -181,6 +183,8 @@ internal sealed partial class MainWindow
             var plain = provider.Record with { SyncedLyrics = null, PlainLyrics = "Первая строка без времени\nВторая строка без времени" };
             ApplyLyrics(new(LyricsStatus.Plain, plain.ToDocument()));
             await Task.Delay(350, lifetime.Token); await WaitForLoginFrameAsync(); CaptureExpandedPanelPreview("lyrics-plain");
+            if (lyricsRows.Values.Any(view => view.Row is { Index: >= 0 } && !view.Zoom.Transform.IsIdentity))
+                throw new InvalidOperationException("Plain lyrics retained a highlighted row after recycling.");
             if (lyricsRows.Keys.Any(button => button.IsHitTestVisible)) throw new InvalidOperationException("Plain text offered timestamp seeking.");
             foreach (var status in new[] { LyricsStatus.NotFound, LyricsStatus.Instrumental, LyricsStatus.Unavailable })
             {
@@ -314,6 +318,39 @@ internal sealed partial class MainWindow
         }
         audio.State = audio.State with { Position = 15 }; Poll();
         Console.WriteLine("LYRICS_SEEK_OK: forward/backward/zero slider drags while playing and paused, preview, one commit and subsequent lyric timing");
+    }
+
+    private async Task VerifyLyricEmphasisAsync()
+    {
+        var current = lyricsRows.Values.Single(view => view.Row?.Index == 4);
+        var next = lyricsRows.Values.Single(view => view.Row?.Index == 5);
+        var currentBounds = current.Text.Bounds;
+        var nextBounds = next.Text.Bounds;
+        var reduced = expandedLayout.ReduceMotion;
+        PauseLyricsFollowing();
+        try
+        {
+            expandedLayout.ReduceMotion = false;
+            TickLyrics(15, false);
+            await WaitForLikedLayoutAsync(() => next.Zoom.Transform.M11 > 1 && next.Zoom.Transform.M11 < ActiveLyricScale.M11 &&
+                current.Zoom.Transform.M11 > 1 && current.Zoom.Transform.M11 < ActiveLyricScale.M11);
+            await WaitForLikedLayoutAsync(() => next.Zoom.Transform == ActiveLyricScale && current.Zoom.Transform.IsIdentity);
+            var painted = next.Text.TranslateRect(new Rect(Point.Zero, nextBounds.Size), Window);
+            if (current.Text.Bounds != currentBounds || next.Text.Bounds != nextBounds ||
+                painted.Width <= nextBounds.Width || Math.Abs(painted.Center.X - nextBounds.Center.X) > .5 ||
+                Math.Abs(painted.Center.Y - nextBounds.Center.Y) > .5 || !lyricsScroll.Bounds.Contains(painted))
+                throw new InvalidOperationException($"Active lyric moved or clipped while growing from {nextBounds} to {painted}.");
+
+            expandedLayout.ReduceMotion = true;
+            TickLyrics(12, false);
+            if (current.Zoom.Transform != ActiveLyricScale || !next.Zoom.Transform.IsIdentity)
+                throw new InvalidOperationException("Reduced motion should apply the active line's size immediately.");
+        }
+        finally
+        {
+            expandedLayout.ReduceMotion = reduced;
+            ResumeLyricsFollowing();
+        }
     }
 
     private async Task VerifyLyricsFollowPixelAlignmentAsync()

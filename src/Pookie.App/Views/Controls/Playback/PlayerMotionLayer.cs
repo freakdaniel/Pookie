@@ -13,19 +13,26 @@ internal sealed class PlayerMotionLayer : Panel
     internal double OffsetX { get; private set; }
     internal double OffsetY { get; private set; }
     private Matrix3x2 childTransform = Matrix3x2.Identity;
-    private readonly UIElement fadeTarget;
+    private readonly bool fadeChildren;
+    protected override double ChildAlpha => fadeChildren ? inkStrength : 1;
     private double inkStrength = 1;
     internal double InkStrength
     {
         get => inkStrength;
-        set { if (inkStrength == value) return; inkStrength = value; fadeTarget.Opacity = Math.Clamp(value, 0, 1); }
+        set
+        {
+            if (inkStrength == value) return;
+            inkStrength = Math.Clamp(value, 0, 1);
+            Opacity = fadeChildren && inkStrength > 0 ? 1 : inkStrength;
+            if (fadeChildren) InvalidateVisual();
+        }
     }
 
     internal PlayerMotionLayer(FrameworkElement child, bool fadeClippedContent = false)
     {
-        // A clipped panel only needs an opacity surface the size of its viewport.
-        // The artwork shadow can extend beyond the card and uses the layer's full bounds.
-        fadeTarget = fadeClippedContent ? child : this;
+        // The card shadow overlaps the cover and needs a group fade. The panel
+        // can fade its rows in place, keeping the video behind it live.
+        fadeChildren = fadeClippedContent;
         SkipViewportCull = true;
         Add(child);
     }

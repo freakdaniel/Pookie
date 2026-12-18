@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
         MoveActionPointer(new Point(homeMixCarousel.Bounds.X + 2, homeMixCarousel.Bounds.Y + 2));
         await ObserveAsync(TimeSpan.FromSeconds(2));
         Action? beginInput = null;
-        Console.WriteLine($"MIX_PROBE_SETUP live={live}; mixes={HomeItems("mixes").Length}; dpi={Window.DpiScale}; size={Window.ClientSize}");
+        Console.WriteLine($"MIX_PROBE_SETUP live={live}; mixes={HomeItems("mixes").Length}; {Display}");
         await MeasureAsync("idle", async () => await ObserveAsync(TimeSpan.FromSeconds(4)));
         await MeasureAsync("side-click", async () =>
         {
