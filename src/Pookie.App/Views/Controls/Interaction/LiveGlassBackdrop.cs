@@ -270,7 +270,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
             reusable |= OperatingSystem.IsWindows() && existing.Size == bounds.Size;
             if (sample == null || (!reusable && existing != bounds) || sample.Scale != scale)
             {
-                sample?.Dispose(); optical = null; filter = null;
+                ReleaseSample();
                 // The pinned header always starts at the client origin. Give
                 // its Windows repaint surface spare columns so a resize does
                 // not also recreate the renderer and blur filter surfaces.
@@ -382,7 +382,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
             // Using pixels here magnifies just the top-left part of a reduced capture.
             var bitmapScale = OperatingSystem.IsWindows() ? sample!.Scale : 1;
             var texture = new Rect(0, 0, optical.PixelWidth / bitmapScale, optical.PixelHeight / bitmapScale);
-            context.FillPath(shape, new ImageBrush(optical, texture, destination, TileMode.None));
+            context.FillPath(shape, ink.BrushFor(optical, texture, destination));
             if (presented)
             {
                 card.PopupBackdropPaintVersion = Version;
@@ -417,20 +417,28 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
             centerY + (sampleY - centerY) * magnifyY,
             imageBounds.Width * magnifyX / scale, imageBounds.Height * magnifyY / scale);
         var source = new Rect(0, 0, image.PixelWidth / sample.Scale, image.PixelHeight / sample.Scale);
-        context.FillPath(shape, new ImageBrush(image, source, warped, TileMode.None));
+        context.FillPath(shape, ink.BrushFor(image, source, warped));
         context.FillPath(shape, Tint);
         if (presented) card.PopupBackdropPaintVersion = Version;
     }
 
     private Rect PresentedBounds(Rect bounds) => popup?.PresentedBounds(bounds) ?? bounds;
 
+    private void ReleaseSample()
+    {
+        foreach (var ink in cards.Values) ink.Brush = null;
+        sample?.Dispose();
+        sample = null;
+        optical = null;
+        filter = null;
+    }
+
     public void Dispose()
     {
         if (active.Remove(this)) ReleaseHooksIfIdle();
         window = null;
-        sample?.Dispose();
-        sample = null;
-        optical = null; filter = null; shaderUnavailable = false;
+        ReleaseSample();
+        shaderUnavailable = false;
         Reset();
         ResumeCapture();
         sampleArea = Rect.Empty;
@@ -441,6 +449,18 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
     private sealed class CardInk
     {
         internal readonly GlassGeometry Geometry = new();
+        internal ImageBrush? Brush;
+
+        // A brush just maps the current image. The pixels and the shader
+        // output can change every frame without changing this mapping.
+        internal ImageBrush BrushFor(IImage image, Rect source, Rect destination)
+        {
+            if (Brush == null || !ReferenceEquals(Brush.Image, image) ||
+                Brush.SourceRect != source || Brush.DestinationRect != destination)
+                Brush = new ImageBrush(image, source, destination, TileMode.None);
+            return Brush;
+        }
+
         internal long Version;
         internal Rect PaintedBounds;
         internal double Radius;

@@ -74,6 +74,13 @@ internal sealed partial class MainWindow
             CaptureUiPreview("waveform-clicked");
             waveform.SetSamples([]);
             if (waveform.HasSamples) throw new InvalidOperationException("Recycled waveform retained the previous track's samples");
+            waveform.IsPlaying = false;
+            waveform.Progress = 0;
+            waveform.SetSamples([.01f, 1f], static () => false);
+            var quiet = CaptureWaveformBar(waveform, .2);
+            var peak = CaptureWaveformBar(waveform, .8);
+            if (quiet != 0 || Math.Abs(peak - 131) > 2 || waveform.IsAnimating)
+                throw new InvalidOperationException($"Reused waveform leaked the previous height or color: {quiet}, {peak}.");
             Console.WriteLine("UI_WAVEFORM_OK: real SoundCloud silhouette, intermediate rendered hover/play/progress/seek colors, continuous retargeting and recycled-row reset");
         }
         finally

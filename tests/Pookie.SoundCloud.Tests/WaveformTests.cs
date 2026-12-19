@@ -14,6 +14,20 @@ public sealed class WaveformTests
     }
 
     [Fact]
+    public void RecycledBarsAreOverwrittenWithoutChangingSourceSamples()
+    {
+        float[] bars = [1, 1, 1, 1];
+        Assert.Same(bars, WaveformData.Resample([0, .5f], 4, bars));
+        Assert.Equal(new[] { 0f, 0f, .5f, .5f }, bars);
+        Assert.Equal(new[] { 0f, .5f }, WaveformData.Resample(bars, 2, bars));
+        var expanded = WaveformData.Resample(bars.AsSpan(1, 2), 4, bars);
+        Assert.NotSame(bars, expanded);
+        Assert.Equal(new[] { 0f, 0f, .5f, .5f }, expanded);
+        Assert.Equal(new[] { 0f, 0f, .5f, .5f }, bars);
+        Assert.Empty(WaveformData.Resample([], 4, bars));
+    }
+
+    [Fact]
     public void FractionalWidthsAndUpsamplingRetainSourceTimePositions()
     {
         Assert.Equal(new[] { 0f, 1f }, WaveformData.Resample([0, 1, 0], 2));

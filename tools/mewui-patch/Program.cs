@@ -27,6 +27,7 @@ else if (assembly.Name.Name == "Aprillz.MewUI.Backend.Direct2D")
     ReuseClipLayers(assembly.MainModule);
     RegisterExplicitFontFiles(assembly.MainModule);
     PreserveNestedTextMode(assembly.MainModule);
+    TextMeasurementPatch.Apply(assembly.MainModule);
 }
 else if (assembly.Name.Name == "Aprillz.MewUI")
 {
@@ -61,10 +62,12 @@ else if (assembly.Name.Name == "Aprillz.MewUI")
     var render = visual.Methods.Single(m => m.Name == "Render");
     AddPopupCompositorHooks(module, visual);
     BorrowTextRuns(module, visual);
+    SharedLabelPatch.Apply(module);
     AllowViewportWidth(module);
     AllowRowEstimates(module);
     GridIterationPatch.Apply(module);
     BoundOpacityLayers(module, visual);
+    CaptureClipPatch.Apply(module, visual);
     StabilizeRelativeOrigins(module, visual);
     AddWindowFrameHooks(module);
     AddFrameSurfaceHeadroom(module);

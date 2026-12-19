@@ -13,15 +13,7 @@ internal sealed partial class MainWindow
         MoveActionPointer(new(14, 110));
         await Task.Delay(950, lifetime.Token);
         await WaitForLoginFrameAsync();
-        IEnumerable<FrameworkElement> candidates = name switch
-        {
-            "library-Cards" => likedTiles.Values.Select(tile => tile.Root),
-            "library-List" or "playlist-List" => compactTrackRows.Where(row => row.Track != null &&
-                row.CollectionRow == name.StartsWith("playlist", StringComparison.Ordinal)).Select(row => row.Root),
-            "playlist-Waveform-art" => collectionWaveRows.Keys,
-            _ => likedRows.Keys
-        };
-        var element = candidates.First(e => e.FindVisualRoot() == Window && e.Bounds.Top > 130 &&
+        var element = ScrollPixelElements(name).First(e => e.FindVisualRoot() == Window && e.Bounds.Top > 130 &&
             e.Bounds.Bottom < Window.ClientSize.Height - 145 && e.Bounds.Width > 50);
         var bounds = element.Bounds;
         var wave = element is Grid grid
@@ -50,23 +42,7 @@ internal sealed partial class MainWindow
             var direct = await PaintAsync(false);
             var retained = await PaintAsync(true);
             var reference = await PaintAsync(false);
-            var changed = 0;
-            var max = 0;
-            var total = 0L;
-            var unstable = 0;
-            for (int i = 0; i < direct.Length; i += 4)
-            {
-                var worst = 0;
-                for (int channel = i; channel < i + 3; channel++)
-                {
-                    if (direct[channel] != reference[channel]) unstable++;
-                    var error = Math.Abs(direct[channel] - retained[channel]);
-                    total += error;
-                    worst = Math.Max(worst, error);
-                }
-                if (worst != 0) changed++;
-                max = Math.Max(max, worst);
-            }
+            var (changed, max, unstable, total) = ComparePixels(direct, retained, reference, tolerance: 0);
             Console.WriteLine($"ROW_PIXELS {name} pixels={direct.Length / 4} changed={changed} max={max} mean={4d * total / (3 * direct.Length):F5} unstable={unstable}");
             if (direct.Distinct().Count() < 12)
                 throw new InvalidOperationException($"Empty {name} capture.");
@@ -80,7 +56,105 @@ internal sealed partial class MainWindow
         }
     }
 
-    private byte[] ReadRowPixels(Rect bounds)
+    private IEnumerable<FrameworkElement> ScrollPixelElements(string name) => name switch
+    {
+        "library-Cards" => likedTiles.Values.Select(tile => tile.Root),
+        "library-List" or "playlist-List" => compactTrackRows.Where(row => row.Track != null &&
+            row.CollectionRow == name.StartsWith("playlist", StringComparison.Ordinal)).Select(row => row.Root),
+        "playlist-Waveform-art" => collectionWaveRows.Keys,
+        _ => likedRows.Keys
+    };
+
+    // Exercise both viewport edges, fractional scrolling, recycled rows and a
+    // direction change. Compare against a rebuild at the *same* scroll offset.
+    private async Task CheckMovingRowsAsync(string name)
+    {
+        var viewer = shellScroll;
+        var start = viewer.VerticalOffset;
+        var crop = new Rect(50, 154, Window.ClientSize.Width - 100, Window.ClientSize.Height - 299);
+        var covered = WindowPresentation.ClipCovered(null) ?? throw new InvalidOperationException("Missing clip hook.");
+        byte[]? moved = null, full = null, restored = null;
+        var steps = 0;
+        var pixels = 0L;
+        var changed = 0;
+        var max = 0;
+        var unstable = 0;
+
+        async Task RebuildAsync(bool optimized)
+        {
+            WindowPresentation.ClipCovered(null) = optimized ? covered : null;
+            foreach (var row in ScrollPixelElements(name))
+                if (row.FindVisualRoot() == Window) row.InvalidateVisual();
+            viewer.InvalidateVisual();
+            await WaitForLoginFrameAsync();
+            await WaitForLoginFrameAsync();
+        }
+
+        try
+        {
+            await RebuildAsync(true);
+            foreach (var offset in new[] { 1.0, 7.3, 37, 71.2, 142, 288.8, 320.25, 663, 550.1, 200, 1, 0 })
+            {
+                var previous = viewer.VerticalOffset;
+                viewer.SetScrollOffsets(0, start + offset);
+                await WaitForLoginFrameAsync();
+                await WaitForLoginFrameAsync();
+                var position = viewer.VerticalOffset;
+                if (previous == position || !Window.IsActive)
+                    throw new InvalidOperationException($"Missing {name} scroll at {offset}.");
+                moved = ReadRowPixels(crop, moved);
+                await RebuildAsync(false);
+                full = ReadRowPixels(crop, full);
+                await RebuildAsync(true);
+                restored = ReadRowPixels(crop, restored);
+                if (viewer.VerticalOffset != position || !Window.IsActive)
+                    throw new InvalidOperationException($"Unstable {name} viewport at {offset}.");
+                if (steps == 0 && full.Distinct().Take(12).Count() < 12)
+                    throw new InvalidOperationException($"Empty {name} viewport.");
+                var result = ComparePixels(full, moved, restored);
+                changed += result.Changed;
+                max = Math.Max(max, result.Max);
+                unstable += result.Unstable;
+                if (max > 2 || unstable != 0)
+                    throw new InvalidOperationException($"Native {name} scroll changed at {offset}, max={max}, unstable={unstable}.");
+                steps++;
+                pixels += full.Length / 4;
+            }
+            Console.WriteLine($"ROW_MOTION_PIXELS {name} steps={steps} pixels={pixels} changed={changed} max={max} unstable={unstable}");
+        }
+        finally
+        {
+            WindowPresentation.ClipCovered(null) = covered;
+            viewer.SetScrollOffsets(0, start);
+        }
+    }
+
+    private static (int Changed, int Max, int Unstable, long Total) ComparePixels(
+        byte[] before, byte[] after, byte[] restored, int tolerance = 2)
+    {
+        if (before.Length != after.Length || before.Length != restored.Length || before.Length == 0)
+            throw new InvalidOperationException("Native pixel capture dimensions changed.");
+        var changed = 0;
+        var max = 0;
+        var unstable = 0;
+        var total = 0L;
+        for (int i = 0; i < before.Length; i += 4)
+        {
+            var worst = 0;
+            for (int channel = i; channel < i + 3; channel++)
+            {
+                if (Math.Abs(before[channel] - restored[channel]) > tolerance) unstable++;
+                var error = Math.Abs(before[channel] - after[channel]);
+                total += error;
+                worst = Math.Max(worst, error);
+            }
+            if (worst != 0) changed++;
+            max = Math.Max(max, worst);
+        }
+        return (changed, max, unstable, total);
+    }
+
+    private byte[] ReadRowPixels(Rect bounds, byte[]? pixels = null)
     {
         var scale = Window.DpiScale;
         var width = (int)Math.Round(bounds.Width * scale);
@@ -97,7 +171,8 @@ internal sealed partial class MainWindow
                 !BitBlt(scratch, 0, 0, width, height, window, (int)Math.Round(bounds.X * scale),
                     (int)Math.Round(bounds.Y * scale), 0x00CC0020) || !GdiFlush())
                 throw new InvalidOperationException("Could not read the row from the application window.");
-            var pixels = new byte[width * height * 4];
+            pixels ??= new byte[checked(width * height * 4)];
+            if (pixels.Length != width * height * 4) throw new InvalidOperationException("Capture size changed.");
             Marshal.Copy(bits, pixels, 0, pixels.Length);
             return pixels;
         }

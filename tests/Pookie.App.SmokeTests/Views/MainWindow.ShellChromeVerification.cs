@@ -12,6 +12,9 @@ internal sealed partial class MainWindow
     {
         try
         {
+#if WINDOWS
+            VerifyTextReflow();
+#endif
             VerifyBackdropPixelBuffers();
             VerifyBackdropBlurPixels();
             VerifyShadowRasterPixels();

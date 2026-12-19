@@ -1824,7 +1824,25 @@ presentation. Duplicate positions between changes count towards the next
 interval. The summary checks each motion group against the same limits.
 For a separate native pixel comparison, run the Windows scrolling fixture
 directly with `POOKIE_LIBRARY_SCROLL_PERF=1` and `POOKIE_SCROLL_CACHE_PIXELS=1`.
-Keep readback out of timing runs.
+The first comparison checks a visible row with and without cached artwork
+and opacity clipping. `ROW_MOTION_PIXELS` then compares 12 offsets per
+view against a fresh redraw with the capture-key optimization disabled
+and a second redraw after restoring it. The offsets include partial rows,
+fractional moves, recycling and direction changes. A difference of more
+than two levels in any RGB channel fails the test. Keep the window visible
+and active. Keep readback out of timing runs.
+
+Run `--chat-emoji-ui-smoke-test --no-audio` with `POOKIE_POPUP_PIXELS=1`
+on Windows to compare popup opacity applied to the container and to the
+scaled content. The test samples six reveal positions, including the fully
+opened popup, against the same background in the native window. Keep this
+check separate from performance runs as well.
+
+The Windows chrome fixture also compares DirectWrite reflow with and without
+both measurement caches, including combining marks, emoji, letter spacing, a
+long paragraph, four DPI settings, hit tests and caret placement. Look for
+`TEXT_REFLOW_OK`. Isolated smoke runs do not read or update the normal
+application's local .NET compilation profile.
 
 `passed` checks the
 fixture and capture. `budgetMet` additionally requires a maximum of 11 ms

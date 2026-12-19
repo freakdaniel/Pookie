@@ -42,7 +42,7 @@ internal sealed class MaterialTrackButton : Button
     private bool cardGlassFallback;
     internal bool RetainDecorationOnDetach { get; set; }
     internal SharedGlassSheenRaster? SharedSheen { get; set; }
-    private Action? invalidateSharedSheen;
+    private Action? invalidateDecoration;
     private bool lightGlass, listStateLayer;
     internal bool BakeGlyphOpacity { get; set; }
     private readonly GlassSheenRaster sheen = new();
@@ -220,7 +220,7 @@ internal sealed class MaterialTrackButton : Button
             var finish = tintedGlass ??= new();
             finish.DrawShadow(context, bounds, CornerRadius);
             if (overlayBackdrop is { Ready: true }) overlayBackdrop.Draw(context, bounds, CornerRadius);
-            glassBackdrop?.Draw(context, bounds, corners, geometry.Get(bounds, corners), lens ??= new(), GetDpi() / 96d, InvalidateVisual);
+            glassBackdrop?.Draw(context, bounds, corners, geometry.Get(bounds, corners), lens ??= new(), GetDpi() / 96d, invalidateDecoration ??= InvalidateVisual);
             // Keep the expensive optical rim raster fixed. Hover/press animate a
             // cheap GPU state layer over the same blue glass pigment.
             finish.Draw(context, bounds, CornerRadius, accentStateLayer ? palette!.Value.Surface : Background, GetDpi() / 96d);
@@ -252,7 +252,7 @@ internal sealed class MaterialTrackButton : Button
                     bounds = new Rect(0, 0, bounds.Width, bounds.Height);
                 }
                 var shape = geometry.Get(bounds, corners);
-                glassBackdrop?.Draw(context, bounds, corners, shape, lens ??= new(), GetDpi() / 96d, InvalidateVisual, origin);
+                glassBackdrop?.Draw(context, bounds, corners, shape, lens ??= new(), GetDpi() / 96d, invalidateDecoration ??= InvalidateVisual, origin);
                 context.FillPath(shape, glassTint);
             }
             finally { if (local) context.Restore(); }
@@ -265,7 +265,7 @@ internal sealed class MaterialTrackButton : Button
             var bounds = GetSnappedBorderBounds(Bounds);
             var corners = connected ? ConnectedCorners : new CornerRadius(CornerRadius);
             var scale = GetDpi() / 96d;
-            if (shapeClock.IsRunning || SharedSheen?.TryDraw(context, bounds, corners, scale, invalidateSharedSheen ??= InvalidateVisual) != true)
+            if (shapeClock.IsRunning || SharedSheen?.TryDraw(context, bounds, corners, scale, invalidateDecoration ??= InvalidateVisual) != true)
                 sheen.Draw(context, bounds, corners, .35, scale);
         }
     }

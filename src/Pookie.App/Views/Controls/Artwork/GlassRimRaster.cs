@@ -69,15 +69,29 @@ internal sealed class GlassRimRaster : IDisposable
             var key = new Key(grid, bounds.Size, corners, pigment);
             var length = checked(grid.Width * grid.Height * 4);
             // A single large panel should not displace a page of small controls.
-            var cacheable = length <= 256 * 1024;
-            if (!cacheable || !templates.TryGetValue(key, out var pixels))
+            var cacheable = length <= RimPixels.Minimum;
+            DecorationRaster next;
+            if (premultiplied && !cacheable && length <= RimPixels.Maximum)
             {
-                pixels = GC.AllocateUninitializedArray<byte>(length);
-                Fill(pixels, grid.Width, grid.Height, bounds.Size, corners, grid.Tile, pigment, premultiplied);
-                if (cacheable) templates[key] = pixels;
+                var source = new RimPixels(grid.Width, grid.Height);
+                try
+                {
+                    Fill(source.Buffer, grid.Width, grid.Height, bounds.Size, corners, grid.Tile, null, true);
+                    next = new DecorationRaster(graphics, source);
+                }
+                catch { source.Dispose(); throw; }
             }
-            var bitmap = new WriteableBitmap(new Bgra32PixelBuffer(grid.Width, grid.Height, pixels, HasAlpha: true));
-            var next = new DecorationRaster(graphics, bitmap, premultiplied);
+            else
+            {
+                if (!cacheable || !templates.TryGetValue(key, out var pixels))
+                {
+                    pixels = GC.AllocateUninitializedArray<byte>(length);
+                    Fill(pixels, grid.Width, grid.Height, bounds.Size, corners, grid.Tile, pigment, premultiplied);
+                    if (cacheable) templates[key] = pixels;
+                }
+                var bitmap = new WriteableBitmap(new Bgra32PixelBuffer(grid.Width, grid.Height, pixels, HasAlpha: true));
+                next = new DecorationRaster(graphics, bitmap, premultiplied);
+            }
             raster?.Dispose(); raster = next; factory = graphics;
             paintedSize = bounds.Size; paintedCorners = corners; paintedPigment = pigment; paintedScale = scale;
             tile = grid.Tile; Rasterizations++;

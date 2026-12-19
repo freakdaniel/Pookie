@@ -67,6 +67,15 @@ internal sealed partial class MainWindow
             var actual = new byte[expected.Length];
             GlassRimRaster.Fill(expected, width, height, new Size(w, h), corners, tile, null);
             GlassRimRaster.Fill(actual, width, height, new Size(w, h), corners, tile, null, premultiplied: true);
+            if (actual.Length > RimPixels.Minimum && actual.Length <= RimPixels.Maximum)
+            {
+                using var larger = new RimPixels(width, height);
+                Array.Fill(larger.Buffer, (byte)0xab);
+                GlassRimRaster.Fill(larger.Buffer, width, height, new Size(w, h), corners, tile, null, premultiplied: true);
+                if (!actual.AsSpan().SequenceEqual(larger.Buffer.AsSpan(0, actual.Length)) ||
+                    larger.Buffer.AsSpan(actual.Length).ContainsAnyExcept((byte)0xab))
+                    throw new InvalidOperationException("Reused glass storage changed active pixels or overwrote padding.");
+            }
             for (var i = 0; i < actual.Length; i += 4)
             {
                 var alpha = expected[i + 3];

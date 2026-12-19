@@ -14,6 +14,9 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
 {
     private readonly AnimationClock motion = new(TimeSpan.FromMilliseconds(200), Easing.CubicBezier(.4, 0, .2, 1));
     private readonly TransformDecorator presentation = new();
+    // Direct2D can composite this group before entering the scaled coordinate
+    // system. Both targets enclose the same content and use the same easing.
+    private FrameworkElement FadeTarget => OperatingSystem.IsWindows() ? presentation : content;
     private double amount, from;
     private Point origin;
     private Rect arrangedArea, arrangedTrigger;
@@ -40,7 +43,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         // Capture at a stationary layer. Only the foreground changes scale,
         // so its previous extent belongs to the popup, not the page below it.
         presentation.Child = content;
-        Add(presentation); IsVisible = false; content.Opacity = 0;
+        Add(presentation); IsVisible = false; FadeTarget.Opacity = 0;
         content.Focusable = true; content.IsTabStop = false;
         glass = new LiveGlassBackdrop(this, RenderBehind, this);
         VisualTree.Visit(content, element =>
@@ -57,7 +60,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         // An explicit reopen must reveal the new position with a fresh backdrop.
         // Reversing a close at the same anchor keeps its continuous presentation.
         if (IsOpen || IsVisible && anchor() != arrangedTrigger)
-        { motion.Stop(); amount = content.Opacity = 0; glass?.Reset(); }
+        { motion.Stop(); amount = FadeTarget.Opacity = 0; glass?.Reset(); }
         IsOpen = true; IsVisible = true; IsHitTestVisible = true;
         glass?.Attach(FindVisualRoot() as Window); Start(1);
     }
@@ -65,7 +68,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
     {
         if (!IsOpen && !immediate) return;
         IsOpen = false; IsHitTestVisible = false;
-        if (immediate) { motion.Stop(); amount = content.Opacity = 0; IsVisible = false; glass?.Attach(null); Closed?.Invoke(); }
+        if (immediate) { motion.Stop(); amount = FadeTarget.Opacity = 0; IsVisible = false; glass?.Attach(null); Closed?.Invoke(); }
         else Start(0);
     }
     private void Start(double target)
@@ -78,7 +81,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
     }
     private void ApplyReveal(double value)
     {
-        amount = content.Opacity = value;
+        amount = FadeTarget.Opacity = value;
         presentation.Transform = Matrix3x2.CreateScale((float)(.94 + .06 * amount));
         InvalidateVisual();
     }

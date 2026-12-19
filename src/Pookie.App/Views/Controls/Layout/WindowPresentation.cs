@@ -44,6 +44,15 @@ internal static class WindowPresentation
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_retainedFrameContext")]
     private static extern ref IGraphicsContext? RetainedContext(Window owner);
 
+    [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "PookieClipCovered")]
+    internal static extern ref Func<UIElement, Rect, System.Numerics.Matrix3x2, bool>? ClipCovered(UIElement? declaringType);
+
+    // Moving a viewport over a fully visible, self-clipping border cannot
+    // change the child's clip. Keep the original key at either edge, and
+    // whenever the node and the viewport use different coordinates.
+    internal static bool IsClipCovered(UIElement element, Rect viewport, System.Numerics.Matrix3x2 transform) =>
+        element is Border { ClipToBounds: true } && transform.IsIdentity && viewport.Contains(element.Bounds);
+
     internal static void ShareWindowText(Window window)
     {
         var uiThread = Environment.CurrentManagedThreadId;

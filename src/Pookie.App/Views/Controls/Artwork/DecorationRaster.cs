@@ -9,19 +9,27 @@ namespace Pookie.App;
 // captures. A target-bound Direct2D bitmap cannot serve both of those contexts.
 internal sealed class DecorationRaster : IDisposable
 {
-    private readonly WriteableBitmap bitmap;
+    private readonly IDisposable storage;
     internal IImage Image { get; }
     internal long PixelBytes { get; }
 
     internal DecorationRaster(IGraphicsFactory factory, WriteableBitmap source, bool premultiplied = false)
     {
-        bitmap = source;
+        storage = source;
         PixelBytes = (long)source.PixelWidth * source.PixelHeight * 4;
         try
         {
-            Image = premultiplied ? BitmapImage.CreatePremultipliedView(factory, bitmap) : BitmapImage.Create(factory, bitmap);
+            Image = premultiplied ? BitmapImage.CreatePremultipliedView(factory, source) : BitmapImage.Create(factory, source);
         }
-        catch { bitmap.Dispose(); throw; }
+        catch { source.Dispose(); throw; }
+    }
+
+    internal DecorationRaster(IGraphicsFactory factory, RimPixels source)
+    {
+        storage = source;
+        PixelBytes = source.Buffer.Length;
+        try { Image = factory.CreateImageView(source); }
+        catch { source.Dispose(); throw; }
     }
 
     internal DecorationRaster(IGraphicsFactory factory, Size size, double scale, Action<IGraphicsContext, Rect> draw)
@@ -30,7 +38,8 @@ internal sealed class DecorationRaster : IDisposable
         var height = Math.Max(1, (int)Math.Ceiling(size.Height * scale));
         PixelBytes = (long)width * height * 4;
         using var surface = factory.CreateSurface(RenderSurfaceDescriptor.CpuPixels(width, height, scale, debugName: "StaticDecoration"));
-        bitmap = new WriteableBitmap(width, height, clear: false);
+        var bitmap = new WriteableBitmap(width, height, clear: false);
+        storage = bitmap;
         try
         {
             using var context = factory.CreateContext(surface);
@@ -60,7 +69,7 @@ internal sealed class DecorationRaster : IDisposable
         catch { bitmap.Dispose(); throw; }
     }
 
-    public void Dispose() { Image.Dispose(); bitmap.Dispose(); }
+    public void Dispose() { Image.Dispose(); storage.Dispose(); }
 }
 
 // Ownership follows the control: retained scene commands can still reference

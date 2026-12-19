@@ -6,11 +6,14 @@ public static class WaveformData
 {
     // SoundCloud draws one source sample at each bar's time position. Averaging
     // an interval removes the short peaks and dips that define its silhouette.
-    public static float[] Resample(ReadOnlySpan<float> samples, int count)
+    public static float[] Resample(ReadOnlySpan<float> samples, int count) => Resample(samples, count, null);
+
+    // Reuse a caller-owned buffer only when writing cannot change the input.
+    public static float[] Resample(ReadOnlySpan<float> samples, int count, float[]? buffer)
     {
         if (count is < 1 or > 20000) throw new ArgumentOutOfRangeException(nameof(count));
         if (samples.IsEmpty) return [];
-        var bars = new float[count];
+        var bars = buffer?.Length == count && !samples.Overlaps(buffer) ? buffer : new float[count];
         for (var bar = 0; bar < count; bar++)
             bars[bar] = samples[(int)((long)bar * samples.Length / count)];
         return bars;

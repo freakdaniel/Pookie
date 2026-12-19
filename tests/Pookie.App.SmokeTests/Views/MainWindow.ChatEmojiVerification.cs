@@ -36,6 +36,8 @@ internal sealed partial class MainWindow
             try { await WaitForLikedLayoutAsync(() => chatEmojiPopup.Reveal > .999 && !chatEmojiLoading && chatEmojiResults.ActualHeight > 100); }
             catch { throw new InvalidOperationException($"Emoji opening failed: active={Window.IsActive}, open={chatEmojiPopup.IsOpen}, reveal={chatEmojiPopup.Reveal}, loading={chatEmojiLoading}, height={chatEmojiResults.ActualHeight}, focused={chatEmojiCard.IsFocusWithin}, mode={chatEmojiGifMode}."); }
             Window.FrameRendered -= Sample;
+            if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("POOKIE_POPUP_PIXELS") == "1")
+                await CheckPopupPixelsAsync();
             if (!frames.Any(a => a is > .01 and < .99) || !chatColumns.DetailsOpen ||
                 Math.Abs(column.X - chatComposer.Bounds.X) > 1 || Math.Abs(offset - viewer.VerticalOffset) > 1)
                 throw new InvalidOperationException("Emoji panel snapped, dismissed details or moved the conversation.");

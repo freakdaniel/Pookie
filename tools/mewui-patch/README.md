@@ -121,11 +121,45 @@ The Direct2D main window also keeps spare pixels in its intermediate frame
 surface so nearby resize dimensions can retain its renderer and text runs.
 Presentation copies the actual client rectangle at its original pixel scale.
 
+## Text measurement
+
+Short labels can reuse the engine's existing 256-entry content cache across
+measure and render slots. This is limited to non-transient TextBlockBase
+requests of up to 256 UTF-16 code units with no inline objects after emoji
+substitution. The cache still checks the complete snapshot for equality.
+Editing controls and longer passages keep their owner-scoped layouts.
+
+On Windows, `PookieTextAdvances` can reuse a matching DirectWrite run within
+a frame. The key checks font identity, scale, spacing, font registry and
+fallback versions, and the full text. It stores only numeric prefix widths
+and text, never native resources or references to a caller's spans. The UI
+thread keeps up to 4096 short-run code units and one longer run up to 32768
+units until the frame is rendered. The original implementation handles every
+miss and calculates line breaks and caret positions for each new layout.
+
+`PookieTextSize` applies to the Direct2D measurement context's untrimmed,
+unconstrained single-line size query. In 0.23 this overload always uses
+infinite width. The patch checks that the width argument remains unused.
+The UI thread can reuse up to 256 sizes and 8192 UTF-16 code units within
+one frame, with exact comparisons of the font, scale, text and both font
+versions. A miss runs the original method. Neither callback stores a
+DirectWrite layout. The Windows chrome fixture verifies layout sizes,
+line breaks, caret positions and hit tests with both callbacks on and off.
+
 ## Layout and scrolling
 
 Small discrepancies in relative origins from fractional DPI are normalized
-in the retained placement and cache keys. Grid offsets and final sizes use
-indexed traversal of the definition lists to avoid boxed enumerators.
+in the retained placement and cache keys. On Windows, a fully visible
+`Border` with `ClipToBounds` already clips its children within its bounds.
+`PookieClipCovered` omits the redundant viewport rectangle from the lookup
+key for that case only. Partially visible and transformed borders retain the
+original key. Replay, damage, subtree versions and pixel placement still use
+the original MewUI paths.
+
+Grid measure, placement, offsets and final sizes traverse read-only
+definition lists by index to avoid boxed enumerators. The four cell-group
+predicates pass their constraint flag and unit directly to the same loop.
+The patch checks the pinned predicates and loop shapes before rewriting.
 `PookieUseViewportWidth` is for templated lists with a finite, non-scrolling
 horizontal viewport. Natural-width controls keep the text measurement pass.
 Set `PookieEstimatedRowHeight` before assigning a variable rows layout to

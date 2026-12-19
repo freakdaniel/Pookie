@@ -22,6 +22,7 @@ internal sealed partial class MainWindow : IDisposable
 {
 #if WINDOWS
     private readonly Hosting.WindowCadence cadence;
+    private readonly Hosting.TextMeasurements textMeasurements;
 #endif
     // The title selector still supplies accessibility text. These rows have
     // an explicit viewport width, so measuring every title cannot change it.
@@ -95,6 +96,15 @@ internal sealed partial class MainWindow : IDisposable
         enableSystemMedia = options.SystemMediaSession;
         dataPaths = new AppDataPaths(isolatedRun ? Path.Combine(Path.GetTempPath(), "pookie-ui-" + Guid.NewGuid().ToString("N")) : null);
         StartupLog.Initialize(dataPaths);
+        // Reuse the previous session's JIT profile when opening the first
+        // pages. The runtime compiles methods in the background. Isolated
+        // previews have no subsequent launch that can reuse this file.
+        if (!isolatedRun && System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported &&
+            Environment.ProcessorCount > 1)
+        {
+            System.Runtime.ProfileOptimization.SetProfileRoot(dataPaths.Cache);
+            System.Runtime.ProfileOptimization.StartProfile("Pookie.jitprofile");
+        }
         StartupLog.Event("session.profile.web");
         StartupLog.Event(OperatingSystem.IsWindows() ? "platform.browser.webview2-embedded" :
             OperatingSystem.IsLinux() ? "platform.browser.webkit-embedded" : "platform.browser.wkwebview-embedded");
@@ -172,6 +182,7 @@ internal sealed partial class MainWindow : IDisposable
         };
 #if WINDOWS
         cadence = new Hosting.WindowCadence(Window);
+        textMeasurements = new Hosting.TextMeasurements(Window);
 #endif
         WindowPresentation.FramePresented(Window) += ArrangeChatScroll;
         WindowPresentation.FramePresented(Window) += QueueChatLibraryPreviews;
@@ -193,6 +204,7 @@ internal sealed partial class MainWindow : IDisposable
             WindowPresentation.YieldDispatcher(null) = HoldTrackResizeFrame;
             WindowPresentation.ShareWindowText(Window);
             WindowPresentation.ClipOpacity(null) = WindowPresentation.ClipNativeOpacity;
+            WindowPresentation.ClipCovered(null) = WindowPresentation.IsClipCovered;
             WindowPresentation.RetainedFrameSlack(Window) = 384;
         }
         displayRefresh = new DebouncedAction(() => Run(RefreshDisplayAsync));
@@ -955,10 +967,15 @@ internal sealed partial class MainWindow : IDisposable
         Window.FrameRendered -= ScheduleCardGlass;
 #if WINDOWS
         cadence.Dispose();
+        textMeasurements.Dispose();
 #endif
         WindowPresentation.HoldFrame(Window) = null;
         WindowPresentation.FramePresented(Window) -= TrackWindowFramePresented;
-        if (OperatingSystem.IsWindows()) WindowPresentation.TextSource(null) = null;
+        if (OperatingSystem.IsWindows())
+        {
+            WindowPresentation.TextSource(null) = null;
+            WindowPresentation.ClipCovered(null) = null;
+        }
         if (OperatingSystem.IsWindows()) WindowPresentation.YieldDispatcher(null) = null;
         trackResizeCoalescer.Dispose();
         Window.FrameRendered -= CompleteChatMediaLayout;

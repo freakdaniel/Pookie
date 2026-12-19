@@ -55,6 +55,7 @@ internal sealed partial class MainWindow
         if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("POOKIE_SCROLL_CACHE_PIXELS") == "1")
         {
             await CheckScrollPixelsAsync(name);
+            await CheckMovingRowsAsync(name);
             return;
         }
         MoveActionPointer(new(Window.ClientSize.Width * .55, shellScroll.Bounds.Center.Y));

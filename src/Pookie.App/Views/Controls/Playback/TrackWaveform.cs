@@ -18,6 +18,7 @@ internal sealed class TrackWaveform : Control
     private bool revealPending;
     private Func<bool>? revealOnce;
     private float[] samples = [], bars = [];
+    private int barCount;
     private double[] emphasis = [];
     private byte[] renderedColors = [];
     private double progress;
@@ -86,7 +87,14 @@ internal sealed class TrackWaveform : Control
         if (ReferenceEquals(samples, values)) return;
         colorMotion.Stop(); revealMotion.Stop();
         if (values.Length == 0) ReleaseStrips();
-        samples = values; bars = []; emphasis = []; renderedColors = [];
+        // A pooled row can change tracks many times at a fixed width. Keep
+        // the buffers but expose no bars to playback until all are refilled.
+        samples = values;
+        barCount = 0;
+        if (values.Length == 0 && !RetainRasterOnDetach)
+        {
+            bars = []; emphasis = []; renderedColors = [];
+        }
         revealPending = values.Length > 0;
         reveal = revealPending ? 0 : 1;
         this.revealOnce = revealPending ? revealOnce : null;
@@ -100,8 +108,8 @@ internal sealed class TrackWaveform : Control
     {
         var pointer = hoverPaused ? null : hoverPosition;
         var active = playing || pointer != null ? .14 : 0;
-        var played = Math.Clamp(progress * bars.Length - index, 0, 1);
-        var hover = pointer is { } point && (index + .5) / bars.Length <= point ? .625 : 0;
+        var played = Math.Clamp(progress * barCount - index, 0, 1);
+        var hover = pointer is { } point && (index + .5) / barCount <= point ? .625 : 0;
         return Math.Max(active + (1 - active) * played, hover);
     }
 
@@ -133,7 +141,7 @@ internal sealed class TrackWaveform : Control
             SetColorsImmediately();
             return;
         }
-        if (bars.Length > 0 && !colorMotion.IsRunning)
+        if (barCount > 0 && !colorMotion.IsRunning)
         {
             colorTimestamp = Stopwatch.GetTimestamp();
             colorMotion.Start();
@@ -144,7 +152,7 @@ internal sealed class TrackWaveform : Control
     private void SetColorsImmediately()
     {
         colorMotion.Stop();
-        for (var index = 0; index < emphasis.Length; index++) emphasis[index] = TargetEmphasis(index);
+        for (var index = 0; index < barCount; index++) emphasis[index] = TargetEmphasis(index);
         InvalidateVisual();
     }
 
@@ -158,7 +166,7 @@ internal sealed class TrackWaveform : Control
         var blend = 1 - Math.Exp(-dt / .065);
         var settled = true;
         var changed = false;
-        for (var index = 0; index < emphasis.Length; index++)
+        for (var index = 0; index < barCount; index++)
         {
             var target = TargetEmphasis(index);
             var previous = BarColor(index).R;
@@ -215,11 +223,15 @@ internal sealed class TrackWaveform : Control
             if (animate && !hoverPaused) revealMotion.Start(); else reveal = 1;
         }
         var count = Math.Clamp((int)Math.Ceiling(bounds.Width / 3), 1, 20000);
-        if (bars.Length != count)
+        if (barCount != count)
         {
-            bars = WaveformData.Resample(samples, count);
-            emphasis = new double[count];
-            renderedColors = new byte[count];
+            bars = WaveformData.Resample(samples, count, bars);
+            if (emphasis.Length != count)
+            {
+                emphasis = new double[count];
+                renderedColors = new byte[count];
+            }
+            barCount = count;
             for (var index = 0; index < count; index++) emphasis[index] = TargetEmphasis(index);
             rasterDirty = true;
         }
