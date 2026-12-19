@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
 
     private FrameworkElement ChatsPage()
     {
-        chatInbox = new ItemsControl().Items(Array.Empty<ChatConversation>(), c => c.Id).ItemsLayout(new RowsLayout { ItemHeight = 82 })
+        chatInbox = ViewportList().Items(Array.Empty<ChatConversation>(), c => c.Id).ItemsLayout(new RowsLayout { ItemHeight = 82 })
             .Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0, 0, 0, 6));
         chatInbox.ItemTemplate = ChatConversationTemplate();
         chatInbox.ItemsSource = ItemsView.Create(chatInboxItems, c => c.Recipient.Username, c => c.Id);
@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
         chatMore = TrackButtons.Action(new TextBlock().Text(UiText.Get("chats.loadMore.conversations")).FontSize(12), () => Run(LoadMoreChatsAsync), TrackButtons.Text, 34).IsVisible(false);
         var searchModes = ChatGlobalSearchModes();
         chatSidebarNormal = chatInboxLoading.Root;
-        var people = new ItemsControl().ItemsLayout(new RowsLayout { ItemHeight = 82 }).Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0,0,0,6));
+        var people = ViewportList().ItemsLayout(new RowsLayout { ItemHeight = 82 }).Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0,0,0,6));
         people.ItemTemplate = ChatConversationTemplate(); people.ItemsSource = ItemsView.Create(chatInboxItems, c => c.Recipient.Username, c => c.Id);
         chatPeopleSearch = people; chatSearchLanding = new Border().BorderThickness(0).Background(Color.Transparent).IsVisible(false);
         chatSidebarSearch = new DockPanel().LastChildFill().Spacing(10).Children(searchModes.DockTop(),
@@ -141,7 +141,9 @@ internal sealed partial class MainWindow
         chatComposer = new GlassCard().Background(ChatGlassSurface).CornerRadius(24).Padding(4).Margin(0, 0, 0, 16).MaxWidth(ChatColumns.ReadingWidth).CenterHorizontal().Child(chatComposerSurface);
         chatInput.GotFocus += () => RefreshChatComposerSurface();
         chatInput.LostFocus += () => RefreshChatComposerSurface();
-        chatHeaderAvatar = new Image().Width(38).Height(38).StretchMode(Stretch.UniformToFill);
+        // The vector placeholder has its own shared raster. A second,
+        // per-Image surface can oscillate between the window and glass scales.
+        chatHeaderAvatar = Icons.Avatar(38);
         chatHeaderAvatar.Source = Icons.Source("user", MutedIcon);
         var identity = TrackButtons.Action(new Grid().Columns("38,*").Rows("*").Spacing(10).Children(
             new Border().Width(38).Height(38).CornerRadius(19).ClipToBounds().Child(chatHeaderAvatar).Column(0).CenterVertical(),
@@ -210,13 +212,13 @@ internal sealed partial class MainWindow
 
     private IDataTemplate ChatConversationTemplate() => new DelegateTemplate<ChatConversation>(context =>
     {
-        var avatar = new Image().Width(46).Height(46).StretchMode(Stretch.UniformToFill);
+        var avatar = Icons.Avatar(46);
         var name = new TextBlock().FontSize(14).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);
         var preview = new TextBlock().FontSize(12).Foreground(Muted).TextTrimming(TextTrimming.CharacterEllipsis);
         var time = new TextBlock().FontSize(11).Foreground(Muted).Right();
         var checks = new TextBlock().FontSize(12).Foreground(ChatAccent).Text("✓");
         var thumbnail = new Image().Width(28).Height(28).StretchMode(Stretch.UniformToFill);
-        var previewIcon = new Image().Width(14).Height(14).Margin(0, 0, 5, 0).CenterVertical().IsVisible(false);
+        var previewIcon = new Image { VectorCacheMode = ImageVectorCacheMode.Direct }.Width(14).Height(14).Margin(0, 0, 5, 0).CenterVertical().IsVisible(false);
         var thumbnailFrame = new Border().Width(28).Height(28).Margin(0, 0, 7, 0).CornerRadius(5).ClipToBounds().Child(thumbnail).IsVisible(false);
         var unreadText = new TextBlock().FontSize(11).Foreground(Color.White).Center();
         var unread = new Border().MinWidth(20).Height(20).Padding(5, 0).CornerRadius(10).Background(Color.FromRgb(59, 134, 192)).CenterVertical().Child(unreadText);

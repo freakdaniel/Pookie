@@ -12,7 +12,10 @@ internal static partial class GlassShader
 {
     internal const int MaxCards = 8;
     private static readonly ShaderFilterProgram? program = CreateProgram();
-    private static readonly ImageFilter?[] inputs = [null, new BlurFilter(20)];
+    internal static readonly BlurFilter InputBlur = new(20);
+    private static readonly ImageFilter?[] inputs = [null, InputBlur];
+
+    internal static void Prepare() => _ = program;
 
     internal static ShaderFilter? Create(ReadOnlySpan<float> parameters) =>
         program == null ? null : new ShaderFilter(program, parameters, inputs);

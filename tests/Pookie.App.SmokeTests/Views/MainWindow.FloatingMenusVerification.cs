@@ -1,17 +1,78 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
+using Aprillz.MewUI.Rendering;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
+    private void VerifyWindowsGlassAndFont()
+    {
+        var factory = Window.GraphicsFactory;
+        var overview = (TextBlock?)VisualTree.Find(libraryTabs, element => element is TextBlock)
+            ?? throw new InvalidOperationException("The library tab label is missing.");
+        using var font = factory.CreateFont(overview.FontFamily, 100);
+        // Design advances in GoogleSans.ttf (hmtx, 1000 units per em).
+        foreach (var (letter, units) in new[] { ('G', 806), ('О', 822), ('б', 590), ('Ж', 901) })
+        {
+            double advance = 0;
+            if (font.Family != "Google Sans" || font is not IGlyphOutlineFont outlines ||
+                !outlines.TryAppendGlyphOutline(new PathGeometry(), letter, default, out advance) ||
+                Math.Abs(advance * 10 - units) > .1)
+                throw new InvalidOperationException($"Unexpected font {font.Family} for {letter}, advance={advance}.");
+        }
+        Console.WriteLine("GOOGLE_SANS_OK: Latin and Cyrillic DirectWrite outlines");
+
+        using var scope = factory.AcquireBackgroundRenderScope();
+        using var card = new GlassCard();
+        card.Measure(new Size(320, 240));
+        card.Arrange(new Rect(160, 120, 320, 240));
+        foreach (var opaque in new[] { false, true })
+        foreach (var density in new[] { .5, .375, 1 })
+        {
+            using var glass = new LiveGlassBackdrop(card, (_, _) =>
+                throw new InvalidOperationException("Expected a GPU backdrop copy."), tint: Color.Transparent, sampleDensity: density);
+            card.UseLiveBackdrop(glass);
+            glass.Attach(Window);
+            using var surface = factory.CreateSurface(opaque
+                ? RenderSurfaceDescriptor.Offscreen(540, 420, 1, hasAlpha: false)
+                : RenderSurfaceDescriptor.FilterIntermediate(540, 420, 1));
+            using var context = factory.CreateContext(surface);
+            context.BeginFrame(surface);
+            context.Clear(Color.Black);
+            context.FillRectangle(new Rect(120, 80, 400, 320), Color.FromRgb(240, 20, 20));
+            context.FillRectangle(new Rect(320, 80, 200, 320), Color.FromRgb(20, 20, 240));
+            context.FillRectangle(new Rect(120, 240, 400, 160), Color.FromRgb(20, 240, 20));
+            context.Save();
+            context.SetClip(new Rect(120, 80, 400, 320));
+            glass.CaptureLive(context);
+            context.Restore();
+            context.Clear(Color.Black);
+            glass.Draw(card, context, false);
+            context.EndFrame();
+            var cpu = (ICpuPixelSurface)surface;
+            Color Pixel(int x, int y)
+            {
+                var span = cpu.GetReadOnlyPixelSpan();
+                var index = y * cpu.StrideBytes + x * 4;
+                return Color.FromRgb(span[index + 2], span[index + 1], span[index]);
+            }
+            var left = Pixel(215, 170); var right = Pixel(425, 170); var bottom = Pixel(410, 310);
+            var middle = Pixel(320, 170);
+            Console.WriteLine($"GLASS_SAMPLE scale={density} opaque={opaque} left={left} right={right} bottom={bottom} middle={middle}");
+            if (left.R < 190 || right.B < 190 || bottom.G < 190 || middle.B < 65 || middle.R < 65)
+                throw new InvalidOperationException("The glass sample is displaced or missing blur.");
+        }
+    }
+
     private async Task VerifyFloatingMenusAsync()
     {
         try
         {
             timer.Stop();
             await ShowWorkspaceAsync();
+            if (OperatingSystem.IsWindows()) VerifyWindowsGlassAndFont();
             async Task ClickMenuAsync(Point point)
             {
                 if(!Window.IsActive){Window.Activate();await WaitForLikedLayoutAsync(()=>Window.IsActive);}
@@ -315,8 +376,11 @@ internal sealed partial class MainWindow
         {
             if (menu.Reveal is not (> 0 and < 1)) return;
             intermediate++;
-            var paint = menu.Card.PopupBackdropPaintVersion;
+            // A stationary source can be retained during a reveal. Its lens
+            // must still be recomputed and drawn at every intermediate pose.
+            var paint = layer?.HasGpuGlassOptics == true ? menu.Card.PopupOpticsPaintVersion : menu.Card.PopupBackdropPaintVersion;
             if (layer?.HasGlassBackdrop != true || paint == previousPaint ||
+                layer.HasGpuGlassOptics && !menu.Card.IsOpticsCurrent ||
                 OperatingSystem.IsLinux() && !layer.HasGpuGlassOptics) missedLiveFrame = true;
             previousPaint = paint;
         }
@@ -358,17 +422,25 @@ internal sealed partial class MainWindow
         var scale = Window.DpiScale;
         var pixels = (int)Math.Ceiling(8 * scale);
         using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
-        using var surface = Window.GraphicsFactory.CreateSurface(
-            Aprillz.MewUI.Rendering.RenderSurfaceDescriptor.CpuPixels(pixels, pixels, scale, premultiplied: true));
+        // A Direct2D software DC cannot sample the GPU's DXGI glass texture.
+        using var surface = Window.GraphicsFactory.CreateSurface(OperatingSystem.IsWindows()
+            ? RenderSurfaceDescriptor.FilterIntermediate(pixels, pixels, scale)
+            : RenderSurfaceDescriptor.CpuPixels(pixels, pixels, scale, premultiplied: true));
         using var context = Window.GraphicsFactory.CreateContext(surface);
-        context.BeginFrame(surface); context.Clear(Color.Transparent);
         using var viewport = WindowPresentation.CaptureViewport(surface);
-        context.Translate(-menu.Card.Bounds.X - 16, -menu.Card.Bounds.Y - 8);
-        menu.Render(context); context.EndFrame();
-        var bytes = ((Aprillz.MewUI.Rendering.ICpuPixelSurface)surface).CopyPixels();
-        var alpha = Enumerable.Range(0, bytes.Length / 4).Max(index => bytes[index * 4 + 3]);
-        if (alpha == 0 || alpha > menu.Reveal * 255 + 8)
-            throw new InvalidOperationException($"Menu backing does not fade with its content: alpha={alpha}, reveal={menu.Reveal:F3}.");
+        if (OperatingSystem.IsWindows()) VerifyAlpha(menu.Card);
+        VerifyAlpha(menu);
+
+        void VerifyAlpha(UIElement element)
+        {
+            context.BeginFrame(surface); context.Clear(Color.Transparent);
+            context.Translate(-menu.Card.Bounds.X - 16, -menu.Card.Bounds.Y - 8);
+            element.Render(context); context.EndFrame();
+            var bytes = ((ICpuPixelSurface)surface).CopyPixels();
+            var alpha = Enumerable.Range(0, bytes.Length / 4).Max(index => bytes[index * 4 + 3]);
+            if (alpha == 0 || alpha > menu.Reveal * 255 + 8)
+                throw new InvalidOperationException($"{element.GetType().Name} does not fade with its content: alpha={alpha}, reveal={menu.Reveal:F3}.");
+        }
     }
 
 }

@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
 
     private ItemsControl CreateCollectionTrackWaves()
     {
-        var result = new ItemsControl().Items(Array.Empty<CollectionTrackEntry>(), entry => entry.Track.Title)
+        var result = ViewportList().Items(Array.Empty<CollectionTrackEntry>(), entry => entry.Track.Title)
             .ItemsLayout(new RowsLayout { ItemHeight = TrackRowLayout.Stride }).Background(Color.Transparent).BorderThickness(0).Padding(0)
             .ItemPadding(new Thickness(0, 0, 0, TrackRowLayout.Gap)).IsVisible(false);
         result.ItemTemplate = new DelegateTemplate<CollectionTrackEntry>(context =>
@@ -37,9 +37,12 @@ internal sealed partial class MainWindow
 
     private void ConfigureScrollingWaveRow(LikedTrackRow row)
     {
-        if (!OperatingSystem.IsLinux()) return;
-        row.Root.CacheMode = new BitmapCache();
-        row.ShareButtonSheen(collectionWaveButtonSheen);
+        if (OperatingSystem.IsLinux())
+        {
+            row.Root.CacheMode = new BitmapCache();
+            row.ShareButtonSheen(collectionWaveButtonSheen);
+        }
+        else if (!OperatingSystem.IsWindows()) return;
         row.PauseHoverOnScroll = true;
         RefreshWaveRowMotion(row);
     }

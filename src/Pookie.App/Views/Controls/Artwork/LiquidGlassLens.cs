@@ -210,6 +210,17 @@ internal sealed class LiquidGlassLens : IDisposable
         return (Math.Max(1, (int)Math.Ceiling(size.Width * scale)), Math.Max(1, (int)Math.Ceiling(size.Height * scale)));
     }
 
+    internal static void Prepare()
+    {
+        if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled) return;
+        // Exercise the backdrop sampler and initialize the optics table on
+        // the startup worker. Neither operation needs a graphics context.
+        ReadOnlySpan<byte> source = new byte[4 * 4 * 4];
+        Render(stackalloc byte[8 * 8 * 4], 8, 8, source, source, 4, 4,
+            new Rect(0, 0, 8, 8), new Size(8, 8), new CornerRadius(4));
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     internal static void Render(Span<byte> output, int width, int height, ReadOnlySpan<byte> sharp, ReadOnlySpan<byte> blurred,
         int sourceWidth, int sourceHeight, Rect region, Size sourceSize, CornerRadius corners)
     {

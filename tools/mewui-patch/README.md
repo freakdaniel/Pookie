@@ -4,6 +4,26 @@ Pookie restores the official MewUI 0.23.0 packages from NuGet. The patcher
 verifies the package assembly version and source revision before rewriting
 private build outputs. No source checkout or local package feed is needed.
 
+On Windows the Direct2D patch lets the host pass a high-performance DXGI
+adapter to the first D3D11 device creation attempt. If that fails, MewUI
+retries its default hardware device and retains its software fallback. The
+host holds the adapter until shutdown. The display log queries the actual
+device retained by the window. Set `POOKIE_GPU=system` to skip the preference.
+The Win32 pump still schedules animations at the monitor refresh rate. To
+avoid waiting twice on the UI thread, the window swap chain uses sync interval
+zero under desktop composition. Set `POOKIE_DXGI_SYNC=1` for the upstream wait.
+For an active, uncapped VSync window, `WindowCadence` aligns the pump to
+the compositor only when its rate matches the monitor. Other displays keep
+their own period. At 90 Hz and above a short, input-interruptible wait can
+use part of the existing frame budget before a swap. Late frames go through
+immediately. `POOKIE_NO_CLOCK=1` disables the timing hooks for comparisons.
+
+Linux desktop launchers can honor `PrefersNonDefaultGPU`. For direct launches
+the host asks switcheroo-control for the non-default GPU environment before
+GLX initialization. Existing driver overrides take precedence. If the service
+is missing or blocked, Pookie keeps the launcher environment. `POOKIE_GPU=system`
+skips the application request and preserves any launcher selection.
+
 The build exposes MewUI's existing `ChildAlpha` getter to derived controls
 and keeps its `TransitionSlot` override at the same accessibility. The
 expanded player's moving panel uses this per-draw fade to avoid compositing
@@ -47,12 +67,28 @@ its target methods. Update that guard only after reviewing a new upstream revisi
 Inspected source: https://github.com/aprillz/MewUI/tree/8dca070e732989d33e18a095d7b8e7e1070a0619
 Upstream license: `licenses/MIT.txt`.
 
-The frame hook adapts the one-argument dirty-rectangle callback to
+The frame hook exposes the original dirty areas and their owners. A glass
+popup can reuse its source when only its foreground changed. Unknown damage
+or overlapping live filters require a fresh capture. Expanded regions enter
 `RenderScene.AddDirtyRect(Rect, UIElement?)` with a null source. Pookie's
 repaint shortcut can toggle dirty regions in release builds without enabling
 the rest of DevTools.
 
 ## Offscreen rendering fixes
+
+On Direct2D the copy used by the glass shader must match the current
+target's alpha mode. The opaque window and translucent intermediate surfaces
+use different modes. Only the subsequent image draw converts to the filter
+format. A capture inside an unfinished layer still uses the replay fallback.
+The source-blur cache is owned by the snapshot and expires on every capture.
+
+Device contexts can supply their own clip layers. Other render targets
+keep explicit layers. Native opacity groups with a known axis-aligned ink
+extent are clipped to that extent plus a guard band. Nested bitmap draws
+restore the outer text antialias mode and can borrow a matching DirectWrite
+run from the same window and DPI for the duration of a synchronous draw.
+Private fonts registered by Pookie already include the face list, so the
+DirectWrite registration loop can skip rescanning the directory.
 
 `WindowPresentation` scopes the thread-local cull viewport for secondary surfaces.
 Offscreen captures scope the cull viewport to their target surface, as the framework's
@@ -85,7 +121,16 @@ The Direct2D main window also keeps spare pixels in its intermediate frame
 surface so nearby resize dimensions can retain its renderer and text runs.
 Presentation copies the actual client rectangle at its original pixel scale.
 
-## Application layout without framework extensions
+## Layout and scrolling
+
+Small discrepancies in relative origins from fractional DPI are normalized
+in the retained placement and cache keys. Grid offsets and final sizes use
+indexed traversal of the definition lists to avoid boxed enumerators.
+`PookieUseViewportWidth` is for templated lists with a finite, non-scrolling
+horizontal viewport. Natural-width controls keep the text measurement pass.
+Set `PookieEstimatedRowHeight` before assigning a variable rows layout to
+seed the first estimate for tall music rows. Measured item heights take
+over as usual and the overscan remains unchanged.
 
 Chat scroll anchors and the animated composer are reconciled in `ChatViewport`'s
 arrange pass. There is no injected Window callback or pre-scene field.

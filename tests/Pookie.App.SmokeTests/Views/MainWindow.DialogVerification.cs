@@ -7,6 +7,19 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
+    // The steep part of the track's exit lasts less than one 50 ms
+    // layout poll. Check actual presented frames so a one-frame jump from
+    // fully open to closed still fails, even when the UI thread is busy.
+    private async Task WaitForDialogFrameAsync(Func<bool> ready)
+    {
+        if (ready()) return;
+        var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Presented() { if (ready()) seen.TrySetResult(); }
+        WindowPresentation.FramePresented(Window) += Presented;
+        try { await seen.Task.WaitAsync(TimeSpan.FromSeconds(4), lifetime.Token); }
+        finally { WindowPresentation.FramePresented(Window) -= Presented; }
+    }
+
     private async Task VerifyPlaylistDialogAsync(SoundCloudTrack track, CollectionFixtureTransport transport)
     {
         Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive); MoveActionPointer(new(2, 2));
@@ -28,7 +41,7 @@ internal sealed partial class MainWindow
             transport.PickerHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var loading = OpenPlaylistPickerAsync(track);
             if (!playlistDialog.IsFocusWithin) throw new InvalidOperationException("Dialog did not receive focus immediately.");
-            await WaitForLikedLayoutAsync(() => playlistDialog.Reveal is > .15 and < .85 && playlistDialog.HasSnapshots);
+            await WaitForDialogFrameAsync(() => playlistDialog.Reveal is > .15 and < .85 && playlistDialog.HasSnapshots);
             if (playlistDialogContent.TrackReveal != 0) throw new InvalidOperationException("The track preview appeared before its dialog.");
             CaptureUiPreview("dialog-opening");
             await WaitForLikedLayoutAsync(() => !playlistDialog.Running && playlistDialog.Reveal == 1);
@@ -95,7 +108,7 @@ internal sealed partial class MainWindow
             RouteChatEscape();
             if (!playlistDialog.IsOpen || playlistDialog.Reveal != 1 || !playlistPickerClosing)
                 throw new InvalidOperationException("The dialog started closing before its track preview hid.");
-            await WaitForLikedLayoutAsync(() => playlistDialogContent.TrackReveal is > .15 and < .85);
+            await WaitForDialogFrameAsync(() => playlistDialogContent.TrackReveal is > .15 and < .85);
             CaptureUiPreview("dialog-track-hiding");
             var trackAmount = playlistDialogContent.TrackReveal;
             await OpenPlaylistPickerAsync(track);
@@ -109,7 +122,7 @@ internal sealed partial class MainWindow
             CaptureUiPreview("dialog-close-start");
             if (playlistDialog.IsOpen || !playlistDialog.IsVisible || playlistDialog.HitTest(new(10, 100)) != null)
                 throw new InvalidOperationException("Closing hid the dialog before exit or kept blocking pointer input.");
-            await WaitForLikedLayoutAsync(() => playlistDialog.Reveal is > .05 and < .9);
+            await WaitForDialogFrameAsync(() => playlistDialog.Reveal is > .05 and < .9);
             CaptureUiPreview("dialog-closing");
             var amount = playlistDialog.Reveal; var pose = playlistDialog.Pose;
             await OpenPlaylistPickerAsync(track);
@@ -117,7 +130,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Reopening during exit reset the dialog's presentation.");
             await WaitForLikedLayoutAsync(() => !playlistDialog.Running);
             ClosePlaylistPicker();
-            await WaitForLikedLayoutAsync(() => playlistDialog.Reveal == 0 && playlistDialog.BackdropReveal > 0);
+            await WaitForDialogFrameAsync(() => playlistDialog.Reveal == 0 && playlistDialog.BackdropReveal > 0);
             if (!playlistDialog.IsVisible) throw new InvalidOperationException("Overlay left before its slower fade completed.");
             await WaitForLikedLayoutAsync(() => !playlistDialog.IsVisible);
             if (closing.Count < 3 || playlistDialog.Running || playlistDialog.HasSnapshots || Window.FocusManager.FocusedElement != collectionFilter)
@@ -156,7 +169,7 @@ internal sealed partial class MainWindow
         await WaitForLikedLayoutAsync(() => !playlistDialogPages.Animating && !playlistDialogContent.Resizing);
         playlistCreateName.Text = "Новый 🎵"; SetPlaylistPrivacy(true);
         if (!playlistCreateSave.IsEnabled) throw new InvalidOperationException("A valid playlist title did not enable creation.");
-        await WaitForLikedLayoutAsync(() => playlistCreateAction.Progress is > .1 and < .9 && playlistCreateAction.Animating);
+        await WaitForDialogFrameAsync(() => playlistCreateAction.Progress is > .1 and < .9 && playlistCreateAction.Animating);
         CaptureUiPreview("dialog-create-button-entering");
         await WaitForLikedLayoutAsync(() => !playlistCreateAction.Animating && !playlistDialogContent.Resizing);
         if (playlistCreateAction.Progress != 1 || playlistCreateSave.Opacity != 1 ||

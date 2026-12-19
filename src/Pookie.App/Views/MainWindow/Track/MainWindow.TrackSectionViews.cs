@@ -30,7 +30,7 @@ internal sealed partial class MainWindow
 
     private FrameworkElement TrackSectionTracksView()
     {
-        trackSectionTrackList = new ItemsControl().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
+        trackSectionTrackList = ViewportList().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
             .ItemsLayout(new RowsLayout { ItemHeight = TrackRowLayout.Stride }).ItemPadding(new Thickness(0, 0, 0, TrackRowLayout.Gap))
             .Background(Color.Transparent).BorderThickness(0).Padding(0);
         trackSectionTrackList.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
 
     private FrameworkElement TrackSectionCardsView()
     {
-        trackSectionCardList = new ItemsControl().Items(Array.Empty<TrackSectionCardRow>(), row => row.Key)
+        trackSectionCardList = ViewportList().Items(Array.Empty<TrackSectionCardRow>(), row => row.Key)
             .ItemsLayout(new RowsLayout { ItemHeight = 250 }).ItemPadding(new Thickness(0, 0, 0, 24))
             .Background(Color.Transparent).BorderThickness(0).Padding(0);
         trackSectionCardList.ItemTemplate = new DelegateTemplate<TrackSectionCardRow>(context =>

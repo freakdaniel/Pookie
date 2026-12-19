@@ -20,6 +20,13 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow : IDisposable
 {
+#if WINDOWS
+    private readonly Hosting.WindowCadence cadence;
+#endif
+    // The title selector still supplies accessibility text. These rows have
+    // an explicit viewport width, so measuring every title cannot change it.
+    private static ItemsControl ViewportList() => new() { PookieUseViewportWidth = true };
+
     private readonly WidevineSetup? widevineSetup;
     private readonly bool demo;
     private readonly bool isolatedRun;
@@ -117,7 +124,8 @@ internal sealed partial class MainWindow : IDisposable
             try
             {
                 var native = new SoundFlowPlayer(options.SilentAudio, SoundCloudWebClient.IsPlaybackUri);
-                player = OperatingSystem.IsWindows() ? new WindowsPlayReadyAudioPlayer(native, http, SoundCloudWebClient.IsMediaUri,
+                player = OperatingSystem.IsWindows() ? new WindowsPlayReadyAudioPlayer(
+                    new WindowsAudioPlayer(native, () => browser), http, SoundCloudWebClient.IsMediaUri,
                     Path.Combine(new AppDataPaths().Cache, "PlayReady")) : native;
                 audioStatus.Value = OperatingSystem.IsWindows() ? UiText.Get("audio.backend.playReady") : UiText.Get("audio.backend.soundFlow");
             }
@@ -162,6 +170,9 @@ internal sealed partial class MainWindow : IDisposable
             var deferral=args.GetDeferral();
             Run(async()=>{try{await FinishChatBeforeCloseAsync();}finally{deferral.Complete();}});
         };
+#if WINDOWS
+        cadence = new Hosting.WindowCadence(Window);
+#endif
         WindowPresentation.FramePresented(Window) += ArrangeChatScroll;
         WindowPresentation.FramePresented(Window) += QueueChatLibraryPreviews;
         Window.FrameRendered += ObservePageScrolling;
@@ -180,12 +191,15 @@ internal sealed partial class MainWindow : IDisposable
         if (OperatingSystem.IsWindows())
         {
             WindowPresentation.YieldDispatcher(null) = HoldTrackResizeFrame;
+            WindowPresentation.ShareWindowText(Window);
+            WindowPresentation.ClipOpacity(null) = WindowPresentation.ClipNativeOpacity;
             WindowPresentation.RetainedFrameSlack(Window) = 384;
         }
         displayRefresh = new DebouncedAction(() => Run(RefreshDisplayAsync));
         Window.NativeMessage += ObserveDisplayChange;
         Window.DpiChanged += (_, _) =>
         {
+            if (OperatingSystem.IsWindows()) UpdatePageInsets();
             RefreshCompactArtworkDpi();
             displayRefresh.Schedule();
         };
@@ -265,6 +279,10 @@ internal sealed partial class MainWindow : IDisposable
     private void OnWindowLoaded()
     {
         StartupLog.Event("app.window-loaded");
+        if (OperatingSystem.IsWindows()) UpdatePageInsets();
+#if WINDOWS
+        if (player is WindowsPlayReadyAudioPlayer windows) windows.BeginProbe(lifetime.Token);
+#endif
         if (OperatingSystem.IsLinux()) ScheduleHiddenPlayerWarmup();
         Pookie.App.Platform.LinuxDesktopIdentity.Apply(Window.Handle);
         displayRefresh.Schedule();
@@ -935,8 +953,12 @@ internal sealed partial class MainWindow : IDisposable
         Window.FrameRendered -= DismissUnfocusedShellMenus;
         Window.FrameRendered -= ObserveChatPopups;
         Window.FrameRendered -= ScheduleCardGlass;
+#if WINDOWS
+        cadence.Dispose();
+#endif
         WindowPresentation.HoldFrame(Window) = null;
         WindowPresentation.FramePresented(Window) -= TrackWindowFramePresented;
+        if (OperatingSystem.IsWindows()) WindowPresentation.TextSource(null) = null;
         if (OperatingSystem.IsWindows()) WindowPresentation.YieldDispatcher(null) = null;
         trackResizeCoalescer.Dispose();
         Window.FrameRendered -= CompleteChatMediaLayout;

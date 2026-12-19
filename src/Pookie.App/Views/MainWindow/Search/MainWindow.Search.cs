@@ -32,7 +32,7 @@ internal sealed partial class MainWindow
 
     private FrameworkElement SearchPage()
     {
-        searchList = new ItemsControl().Items(Array.Empty<SearchBlock>(), block => block.Title)
+        searchList = new ItemsControl { PookieEstimatedRowHeight = TrackRowLayout.Stride }.Items(Array.Empty<SearchBlock>(), block => block.Title)
             .ItemsLayout(new RowsLayout()).Background(Color.Transparent).BorderThickness(0).Padding(0)
             .ItemPadding(new Thickness(SearchShadowGutter, 0, SearchShadowGutter, 0));
         searchList.ItemTemplate = SearchResultTemplate();
@@ -124,7 +124,7 @@ internal sealed partial class MainWindow
                     old.Items = block.Items; blocks[i] = old;
                     if (changed)
                         foreach (var view in searchViews.Values.Where(view => ReferenceEquals(view.Block, old)))
-                            view.CardGrid.Items(old.Items ?? [], item => item.Title);
+                            view.CardGrid!.Items(old.Items ?? [], item => item.Title);
                 }
         }
         SetPageItems(searchList, blocks, searchSection.Value == SearchSection.Tracks ? LoadingRowStyle.Waveform

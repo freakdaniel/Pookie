@@ -49,10 +49,73 @@ internal static class BrowserAudioStateSmokeTest
         var cancelled = false;
         try { await pending; } catch (OperationCanceledException) { cancelled = true; }
         Require(cancelled && native.Played == local, "Switching to ordinary audio must cancel pending browser startup.");
-        Require(browser.Commands.Any(c => c.Action == "stop" && c.PlaybackId == pendingId), "Cancelled startup must stop its browser element.");
+        Require(browser.Commands.Count(c => c.Action == "stop" && c.PlaybackId == pendingId) == 1, "Cancelled startup must stop its browser element exactly once.");
         player.Stop();
         Require(!player.Poll().Playing, "Stop must clear playback state.");
+        if (OperatingSystem.IsWindows()) await VerifyFallbackAsync(source, local);
         Console.WriteLine("BROWSER_AUDIO_STATE_SMOKE_OK: routing, volume, seek, pause, one-shot end, stale events, closed worker and cancelled startup; no website or CDM");
+    }
+
+    private static async Task VerifyFallbackAsync(AudioSource source, AudioSource local)
+    {
+        var native = new FakeNative();
+        var browser = new FakeBrowser();
+        var handler = new RefusedStream();
+        using var http = new HttpClient(handler);
+        await using var player = new WindowsPlayReadyAudioPlayer(new WindowsAudioPlayer(native, () => browser),
+            http, SoundCloudWebClient.IsMediaUri, "");
+        player.Volume(175);
+        await player.PlayAsync(source);
+        var command = browser.Commands.Single();
+        Require(handler.Attempts == 1 && command.Action == "start" && command.Source == source.Location &&
+            command.Authorization == source.LicenseAuthToken && command.NormalizationGainDb == -10 && command.Volume == 175,
+            "PlayReady must fail first, then WebView must receive the same stream and gain.");
+        browser.State(command.PlaybackId, new(5, 120, true, false, false));
+        Require(player.Poll().Playing && !player.HasProtectedSession, "WebView should own playback after native failure.");
+        await player.PlayAsync(local);
+        Require(native.Played == local && browser.Commands.Last().Action == "stop", "Ordinary playback must stop fallback audio.");
+        await player.StopAsync();
+        var next = source with { Location = "https://media.sndcdn.com/next.m3u8", LicenseAuthToken = "next-token" };
+        await player.PlayAsync(next);
+        var nextCommand = browser.Commands.Last();
+        Require(handler.Attempts == 1 && nextCommand.Action == "start" && nextCommand.Source == next.Location &&
+            nextCommand.Authorization == next.LicenseAuthToken && nextCommand.PlaybackId != command.PlaybackId,
+            "The next protected track must go straight to WebView even after ordinary playback and stop.");
+        await player.StopAsync();
+
+        var freshBrowser = new FakeBrowser();
+        await using var restarted = new WindowsPlayReadyAudioPlayer(new WindowsAudioPlayer(new FakeNative(), () => freshBrowser),
+            http, SoundCloudWebClient.IsMediaUri, "");
+        handler.Block = true;
+        using var cancellation = new CancellationTokenSource();
+        var loading = restarted.PlayAsync(source, cancellation.Token);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+        try { await loading; throw new InvalidOperationException("Cancelled PlayReady startup completed."); }
+        catch (OperationCanceledException) { }
+        Require(handler.Attempts == 2 && freshBrowser.Commands.Count == 0,
+            "A fresh player must try PlayReady again. Cancelling that start must not start WebView.");
+        handler.Block = false;
+        await restarted.PlayAsync(next);
+        Require(handler.Attempts == 3 && freshBrowser.Commands.Single().Action == "start",
+            "Cancelling a native start must leave PlayReady enabled for the next track.");
+    }
+
+    private sealed class RefusedStream : HttpMessageHandler
+    {
+        internal int Attempts;
+        internal bool Block;
+        internal readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Attempts++;
+            if (Block)
+            {
+                Started.TrySetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            return new(System.Net.HttpStatusCode.Forbidden);
+        }
     }
 
     private static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }

@@ -118,6 +118,8 @@ internal static unsafe partial class OpenGlBackdropCopy
     [LibraryImport(Library, EntryPoint = "glGetFloatv")] private static partial void GetFloats(uint name, float* value);
     private static int Get(uint name) { int value = 0; GetIntegers(name, &value); return value; }
     private const string Library = "libGL.so.1";
+    [LibraryImport(Library, EntryPoint = "glGetString")] private static partial nint GetString(uint name);
+    internal static string? Renderer => Marshal.PtrToStringUTF8(GetString(0x1F01)); // GL_RENDERER
     [LibraryImport(Library, EntryPoint = "glXGetCurrentContext")] internal static partial nint GetCurrentContext();
     [LibraryImport(Library, EntryPoint = "glGetIntegerv")] private static partial void GetIntegers(uint name, int* value);
     [LibraryImport(Library, EntryPoint = "glIsEnabled")] private static partial byte IsEnabled(uint capability);

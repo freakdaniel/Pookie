@@ -38,6 +38,47 @@ internal static class WindowPresentation
     [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "PookieYieldDispatcher")]
     internal static extern ref Func<bool>? YieldDispatcher(Window? declaringType);
 
+    [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "PookieTextSource")]
+    internal static extern ref Func<IGraphicsContext, Aprillz.MewUI.Text.ITextRenderContext?>? TextSource(UIElement? declaringType);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_retainedFrameContext")]
+    private static extern ref IGraphicsContext? RetainedContext(Window owner);
+
+    internal static void ShareWindowText(Window window)
+    {
+        var uiThread = Environment.CurrentManagedThreadId;
+        TextSource(null) = context =>
+        {
+            // Native layouts belong to the DirectWrite factory, not to the
+            // D2D target. Borrow only for a nested draw at the same DPI.
+            if (Environment.CurrentManagedThreadId != uiThread || RetainedContext(window) is not { } main ||
+                ReferenceEquals(main, context) || context.GetType() != main.GetType() ||
+                context.DpiScale != main.DpiScale ||
+                context.GetType().FullName != "Aprillz.MewUI.Rendering.Direct2D.Direct2DGraphicsContext")
+                return null;
+            return main.Text;
+        };
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "PookieClipOpacity")]
+    internal static extern ref Func<IGraphicsContext, Rect, bool>? ClipOpacity(UIElement? declaringType);
+
+    internal static bool ClipNativeOpacity(IGraphicsContext context, Rect reach)
+    {
+        // Direct2D clears and blends an unbounded layer for every dimmed
+        // icon + counter. Intersect the existing clip with the group's ink,
+        // including a margin for snapping. A popup scales around its anchor,
+        // while the retained scene reports the reach in surface coordinates.
+        var transform = context.GetTransform();
+        if (reach.IsEmpty || transform.M11 < .01f || transform.M22 < .01f || transform.M12 != 0 || transform.M21 != 0 ||
+            !double.IsFinite(reach.X + reach.Y + reach.Width + reach.Height)) return false;
+        var area = reach.Inflate(2, 2);
+        context.Save();
+        context.IntersectClip(new Rect((area.X - transform.M31) / transform.M11, (area.Y - transform.M32) / transform.M22,
+            area.Width / transform.M11, area.Height / transform.M22));
+        return true;
+    }
+
     internal static void EnableLiveGlass(bool enabled)
     {
         BeforeReplay(null) = enabled ? static (element, context) =>
@@ -62,7 +103,8 @@ internal static class WindowPresentation
     private static extern ref Action<UIElement, IGraphicsContext>? BeforeReplay(UIElement? declaringType);
 
     [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "PookiePopupDamage")]
-    private static extern ref Action<Window, IReadOnlyList<Rect>, Action<Rect>>? PopupDamage(Window? declaringType);
+    private static extern ref Action<Window, IReadOnlyList<Rect>, Action<Rect>, List<Rect>, List<UIElement?>, bool>?
+        PopupDamage(Window? declaringType);
 
     internal static bool IsRecording(IGraphicsContext context) => context.GetType().Name == "RenderDataRecorder";
 

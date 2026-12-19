@@ -169,7 +169,7 @@ internal sealed partial class MainWindow
 
     private ItemsControl CreateUserTrackList()
     {
-        var list = new ItemsControl().Items(Array.Empty<SoundCloudTrack>(), track => track.Title).ItemsLayout(new RowsLayout { ItemHeight = TrackRowLayout.Stride })
+        var list = ViewportList().Items(Array.Empty<SoundCloudTrack>(), track => track.Title).ItemsLayout(new RowsLayout { ItemHeight = TrackRowLayout.Stride })
             .Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0, 0, 0, TrackRowLayout.Gap));
         list.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
         {

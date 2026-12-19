@@ -23,4 +23,18 @@ internal sealed partial class MainWindow
             Console.WriteLine($"UI_VIEWPORT_LIMIT: requested={requestedWidth}x{requestedHeight} actual={width}x{height} DPI={Window.Dpi}");
         return (width, height);
     }
+
+    // Desktop readback and native pointer input need the actual bottom edge
+    // above the taskbar, even when the frame barely fits on a scaled monitor.
+    private async Task<Point?> ExposeBottomEdgeAsync()
+    {
+        var size = Window.ClientSize;
+        var area = ScreenHelper.GetWorkAreaForPoint(Window.ClientToScreen(new(size.Width / 2, size.Height / 2)));
+        var bottom = Window.ClientToScreen(new(0, size.Height)).Y;
+        if (area.IsEmpty || bottom <= area.Bottom) return null;
+        var position = Window.Position;
+        Window.MoveTo(position.X, position.Y - (bottom - area.Bottom) / Window.DpiScale);
+        await WaitForLoginFrameAsync();
+        return position;
+    }
 }

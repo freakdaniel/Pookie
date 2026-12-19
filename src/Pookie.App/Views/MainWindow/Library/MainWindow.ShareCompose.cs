@@ -173,7 +173,7 @@ internal sealed partial class MainWindow
         foreach (var child in previous.OfType<IDisposable>()) child.Dispose();
     }
 
-    private Image ShareAvatar() => new Image().Width(40).Height(40).StretchMode(Stretch.UniformToFill).Source(Icons.Source("user", MutedIcon));
+    private Image ShareAvatar() => Icons.Avatar(40).Source(Icons.Source("user", MutedIcon));
     private static Border ShareAvatarFrame(Image avatar) => new Border().Width(40).Height(40).CornerRadius(20)
         .Background(TrackButtons.TonalSurface).ClipToBounds().Child(avatar).CenterVertical();
 

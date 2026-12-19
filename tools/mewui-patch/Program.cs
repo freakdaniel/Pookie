@@ -18,6 +18,16 @@ else if (assembly.Name.Version != new Version(0,23,0,0) || information?.Contains
     throw new InvalidOperationException("Review Pookie's MewUI extensions for this dependency version.");
 if (assembly.Name.Name == "Aprillz.MewUI.Platform.X11")
     X11FramePacingPatch.Apply(assembly.MainModule);
+else if (assembly.Name.Name == "Aprillz.MewUI.Platform.Win32")
+    ScheduleWindowsFrames(assembly.MainModule);
+else if (assembly.Name.Name == "Aprillz.MewUI.Backend.Direct2D")
+{
+    AddPreferredAdapter(assembly.MainModule);
+    AllowRetainedShaderInputs(assembly.MainModule);
+    ReuseClipLayers(assembly.MainModule);
+    RegisterExplicitFontFiles(assembly.MainModule);
+    PreserveNestedTextMode(assembly.MainModule);
+}
 else if (assembly.Name.Name == "Aprillz.MewUI")
 {
     var module = assembly.MainModule;
@@ -50,6 +60,12 @@ else if (assembly.Name.Name == "Aprillz.MewUI")
     visual.Fields.Add(captureDepth);
     var render = visual.Methods.Single(m => m.Name == "Render");
     AddPopupCompositorHooks(module, visual);
+    BorrowTextRuns(module, visual);
+    AllowViewportWidth(module);
+    AllowRowEstimates(module);
+    GridIterationPatch.Apply(module);
+    BoundOpacityLayers(module, visual);
+    StabilizeRelativeOrigins(module, visual);
     AddWindowFrameHooks(module);
     AddFrameSurfaceHeadroom(module);
     KeepRepaintShortcut(module);
@@ -121,6 +137,297 @@ if (File.Exists(output) && File.ReadAllBytes(output).AsSpan().SequenceEqual(File
 else File.Move(temporary, output, overwrite: true);
 Console.WriteLine($"Applied Pookie extension to {assembly.Name.Name}.");
 
+static void ScheduleWindowsFrames(ModuleDefinition module)
+{
+    var host = module.GetType("Aprillz.MewUI.Platform.Win32.Win32PlatformHost");
+    var pump = host.Methods.Single(m => m.Name == "PumpLoop");
+    var budget = pump.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "WaitForFrameBudget" });
+    var divide = pump.Body.Instructions.Single(i => i.OpCode == OpCodes.Div);
+    if (divide.Next.Operand is not VariableDefinition ticks || divide.Previous.Previous.Operand is not VariableDefinition fps ||
+        ticks.VariableType.Name != "Int64" || fps.VariableType.Name != "Int32" ||
+        budget.Previous.Previous.Previous.Previous.OpCode != OpCodes.Ldloc_3 ||
+        pump.Body.Variables[3].VariableType.Name != "Int64")
+        throw new InvalidOperationException("Review Win32 pump frame deadline.");
+    var signature = (GenericInstanceType)module.ImportReference(typeof(Func<long, int, long>));
+    signature.ElementType.Scope = module.TypeSystem.CoreLibrary;
+    var schedule = new FieldDefinition("PookieSchedule", FieldAttributes.Public | FieldAttributes.Static, signature);
+    host.Fields.Add(schedule);
+    var invoke = module.ImportReference(typeof(Func<long, int, long>).GetMethod("Invoke")!);
+    invoke.DeclaringType = signature;
+    var resume = divide.Next.Next;
+    var il = pump.Body.GetILProcessor();
+    foreach (var instruction in new[]
+    {
+        il.Create(OpCodes.Ldsfld, schedule), il.Create(OpCodes.Brfalse_S, resume),
+        il.Create(OpCodes.Ldsfld, schedule), il.Create(OpCodes.Ldloc_3), il.Create(OpCodes.Ldloc_S, fps),
+        il.Create(OpCodes.Callvirt, invoke), il.Create(OpCodes.Stloc_S, ticks)
+    }) il.InsertBefore(resume, instruction);
+}
+
+static void AllowRowEstimates(ModuleDefinition module)
+{
+    // A tall first row should not cause dozens of music players to be
+    // created before its height is known. Keep MewUI's normal overscan,
+    // viewport preference and measured heights. Apply only at creation.
+    var items = module.GetType("Aprillz.MewUI.Controls.ItemsControl");
+    var variable = module.GetType("Aprillz.MewUI.Controls.VariableHeightItemsPresenter");
+    var hint = new FieldDefinition("PookieEstimatedRowHeight", FieldAttributes.Public, module.TypeSystem.Double);
+    var initial = new FieldDefinition("_pookieInitialEstimate", FieldAttributes.Assembly, module.TypeSystem.Double);
+    items.Fields.Add(hint);
+    variable.Fields.Add(initial);
+
+    var init = items.Methods.Single(m => m.Name == "InitializePresenter");
+    var il = init.Body.GetILProcessor();
+    var start = init.Body.Instructions.First();
+    var target = new VariableDefinition(variable);
+    init.Body.Variables.Add(target);
+    foreach (var instruction in new[]
+    {
+        il.Create(OpCodes.Ldarg_1), il.Create(OpCodes.Isinst, variable), il.Create(OpCodes.Stloc, target),
+        il.Create(OpCodes.Ldloc, target), il.Create(OpCodes.Brfalse_S, start),
+        il.Create(OpCodes.Ldloc, target), il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldfld, hint),
+        il.Create(OpCodes.Stfld, initial)
+    }) il.InsertBefore(start, instruction);
+
+    var estimate = variable.Methods.Single(m => m.Name == "GetRunningEstimateOrDefault");
+    var fallback = estimate.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "get_EstimatedItemHeight" });
+    if (fallback.Previous.OpCode != OpCodes.Ldarg_0 || fallback.Next.OpCode != OpCodes.Br_S)
+        throw new InvalidOperationException("Review the initial variable height estimate.");
+    il = estimate.Body.GetILProcessor();
+    foreach (var instruction in new[]
+    {
+        il.Create(OpCodes.Dup), il.Create(OpCodes.Ldfld, initial), il.Create(OpCodes.Ldc_R8, 0d),
+        il.Create(OpCodes.Ble_Un_S, fallback), il.Create(OpCodes.Ldfld, initial), il.Create(OpCodes.Br_S, fallback.Next)
+    }) il.InsertBefore(fallback, instruction);
+}
+
+static void AllowViewportWidth(ModuleDefinition module)
+{
+    // Fixed-height presenters measure every item label to obtain a natural
+    // horizontal extent. Pookie's vertical, templated lists use a finite
+    // viewport for the row width and never scroll horizontally.
+    var items = module.GetType("Aprillz.MewUI.Controls.ItemsControl");
+    var measure = items.Methods.Single(m => m.Name == "MeasureItems");
+    var fills = measure.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "get_FillsAvailableWidth" });
+    if (fills.Previous.Operand is not FieldDefinition { Name: "_presenter" } ||
+        fills.Next.OpCode != OpCodes.Br_S || fills.Next.Next.OpCode != OpCodes.Ldc_I4_0)
+        throw new InvalidOperationException("Review ItemsControl's finite width branch.");
+    var viewport = new FieldDefinition("PookieUseViewportWidth", FieldAttributes.Public, module.TypeSystem.Boolean);
+    items.Fields.Add(viewport);
+    var il = measure.Body.GetILProcessor();
+    var next = fills.Next;
+    il.InsertBefore(next, il.Create(OpCodes.Ldarg_0));
+    il.InsertBefore(next, il.Create(OpCodes.Ldfld, viewport));
+    il.InsertBefore(next, il.Create(OpCodes.Or));
+}
+
+static void StabilizeRelativeOrigins(ModuleDefinition module, TypeDefinition visual)
+{
+    // At 125% DPI (y + dy) - (parentY + dy) can differ from y - parentY
+    // by a few ULPs. Point.Equals is exact. Only normalize the two relative
+    // offsets used as invalidation keys, never the arranged/painted bounds.
+    var capture = module.GetType("Aprillz.MewUI.Rendering.Retained.SceneCapture");
+    var round = module.ImportReference(typeof(Math).GetMethod(nameof(Math.Round), [typeof(double), typeof(int)])!);
+    foreach (var key in new[] { visual.Methods.Single(m => m.Name == "StoreOriginInParent"),
+        capture.Methods.Single(m => m.Name == "Relative") })
+    {
+        var offsets = key.Body.Instructions.Where(i => i.OpCode == OpCodes.Sub).ToArray();
+        if (offsets.Length != 2 || offsets.Any(i => i.Previous.Operand is not MethodReference { Name: "get_Y" or "get_X" }))
+            throw new InvalidOperationException("Review layout origin comparison.");
+        var il = key.Body.GetILProcessor();
+        foreach (var sub in offsets)
+        {
+            var precision = il.Create(OpCodes.Ldc_I4_8);
+            il.InsertAfter(sub, precision);
+            il.InsertAfter(precision, il.Create(OpCodes.Call, round));
+        }
+    }
+    // The same rounding error at the bottom of a scrolled rectangle
+    // turns a 240-pixel cache into a 241-pixel cache on alternate frames.
+    // Quantize only the physical coordinates before sizing and blitting.
+    foreach (var name in new[] { "EnsureCache", "RenderCached" })
+    {
+        var method = visual.Methods.Single(m => m.Name == name);
+        var snap = method.Body.Instructions.Where(i =>
+            i.Operand is MethodReference { Name: "Floor" or "Ceiling", DeclaringType.FullName: "System.Math" }).ToArray();
+        if (snap.Length != (name == "EnsureCache" ? 4 : 2) || snap.Any(i => i.Previous.OpCode != OpCodes.Mul))
+            throw new InvalidOperationException("Review bitmap cache pixel snapping.");
+        var il = method.Body.GetILProcessor();
+        foreach (var call in snap)
+        {
+            il.InsertBefore(call, il.Create(OpCodes.Ldc_I4_8));
+            il.InsertBefore(call, il.Create(OpCodes.Call, round));
+        }
+    }
+}
+
+static void PreserveNestedTextMode(ModuleDefinition module)
+{
+    // A cached artwork or glass pass borrows its parent's device context.
+    // Switching to an alpha bitmap selects grayscale. Restore the actual
+    // parent mode, including any enclosing opacity layer, with the target.
+    var type = module.GetType("Aprillz.MewUI.Rendering.Direct2D.Direct2DGraphicsContext");
+    var target = type.Fields.Single(f => f.Name == "_renderTarget");
+    var native = module.GetType("Aprillz.MewUI.Native.Direct2D.D2D1VTable");
+    var get = native.Methods.Single(m => m.Name == "GetTextAntialiasMode");
+    var set = native.Methods.Single(m => m.Name == "SetTextAntialiasMode");
+    var saved = new FieldDefinition("_pookiePreviousTextMode", FieldAttributes.Private, get.ReturnType);
+    type.Fields.Add(saved);
+    var begin = type.Methods.Single(m => m.Name == "BeginGpuPixelSurfaceFrame");
+    var end = type.Methods.Single(m => m.Name == "OnEndFrame");
+    var before = begin.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "GetTarget" });
+    var after = end.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "SetTarget" });
+    if (before.Previous.Operand is not FieldReference { Name: "_previousDeviceTarget" } ||
+        after.Previous.Operand is not FieldReference { Name: "_previousDeviceTarget" })
+        throw new InvalidOperationException("Review nested Direct2D state restoration.");
+    var il = begin.Body.GetILProcessor();
+    var next = before.Next;
+    foreach (var instruction in new[]
+    {
+        il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldfld, target),
+        il.Create(OpCodes.Call, get), il.Create(OpCodes.Stfld, saved)
+    }) il.InsertBefore(next, instruction);
+
+    il = end.Body.GetILProcessor();
+    next = after.Next;
+    foreach (var instruction in new[]
+    {
+        il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldfld, target),
+        il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldfld, saved), il.Create(OpCodes.Call, set)
+    }) il.InsertBefore(next, instruction);
+}
+
+static void RegisterExplicitFontFiles(ModuleDefinition module)
+{
+    // Pookie registers the bundled faces explicitly. DirectWrite already
+    // loops over every registered file. Re-enumerating the temp directory
+    // on every DPI/size miss stalls the UI and can find unrelated files.
+    // Keep family discovery for fonts requested by a file path.
+    var factory = module.GetType("Aprillz.MewUI.Rendering.DirectWrite.DirectWriteFontFactory");
+    var resolve = factory.Methods.Single(m => m.Name == "ResolveWithCollection");
+    var registered = resolve.Body.Instructions.Single(i =>
+        i.Operand is MethodReference { Name: "EnsurePrivateFontFamily" } &&
+        i.Previous.OpCode == OpCodes.Ldelem_Ref && i.Next.OpCode == OpCodes.Pop);
+    registered.Operand = module.GetType("Aprillz.MewUI.Native.Win32Fonts").Methods
+        .Single(m => m.Name == "EnsurePrivateFont" && m.Parameters.Count == 1);
+}
+
+static void ReuseClipLayers(ModuleDefinition module)
+{
+    // ID2D1DeviceContext::PushLayer accepts a null layer and pools the
+    // resources with the device's effects. The legacy render-target overload
+    // still requires an explicit layer. Keep its failure path intact.
+    var type = module.GetType("Aprillz.MewUI.Rendering.Direct2D.Direct2DGraphicsContext");
+    var device = type.Fields.Single(f => f.Name == "_deviceContext");
+    foreach (var name in new[] { "SetClipRoundedRectCore", "SetClipPathCore" })
+    {
+        var method = type.Methods.Single(m => m.Name == name);
+        var call = method.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "CreateLayer" });
+        var target = call.Previous.Previous;
+        var test = call.Next.Next.Next.Next;
+        if (!method.Body.InitLocals || call.Previous.Operand is not VariableDefinition ||
+            target.Operand is not FieldReference { Name: "_renderTarget" } ||
+            target.Previous.OpCode != OpCodes.Ldarg_0 || test.OpCode != OpCodes.Brtrue_S ||
+            test.Operand is not Instruction success || success.Previous.OpCode != OpCodes.Ret)
+            throw new InvalidOperationException("Review Direct2D clip layer allocation.");
+        var il = method.Body.GetILProcessor();
+        il.InsertBefore(target, il.Create(OpCodes.Ldfld, device));
+        il.InsertBefore(target, il.Create(OpCodes.Brtrue_S, success));
+        il.InsertBefore(target, il.Create(OpCodes.Ldarg_0));
+    }
+}
+
+// A context that also implements IImageFilterExecutor can supply an input
+// retained from the previous pass. All other shader calls keep this backend's
+// executor, including fallback and scratch-surface ownership.
+static void AllowRetainedShaderInputs(ModuleDefinition module)
+{
+    var type = module.GetType("Aprillz.MewUI.Rendering.Direct2D.Direct2DImageFilterExecutor");
+    var shader = type.Methods.Single(method => method.Name == "TryGpuShader");
+    var call = shader.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "ExecuteInputs" });
+    var context = call.Previous;
+    var backend = context.Previous;
+    var executor = ((MethodReference)call.Operand).Parameters[0].ParameterType;
+    if (context.OpCode != OpCodes.Ldarg_2 || backend.OpCode != OpCodes.Ldarg_0 ||
+        executor.Name != "IImageFilterExecutor")
+        throw new InvalidOperationException("Review Direct2D shader input execution.");
+    var il = shader.Body.GetILProcessor();
+    il.InsertBefore(backend, Instruction.Create(OpCodes.Ldarg_2));
+    il.InsertBefore(backend, Instruction.Create(OpCodes.Isinst, executor));
+    il.InsertBefore(backend, Instruction.Create(OpCodes.Dup));
+    il.InsertBefore(backend, Instruction.Create(OpCodes.Brtrue, context));
+    il.InsertBefore(backend, Instruction.Create(OpCodes.Pop));
+}
+
+// Only the hardware attempt gets an optional DXGI adapter. Keep the factory's
+// original flags, device lifecycle, default hardware retry and WARP fallback.
+static void AddPreferredAdapter(ModuleDefinition module)
+{
+    var factory = module.GetType("Aprillz.MewUI.Rendering.Direct2D.Direct2DGraphicsFactory");
+    var create = factory.Methods.Single(m => m.Name == "TryCreateInternalD3D11Device");
+    var calls = create.Body.Instructions.Where(i => i.OpCode == OpCodes.Call &&
+        i.Operand is MethodReference { Name: "D3D11CreateDevice" }).ToArray();
+    if (calls.Length != 2 || calls[0].Operand is not MethodReference native || native.Parameters.Count != 10)
+        throw new InvalidOperationException("Review Direct2D device creation.");
+    var field = new FieldDefinition("PookiePreferredAdapter", FieldAttributes.Public | FieldAttributes.Static,
+        module.TypeSystem.IntPtr);
+    factory.Fields.Add(field);
+    var wrapper = new MethodDefinition("CreatePreferredDevice", MethodAttributes.Private | MethodAttributes.Static,
+        native.ReturnType);
+    foreach (var parameter in native.Parameters) wrapper.Parameters.Add(new ParameterDefinition(parameter.ParameterType));
+    factory.Methods.Add(wrapper);
+    var il = wrapper.Body.GetILProcessor();
+    var fallback = Instruction.Create(OpCodes.Ldarg_0);
+    var done = Instruction.Create(OpCodes.Ret);
+    il.Emit(OpCodes.Ldsfld, field);
+    il.Emit(OpCodes.Brfalse, fallback);
+    il.Emit(OpCodes.Ldsfld, field);
+    il.Emit(OpCodes.Ldc_I4_0); // D3D_DRIVER_TYPE_UNKNOWN for an explicit adapter
+    foreach (var parameter in wrapper.Parameters.Skip(2)) il.Emit(OpCodes.Ldarg, parameter);
+    il.Emit(OpCodes.Call, native);
+    il.Emit(OpCodes.Dup);
+    il.Emit(OpCodes.Ldc_I4_0);
+    il.Emit(OpCodes.Bge, done);
+    il.Emit(OpCodes.Pop);
+    il.Append(fallback);
+    foreach (var parameter in wrapper.Parameters.Skip(1)) il.Emit(OpCodes.Ldarg, parameter);
+    il.Emit(OpCodes.Call, native);
+    il.Append(done);
+    calls[0].Operand = wrapper;
+
+    // The Win32 pump already paces active animations to the monitor. Let the
+    // compositor display the latest completed frame without a second vblank
+    // wait on the UI thread, keeping the normal idle and dirty-frame scheduling.
+    var present = factory.Methods.Single(m => m.Name == "PresentCachedWindowTarget");
+    var swap = present.Body.Instructions.Single(i => i.OpCode == OpCodes.Call &&
+        i.Operand is MethodReference { Name: "Present", DeclaringType.Name: "Dxgi" });
+    if (swap.Previous.OpCode != OpCodes.Ldc_I4_0)
+        throw new InvalidOperationException("Review DXGI Present flags.");
+    var immediate = new FieldDefinition("PookieCompositorPacing", FieldAttributes.Public | FieldAttributes.Static,
+        module.TypeSystem.Boolean);
+    factory.Fields.Add(immediate);
+    il = present.Body.GetILProcessor();
+    var flags = swap.Previous;
+    il.InsertBefore(flags, Instruction.Create(OpCodes.Ldsfld, immediate));
+    il.InsertBefore(flags, Instruction.Create(OpCodes.Brfalse, flags));
+    il.InsertBefore(flags, Instruction.Create(OpCodes.Pop));
+    il.InsertBefore(flags, Instruction.Create(OpCodes.Ldc_I4_0));
+    // Pace only an actual window swap. This runs before the factory lock,
+    // after drawing and the retained-frame blit have both been submitted.
+    var action = (GenericInstanceType)module.ImportReference(typeof(Action<nint>));
+    action.ElementType.Scope = module.TypeSystem.CoreLibrary;
+    var submit = new FieldDefinition("PookieBeforePresent", FieldAttributes.Public | FieldAttributes.Static, action);
+    factory.Fields.Add(submit);
+    var invoke = module.ImportReference(typeof(Action<nint>).GetMethod("Invoke")!);
+    invoke.DeclaringType = action;
+    var start = present.Body.Instructions[0];
+    foreach (var instruction in new[]
+    {
+        il.Create(OpCodes.Ldsfld, submit), il.Create(OpCodes.Brfalse_S, start),
+        il.Create(OpCodes.Ldsfld, submit), il.Create(OpCodes.Ldarg_1), il.Create(OpCodes.Callvirt, invoke)
+    }) il.InsertBefore(start, instruction);
+}
+
 // Pookie exposes repaint highlighting as a remappable command even in AOT.
 // Retain only the outline/tint renderer, without the reflection-based DevTools.
 static void KeepRepaintShortcut(ModuleDefinition module)
@@ -134,6 +441,91 @@ static void KeepRepaintShortcut(ModuleDefinition module)
         gate.OpCode = OpCodes.Ldc_I4_1;
         gate.Operand = null;
     }
+}
+
+static void BorrowTextRuns(ModuleDefinition module, TypeDefinition visual)
+{
+    // A one-shot page cache normally realizes every DirectWrite layout a
+    // second time. After a non-transient local miss, try the window's cache
+    // with the exact same key. Return a hit for this synchronous draw only.
+    // The window remains the sole owner. Never copy or dispose its lease.
+    var text = module.GetType("Aprillz.MewUI.Text.ManagedTextRenderContext");
+    var get = text.Methods.Single(m => m.Name == "GetOrCreateRun");
+    var context = text.Fields.Single(f => f.Name == "_context");
+    var runs = text.Fields.Single(f => f.Name == "_runs");
+    var lookup = get.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "TryGetValue" });
+    if (lookup.Next.OpCode != OpCodes.Brfalse_S || lookup.Next.Operand is not Instruction miss ||
+        lookup.Previous.Operand is not VariableDefinition { Index: 1 } cached ||
+        lookup.Previous.Previous.OpCode != OpCodes.Ldloc_0 || lookup.Next.Next.OpCode != OpCodes.Ldloc_1 ||
+        lookup.Next.Next.Next.OpCode != OpCodes.Ret || lookup.Next.Next.Next.Next != miss)
+        throw new InvalidOperationException("Review text realization lifetime.");
+    var signature = new GenericInstanceType(module.ImportReference(typeof(Func<,>)));
+    signature.GenericArguments.Add(context.FieldType);
+    signature.GenericArguments.Add(module.GetType("Aprillz.MewUI.Text.ITextRenderContext"));
+    var source = new FieldDefinition("PookieTextSource", FieldAttributes.Public | FieldAttributes.Static, signature);
+    visual.Fields.Add(source);
+    var invoke = module.ImportReference(typeof(Func<,>).GetMethod("Invoke")!);
+    invoke.DeclaringType = signature;
+    var peer = new VariableDefinition(text);
+    get.Body.Variables.Add(peer);
+    var il = get.Body.GetILProcessor();
+    var start = il.Create(OpCodes.Ldsfld, source);
+    lookup.Next.Operand = start;
+    foreach (var instruction in new[]
+    {
+        start, il.Create(OpCodes.Brfalse_S, miss),
+        il.Create(OpCodes.Ldsfld, source), il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldfld, context),
+        il.Create(OpCodes.Callvirt, invoke), il.Create(OpCodes.Isinst, text), il.Create(OpCodes.Stloc_S, peer),
+        il.Create(OpCodes.Ldloc_S, peer), il.Create(OpCodes.Brfalse_S, miss),
+        il.Create(OpCodes.Ldloc_S, peer), il.Create(OpCodes.Ldfld, runs),
+        il.Create(OpCodes.Ldloc_0), il.Create(OpCodes.Ldloca_S, cached),
+        il.Create(OpCodes.Callvirt, (MethodReference)lookup.Operand), il.Create(OpCodes.Brfalse_S, miss),
+        il.Create(OpCodes.Ldloc_1), il.Create(OpCodes.Ret)
+    }) il.InsertBefore(miss, instruction);
+}
+
+static void BoundOpacityLayers(ModuleDefinition module, TypeDefinition visual)
+{
+    // OpacityGroup already computes the complete ink extent for software
+    // compositing. Forward it to the native group path as well. Never apply
+    // this to the fallback for an empty extent or a readable offscreen pass.
+    var group = module.GetType("Aprillz.MewUI.Rendering.OpacityGroup");
+    var begin = group.Methods.Single(m => m.Name == "Begin");
+    var end = group.Methods.Single(m => m.Name == "End");
+    var open = begin.Body.Instructions.First(i => i.Operand is MethodReference { Name: "BeginOpacity" });
+    var close = end.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "EndOpacity" });
+    var graphics = begin.Parameters[0].ParameterType.Resolve();
+    if (begin.Body.Variables[0].VariableType != group || begin.Parameters[3].ParameterType.Name != "Rect" ||
+        open.Next.OpCode != OpCodes.Ldloc_0 || close.Next.OpCode != OpCodes.Ret ||
+        close.Previous.Operand is not FieldDefinition { Name: "_outer" } outer)
+        throw new InvalidOperationException("Review native group opacity.");
+    var signature = new GenericInstanceType(module.ImportReference(typeof(Func<,,>)));
+    signature.GenericArguments.Add(graphics);
+    signature.GenericArguments.Add(begin.Parameters[3].ParameterType);
+    signature.GenericArguments.Add(module.TypeSystem.Boolean);
+    var clip = new FieldDefinition("PookieClipOpacity", FieldAttributes.Public | FieldAttributes.Static, signature);
+    visual.Fields.Add(clip);
+    var invoke = module.ImportReference(typeof(Func<,,>).GetMethod("Invoke")!);
+    invoke.DeclaringType = signature;
+    var clipped = new FieldDefinition("_pookieClipped", FieldAttributes.Private, module.TypeSystem.Boolean);
+    group.Fields.Add(clipped);
+    var il = begin.Body.GetILProcessor();
+    foreach (var instruction in new[]
+    {
+        il.Create(OpCodes.Ldsfld, clip), il.Create(OpCodes.Brfalse_S, open),
+        il.Create(OpCodes.Ldloca_S, begin.Body.Variables[0]),
+        il.Create(OpCodes.Ldsfld, clip), il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldarg_3),
+        il.Create(OpCodes.Callvirt, invoke), il.Create(OpCodes.Stfld, clipped)
+    }) il.InsertBefore(open, instruction);
+
+    il = end.Body.GetILProcessor();
+    var done = close.Next;
+    foreach (var instruction in new[]
+    {
+        il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldfld, clipped), il.Create(OpCodes.Brfalse_S, done),
+        il.Create(OpCodes.Ldarg_0), il.Create(OpCodes.Ldfld, outer),
+        il.Create(OpCodes.Callvirt, graphics.Methods.Single(m => m.Name == "Restore"))
+    }) il.InsertBefore(done, instruction);
 }
 
 static void AddPopupCompositorHooks(ModuleDefinition module, TypeDefinition visual)
@@ -188,13 +580,22 @@ static void AddPopupCompositorHooks(ModuleDefinition module, TypeDefinition visu
     addType.GenericArguments.Add(addDirty.Parameters[0].ParameterType);
     var addConstructor = module.ImportReference(typeof(Action<>).GetConstructors().Single());
     addConstructor.DeclaringType = addType;
-    var dirtyType = new GenericInstanceType(module.ImportReference(typeof(Action<,,>)));
+    // The coalesced rectangles only describe where to repaint. Keep the
+    // original areas and their drawing owners so the app can distinguish a
+    // popup's own animation from changes underneath it, as RenderScene does.
+    var originals = scene.Fields.Single(field => field.Name == "_addedDirtyAreas");
+    var owners = scene.Fields.Single(field => field.Name == "_addedDirtyOwners");
+    originals.IsAssembly = owners.IsAssembly = true;
+    var dirtyType = new GenericInstanceType(module.ImportReference(typeof(Action<,,,,,>)));
     dirtyType.GenericArguments.Add(window);
     dirtyType.GenericArguments.Add(areas.ReturnType);
     dirtyType.GenericArguments.Add(addType);
+    dirtyType.GenericArguments.Add(originals.FieldType);
+    dirtyType.GenericArguments.Add(owners.FieldType);
+    dirtyType.GenericArguments.Add(module.TypeSystem.Boolean);
     var expand = new FieldDefinition("PookiePopupDamage", FieldAttributes.Public | FieldAttributes.Static, dirtyType);
     window.Fields.Add(expand);
-    var dirtyInvoke = module.ImportReference(typeof(Action<,,>).GetMethod("Invoke")!);
+    var dirtyInvoke = module.ImportReference(typeof(Action<,,,,,>).GetMethod("Invoke")!);
     dirtyInvoke.DeclaringType = dirtyType;
     var update = window.Methods.Single(method => method.Name == "UpdateRetainedScene");
     var dirtyCheck = update.Body.Instructions.First(instruction => instruction.Operand is MethodReference { Name: "get_IsFullyDirty" });
@@ -213,6 +614,12 @@ static void AddPopupCompositorHooks(ModuleDefinition module, TypeDefinition visu
         Instruction.Create(OpCodes.Callvirt, dirtyRegion), Instruction.Create(OpCodes.Callvirt, areas),
         Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, sceneField),
         Instruction.Create(OpCodes.Ldftn, bridge), Instruction.Create(OpCodes.Newobj, addConstructor),
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, sceneField),
+        Instruction.Create(OpCodes.Ldfld, originals),
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, sceneField),
+        Instruction.Create(OpCodes.Ldfld, owners),
+        Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, sceneField),
+        Instruction.Create(OpCodes.Callvirt, (MethodReference)dirtyCheck.Operand),
         Instruction.Create(OpCodes.Callvirt, dirtyInvoke)
     }) il.InsertBefore(entry, instruction);
 }

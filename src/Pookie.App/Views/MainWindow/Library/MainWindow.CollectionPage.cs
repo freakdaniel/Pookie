@@ -50,9 +50,10 @@ internal sealed partial class MainWindow
     private ItemsControl CollectionTrackView => collectionMode.Value switch { TrackViewMode.Waveform => collectionTrackWaves, TrackViewMode.List => collectionTrackList, _ => collectionTrackCards };
     private ScrollViewer? CollectionScroll => (playlistCollectionVisible.Value ? CollectionTrackView : collectionGrid).FindVisualChild<ScrollViewer>() as ScrollViewer;
     private bool LibraryHoverViewsVisible => workspace.IsVisible && (OperatingSystem.IsLinux() && page.Value is Page.UserProfile or Page.Home ||
-        page.Value == Page.LibraryTracks && likesMode.Value != TrackViewMode.Waveform ||
+        page.Value == Page.LibraryTracks && (likesMode.Value != TrackViewMode.Waveform || OperatingSystem.IsWindows()) ||
         page.Value == Page.LibraryCollection && playlistCollectionVisible.Value &&
-        (collectionMode.Value == TrackViewMode.List || OperatingSystem.IsLinux()));
+        (collectionMode.Value == TrackViewMode.List || OperatingSystem.IsLinux() ||
+            OperatingSystem.IsWindows() && collectionMode.Value == TrackViewMode.Waveform));
     private bool TrackPreviewCanMove => OperatingSystem.IsLinux() && workspace.IsVisible && page.Value == Page.Track;
     private bool PlaybackScrollVisible => OperatingSystem.IsLinux() && workspace.IsVisible &&
         !TrackDialogVisible && !expandedHost.IsVisible && (audioPreparing || audioReady && !paused);
@@ -99,6 +100,7 @@ internal sealed partial class MainWindow
         libraryHoverTimer?.Stop();
         libraryHoverSuspended = false;
         RefreshLibraryPointerRows();
+        if (OperatingSystem.IsWindows() && likedRows.Count != 0) ScheduleCardGlass();
         ApplyPendingPlayerPalette();
         if (queuePresentationPending) RefreshQueue();
     }
@@ -121,9 +123,9 @@ internal sealed partial class MainWindow
             });
             foreach (var (tile, _) in collectionTrackTiles.Values)
                 if (tile.Root.IsMouseOver) tile.RefreshHover();
-            foreach (var row in likedRows.Values)
-                if (row.PauseHoverOnScroll) RefreshWaveRowMotion(row);
         }
+        foreach (var row in likedRows.Values)
+            if (row.PauseHoverOnScroll) RefreshWaveRowMotion(row);
     }
 
     private FrameworkElement PlaylistCollectionPage()
@@ -243,7 +245,7 @@ internal sealed partial class MainWindow
 
     private ItemsControl CreateCollectionTrackList()
     {
-        var result = new ItemsControl().Items(Array.Empty<CollectionTrackEntry>(), entry => entry.Track.Title)
+        var result = ViewportList().Items(Array.Empty<CollectionTrackEntry>(), entry => entry.Track.Title)
             .ItemsLayout(new RowsLayout { ItemHeight = CollectionTrackHeight }).Background(Color.Transparent).BorderThickness(0).Padding(0)
             .ItemPadding(new Thickness(0));
         result.ItemTemplate = new DelegateTemplate<CollectionTrackEntry>(context =>

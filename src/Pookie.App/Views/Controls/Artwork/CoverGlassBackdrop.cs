@@ -238,7 +238,7 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
     }
 
     internal void Draw(IGraphicsContext context, Rect region, CornerRadius corners, PathGeometry? shape = null,
-        LiquidGlassLens? lens = null, double minimumScale = 1, Action? invalidate = null)
+        LiquidGlassLens? lens = null, double minimumScale = 1, Action? invalidate = null, Point origin = default)
     {
         if (liveBackground)
         {
@@ -247,6 +247,8 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
         }
         var redrawLens = deferRefraction ? invalidate : null;
         var bounds = BackgroundBounds;
+        if (origin != Point.Zero)
+            bounds = new Rect(bounds.X - origin.X, bounds.Y - origin.Y, bounds.Width, bounds.Height);
         // A reused buffer still contains the outgoing track until its new
         // capture is published. Never sample those pixels for another row.
         if (invalidRetainedArtwork) return;

@@ -23,12 +23,17 @@ internal sealed class ShareDestinationsRow : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var count = Children.Count;
-        var step = count > 1 ? Math.Max(0, finalSize.Width - ButtonSize) / (count - 1) : 0;
+        var scale = GetDpi() / 96d;
+        var button = Math.Round(ButtonSize * scale);
+        var step = count > 1 ? Math.Max(0, Math.Round(finalSize.Width * scale) - button) / (count - 1) : 0;
         for (var index = 0; index < count; index++)
         {
             var child = Children[index];
-            child.Arrange(new(Bounds.X + ButtonSize / 2 + step * index - child.DesiredSize.Width / 2,
-                Bounds.Y, child.DesiredSize.Width, child.DesiredSize.Height));
+            // Snap the button first. Give an odd-width caption equal whole
+            // pixel outsets so it cannot shift the button by a second pixel.
+            var outset = Math.Max(0, Math.Ceiling((child.DesiredSize.Width * scale - button) / 2));
+            child.Arrange(new(Bounds.X + (Math.Round(step * index) - outset) / scale,
+                Bounds.Y, (button + 2 * outset) / scale, child.DesiredSize.Height));
         }
         return finalSize;
     }

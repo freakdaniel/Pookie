@@ -329,7 +329,7 @@ internal sealed partial class MainWindow
         Color Read(Point location)
         {
             using var scope = Window.GraphicsFactory.AcquireBackgroundRenderScope();
-            using var surface = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.CpuPixels(4, 4, 1));
+            using var surface = CreateGlassProbeSurface();
             using var context = Window.GraphicsFactory.CreateContext(surface);
             context.BeginFrame(surface); context.Clear(Color.Transparent); context.Translate(2 - location.X, 2 - location.Y);
             popup.Render(context); context.EndFrame();

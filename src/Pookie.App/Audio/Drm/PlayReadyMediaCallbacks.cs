@@ -13,12 +13,40 @@ namespace Pookie.Audio;
 
 // Protected source and protection manager follow Microsoft's MediaEngineEMEUWPSample.
 [GeneratedComClass]
-internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm) : IProtectedMediaSource, ITrustedMediaInput, IAgileObject, IDisposable
+internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm) : IProtectedMediaSource, ITrustedMediaInput, IAgileObject, ICustomQueryInterface, IDisposable
 {
     private readonly object gate = new();
     private readonly Dictionary<(uint Stream, Guid Interface), ComReference> authorities = new();
     private ComReference? trustedInput;
     private bool closed;
+
+    // Media Foundation marshals this source across apartments. IAgileObject
+    // alone does not satisfy its explicit request for IMarshal on Windows 10.
+    private static readonly Guid MarshalId = new("00000003-0000-0000-c000-000000000046");
+    private ComReference? marshaler;
+
+    [LibraryImport("ole32.dll")]
+    private static partial int CoCreateFreeThreadedMarshaler(nint outer, out nint inner);
+
+    CustomQueryInterfaceResult ICustomQueryInterface.GetInterface(ref Guid iid, out nint result)
+    {
+        result = 0;
+        if (iid != MarshalId) return CustomQueryInterfaceResult.NotHandled;
+        lock (gate)
+        {
+            if (closed) return CustomQueryInterfaceResult.Failed;
+            if (marshaler == null)
+            {
+                using var sourceInterface = Export<IProtectedMediaSource>(this);
+                using var outer = Query(sourceInterface.Value, Unknown, "IUnknown (protected source)");
+                if (CoCreateFreeThreadedMarshaler(outer.Value, out var inner) < 0)
+                    return CustomQueryInterfaceResult.Failed;
+                marshaler = new(inner);
+            }
+            return Marshal.QueryInterface(marshaler.Value, in iid, out result) >= 0
+                ? CustomQueryInterfaceResult.Handled : CustomQueryInterfaceResult.Failed;
+        }
+    }
 
     public int GetEvent(uint flags, nint* value) =>
         ((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Slot(source, 3))(source, flags, value);
@@ -29,7 +57,25 @@ internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm)
         ((delegate* unmanaged[Stdcall]<nint, uint, Guid*, int, nint, int>)Slot(source, 6))(source, type, extendedType, status, value);
 
     public int GetCharacteristics(uint* value) => Call(source, 7, (nint)value);
-    public int CreatePresentationDescriptor(nint* descriptor) => Call(source, 8, (nint)descriptor);
+    internal bool ProbeProtectedStream { get; init; }
+    public int CreatePresentationDescriptor(nint* descriptor)
+    {
+        var result = Call(source, 8, (nint)descriptor);
+        if (result < 0 || !ProbeProtectedStream) return result;
+        // Request the protected topology even though the fixture is just silent PCM.
+        nint stream;
+        int selected;
+        result = ((delegate* unmanaged[Stdcall]<nint, uint, int*, nint*, int>)Slot(*descriptor, 34))(
+            *descriptor, 0, &selected, &stream);
+        if (result >= 0)
+        {
+            using var audio = new ComReference(stream);
+            var key = new Guid("00af2181-bdc2-423c-abca-f503593bc121"); // MF_SD_PROTECTED
+            result = ((delegate* unmanaged[Stdcall]<nint, Guid*, uint, int>)Slot(stream, 21))(stream, &key, 1);
+        }
+        if (result < 0) { Marshal.Release(*descriptor); *descriptor = 0; }
+        return result;
+    }
     public int Start(nint descriptor, Guid* format, nint position) =>
         ((delegate* unmanaged[Stdcall]<nint, nint, Guid*, nint, int>)Slot(source, 9))(source, descriptor, format, position);
 
@@ -79,6 +125,7 @@ internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm)
     public void Dispose()
     {
         var result = Shutdown();
+        lock (gate) marshaler?.Dispose();
         if (result < 0) AppLog.For("Pookie.Audio.PlayReady").Debug("IMFMediaSource.Shutdown (0x{HResult:X8})", result);
     }
 }

@@ -31,8 +31,8 @@ internal sealed class ChatReactionStrip : Panel
             var emoji = ChatEmojiArtwork.View("", 22);
             var fallback = new TextBlock().FontSize(20).Foreground(TrackButtons.OnSurface).Center().IsVisible(false);
             var artwork = new Grid().Width(22).Height(22).Children(emoji, fallback);
-            var first = new Image().Width(18).Height(18).StretchMode(Stretch.UniformToFill);
-            var second = new Image().Width(18).Height(18).StretchMode(Stretch.UniformToFill);
+            var first = Icons.Avatar(18);
+            var second = Icons.Avatar(18);
             var avatars = new Grid().Columns("14,18").Rows("18").Children(
                 new Border().Width(18).Height(18).CornerRadius(9).ClipToBounds().Child(first).Column(0),
                 new Border().Width(18).Height(18).CornerRadius(9).ClipToBounds().Child(second).Column(1));

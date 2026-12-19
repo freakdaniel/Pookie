@@ -17,12 +17,13 @@ internal sealed partial class MainWindow
 
     private ItemsControl CreateLikedList()
     {
-        var result = new ItemsControl().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
+        var result = ViewportList().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
             .ItemsLayout(new RowsLayout { ItemHeight = TrackRowLayout.Stride }).Background(Color.Transparent).BorderThickness(0).Padding(0)
             .ItemPadding(new Thickness(0, 0, 0, TrackRowLayout.Gap));
         result.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
         {
             var row = CreateLibraryTrackRow(recycleBuffers: true);
+            if (OperatingSystem.IsWindows()) ConfigureScrollingWaveRow(row);
             context.Register("row", row.Root);
             return CreateLikedItemMotion(row.Root, result, context);
         }, (_, track, _, context) =>

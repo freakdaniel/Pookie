@@ -89,6 +89,9 @@ internal sealed partial class MainWindow
                 .IsHitTestVisible(false).IsVisible(false).Child(
                     new Grid().Columns("*").Rows("*").Children(TrackArt,
                         new Border().Background(ArtworkBackdrop.TrackArtScrim).IsHitTestVisible(false)));
+            // Only the static artwork and scrim go through this rounded clip.
+            // Keep text, buttons and playback progress on the native window.
+            if (recycleBuffers && OperatingSystem.IsWindows()) trackArtFrame.CacheMode = new BitmapCache();
             TrackArtGlass = new(TrackArt, background: trackArtFrame, deferRefraction: recycleBuffers, retainBuffers: recycleBuffers);
             PlayButton = TrackButtons.Icon(new Grid().Columns("*").Rows("*").Children(play, pause),
                 () => { if (Track is { } track) select(track); }, TrackButtons.Glass, TrackRowLayout.ActionSize);

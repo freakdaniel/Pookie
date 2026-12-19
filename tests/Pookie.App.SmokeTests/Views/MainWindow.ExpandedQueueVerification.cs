@@ -204,7 +204,9 @@ internal sealed partial class MainWindow
         var entryId = playbackQueue.Current!.EntryId;
         var playing = expandedQueueRows.Values.SingleOrDefault(row => row.Track != null && row.EntryId == entryId);
         var center = expandedQueueScroll.Bounds.Center;
-        if (playing == null || Math.Abs(playing.HoverFill.Bounds.Center.Y - center.Y) * Window.DpiScale > 1 ||
+        // At 125% DPI one physical pixel is 0.8 DIP. Subtracting two
+        // positions can turn that into 1.0000000000000142 pixels.
+        if (playing == null || Math.Abs(playing.HoverFill.Bounds.Center.Y - center.Y) * Window.DpiScale > 1 + 1e-9 ||
             expandedQueueScroll.HitTest(center) is not { } hit || hit != playing.Root && !playing.Root.IsAncestorOf(hit))
             throw new InvalidOperationException($"Current queue entry {entryId} is off center: row={playing?.HoverFill.Bounds}, viewport={expandedQueueScroll.Bounds}, offset={expandedQueueScroll.VerticalOffset}.");
     }
@@ -274,11 +276,16 @@ internal sealed partial class MainWindow
         }
         // FrameRendered may describe the kept underlay before frequently
         // changing roots are drawn above it. Observe the completed native frame.
+        Point? originalPosition = null;
         WindowPresentation.FramePresented(Window) += Sample;
         try
         {
-            if (OperatingSystem.IsWindows() && !ProbeSetWindowPos(Window.Handle, -1, 0, 0, 0, 0, 0x53))
-                throw new InvalidOperationException("Could not expose the native palette probe window.");
+            if (OperatingSystem.IsWindows())
+            {
+                if (!ProbeSetWindowPos(Window.Handle, -1, 0, 0, 0, 0, 0x53))
+                    throw new InvalidOperationException("Could not expose the native palette probe window.");
+                originalPosition = await ExposeBottomEdgeAsync();
+            }
             Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
             palette.SetPalette(new(Color.FromRgb(65, 22, 30), Color.FromRgb(50, 18, 35), Color.FromRgb(32, 18, 28)));
             await WaitForLikedLayoutAsync(() => rendered.Count >= 4 && palette.BlendAmount > .2 && palette.CurrentGradient != PlayerGradient.FromPalette(original));
@@ -309,6 +316,7 @@ internal sealed partial class MainWindow
         finally
         {
             WindowPresentation.FramePresented(Window) -= Sample;
+            if (originalPosition is { } restore) Window.Position = restore;
             palette.SetPalette(original);
             await WaitForLikedLayoutAsync(() => !palette.Running);
             await WaitForLoginFrameAsync();
@@ -345,7 +353,9 @@ internal sealed partial class MainWindow
                 {
                     var point = Window.ClientToScreen(new Point(bounds.X + (i + .5) / result.Length * bounds.Width, y));
                     var pixel = ProbeGetPixel(dc, (int)Math.Round(point.X), (int)Math.Round(point.Y));
-                    if (pixel == uint.MaxValue) throw new InvalidOperationException("The presented palette sample is outside the visible window.");
+                    if (pixel == uint.MaxValue)
+                        throw new InvalidOperationException($"Palette sample outside the visible window, screen={point}, " +
+                            $"origin={Window.ClientToScreen(Point.Zero)}, client={Window.ClientSize}, backdrop={bounds}, dpi={Window.DpiScale}.");
                     result[i] = Color.FromRgb((byte)pixel, (byte)(pixel >> 8), (byte)(pixel >> 16));
                 }
             }

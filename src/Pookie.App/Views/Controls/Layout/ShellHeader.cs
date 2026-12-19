@@ -23,7 +23,7 @@ internal sealed class ShellHeader : Grid
     internal void ResumeBlurCapture() => glass.ResumeCapture();
 
     internal ShellHeader(Func<FrameworkElement> page, FrameworkElement history, FrameworkElement navigation, FrameworkElement account,
-        Func<bool> deferResizeCapture, Func<bool> paceCapture, Func<int?> pageSampleVersion)
+        Func<bool> deferResizeCapture, Func<int?> pageSampleVersion)
     {
         HistoryCard = Card(history, 12, HistoryInset).Left();
         NavigationCard = Card(navigation, NavigationInset, NavigationInset).CenterHorizontal();
@@ -38,7 +38,7 @@ internal sealed class ShellHeader : Grid
             // reflection, text and icons still use the full device scale.
             captureArea: GlassBounds, maximumSampleSide: OperatingSystem.IsLinux() ? 1024 : 2048,
             sampleDensity: OperatingSystem.IsWindows() ? .375 : .5,
-            reuseStrip: OperatingSystem.IsWindows(), deferResizeCapture: deferResizeCapture, paceCapture: paceCapture,
+            reuseStrip: OperatingSystem.IsWindows(), deferResizeCapture: deferResizeCapture,
             sourceVersion: pageSampleVersion);
         HistoryCard.UseLiveBackdrop(glass);
         NavigationCard.UseLiveBackdrop(glass);

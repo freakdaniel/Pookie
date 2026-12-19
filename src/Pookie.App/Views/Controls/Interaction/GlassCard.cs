@@ -16,6 +16,7 @@ internal class GlassCard : ContentControl
     private bool emphasized;
     private LiveGlassBackdrop? popupBackdrop;
     internal long PopupBackdropPaintVersion { get; set; }
+    internal long PopupOpticsPaintVersion { get; set; }
     internal void DrawLiveGlass(IGraphicsContext context) => popupBackdrop?.Draw(this, context, presented: true);
     internal void UseLiveBackdrop(LiveGlassBackdrop backdrop)
     { popupBackdrop?.Unregister(this); popupBackdrop = backdrop; backdrop.Register(this); InvalidateVisual(); }

@@ -20,7 +20,14 @@ internal sealed class CommentTextBlock : TextBlock
     private ParagraphKey key, naturalKey;
     private long revision;
     private bool clipInk;
-    protected override void OnTextChanged() { clipInk = CombiningText.ContainsMark(Text.AsSpan()); base.OnTextChanged(); }
+    protected override void OnTextChanged()
+    {
+        // A single accent should retain TextBlock's normal ink overhang.
+        // Clipping the entire paragraph to unrounded bounds cuts unrelated
+        // glyphs at fractional DPI. Keep strict clipping for stacked marks.
+        clipInk = CombiningText.ContainsMark(Text.AsSpan(), requireStack: true);
+        base.OnTextChanged();
+    }
 
     private TextWrapping Wrapping => TextWrapping == TextWrapping.NoWrap && (Text.Contains('\n') || Text.Contains('\r'))
         ? TextWrapping.Wrap : TextWrapping;

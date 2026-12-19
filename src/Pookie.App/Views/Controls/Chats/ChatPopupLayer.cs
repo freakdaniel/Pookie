@@ -13,13 +13,14 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
     Func<bool>? keepTriggerClear = null) : Panel, IVisualTreeHost
 {
     private readonly AnimationClock motion = new(TimeSpan.FromMilliseconds(200), Easing.CubicBezier(.4, 0, .2, 1));
+    private readonly TransformDecorator presentation = new();
     private double amount, from;
     private Point origin;
     private Rect arrangedArea, arrangedTrigger;
     private Size measuredConstraint;
     private LiveGlassBackdrop? glass;
     private static HashSet<ChatPopupLayer>? excludedFromCapture;
-    private FrameworkElement Surface => content;
+    internal FrameworkElement Surface => content;
     internal bool HasGlassBackdrop => glass?.Ready == true;
     internal bool HasGpuGlassOptics => glass?.HasGpuOptics == true;
     internal Rect GlassCaptureBounds => glass?.CaptureBounds ?? Rect.Empty;
@@ -36,7 +37,10 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
     internal Action? Closed;
     internal ChatPopupLayer Initialize()
     {
-        Add(content); IsVisible = false; content.Opacity = 0;
+        // Capture at a stationary layer. Only the foreground changes scale,
+        // so its previous extent belongs to the popup, not the page below it.
+        presentation.Child = content;
+        Add(presentation); IsVisible = false; content.Opacity = 0;
         content.Focusable = true; content.IsTabStop = false;
         glass = new LiveGlassBackdrop(this, RenderBehind, this);
         VisualTree.Visit(content, element =>
@@ -67,9 +71,16 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
     private void Start(double target)
     {
         motion.Stop(); from = amount;
-        motion.TickCallback = t => { amount = from + (target - from) * t; content.Opacity = amount; InvalidateVisual(); };
-        motion.CompletedCallback = () => { amount = target; if (!IsOpen) { IsVisible = false; glass?.Attach(null); Closed?.Invoke(); } };
+        ApplyReveal(from);
+        motion.TickCallback = t => ApplyReveal(from + (target - from) * t);
+        motion.CompletedCallback = () => { ApplyReveal(target); if (!IsOpen) { IsVisible = false; glass?.Attach(null); Closed?.Invoke(); } };
         motion.Start(); InvalidateMeasure();
+    }
+    private void ApplyReveal(double value)
+    {
+        amount = content.Opacity = value;
+        presentation.Transform = Matrix3x2.CreateScale((float)(.94 + .06 * amount));
+        InvalidateVisual();
     }
     protected override Size MeasureContent(Size availableSize)
     {
@@ -78,7 +89,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         return default;
     }
     private void MeasurePopup(Size constraint)
-    { content.Measure(constraint); measuredConstraint = constraint; }
+    { presentation.Measure(constraint); measuredConstraint = constraint; }
     protected override Size ArrangeOverride(Size finalSize)
     {
         ArrangePopup(viewport(), anchor());
@@ -125,10 +136,13 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         y = Math.Clamp(y, area.Y + 8, Math.Max(area.Y + 8, area.Bottom - height - 8));
         var bounds = new Rect(x, y, width, height);
         if (bounds != content.Bounds) glass?.Reset();
-        content.Arrange(bounds);
+        presentation.Arrange(bounds);
         origin = atPointer || placement != null
             ? new(Math.Clamp(alignCenter ? trigger.X + trigger.Width / 2 : alignRight ? trigger.Right : trigger.X, x, x + width), Math.Clamp(trigger.Y, y, y + height))
             : new(x + width, y + height);
+        var frame = presentation.Bounds;
+        if (!frame.IsEmpty)
+            presentation.TransformOrigin = new((origin.X - frame.X) / frame.Width, (origin.Y - frame.Y) / frame.Height);
     }
     protected override void OnRender(IGraphicsContext context)
     {
@@ -177,11 +191,6 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         { content.Focus(); e.Handled = true; }
     }
 
-    protected override bool TryGetChildTransform(out Matrix3x2 transform)
-    {
-        transform = Matrix3x2.CreateScale((float)(.94 + .06 * amount), new Vector2((float)origin.X, (float)origin.Y));
-        return !transform.IsIdentity;
-    }
     protected override UIElement? OnHitTest(Point point)
     {
         if (!IsOpen || amount < .1) return null;

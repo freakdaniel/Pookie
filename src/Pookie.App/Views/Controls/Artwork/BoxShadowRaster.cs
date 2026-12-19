@@ -1,5 +1,6 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Rendering;
+using Aprillz.MewUI.Resources;
 
 namespace Pookie.App;
 
@@ -8,6 +9,9 @@ namespace Pookie.App;
 // gradient brushes on every scrolling frame or caching a full card-sized image.
 internal sealed class BoxShadowRaster(double blur, double offset, Color color, bool softFalloff = false) : IDisposable
 {
+    private readonly record struct Key(Size Patch, double Radius, double Blur, double Scale, Color Color, bool SoftFalloff);
+    private static readonly Storage.ResourceCache<Key, byte[]> masks =
+        new(96, new Storage.CacheBudget(2 * 1024 * 1024), static pixels => pixels.Length);
     private DecorationRaster? raster;
     private IGraphicsFactory? factory;
     private double radius = -1, scale;
@@ -67,7 +71,9 @@ internal sealed class BoxShadowRaster(double blur, double offset, Color color, b
 
         Dispose(); factory = graphics; radius = nextRadius; scale = nextScale; patchSize = patch;
         var size = new Size(patch.Width + blur * 2, patch.Height + blur * 2);
-        raster = new DecorationRaster(graphics, CreateMask(patch, size));
+        // Black has identical channels in both alpha representations.
+        var black = color.R == 0 && color.G == 0 && color.B == 0;
+        raster = new DecorationRaster(graphics, CreateMask(patch, size), premultiplied: OperatingSystem.IsWindows() && black);
         left = Math.Min((raster.Image.PixelWidth - 1) / 2, (int)Math.Ceiling((blur + corner) * scale));
         top = Math.Min((raster.Image.PixelHeight - 1) / 2, (int)Math.Ceiling((blur + corner) * scale));
         right = raster.Image.PixelWidth - left - 1;
@@ -79,9 +85,12 @@ internal sealed class BoxShadowRaster(double blur, double offset, Color color, b
     {
         var width = (int)Math.Ceiling(size.Width * scale);
         var height = (int)Math.Ceiling(size.Height * scale);
-        var bitmap = new WriteableBitmap(width, height, clear: false);
-        using var write = bitmap.LockForWrite();
-        var pixels = write.PixelsBgra32;
+        // Offset and opacity affect composition only. Eviction drops the
+        // cache reference without invalidating a control's retained bitmap.
+        var key = new Key(patch, radius, blur, scale, color, softFalloff);
+        if (masks.TryGetValue(key, out var cached))
+            return new WriteableBitmap(new Bgra32PixelBuffer(width, height, cached, HasAlpha: true));
+        var pixels = GC.AllocateUninitializedArray<byte>(checked(width * height * 4));
         var centerX = size.Width / 2;
         var centerY = size.Height / 2;
         var innerWidth = patch.Width / 2 - radius;
@@ -107,6 +116,10 @@ internal sealed class BoxShadowRaster(double blur, double offset, Color color, b
                     // The tail reaches zero with zero slope, including around corners.
                     alpha = color.A * remaining * remaining * remaining * (1 + 3 * progress);
                 }
+                // Direct2D's MewUI 0.23 gradient spans half the blur radius
+                // on either side of the outline, including the corner arcs.
+                else if (OperatingSystem.IsWindows())
+                    alpha = color.A * Math.Clamp(.5 - distance / blur, 0, 1);
                 else if (distance >= 0)
                     alpha = edgeAlpha * Math.Max(0, 1 - distance / feather);
                 else if (corner)
@@ -118,7 +131,8 @@ internal sealed class BoxShadowRaster(double blur, double offset, Color color, b
                 pixels[i + 3] = (byte)Math.Round(alpha);
             }
         }
-        return bitmap;
+        if (pixels.Length <= 512 * 1024) masks[key] = pixels;
+        return new WriteableBitmap(new Bgra32PixelBuffer(width, height, pixels, HasAlpha: true));
     }
 
     public void Dispose() { raster?.Dispose(); raster = null; factory = null; }

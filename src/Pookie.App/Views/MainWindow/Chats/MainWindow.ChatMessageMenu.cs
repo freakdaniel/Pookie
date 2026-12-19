@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
             ((MaterialTrackButton)button).Palette(chatReactions.GetValueOrDefault(message.Id)?.GetValueOrDefault(chatAccountId) == emoji ? Color.FromRgb(43, 79, 107) : Color.Transparent, TrackButtons.OnSurface);
         }
         chatQuickMore.IsEnabled = chatQuickReactions[0].Button.IsEnabled;
-        chatMessageMenu.Show(); ((FrameworkElement)chatMessageMenu.Children[0]).Focus();
+        chatMessageMenu.Show(); chatMessageMenu.Surface.Focus();
     }
     private bool CurrentChatMenu(MessageMenuContext? context) => context != null && context.Account == chatAccountId && context.Peer == chatRecipient?.Id && page.Value == Page.Chats;
     private void ExecuteChatMenuAction(string action)

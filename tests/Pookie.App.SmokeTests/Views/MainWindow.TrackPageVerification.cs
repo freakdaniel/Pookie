@@ -139,6 +139,14 @@ internal sealed partial class MainWindow
             }
             if (current?.Id != originalPlayback || playGeneration != originalGeneration)
                 throw new InvalidOperationException("Opening a title started playback.");
+            // Native hover needs the player at the bottom of the window to
+            // be on screen even on a laptop with a scaled desktop.
+            var viewport = VerificationWindowSize(1160, 900);
+            if (OperatingSystem.IsWindows() && viewport.Height < 900)
+            {
+                Window.WindowSize = WindowSize.Resizable(1160, viewport.Height, minWidth: 1000, minHeight: 680);
+                await WaitForLikedLayoutAsync(() => Window.ClientSize.Height <= Math.Max(680, viewport.Height) + 1);
+            }
             await VerifyPlayerLinksAndWaveCommentsAsync(fixtures[0]);
             var seekPoint = new Point(trackDetailWaveform.Bounds.X + 30, trackDetailWaveform.Bounds.Y + 30);
             var seekHit = ((UIElement)Window.Content!).HitTest(seekPoint);

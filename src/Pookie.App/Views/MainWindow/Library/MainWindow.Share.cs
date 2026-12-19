@@ -97,7 +97,7 @@ internal sealed partial class MainWindow
             var button = TrackButtons.Icon(Icons.View(icon, service == "snapchat" ? 32 : 24, foreground), () => OpenShareDestination(service),
                 TrackButtons.Tonal, 56).CenterHorizontal();
             ((MaterialTrackButton)button).Palette(color, foreground);
-            destinations.Add(new StackPanel().Vertical().Spacing(8).CenterHorizontal().Children(button,
+            destinations.Add(new StackPanel().Vertical().Spacing(8).Children(button,
                 new TextBlock().Text(label).FontSize(12).Foreground(TrackButtons.OnSurface).CenterHorizontal()));
             shareDestinations.Add(button);
         }

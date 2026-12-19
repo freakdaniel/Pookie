@@ -151,10 +151,16 @@ internal sealed partial class MainWindow
 
     private Color ReadShareGlassPixel(Point point) => ReadDialogGlassPixel(shareDialog, point);
 
+    // The optical layer is a DXGI texture on Direct2D. Read back the
+    // composited pixel instead of painting that texture into a software DC.
+    private IRenderSurface CreateGlassProbeSurface() => Window.GraphicsFactory.CreateSurface(OperatingSystem.IsWindows()
+        ? RenderSurfaceDescriptor.FilterIntermediate(4, 4, 1)
+        : RenderSurfaceDescriptor.CpuPixels(4, 4, 1));
+
     private Color ReadDialogGlassPixel(ModalDialog dialog, Point point)
     {
         using var scope = Window.GraphicsFactory.AcquireBackgroundRenderScope();
-        using var surface = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.CpuPixels(4, 4, 1));
+        using var surface = CreateGlassProbeSurface();
         using var context = Window.GraphicsFactory.CreateContext(surface);
         context.BeginFrame(surface); context.Clear(Color.Transparent); context.Translate(2 - point.X, 2 - point.Y);
         dialog.Render(context); context.EndFrame();

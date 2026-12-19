@@ -10,6 +10,7 @@ internal sealed partial class MainWindow
     private async Task VerifyPooledPageViewsAsync()
     {
         timer.Stop(); await ShowWorkspaceAsync();
+        VerifyViewportMeasurement();
         Window.WindowSize = WindowSize.Resizable(1160, 1000, minWidth: 1000, minHeight: 680);
         var user = new SoundCloudUser { Id = 77, Username = "Pooled publication fixture", TrackCount = 1000 };
         const string wave = "https://wave.sndcdn.com/pooled-page-fixture.json";
@@ -123,5 +124,24 @@ internal sealed partial class MainWindow
             if (ids.Count < 12 || poolSize() > 100) throw new InvalidOperationException(name + " did not traverse a bounded control pool.");
             Console.WriteLine($"UI_PAGE_POOL_OK {name}: tracks={ids.Count}, buffers={buffers.Count}, slots={poolSize()}");
         }
+    }
+
+    private static void VerifyViewportMeasurement()
+    {
+        var reads = 0;
+        using var list = ViewportList().Items(Enumerable.Range(1, 1000).ToArray(), number =>
+        {
+            reads++;
+            return $"Publication {number}";
+        }).ItemsLayout(new RowsLayout { ItemHeight = 64 }).BorderThickness(0).Padding(0);
+        foreach (var width in new[] { 640, 982 })
+        {
+            list.Measure(new Size(width, 480));
+            if (reads > 16 || Math.Abs(list.DesiredSize.Width - width) > .5)
+                throw new InvalidOperationException($"Fixed rows measured {reads} labels at viewport {width}, desired {list.DesiredSize.Width}.");
+        }
+        if (list.ItemsSource.GetText(999) != "Publication 1000")
+            throw new InvalidOperationException("The full title must still be available outside the viewport.");
+        Console.WriteLine($"VIEWPORT_WIDTH_OK: two widths, {reads - 1} measurement reads for 1000 rows");
     }
 }

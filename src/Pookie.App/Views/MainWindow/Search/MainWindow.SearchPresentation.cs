@@ -20,27 +20,26 @@ internal sealed partial class MainWindow
         public long BindingGeneration { get; set; }
     }
     private sealed record SearchResultView(StackPanel Root, StackPanel HeroHost, StackPanel Cards, TextBlock CardsTitle,
-        ItemsControl CardGrid, CompactTrackRow Track, TextBlock Heading, StackPanel LibraryTrackHost)
+        TextBlock Heading, StackPanel LibraryTrackHost)
     {
         public SearchBlock? Block { get; set; }
+        public ItemsControl? CardGrid { get; set; }
+        public CompactTrackRow? Track { get; set; }
         public SearchHero? Hero { get; set; }
         public LikedTrackRow? LibraryTrack { get; set; }
     }
 
     private IDataTemplate SearchResultTemplate() => new DelegateTemplate<SearchBlock>(context =>
     {
-        // A recycled slot usually holds a card grid or a single track. The
-        // one overview hero owns four more track rows, so build it on demand.
+        // A slot for a waveform may never show a compact track or card
+        // grid. Build each expensive subtree on first use, then recycle it.
         var heroHost = new StackPanel().Vertical().IsVisible(false);
-        var track = CreateCompactTrackRow();
-        track.Root.Margin = new Thickness(-8, 0, -8, 0);
         var cardsTitle = new TextBlock().FontSize(22).Bold();
-        var cardGrid = CreateCollectionGrid(true);
-        var cards = new StackPanel().Vertical().Spacing(16).Margin(0, 0, 0, 24).Children(cardsTitle, cardGrid);
+        var cards = new StackPanel().Vertical().Spacing(16).Margin(0, 0, 0, 24).Children(cardsTitle);
         var heading = new TextBlock().FontSize(22).Bold().Margin(0, 8, 0, 14);
         var libraryTrackHost = new StackPanel().Vertical().Margin(0, 0, 0, TrackRowLayout.Gap);
-        var root = new StackPanel().Vertical().Children(heroHost, cards, track.Root, heading, libraryTrackHost);
-        var view = new SearchResultView(root, heroHost, cards, cardsTitle, cardGrid, track, heading, libraryTrackHost);
+        var root = new StackPanel().Vertical().Children(heroHost, cards, heading, libraryTrackHost);
+        var view = new SearchResultView(root, heroHost, cards, cardsTitle, heading, libraryTrackHost);
         searchViews[root] = view;
         context.Register("root", root);
         return root;
@@ -49,7 +48,17 @@ internal sealed partial class MainWindow
         var view = searchViews[context.Get<StackPanel>("root")]; view.Block = block;
         view.HeroHost.IsVisible = block.Kind == SearchBlockKind.Hero;
         view.Cards.IsVisible = block.Kind == SearchBlockKind.Cards;
-        view.Track.Root.IsVisible = block.Kind == SearchBlockKind.Track;
+        if (block.Kind == SearchBlockKind.Track && view.Track == null)
+        {
+            view.Track = CreateCompactTrackRow();
+            view.Track.Root.Margin = new Thickness(-8, 0, -8, 0);
+            view.Root.Insert(2, view.Track.Root);
+        }
+        if (view.Track is { } compact)
+        {
+            compact.Root.IsVisible = block.Kind == SearchBlockKind.Track;
+            BindCompactTrackRow(compact, compact.Root.IsVisible ? block.Item?.Track : null);
+        }
         view.Heading.IsVisible = block.Kind == SearchBlockKind.Heading;
         view.LibraryTrackHost.IsVisible = block.Kind == SearchBlockKind.LibraryTrack;
         if (block.Kind == SearchBlockKind.LibraryTrack && block.Item?.Track is { } libraryTrack)
@@ -62,7 +71,6 @@ internal sealed partial class MainWindow
             BindLibraryTrackRow(view.LibraryTrack, libraryTrack);
         }
         else if (view.LibraryTrack != null) ClearLibraryTrackRow(view.LibraryTrack);
-        BindCompactTrackRow(view.Track, block.Kind == SearchBlockKind.Track ? block.Item?.Track : null);
         if (block.Kind == SearchBlockKind.Hero)
         {
             if (view.Hero == null)
@@ -76,15 +84,24 @@ internal sealed partial class MainWindow
         else if (view.Hero != null) ClearSearchHero(view.Hero);
         view.CardsTitle.Text = block.Title; view.CardsTitle.IsVisible = block.Title.Length > 0;
         view.Heading.Text = block.Title;
-        view.CardGrid.Items(block.Kind == SearchBlockKind.Cards ? block.Items ?? [] : [], item => item.Title);
-        view.CardGrid.Height = likedArtworkSize + 90;
+        if (block.Kind == SearchBlockKind.Cards)
+        {
+            if (view.CardGrid == null)
+            {
+                view.CardGrid = CreateCollectionGrid(true);
+                view.Cards.Add(view.CardGrid);
+            }
+            view.CardGrid.Items(block.Items ?? [], item => item.Title);
+            view.CardGrid.Height = likedArtworkSize + 90;
+        }
+        else if (view.CardGrid?.ItemsSource.Count > 0) view.CardGrid.Items(Array.Empty<LibraryItem>(), item => item.Title);
     }, (_, _, _, context) =>
     {
         var view = searchViews[context.Get<StackPanel>("root")]; view.Block = null;
-        BindCompactTrackRow(view.Track, null);
+        if (view.Track != null) BindCompactTrackRow(view.Track, null);
         if (view.Hero != null) ClearSearchHero(view.Hero);
         if (view.LibraryTrack != null) ClearLibraryTrackRow(view.LibraryTrack);
-        view.CardGrid.Items(Array.Empty<LibraryItem>(), item => item.Title);
+        view.CardGrid?.Items(Array.Empty<LibraryItem>(), item => item.Title);
     });
 
     private SearchHero CreateSearchHero()

@@ -6,6 +6,9 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
+    internal (long Header, long Emoji) CaptureVersions =>
+        (startupHeader?.NavigationCard.PopupBackdropPaintVersion ?? 0, chatEmojiCard?.PopupBackdropPaintVersion ?? 0);
+
     private async Task VerifyChatEmojiUiAsync()
     {
         try
@@ -18,7 +21,7 @@ internal sealed partial class MainWindow
             await ShowWorkspaceAsync(); Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
             await NavigateAsync(Page.Chats); chatTimer.Stop(); await SelectChatAsync(transport.Other);
             await WaitForLikedLayoutAsync(() => !chatScrollBottom && !chatComposerSurface.IsResizing && chatInput.IsEnabled);
-            Window.WindowSize = WindowSize.Resizable(VerificationWindowWidth(1840), 900, minWidth: 760, minHeight: 600);
+            Window.WindowSize = WindowSize.Resizable(VerificationWindowWidth(1840), OperatingSystem.IsWindows() ? 760 : 900, minWidth: 760, minHeight: 600);
             OpenChatInfo(); await WaitForLikedLayoutAsync(() => !chatColumns.Animating && chatColumns.DetailsOpen);
             Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
             MoveActionPointer(new Point(2, 2));
@@ -39,6 +42,16 @@ internal sealed partial class MainWindow
             if (chatEmojiPopup.SurfaceBounds.Width > 383 || chatEmojiPopup.SurfaceBounds.Height > 421 ||
                 chatEmojiPopup.HitTest(new Point(2, 2)) != null || chatEmojiCard.Background != chatComposer.Background)
                 throw new InvalidOperationException("Emoji panel lost its compact glass geometry or blocks the workspace.");
+            // Simulate a backend that coalesces the damage and never echoes
+            // the exact expanded bounds. A second request would loop forever.
+            var center = chatEmojiPopup.SurfaceBounds.Center;
+            var requested = new HashSet<Rect>();
+            LiveGlassBackdrop.ExpandDamage(Window, [new Rect(center.X, center.Y, 1, 1)], bounds =>
+            {
+                if (!requested.Add(bounds)) throw new InvalidOperationException("Repeated glass damage in one frame.");
+            });
+            if (!requested.Any(bounds => bounds.Contains(chatEmojiPopup.SurfaceBounds)))
+                throw new InvalidOperationException("A partial repaint missed the emoji backdrop.");
             MoveActionPointer(SettingsCenter(chatEmojiCard));
             await WaitForLoginFrameAsync();
             MoveActionPointer(new Point(2, 2));
@@ -102,14 +115,24 @@ internal sealed partial class MainWindow
             gifTransport.Ready.TrySetResult();
             await WaitForLikedLayoutAsync(() => chatGifResults.Children.OfType<Button>().Count(b => b.FindVisualChild<Image>() is Image { Source: not null, Opacity: > .99 }) >= 6);
             CaptureUiPreview("chat-gif-panel");
-            RouteWaveformClick(SettingsCenter(chatEmojiModes.Emoji));
+            // A routed click alone leaves the Windows cursor outside the auto-closing popup.
+            void ClickPicker(Point point)
+            {
+                if (!OperatingSystem.IsWindows()) { RouteWaveformClick(point); return; }
+                MoveActionPointer(point);
+                PressActionPointer(point, true);
+                PressActionPointer(point, false);
+                if (chatEmojiPopup.IsOpen) MoveActionPointer(SettingsCenter(chatGifSearch));
+            }
+            ClickPicker(SettingsCenter(chatEmojiModes.Emoji));
             await WaitForLikedLayoutAsync(() => CategoriesShown() && !chatEmojiTransition.Animating);
             if (!chatEmojiPopup.IsOpen || chatEmojiGifMode || chatGifSearch.Text.Length != 0 || !chatEmojiResults.IsVisible)
-                throw new InvalidOperationException("Returning from GIFs did not restore the emoji category header in the open panel.");
+                throw new InvalidOperationException($"Emoji return failed: open={chatEmojiPopup.IsOpen}, gif={chatEmojiGifMode}, queryLength={chatGifSearch.Text.Length}, results={chatEmojiResults.IsVisible}, active={Window.IsActive}, focus={Window.FocusManager.FocusedElement?.GetType().Name}.");
             CaptureUiPreview("chat-emoji-return-from-gifs");
-            RouteWaveformClick(SettingsCenter(chatEmojiModes.Gif));
-            await WaitForLikedLayoutAsync(() => chatEmojiGifMode && chatEmojiLayout.SearchReveal > .999 && !chatEmojiTransition.Animating &&
-                chatGifResults.Children.OfType<Button>().Count(b => b.FindVisualChild<Image>() is Image { Source: not null, Opacity: > .99 }) >= 6);
+            ClickPicker(SettingsCenter(chatEmojiModes.Gif));
+            try { await WaitForLikedLayoutAsync(() => chatEmojiGifMode && chatEmojiLayout.SearchReveal > .999 && !chatEmojiTransition.Animating &&
+                chatGifResults.Children.OfType<Button>().Count(b => b.FindVisualChild<Image>() is Image { Source: not null, Opacity: > .99 }) >= 6); }
+            catch { throw new InvalidOperationException($"GIF return failed: open={chatEmojiPopup.IsOpen}, gif={chatEmojiGifMode}, active={Window.IsActive}, focus={Window.FocusManager.FocusedElement?.GetType().Name}, results={chatGifResults.Children.Count}, queued={chatGifPreviewQueue.Count}, hover={chatEmojiCard.IsMouseOver}."); }
             gifTransport.FailSearch = true; await SearchChatGifsAsync();
             if (!chatGifRetry.IsVisible || !chatGifStatus.IsVisible || chatGifResults.Children.Count != 0)
                 throw new InvalidOperationException("GIF failure retained loading tiles or hid the retry action.");
@@ -118,7 +141,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Empty GIF search retained an error or loading state.");
             gifTransport.EmptySearch = false; await SearchChatGifsAsync();
             await WaitForLikedLayoutAsync(() => chatGifResults.Children.OfType<Button>().Count(b => b.FindVisualChild<Image>() is Image { Source: not null, Opacity: > .99 }) >= 6);
-            var gifButton = chatGifResults.Children.OfType<Button>().First(); RouteWaveformClick(SettingsCenter(gifButton));
+            var gifButton = chatGifResults.Children.OfType<Button>().First(); ClickPicker(SettingsCenter(gifButton));
             await WaitForLikedLayoutAsync(() => !chatEmojiPopup.IsVisible && chatSelectedGif != null);
             if (transport.Sends != 0 || chatAnimations.Keys.Any(image => chatGifResults.IsAncestorOf(image)))
                 throw new InvalidOperationException("Selecting a GIF sent it directly or kept picker animations alive.");
@@ -208,6 +231,7 @@ internal sealed partial class MainWindow
                 {
                     typeof(Window).GetMethod("SetDpi", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(Window, [dpi]);
                     Window.PerformLayout(); await WaitForLoginFrameAsync();
+                    Console.WriteLine($"EMOJI_DPI_CHANGE dpi={dpi} frame={Window.LastFramePerformanceStats.FrameIndex} client={Window.ClientSize}");
                     await OpenChatGifsAsync(); await WaitForLikedLayoutAsync(() => chatEmojiPopup.Reveal > .999 && !chatEmojiLoading);
                     if (!chatColumns.Bounds.Contains(chatEmojiPopup.SurfaceBounds) || chatEmojiPopup.SurfaceBounds.Width > 383)
                         throw new InvalidOperationException("Emoji panel escaped its bounds after a DPI change.");

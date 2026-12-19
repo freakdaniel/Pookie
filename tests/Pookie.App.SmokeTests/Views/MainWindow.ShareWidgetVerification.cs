@@ -25,12 +25,19 @@ internal sealed partial class MainWindow
         await WaitForLikedLayoutAsync(() => shareWidgetPreview.NativeVisible && shareWidgetPreview.LogicalHeight == 450 &&
             !shareContent.Resizing && !sharePages.Animating && shareWidgetPreview.ActualHeight > 0);
         var initialVisualHeight = shareWidgetPreview.ActualHeight;
+        // A 450 DIP preview is 562.5 physical pixels at 125% scale. Test
+        // the realized pixel boundary as well as the exact logical size.
+        var maximumVisualHeight = Math.Ceiling(450 * Window.DpiScale) / Window.DpiScale;
         var browser = widgetBrowsers[^1];
         if (!browser.Page.Contains("api.js") || !browser.Page.Contains("auto_play=false") || !browser.Page.Contains("innerHeight/450") ||
             !shareWidgetPreview.PlayerUrl!.Contains("%2314abcd") || shareEmbedCopy.ActualWidth != 48 || shareEmbedCode.Focusable ||
-            shareContent.BodyBounds.Height <= PlaylistDialogContent.MaximumBodyHeight || initialVisualHeight > 450 ||
+            shareContent.BodyBounds.Height <= PlaylistDialogContent.MaximumBodyHeight || initialVisualHeight > maximumVisualHeight + 1e-6 ||
             shareEmbedCode.Bounds.Y <= shareWidgetPreview.Bounds.Bottom)
-            throw new InvalidOperationException("Widget lost its actual player page, responsive visual preview or single-line code/copy row.");
+            throw new InvalidOperationException($"Widget lost its actual player page, responsive visual preview or single-line code/copy row. " +
+                $"script={browser.Page.Contains("api.js")} autoplay={browser.Page.Contains("auto_play=false")} scale={browser.Page.Contains("innerHeight/450")} " +
+                $"color={shareWidgetPreview.PlayerUrl!.Contains("%2314abcd")} codeFocusable={shareEmbedCode.Focusable} copyWidth={shareEmbedCopy.ActualWidth} " +
+                $"body={shareContent.BodyBounds.Height} max={PlaylistDialogContent.MaximumBodyHeight} preview={initialVisualHeight} " +
+                $"codeY={shareEmbedCode.Bounds.Y} previewBottom={shareWidgetPreview.Bounds.Bottom}");
         Console.WriteLine($"SHARE_WIDGET_VIEWPORT client={Window.ClientSize.Height:F0} logical=450 visual={initialVisualHeight:F0}");
         var inputFocus = Window.FocusManager.FocusedElement is TextBox or MultiLineTextBox;
         if (inputFocus) throw new InvalidOperationException("Opening Widget activated an input field.");
@@ -121,16 +128,28 @@ internal sealed partial class MainWindow
                 SetShareWidgetSwatches([Color.FromRgb(35, 199, 232), Color.FromRgb(211, 41, 184), .. swatches.Skip(2)]);
                 foreach (var visual in new[] { false, true })
                 {
-                    if (visual) { SetShareEmbedLayout(true); await WaitForLikedLayoutAsync(() => shareWidgetPreview.NativeVisible && shareWidgetPreview.LogicalHeight == 450); }
+                    if (visual)
+                    {
+                        SetShareEmbedLayout(true);
+                        await WaitForLikedLayoutAsync(() => shareWidgetPreview.NativeVisible && shareWidgetPreview.LogicalHeight == 450 &&
+                            shareWidgetPreview.HasSnapshot, 25000);
+                        // READY can precede both artwork and the button fade-in.
+                        await Task.Delay(1800, lifetime.Token);
+                    }
                     foreach (var index in new[] { 0, 1 })
                     {
                         var selected = shareWidgetColors[index];
+                        if (!TryWidgetColor(shareEmbedColor.Text, out var previous) || previous == selected)
+                            throw new InvalidOperationException("Widget swatches need two distinct colors.");
+                        var before = shareWidgetPreview.SnapshotPng;
+                        var pixels = 0;
                         RouteWaveformClick(SettingsCenter(shareWidgetSwatches[index].Button));
                         await WaitForLikedLayoutAsync(() => shareWidgetPreview.NativeVisible && !shareWidgetPreview.Refreshing &&
-                            WidgetColorPixels(selected) > 100, 25000);
+                            shareEmbedColor.Text == WidgetHex(selected) && !before.Equals(shareWidgetPreview.SnapshotPng) &&
+                            (pixels = WidgetColorPixels(before, previous, selected)) > 100, 25000);
                         if (shareWidgetPreview.Loading) throw new InvalidOperationException("Actual color update restarted the host loader.");
                         CaptureUiPreview($"share-widget-color-{(visual ? "visual" : "compact")}-{index}");
-                        Console.WriteLine($"WIDGET_RENDERED_COLOR_OK visual={visual} color={WidgetHex(selected)} pixels={WidgetColorPixels(selected)}");
+                        Console.WriteLine($"WIDGET_RENDERED_COLOR_OK visual={visual} color={WidgetHex(selected)} pixels={pixels}");
                     }
                 }
                 SetShareWidgetSwatches(swatches);
@@ -150,20 +169,46 @@ internal sealed partial class MainWindow
         }
     }
 
-    private int WidgetColorPixels(Color target)
+    private int WidgetColorPixels(ReadOnlyMemory<byte> before, Color previous, Color selected)
     {
-        if (shareWidgetPreview.SnapshotPng.IsEmpty) return 0;
-        var image = ImageResult.FromMemory(shareWidgetPreview.SnapshotPng.ToArray(), ColorComponents.RedGreenBlueAlpha);
+        if (before.IsEmpty || shareWidgetPreview.SnapshotPng.IsEmpty) return 0;
+        var a = ImageResult.FromMemory(before.ToArray(), ColorComponents.RedGreenBlueAlpha);
+        var b = ImageResult.FromMemory(shareWidgetPreview.SnapshotPng.ToArray(), ColorComponents.RedGreenBlueAlpha);
+        if (a.Width != b.Width || a.Height != b.Height) return 0;
+        // SoundCloud shades the play button and blends it over the artwork.
+        // On unchanged artwork the RGB difference is the selected color change
+        // multiplied by button opacity. An unchanged screenshot must never pass.
+        var red = selected.R - previous.R;
+        var green = selected.G - previous.G;
+        var blue = selected.B - previous.B;
+        var lengthSquared = red * red + green * green + blue * blue;
+        if (lengthSquared == 0) return 0;
+        // Only sample the play control area. Exclude the site's loading
+        // strip, bottom waveform and other changes outside the button.
+        var visual = shareWidgetPreview.LogicalHeight == 450;
+        var left = visual ? 0 : a.Width / 4;
+        var right = visual ? a.Width / 4 : a.Width * 2 / 3;
         var count = 0;
-        for (var offset = 0; offset < image.Data.Length; offset += 4)
-            if (Math.Abs(image.Data[offset] - target.R) <= 3 && Math.Abs(image.Data[offset + 1] - target.G) <= 3 &&
-                Math.Abs(image.Data[offset + 2] - target.B) <= 3 && image.Data[offset + 3] >= 250) count++;
+        for (var y = Math.Max(6, a.Height / 50); y < a.Height / (visual ? 4 : 2); y++)
+        for (var x = left; x < right; x++)
+        {
+            var i = (y * a.Width + x) * 4;
+            if (a.Data[i + 3] < 250 || b.Data[i + 3] < 250) continue;
+            var r = b.Data[i] - a.Data[i];
+            var g = b.Data[i + 1] - a.Data[i + 1];
+            var blueDelta = b.Data[i + 2] - a.Data[i + 2];
+            var opacity = (r * red + g * green + blueDelta * blue) / (double)lengthSquared;
+            if (opacity is >= .35 and <= 1.05 && Math.Abs(r - opacity * red) <= 6 &&
+                Math.Abs(g - opacity * green) <= 6 && Math.Abs(blueDelta - opacity * blue) <= 6) count++;
+        }
         return count;
     }
 
     private async Task VerifyWidgetCopyTooltipAsync()
     {
         Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
+        MoveActionPointer(new(2, 2));
+        await WaitForLoginFrameAsync();
         MoveActionPointer(SettingsCenter(shareEmbedCopy));
         await WaitForLikedLayoutAsync(() => tooltipLayer.IsOpen && tooltipLayer.Owner == shareEmbedCopy && tooltipLayer.Reveal == 1 && !shareWidgetPreview.NativeVisible);
         var overlap = tooltipLayer.SurfaceBounds.Intersect(shareWidgetPreview.Bounds);
@@ -321,7 +366,8 @@ internal sealed partial class MainWindow
         public Task InitializeAsync(nint parent, string profile, string script, bool isolated) => Task.CompletedTask;
         public void Navigate(string url)
         {
-            document = url;
+            // WebView2 reports the data document as about:blank on Windows.
+            document = OperatingSystem.IsWindows() ? "about:blank" : url;
             Navigations++;
             if (!events.Navigate(url, true)) throw new InvalidOperationException("Widget rejected its own host page.");
             if (!events.Navigate("https://w.soundcloud.com/player/?url=fixture", true) || events.Navigate("https://soundcloud.com/unrequested-navigation", true))
@@ -330,7 +376,7 @@ internal sealed partial class MainWindow
             const string marker = "nonce:\"";
             var start = Page.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
             nonce = Page.Substring(start, 32);
-            events.Message(JsonSerializer.Serialize(new { nonce, kind = "ready" }), url);
+            events.Message(JsonSerializer.Serialize(new { nonce, kind = "ready" }), document);
         }
         public Task ExecuteAsync(string script)
         {

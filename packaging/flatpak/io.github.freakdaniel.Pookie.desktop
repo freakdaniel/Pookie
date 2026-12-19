@@ -12,3 +12,4 @@ Categories=AudioVideo;Audio;Music;
 Keywords=SoundCloud;music;audio;player;
 StartupWMClass=io.github.freakdaniel.Pookie
 StartupNotify=true
+PrefersNonDefaultGPU=true

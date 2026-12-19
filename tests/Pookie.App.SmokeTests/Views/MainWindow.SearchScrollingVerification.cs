@@ -161,7 +161,7 @@ internal sealed partial class MainWindow
         Window.WindowSize = WindowSize.Resizable(1440, 840, minWidth: 640, minHeight: 680);
         await WaitForLikedLayoutAsync(() => Window.ClientSize.Width >= 1439 && renderedSearchColumns == 6 &&
             searchViews.Values.Any(view => view.Block?.Kind == SearchBlockKind.Cards && view.Block.Items?.Length == 6 &&
-                view.CardGrid.ItemsSource.Count == 6 && view.CardGrid.ActualWidth > 1000));
+                view.CardGrid?.ItemsSource.Count == 6 && view.CardGrid.ActualWidth > 1000));
         if (SearchBlocks().Where(block => block.Kind == SearchBlockKind.Cards).SelectMany(block => block.Items!).Count() != 36)
             throw new InvalidOperationException("Expanding a search grid lost cards while regrouping rows");
         await Task.Delay(350, lifetime.Token);
@@ -173,6 +173,9 @@ internal sealed partial class MainWindow
         await WaitForLikedLayoutAsync(() => Window.ClientSize.Width < 1001 && renderedSearchColumns == 4 &&
             searchViews.Values.Any(view => view.Block?.Kind == SearchBlockKind.Cards && view.Block.Items?.Length == 4));
         await SearchFixture(SearchSection.Tracks, Enumerable.Range(0, 100).Select(index => LibraryItem.FromTrack(track with { Id = 71000 + index })).ToArray());
+        // Binding updates the track ID immediately. A recycled row may still
+        // have the bounds of an earlier page until the new layout is rendered.
+        await WaitForLoginFrameAsync();
         await WaitForLikedLayoutAsync(() => searchViews.Values.Any(view => view.LibraryTrack is { Track.Id: 71000 } row &&
             Math.Abs(row.Root.ActualHeight - TrackRowLayout.Height) < 1 / Window.DpiScale && Math.Abs(row.Cover.ActualWidth - TrackRowLayout.CoverSize) < 1 / Window.DpiScale && Math.Abs(row.Waveform.ActualHeight - TrackRowLayout.WaveformHeight) < 1 / Window.DpiScale) &&
             searchViews.Values.Any(view => view.LibraryTrack is { Track.Id: 71001 } next && next.Root.ActualHeight > 0));
@@ -185,7 +188,11 @@ internal sealed partial class MainWindow
             firstSearchRow.Author.Bounds.Y >= firstSearchRow.Title.Bounds.Y ||
             !ReferenceEquals(likedRows[firstSearchRow.Root], firstSearchRow) ||
             searchLoadingView.Skeleton.CompactList || pageItems[searchList].Style != LoadingRowStyle.Waveform)
-            throw new InvalidOperationException("Track search did not reuse the virtualized library rows, spacing and waveform skeletons");
+            throw new InvalidOperationException($"Unexpected search rows, items={searchList.ItemsSource.Count}, " +
+                $"realized={librarySearchRows.Length}, stride={nextSearchRow.Root.Bounds.Y - firstSearchRow.Root.Bounds.Y}, " +
+                $"author={firstSearchRow.Author.Bounds.Y}, title={firstSearchRow.Title.Bounds.Y}, " +
+                $"shared={ReferenceEquals(likedRows[firstSearchRow.Root], firstSearchRow)}, " +
+                $"compact={searchLoadingView.Skeleton.CompactList}, style={pageItems[searchList].Style}.");
         timer.Stop();
         var savedPosition = likedPlaybackPosition;
         try

@@ -4,6 +4,7 @@ using Aprillz.MewUI.Resources;
 using Aprillz.MewUI.Rendering;
 using System.Xml.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Pookie.App;
 
@@ -72,6 +73,13 @@ internal static class Icons
         return sources[key] = new ImmutableIconSource(SimpleSvgSource.FromString(reader.ReadToEnd()));
     }
 
+    // The fallback is already rasterized once per device and size here.
+    // A second vector cache per avatar rebuilds back and forth between the
+    // window and glass capture scales, invalidating the popup on each pass.
+    // VectorCacheMode has no effect after the actual photo arrives.
+    internal static Image Avatar(double size) =>
+        new Image { VectorCacheMode = ImageVectorCacheMode.Direct }.Width(size).Height(size).StretchMode(Stretch.UniformToFill);
+
     internal static Image View(string name, double size = 22, bool dark = false) =>
         new Image { VectorCacheMode = ImageVectorCacheMode.Direct }.Source(Source(name, dark)).Width(size).Height(size).StretchMode(Stretch.Uniform);
 
@@ -130,7 +138,25 @@ internal static class Icons
     // each Image subscribe to a process-wide source and retain its removed parent card.
     private sealed class ImmutableIconSource(SimpleSvgSource source, bool cacheRaster = true, int rasterBucket = 1) : IVectorImageSource
     {
-        private readonly List<(IGraphicsFactory Factory, int Width, int Height, IRenderSurface Surface, IImage Image)> rasters = [];
+#if WINDOWS
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_gpuPixelSurfaceBitmap")]
+        private static extern ref nint TargetBitmap(
+            [UnsafeAccessorType("Aprillz.MewUI.Rendering.Direct2D.Direct2DGraphicsContext, Aprillz.MewUI.Backend.Direct2D")] object context);
+#endif
+
+        private static bool NeedsCpuRaster(IGraphicsContext context)
+        {
+            if (!BackdropSurface.UsesCpuCapture || WindowPresentation.IsRecording(context)) return false;
+#if WINDOWS
+            // Direct rendering into a GPU layer (e.g. the page under a
+            // modal) can consume the same texture as a recorded window draw.
+            if (context.GetType().FullName == "Aprillz.MewUI.Rendering.Direct2D.Direct2DGraphicsContext")
+                return TargetBitmap(context) == 0;
+#endif
+            return true;
+        }
+
+        private readonly List<(IGraphicsFactory Factory, int Width, int Height, bool Cpu, IRenderSurface Surface, IImage Image)> rasters = [];
         public Size IntrinsicSize => source.IntrinsicSize;
         public void Render(IGraphicsContext context, Rect destRect)
         {
@@ -146,18 +172,16 @@ internal static class Icons
                 width = Math.Min(2048, (width + rasterBucket - 1) / rasterBucket * rasterBucket);
                 height = Math.Min(2048, (height + rasterBucket - 1) / rasterBucket * rasterBucket);
             }
-            // SVG drawing replaces the current transform. Record the shared
-            // bitmap instead so a moving row can replay the icon at its new
-            // position, including inside the action strip's opacity layer.
-            if (OperatingSystem.IsWindows() && rasterBucket == 1 && Math.Max(width, height) <= 64 &&
-                !WindowPresentation.IsRecording(context))
-            {
-                source.Render(context, destRect);
-                return;
-            }
+            // Direct2D also replays live images while scrolling. Reuse the
+            // same raster as recorded draws so SVG opacity groups do not
+            // allocate a new D2D layer for each visible row on every frame.
             var graphics = Application.Current.GraphicsFactory;
+            // Recorded window draws use Direct2D's shared GPU device. A CPU
+            // capture needs its own DIB-backed copy, as its DC cannot import
+            // the DXGI bitmap. Keep the two target domains separate.
+            var cpu = NeedsCpuRaster(context);
             lock (rasters)
-                if (DrawRaster(context, graphics, width, height, destRect)) return;
+                if (DrawRaster(context, graphics, width, height, cpu, destRect)) return;
             // Render outside the cache lock. A vector worker may already own
             // the GL scope; waiting for it while holding this lock would invert
             // the lock order between that worker and the UI thread.
@@ -168,7 +192,6 @@ internal static class Icons
                 // One immutable raster per icon/colour/size, shared by all rows.
                 // Per-Image SVG caches otherwise create a render target and
                 // repeat path tessellation for every newly revealed comment.
-                var cpu = BackdropSurface.UsesCpuCapture;
                 raster = graphics.CreateSurface(cpu
                     ? RenderSurfaceDescriptor.CpuPixels(width, height, 1, debugName: "SharedIcon")
                     : RenderSurfaceDescriptor.CachedImage(width, height, 1, debugName: "SharedIcon"));
@@ -178,32 +201,40 @@ internal static class Icons
                     renderer.BeginFrame(raster);
                     try { renderer.Clear(Color.Transparent); source.Render(renderer, new Rect(0, 0, width, height)); }
                     finally { renderer.EndFrame(); }
-                    image = cpu && raster is IPixelBufferSource pixels
+                    image = OperatingSystem.IsWindows() && raster is IPixelBufferSource pixels and not IExternalRasterSource
                         ? BitmapImage.CreatePremultipliedView(graphics, pixels) : graphics.CreateImageView(raster);
                 }
                 catch { raster.Dispose(); throw; }
             }
             lock (rasters)
             {
-                if (DrawRaster(context, graphics, width, height, destRect)) { image.Dispose(); raster.Dispose(); return; }
+                if (DrawRaster(context, graphics, width, height, cpu, destRect)) { image.Dispose(); raster.Dispose(); return; }
                 if (rasters.Count == 8)
                 {
                     rasters[0].Image.Dispose(); rasters[0].Surface.Dispose(); rasters.RemoveAt(0);
                 }
                 RasterBuildCount++;
-                rasters.Add((graphics, width, height, raster, image));
+                rasters.Add((graphics, width, height, cpu, raster, image));
                 context.DrawImage(image, destRect);
             }
         }
 
-        private bool DrawRaster(IGraphicsContext context, IGraphicsFactory graphics, int width, int height, Rect destRect)
+        private bool DrawRaster(IGraphicsContext context, IGraphicsFactory graphics, int width, int height, bool cpu, Rect destRect)
         {
-            var index = rasters.FindIndex(entry => entry.Factory == graphics && entry.Width == width && entry.Height == height);
-            if (index < 0) return false;
-            var entry = rasters[index];
-            rasters.RemoveAt(index); rasters.Add(entry);
-            context.DrawImage(entry.Image, destRect);
-            return true;
+            // Most rows use the same size as the previous row.
+            for (var index = rasters.Count - 1; index >= 0; index--)
+            {
+                var entry = rasters[index];
+                if (entry.Factory != graphics || entry.Width != width || entry.Height != height || entry.Cpu != cpu) continue;
+                if (index != rasters.Count - 1)
+                {
+                    rasters.RemoveAt(index);
+                    rasters.Add(entry);
+                }
+                context.DrawImage(entry.Image, destRect);
+                return true;
+            }
+            return false;
         }
         public IImage CreateImage(IGraphicsFactory factory) => source.CreateImage(factory);
 

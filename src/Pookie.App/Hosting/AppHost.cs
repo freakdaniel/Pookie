@@ -11,6 +11,15 @@ internal static class AppHost
     internal static async Task RunAsync(AppRunOptions options, Action<MainWindow>? configureWindow = null)
     {
         StartupLog.Event("app.host-start");
+        using var graphicsPreference = RenderAdapterPreference.Apply();
+        // D3DCompile only needs the shader source. Start it while the UI thread
+        // is registering fonts, before the loading screen needs any glass.
+        if (OperatingSystem.IsWindows()) _ = Task.Run(() =>
+        {
+            GlassShader.Prepare();
+            GlassRimRaster.Prepare();
+            LiquidGlassLens.Prepare();
+        });
         KlipyClient.LoadDevelopmentApiKey();
         MetalStorageCompatibility.Install();
         // Intel's Windows OpenGL presentation can stop updating after a driver

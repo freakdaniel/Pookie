@@ -80,7 +80,7 @@ internal sealed partial class MainWindow
         var avatars = new Grid().Columns(string.Join(",",Enumerable.Repeat("*",Math.Max(1,recent.Length)))).Rows("Auto").Spacing(4);
         for (var i=0; i<recent.Length; i++)
         {
-            var dialog = recent[i]; var avatar = new Image().Width(42).Height(42).StretchMode(Stretch.UniformToFill);
+            var dialog = recent[i]; var avatar = Icons.Avatar(42);
             avatar.Source = Icons.Source("user",MutedIcon);
             var content = new StackPanel().Vertical().Spacing(7).Children(
                 new Border().Width(42).Height(42).CornerRadius(21).ClipToBounds().Child(avatar).CenterHorizontal(),
@@ -227,7 +227,7 @@ internal sealed partial class MainWindow
         var dialog = chatConversations.FirstOrDefault(c => c.Recipient.Id == hit.PeerId);
         var author = chatThreadSearchOpen && hit.Message.SenderId == chatAccountId ? me : dialog?.Recipient;
         var name = author?.Username ?? UiText.Get("chats.conversation.label");
-        var avatar = new Image().Width(32).Height(32).StretchMode(Stretch.UniformToFill); avatar.Source = Icons.Source("user", MutedIcon);
+        var avatar = Icons.Avatar(32); avatar.Source = Icons.Source("user", MutedIcon);
         var content = new Grid().Columns("32,*").Rows("*").Spacing(10).Children(new Border().CornerRadius(16).ClipToBounds().BorderThickness(0).Child(avatar).Width(32).Height(32).Column(0).CenterVertical(),
             new StackPanel().Vertical().Spacing(4).Column(1).CenterVertical().Children(new Grid().Columns("*,Auto").Rows("Auto").Spacing(6).Children(
                 new TextBlock().Text(name).FontSize(13).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis).Column(0),

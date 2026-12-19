@@ -41,7 +41,16 @@ internal sealed partial class MainWindow
                     finally { context.EndFrame(); }
                     return ((ICpuPixelSurface)surface).CopyPixels();
                 }
-                if (!Pixels(actual).SequenceEqual(Pixels(expected))) throw new InvalidOperationException($"Comment text pixels changed: mode={fixture.Item2}/{fixture.Item3} width={width} actual={actual.Bounds} expected={expected.Bounds}.");
+                var rendered = Pixels(actual);
+                var reference = Pixels(expected);
+                if (!rendered.AsSpan().SequenceEqual(reference))
+                {
+                    var stride = (int)Math.Ceiling((width + 2) * Window.DpiScale);
+                    var changed = Enumerable.Range(0, rendered.Length / 4)
+                        .Where(i => !rendered.AsSpan(i * 4, 4).SequenceEqual(reference.AsSpan(i * 4, 4))).ToArray();
+                    throw new InvalidOperationException($"Comment text pixels changed: mode={fixture.Item2}/{fixture.Item3} width={width} actual={actual.Bounds} expected={expected.Bounds} " +
+                        $"pixels={changed.Length} x={changed.Min(i => i % stride)}..{changed.Max(i => i % stride)} y={changed.First() / stride}..{changed.Last() / stride}.");
+                }
             }
         }
         Console.WriteLine("COMMENT_TEXT_PIXELS_OK: wrapped Unicode, emoji, line breaks, plain labels, ellipsis and repeated fractional-width resizing match TextBlock pixels");

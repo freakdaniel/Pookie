@@ -87,12 +87,45 @@ internal sealed partial class MainWindow
             if (row.Like.IsEffectivelyEnabled || row.Heart.Opacity != 1 ||
                 !ReferenceEquals(row.Heart.Source, Icons.Source("heart", row.Hovered ? Color.White : MutedIcon, dimmed: true)))
                 throw new InvalidOperationException("The disabled playlist glyph should be dimmed in its shared raster.");
+            VerifyScrollingIconRaster();
             Console.WriteLine("PLAYLIST_DISABLED_GLYPH_OK: cached dimmed ink without a per-row opacity layer");
         }
         if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_CONTINUOUS_ONLY") != "1") await ProbeScrollPathAsync("playlist-1000", 240);
         if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_TOUCHPAD") == "1") await ProbeNativeTouchpadScrollingAsync("playlist-1000");
         else await ProbeContinuousScrollAsync("playlist-1000");
         Console.WriteLine("DETAIL_SCROLL_OK: playlist");
+    }
+
+    private void VerifyScrollingIconRaster()
+    {
+        var factory = Window.GraphicsFactory;
+        using var scope = factory.AcquireBackgroundRenderScope();
+        using var surface = factory.CreateSurface(RenderSurfaceDescriptor.FilterIntermediate(64, 32, 1.25));
+        using var context = factory.CreateContext(surface);
+        var heart = Icons.Source("heart", Color.FromRgb(241, 238, 236), dimmed: true);
+        var before = Icons.RasterBuildCount;
+        context.BeginFrame(surface);
+        long first;
+        try
+        {
+            context.Clear(Color.Transparent);
+            heart.Render(context, new Rect(0, 0, 17, 17));
+            first = Icons.RasterBuildCount;
+            heart.Render(context, new Rect(25.6, 0, 17, 17));
+        }
+        finally { context.EndFrame(); }
+        var cpu = (ICpuPixelSurface)surface;
+        var pixels = cpu.GetReadOnlyPixelSpan();
+        int peak = 0;
+        for (int y = 0; y < 32; y++)
+        {
+            var row = pixels.Slice(y * cpu.StrideBytes, 64 * 4);
+            if (!row[..128].SequenceEqual(row[128..]))
+                throw new InvalidOperationException("A repeated playlist glyph changed when translated by whole pixels.");
+            for (var x = 3; x < 128; x += 4) peak = Math.Max(peak, row[x]);
+        }
+        if (peak is < 92 or > 102 || first != before + 1 || first != Icons.RasterBuildCount)
+            throw new InvalidOperationException($"Unexpected playlist icon opacity or repeated rasterization: alpha={peak}.");
     }
 
     private async Task ProbeNativeTouchpadScrollingAsync(string name, bool wheelNotches = false)
@@ -245,28 +278,60 @@ internal sealed partial class MainWindow
             shellScroll.SetScrollOffsets(0, start);
             await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
             await WaitForLoginFrameAsync();
+            var firstFrame = Window.LastFramePerformanceStats.FrameIndex;
+            var firstStep = times.Count;
+            var firstRaster = Icons.RasterBuildCount;
+            double input = 0, render = 0, present = 0, resume = 0;
             for (var i = 0; i < 180; i++)
             {
                 var step = i < 90 ? i : 179 - i;
                 var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                void Frame() => rendered.TrySetResult();
-                Window.FrameRendered += Frame;
+                double changed = 0, drawn = 0, submitted = 0;
                 var watch = Stopwatch.StartNew();
+                void Frame()
+                {
+                    if (rendered.Task.IsCompleted) return;
+                    drawn = watch.Elapsed.TotalMilliseconds;
+                    rendered.TrySetResult();
+                }
+                void Presented()
+                {
+                    if (drawn > 0 && submitted == 0) submitted = watch.Elapsed.TotalMilliseconds;
+                }
+                Window.FrameRendered += Frame;
+                WindowPresentation.FramePresented(Window) += Presented;
+                watch.Restart();
                 try
                 {
                     var before = shellScroll.VerticalOffset;
                     shellScroll.SetScrollOffsets(0, start + step * 12);
                     if (shellScroll.VerticalOffset == before) Window.InvalidateVisual();
+                    changed = watch.Elapsed.TotalMilliseconds;
                     await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
                 }
-                finally { Window.FrameRendered -= Frame; }
+                finally
+                {
+                    Window.FrameRendered -= Frame;
+                    WindowPresentation.FramePresented(Window) -= Presented;
+                }
                 times.Add(watch.Elapsed.TotalMilliseconds);
+                input += changed;
+                render += drawn - changed;
+                present += Math.Max(0, submitted - drawn);
+                resume += times[^1] - Math.Max(drawn, submitted);
                 if (times[^1] >= 43)
                 {
                     var stats = Window.LastFramePerformanceStats;
-                    Console.WriteLine($"SCROLL_SLOW {name} start={start:F0} step={i} time={times[^1]:F1} frame={stats.FrameMs:F1} layout={stats.LayoutMs:F1} draw={stats.RenderBodyMs:F1} present={stats.PresentMs:F1} calls={stats.DrawCalls} bytes={stats.AllocatedBytes}");
+                    Console.WriteLine($"SCROLL_SLOW {name} start={start:F0} step={i} time={times[^1]:F1} frame={stats.FrameMs:F1} layout={stats.LayoutMs:F1} draw={stats.RenderBodyMs:F1} present={stats.PresentMs:F1} calls={stats.DrawCalls} bytes={stats.AllocatedBytes} input={changed:F2} to_render={drawn - changed:F2} outer_present={submitted - drawn:F2} resume={times[^1] - submitted:F2}");
                 }
                 if (shellScroll.ViewportHeight < 600) throw new InvalidOperationException($"Scroll probe viewport collapsed: window={Window.ClientSize} workspace={workspace.Bounds} shell={shellScroll.Bounds} player={playerChrome.Bounds} content={contentSurface.Bounds}.");
+            }
+            if (Window.LastFramePerformanceStats.FrameIndex > firstFrame)
+            {
+                var segment = times.Skip(firstStep).Order().ToArray();
+                var n = segment.Length;
+                Console.WriteLine($"SCROLL_PHASES mean_ms input={input/n:F2} to_render={render/n:F2} outer_present={present/n:F2} resume={resume/n:F2}");
+                Console.WriteLine($"SCROLL_SEGMENT {name} start={start:F0} steps={segment.Length} frame_range={firstFrame + 1}-{Window.LastFramePerformanceStats.FrameIndex} mean={segment.Average():F2}ms p95={segment[(int)(segment.Length * .95)]:F2}ms icon_rasters={Icons.RasterBuildCount - firstRaster}");
             }
         }
         times.Sort();

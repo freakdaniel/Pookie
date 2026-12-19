@@ -13,11 +13,14 @@ internal sealed class DecorationRaster : IDisposable
     internal IImage Image { get; }
     internal long PixelBytes { get; }
 
-    internal DecorationRaster(IGraphicsFactory factory, WriteableBitmap source)
+    internal DecorationRaster(IGraphicsFactory factory, WriteableBitmap source, bool premultiplied = false)
     {
         bitmap = source;
         PixelBytes = (long)source.PixelWidth * source.PixelHeight * 4;
-        try { Image = BitmapImage.Create(factory, bitmap); }
+        try
+        {
+            Image = premultiplied ? BitmapImage.CreatePremultipliedView(factory, bitmap) : BitmapImage.Create(factory, bitmap);
+        }
         catch { bitmap.Dispose(); throw; }
     }
 
@@ -140,7 +143,8 @@ internal sealed class SharedGlassSheenRaster : IDisposable
                 try
                 {
                     var pixels = GC.AllocateUninitializedArray<byte>((int)bytes);
-                    GlassRimRaster.Fill(pixels, grid.Width, grid.Height, key.Size, corners, grid.Tile, pigment: null);
+                    GlassRimRaster.Fill(pixels, grid.Width, grid.Height, key.Size, corners, grid.Tile, pigment: null,
+                        premultiplied: OperatingSystem.IsWindows());
                     dispatcher.BeginInvoke(() => Realize(entry, key.Factory, pixels));
                 }
                 catch (Exception error)
@@ -168,7 +172,7 @@ internal sealed class SharedGlassSheenRaster : IDisposable
         try
         {
             var bitmap = new WriteableBitmap(new Bgra32PixelBuffer(entry.Grid.Width, entry.Grid.Height, pixels, HasAlpha: true));
-            entry.Raster = new DecorationRaster(factory, bitmap);
+            entry.Raster = new DecorationRaster(factory, bitmap, premultiplied: OperatingSystem.IsWindows());
         }
         catch (Exception error)
         {

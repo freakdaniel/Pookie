@@ -52,6 +52,11 @@ internal sealed partial class MainWindow
         var span = Math.Min(1600, SmoothScroll.Maximum(viewer) - start - 1);
         viewer.SetScrollOffsets(0, start);
         await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
+        if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("POOKIE_SCROLL_CACHE_PIXELS") == "1")
+        {
+            await CheckScrollPixelsAsync(name);
+            return;
+        }
         MoveActionPointer(new(Window.ClientSize.Width * .55, shellScroll.Bounds.Center.Y));
         for (var pass = 0; pass < 2; pass++)
         {
@@ -76,7 +81,9 @@ internal sealed partial class MainWindow
             times.Sort(); draws.Sort(); layouts.Sort();
             Console.WriteLine($"SCROLL_PERF {name} pass={pass} p50={times[80]:F2} p95={times[152]:F2} max={times[^1]:F2} over20={times.Count(t => t > 20)} draw95={draws[152]:F2} layout95={layouts[152]:F2} allocMB={(GC.GetAllocatedBytesForCurrentThread() - allocated) / 1048576d:F2} rows={likedRows.Count}");
         }
-        var gaps = new List<double>(); var renders = new List<double>(); long previous = 0;
+        var gaps = new List<double>(512); var renders = new List<double>(512); long previous = 0;
+        var presented = new List<(long Timestamp, long Frame, double Offset)>(512);
+        void AfterPresent() => presented.Add((Stopwatch.GetTimestamp(), Window.LastFramePerformanceStats.FrameIndex, viewer.VerticalOffset));
         void Sample()
         {
             var now = Stopwatch.GetTimestamp();
@@ -84,15 +91,47 @@ internal sealed partial class MainWindow
             previous = now; renders.Add(Window.LastFramePerformanceStats.FrameMs);
         }
         Window.FrameRendered += Sample;
+        WindowPresentation.FramePresented(Window) += AfterPresent;
         try
         {
             for (var i = 0; i < 16; i++)
             { motion.ScrollWheel(i < 8 ? -2 : 2); await Task.Delay(90, lifetime.Token); }
             await Task.Delay(300, lifetime.Token);
         }
-        finally { Window.FrameRendered -= Sample; motion.Stop(); }
+        finally
+        {
+            WindowPresentation.FramePresented(Window) -= AfterPresent;
+            Window.FrameRendered -= Sample;
+            motion.Stop();
+        }
+        if (gaps.Count < 2) throw new InvalidOperationException($"Insufficient wheel frames for {name}.");
+        var changes = gaps.Zip(gaps.Skip(1), (a, b) => Math.Abs(b - a)).Order().ToArray();
+        Console.WriteLine($"WHEEL_JITTER {name} intervals={gaps.Count} over11={gaps.Count(t => t > 11)} range={gaps.Max() - gaps.Min():F2} " +
+            $"delta95={changes[(int)(changes.Length * .95)]:F2} deltaMax={changes[^1]:F2} jumpsOver2={changes.Count(d => d > 2)}");
         gaps.Sort(); renders.Sort();
         Console.WriteLine($"WHEEL_PERF {name} frames={renders.Count} gap95={gaps[(int)(gaps.Count * .95)]:F2} gap99={gaps[(int)(gaps.Count * .99)]:F2} gapMax={gaps[^1]:F2} over33={gaps.Count(gap => gap > 33.4)} render95={renders[(int)(renders.Count * .95)]:F2} renderMax={renders[^1]:F2}");
+        // The last hover redraw can arrive long after motion stops. Keep the
+        // full series above, and measure visible movement separately, after
+        // native presentation. Repeated positions during motion accrue time
+        // until the next changed offset, so a dropped update stays visible.
+        var intervals = new List<double>(presented.Count);
+        var last = 0;
+        for (var i = 1; i < presented.Count; ++i)
+        {
+            if (presented[i].Offset == presented[last].Offset) continue;
+            intervals.Add(Stopwatch.GetElapsedTime(presented[last].Timestamp, presented[i].Timestamp).TotalMilliseconds);
+            last = i;
+        }
+        if (intervals.Count < 2) throw new InvalidOperationException($"Insufficient presented motion for {name}.");
+        var deltas = intervals.Zip(intervals.Skip(1), (a, b) => Math.Abs(b - a)).Order().ToArray();
+        intervals.Sort();
+        Console.WriteLine($"WHEEL_MOTION {name} frames={intervals.Count + 1} frame_range={presented[0].Frame}-{presented[last].Frame} " +
+            $"p50={intervals[intervals.Count / 2]:F2} p95={intervals[(int)(intervals.Count * .95)]:F2} max={intervals[^1]:F2} " +
+            $"over11={intervals.Count(t => t > 11)} range={intervals[^1] - intervals[0]:F2} delta95={deltas[(int)(deltas.Length * .95)]:F2} " +
+            $"deltaMax={deltas[^1]:F2} jumpsOver2={deltas.Count(d => d > 2)}");
+        if (Environment.GetEnvironmentVariable("POOKIE_PERF_CAPTURE") is { Length: > 0 } path)
+            File.WriteAllText(Path.ChangeExtension(path, name + ".motion.json"), System.Text.Json.JsonSerializer.Serialize(
+                presented.Select(p => new { p.Frame, p.Offset, TimestampMs = Stopwatch.GetElapsedTime(presented[0].Timestamp, p.Timestamp).TotalMilliseconds })));
         if (name.Contains("Waveform")) await VerifyScrollRasterReuseAsync(viewer, start, span);
     }
 

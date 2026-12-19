@@ -8,7 +8,7 @@ internal sealed partial class MainWindow
 {
     private ItemsControl CreateLikedCompactList()
     {
-        var result = new ItemsControl().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
+        var result = ViewportList().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
             .ItemsLayout(new RowsLayout { ItemHeight = 64 }).Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0));
         result.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
         {

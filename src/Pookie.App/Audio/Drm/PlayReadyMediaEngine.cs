@@ -9,14 +9,33 @@ using static Pookie.Audio.MediaFoundationNative;
 
 namespace Pookie.Audio;
 
-internal sealed unsafe class PlayReadyMediaEngine(nint engine, PlayReadyEngineEvents events, PlayReadyVolumeTransform volumeEffect)
+internal sealed unsafe partial class PlayReadyMediaEngine(nint engine, PlayReadyEngineEvents events, PlayReadyVolumeTransform? volumeEffect)
 {
     private static readonly Guid EngineFactory = new("4d645ace-26aa-4688-9be1-df3516990b93");
     private static readonly Guid ProtectedContent = new("9f8021e8-9c8c-487e-bb5c-79aa4779938c");
+    private static readonly Lazy<string> Platform = new(() =>
+        $"Windows={Environment.OSVersion.Version} PlayReady={FileVersion("Windows.Media.Protection.PlayReady.dll")} MFMediaEngine={FileVersion("MFMediaEngine.dll")}");
     private bool boostRequested, boostWarningLogged;
+    private (bool Processing, bool Requested, bool Applied)? reported;
+
+    private static string FileVersion(string name)
+    {
+        try
+        {
+            // The localized version string can describe the .mui resource instead of the DLL.
+            var file = System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(Environment.SystemDirectory, name));
+            // Version virtualization can also return 6.2 for Windows 10 binaries.
+            // Use the string's major/minor only when the build numbers agree.
+            if (Version.TryParse(file.FileVersion?.Split(' ')[0], out var version) && version.Build == file.FileBuildPart)
+                return $"{version.Major}.{version.Minor}.{file.FileBuildPart}.{file.FilePrivatePart}";
+            return $"{file.FileMajorPart}.{file.FileMinorPart}.{file.FileBuildPart}.{file.FilePrivatePart}";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        { return "unknown"; }
+    }
 
     internal static Task RunAsync(HttpClient http, PlayReadyHlsStream media, string authorization, string store,
-        Action<PlayReadyMediaEngine> playback, CancellationToken stop)
+        Action<PlayReadyMediaEngine> playback, CancellationToken stop, bool withEffect)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         // Own the COM MTA for the engine's entire lifetime. This keeps COM setup,
@@ -25,7 +44,8 @@ internal sealed unsafe class PlayReadyMediaEngine(nint engine, PlayReadyEngineEv
         {
             try
             {
-                Run(http, media, authorization, store, playback, stop);
+                stop.ThrowIfCancellationRequested();
+                WithMediaFoundation(() => RunSession(http, media, authorization, store, playback, stop, withEffect));
                 completion.SetResult();
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { completion.SetCanceled(stop); }
@@ -36,23 +56,20 @@ internal sealed unsafe class PlayReadyMediaEngine(nint engine, PlayReadyEngineEv
         return completion.Task;
     }
 
-    private static void Run(HttpClient http, PlayReadyHlsStream media, string authorization, string store,
-        Action<PlayReadyMediaEngine> playback, CancellationToken stop)
+    private static void WithMediaFoundation(Action action)
     {
-        stop.ThrowIfCancellationRequested();
         const uint multithreaded = 0, mfVersion = 0x00020070, fullStartup = 0;
         Check(CoInitializeEx(0, multithreaded), "CoInitializeEx");
         try
         {
             Check(MFStartup(mfVersion, fullStartup), "MFStartup");
-            try { RunSession(http, media, authorization, store, playback, stop); }
+            try { action(); }
             finally { LogTeardown(MFShutdown(), "MFShutdown"); }
         }
         finally { CoUninitialize(); }
     }
 
-    private static void RunSession(HttpClient http, PlayReadyHlsStream media, string authorization, string store,
-        Action<PlayReadyMediaEngine> playback, CancellationToken stop)
+    private static void WithCdm(string store, Action<nint, nint, nint> action)
     {
         using var factory = PlayReadyCdm.CreateFactory();
         // Assign after the CDM is created and release the agile reference after it.
@@ -61,8 +78,14 @@ internal sealed unsafe class PlayReadyMediaEngine(nint engine, PlayReadyEngineEv
         using var services = PlayReadyCdm.Services(cdm.Value);
         using var configuredHost = PlayReadyCdm.SetHost(cdm.Value, services.Value);
         host.TakeFrom(configuredHost);
+        action(factory.Value, cdm.Value, services.Value);
+    }
+
+    private static void RunSession(HttpClient http, PlayReadyHlsStream media, string authorization, string store,
+        Action<PlayReadyMediaEngine> playback, CancellationToken stop, bool withEffect) => WithCdm(store, (factory, cdm, services) =>
+    {
         var callbacks = new CdmSessionCallbacks();
-        using var session = PlayReadyCdm.CreateSession(cdm.Value, callbacks);
+        using var session = PlayReadyCdm.CreateSession(cdm, callbacks);
         try
         {
             PlayReadyCdm.GenerateRequest(session.Value, PlayReadyLicense.Pssh(media.InitData));
@@ -74,19 +97,22 @@ internal sealed unsafe class PlayReadyMediaEngine(nint engine, PlayReadyEngineEv
             finally { CryptographicOperations.ZeroMemory(license); }
             AppLog.For("Pookie.Audio.PlayReady").Debug("NATIVE_MF_PLAYREADY_LICENSE_ACCEPTED in process {ProcessId}, thread {ThreadId}",
                 Environment.ProcessId, Environment.CurrentManagedThreadId);
-            RunEngine(factory.Value, cdm.Value, services.Value, media, playback, stop);
+            RunEngine(factory, cdm, services, token => OpenSource(media, token), playback, stop, withEffect);
         }
         finally { LogTeardown(Call(session.Value, 9), "IMFContentDecryptionModuleSession.Close"); }
-    }
+    });
 
-    private static void RunEngine(nint factory4, nint cdm, nint services, PlayReadyHlsStream media,
-        Action<PlayReadyMediaEngine> playback, CancellationToken stop)
+    // Test the same protected engine and audio effect without opening a track or requesting a license.
+    internal static void Probe(string store, CancellationToken stop) =>
+        WithMediaFoundation(() => WithCdm(Directory.CreateDirectory(store).FullName, (factory, cdm, services) =>
+            RunEngine(factory, cdm, services, _ => OpenSilence(), static _ => { }, stop, true, probe: true)));
+
+    private static void RunEngine(nint factory4, nint cdm, nint services, Func<CancellationToken, ComReference> open,
+        Action<PlayReadyMediaEngine> playback, CancellationToken stop, bool withEffect, bool probe = false)
     {
         using var reads = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        using var source = OpenSource(media, reads.Token);
-        using var wrapped = new PlayReadyMediaSource(source.Value, cdm);
-        // The generated, agile COM wrapper works across Media Foundation's
-        // apartments without the runtime's built-in COM marshaller.
+        using var source = open(reads.Token);
+        using var wrapped = new PlayReadyMediaSource(source.Value, cdm) { ProbeProtectedStream = probe };
         using var exportedSource = Export<IProtectedMediaSource>(wrapped);
         using var extension = Export<IMediaEngineExtension>(new PlayReadySourceExtension(exportedSource.Value));
         using var protection = Export<IContentProtectionManager>(new PlayReadyProtectionManager(cdm, services));
@@ -104,21 +130,33 @@ internal sealed unsafe class PlayReadyMediaEngine(nint engine, PlayReadyEngineEv
         Check(((delegate* unmanaged[Stdcall]<nint, uint, nint, nint*, int>)Slot(factory.Value, 3))(
             factory.Value, audioOnly, attributesPtr, &enginePtr), "IMFMediaEngineClassFactory.CreateInstance");
         using var engine = new ComReference(enginePtr);
-        using var volumeEffect = new PlayReadyVolumeTransform();
-        using var exportedVolume = Export<IVolumeTransform>(volumeEffect);
+        using var volumeEffect = withEffect ? new PlayReadyVolumeTransform() : null;
+        using var exportedVolume = volumeEffect == null ? null : Export<IVolumeTransform>(volumeEffect);
         try
         {
-            using var extendedEngine = Query(enginePtr, new("83015ead-b1e6-40d0-a98a-37145ffe1ad1"), "IMFMediaEngineEx");
-            // Protected output policies may reject application effects. Keep
-            // playback available when the native protected path cannot use it.
-            Check(((delegate* unmanaged[Stdcall]<nint, nint, int, int>)Slot(extendedEngine.Value, 61))(
-                extendedEngine.Value, exportedVolume.Value, 1), "IMFMediaEngineEx.InsertAudioEffect");
+            if (exportedVolume != null)
+            {
+                using var extendedEngine = Query(enginePtr, new("83015ead-b1e6-40d0-a98a-37145ffe1ad1"), "IMFMediaEngineEx");
+                Check(((delegate* unmanaged[Stdcall]<nint, nint, int, int>)Slot(extendedEngine.Value, 61))(
+                    extendedEngine.Value, exportedVolume.Value, 1), "IMFMediaEngineEx.InsertAudioEffect");
+            }
             using var protectedEngine = Query(enginePtr, ProtectedContent, "IMFMediaEngineProtectedContent");
             Check(Call(protectedEngine.Value, 7, protection.Value), "SetContentProtectionManager");
             var name = Marshal.StringToBSTR("customSrc");
             try { Check(Call(enginePtr, 6, name), "IMFMediaEngine.SetSource"); }
             finally { Marshal.FreeBSTR(name); }
-            playback(new(enginePtr, events, volumeEffect));
+            // Preserve queued volume/pause/seek commands until startup succeeds.
+            var player = new PlayReadyMediaEngine(enginePtr, events, volumeEffect);
+            player.Volume(0);
+            player.Pause(false);
+            while (!player.HasAudio || player.ReadyState < 2)
+            {
+                if (player.Failure is { } failure) throw failure;
+                if (stop.WaitHandle.WaitOne(10)) stop.ThrowIfCancellationRequested();
+            }
+            stop.ThrowIfCancellationRequested();
+            if (player.Failure is { } error) throw error;
+            playback(player);
         }
         finally
         {
@@ -127,19 +165,48 @@ internal sealed unsafe class PlayReadyMediaEngine(nint engine, PlayReadyEngineEv
         }
     }
 
+    [LibraryImport("shlwapi.dll")]
+    private static partial nint SHCreateMemStream(byte* data, uint length);
+
+    private static ComReference OpenSilence()
+    {
+        // 250 ms of silent stereo PCM. Media Foundation negotiates the effect only
+        // after SetSource, even if InsertAudioEffect itself returned success.
+        const int length = 48000;
+        var wave = new byte[44 + length];
+        using (var writer = new BinaryWriter(new MemoryStream(wave)))
+        {
+            writer.Write("RIFF"u8); writer.Write(36 + length); writer.Write("WAVEfmt "u8);
+            writer.Write(16); writer.Write((short)1); writer.Write((short)2);
+            writer.Write(48000); writer.Write(192000); writer.Write((short)4); writer.Write((short)16);
+            writer.Write("data"u8); writer.Write(length);
+        }
+        fixed (byte* bytes = wave)
+        {
+            using var stream = new ComReference(SHCreateMemStream(bytes, (uint)wave.Length));
+            if (stream.Value == 0) throw new OutOfMemoryException();
+            return ResolveSource(stream.Value, "probe.wav");
+        }
+    }
+
     private static ComReference OpenSource(PlayReadyHlsStream media, CancellationToken stop)
     {
         using var stream = Export<IEncryptedMediaStream>(new PlayReadyMediaStream(media, stop));
-        Check(MFCreateMFByteStreamOnStream(stream.Value, out var byteStreamPtr), "MFCreateMFByteStreamOnStream");
+        return ResolveSource(stream.Value, "track.mp4");
+    }
+
+    private static ComReference ResolveSource(nint stream, string fileName)
+    {
+        Check(MFCreateMFByteStreamOnStream(stream, out var byteStreamPtr), "MFCreateMFByteStreamOnStream");
         using var byteStream = new ComReference(byteStreamPtr);
         Check(MFCreateSourceResolver(out var resolverPtr), "MFCreateSourceResolver");
         using var resolver = new ComReference(resolverPtr);
         int type;
         nint sourcePtr;
         const uint mediaSource = 1;
-        fixed (char* name = "track.mp4")
+        fixed (char* name = fileName)
             Check(((delegate* unmanaged[Stdcall]<nint, nint, char*, uint, nint, int*, nint*, int>)Slot(resolverPtr, 4))(
-                resolverPtr, byteStreamPtr, name, mediaSource, 0, &type, &sourcePtr), "CreateObjectFromByteStream (encrypted fMP4)");
+                resolverPtr, byteStreamPtr, name, mediaSource, 0, &type, &sourcePtr), "CreateObjectFromByteStream");
         using var source = new ComReference(sourcePtr);
         return Query(sourcePtr, Source, "IMFMediaSource");
     }
@@ -161,15 +228,24 @@ internal sealed unsafe class PlayReadyMediaEngine(nint engine, PlayReadyEngineEv
     internal void Volume(double value)
     {
         boostRequested = value > 1;
-        volumeEffect.Gain = (float)Math.Max(1, value);
+        if (volumeEffect != null) volumeEffect.Gain = (float)Math.Max(1, value);
         Check(((delegate* unmanaged[Stdcall]<nint, double, int>)Slot(engine, 37))(engine, Math.Clamp(value, 0, 1)), "IMFMediaEngine.SetVolume");
     }
 
     internal void ReportVolumeSupport()
     {
-        if (!boostRequested || boostWarningLogged || volumeEffect.IsProcessing) return;
+        var processing = volumeEffect?.IsProcessing == true;
+        var applied = volumeEffect?.AppliedBoost == true;
+        if (reported != (processing, boostRequested, applied))
+        {
+            reported = (processing, boostRequested, applied);
+            AppLog.For("Pookie.Audio.PlayReady").Debug(
+                "NATIVE_MF_VOLUME {Platform} effectInserted={Inserted} processingSamples={Processing} boostRequested={Boost} boostAppliedThisTrack={Applied}",
+                Platform.Value, volumeEffect != null, processing, boostRequested, applied);
+        }
+        if (!boostRequested || boostWarningLogged || processing) return;
         boostWarningLogged = true;
-        AppLog.For("Pookie.Audio.PlayReady").Warning("Защищённый аудиотракт Windows не применил эффект усиления; громкость этого потока ограничена 100%");
+        AppLog.For("Pookie.Audio.PlayReady").Warning("PlayReady не применил усиление сверх исходного уровня. Громкость ограничена после нормализации");
     }
 
     internal void Seek(double seconds) =>

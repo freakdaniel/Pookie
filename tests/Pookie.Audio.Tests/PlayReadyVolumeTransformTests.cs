@@ -47,6 +47,7 @@ public sealed unsafe class PlayReadyVolumeTransformTests
             Check(((delegate* unmanaged[Stdcall]<nint, uint, uint, Output*, uint*, int>)Slot(exported.Value, 25))(
                 exported.Value, 0, 1, &output, &status), "ProcessOutput");
             using var result = new ComReference(output.Sample);
+            Assert.Equal(gain > 1, effect.AppliedBoost);
             long time;
             Check(((delegate* unmanaged[Stdcall]<nint, long*, int>)Slot(output.Sample, 35))(output.Sample, &time), "GetSampleTime");
             Assert.Equal(123456, time);

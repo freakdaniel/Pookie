@@ -286,8 +286,11 @@ internal sealed partial class MainWindow
             var dpi = Window.DpiScale;
             using var target = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.CpuPixels(4, 4, dpi));
             using var context = Window.GraphicsFactory.CreateContext(target);
-            using var headerPixels = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.CpuPixels(
-                (int)Math.Ceiling(Window.ClientSize.Width * dpi), (int)Math.Ceiling(ShellHeader.HeaderHeight * dpi), dpi));
+            var width = (int)Math.Ceiling(Window.ClientSize.Width * dpi);
+            var height = (int)Math.Ceiling(ShellHeader.HeaderHeight * dpi);
+            using var headerPixels = Window.GraphicsFactory.CreateSurface(OperatingSystem.IsWindows()
+                ? RenderSurfaceDescriptor.FilterIntermediate(width, height, dpi)
+                : RenderSurfaceDescriptor.CpuPixels(width, height, dpi));
             using var headerContext = Window.GraphicsFactory.CreateContext(headerPixels);
             var atTop = ReadHistoryCard();
             var uniformChanges = 0;
@@ -305,6 +308,16 @@ internal sealed partial class MainWindow
             if (ChangedPixels(atTop, colored) == 0)
                 throw new InvalidOperationException("The header glass did not pick up the colored layer behind it.");
             replayChanges = Math.Max(replayChanges, ChangedPixels(colored, ReplayCard()));
+            // Only the background changes. The retained capture must observe
+            // it in this frame, even when the header geometry is unchanged.
+            var version = backdrop.Version;
+            swatch.Ink = Color.FromRgb(25, 32, 235);
+            swatch.InvalidateVisual();
+            await WaitForLoginFrameAsync();
+            var blue = ReadHistoryCard();
+            if (backdrop.Version <= version || ChangedPixels(colored, blue) == 0)
+                throw new InvalidOperationException("The header reused a stale capture after a background-only repaint.");
+            replayChanges = Math.Max(replayChanges, ChangedPixels(blue, ReplayCard()));
             if (uniformChanges != 0 || replayChanges != 0)
                 throw new InvalidOperationException($"Header glass changed over a flat page or diverged from the page-only replay: uniform={uniformChanges}, replay={replayChanges}.");
             Console.WriteLine("HEADER_FIRST_SCROLL_PIXELS_OK: flat page stable through partial scroll paints, live color matches the page-only replay");

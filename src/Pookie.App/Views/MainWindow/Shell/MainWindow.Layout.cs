@@ -86,8 +86,7 @@ internal sealed partial class MainWindow
         {
             EndTrackResizeCoalescing();
             startupHeader.InvalidateBackdrop();
-            var inset = page.Value == Page.Chats ? 16 : 36;
-            contentFrame.Padding = new Thickness(inset, ShellHeader.HeaderHeight + 30, inset, 0);
+            UpdatePageInsets();
             UpdateLibraryCardSize(Window?.ClientSize.Width ?? contentSurface.ActualWidth);
             RefreshPendingOverview();
         };
@@ -222,9 +221,21 @@ internal sealed partial class MainWindow
             new ShellHeader.NavigationContent(topNavigationMotion, topSearchBar).CenterVertical().ClipToBounds(),
             new StackPanel().Horizontal().Spacing(5).CenterVertical().Children(ChatHeaderButton(), settingsButton, profileButton),
             () => OperatingSystem.IsWindows() && page.Value == Page.Track,
-            () => OperatingSystem.IsWindows() && page.Value == Page.Track && TrackScrollInMotion(),
-            () => !TrackScrollInMotion() && (expandedAnimation.IsRunning || contentSurface.CacheMode is BitmapCache)
+            // Sample changed content on the frame that moves it. An independent
+            // 16 ms timer alternated cheap and expensive frames on fast displays.
+            () => OperatingSystem.IsWindows() || !TrackScrollInMotion() && (expandedAnimation.IsRunning || contentSurface.CacheMode is BitmapCache)
                 ? WindowPresentation.SubtreeContentVersion(contentSurface) : null);
+    }
+
+    private void UpdatePageInsets()
+    {
+        var inset = page.Value == Page.Chats ? 16 : 36;
+        // The shell collapses this gap before the inner list starts scrolling.
+        // At 125% 94 DIPs is 117.5 pixels. Round once, independently of the
+        // moving origin, so successive layouts cannot alternate by one pixel.
+        double top = ShellHeader.HeaderHeight + 30;
+        if (OperatingSystem.IsWindows() && Window != null) top = LayoutRounding.RoundToPixel(top, Window.DpiScale);
+        contentFrame.Padding = new Thickness(inset, top, inset, 0);
     }
 
     private Button Nav(string icon, string label, Page target, Action? action = null)

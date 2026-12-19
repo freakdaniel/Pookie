@@ -74,7 +74,7 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
             var host = EmbeddedBrowserFactory.Create(new(Navigate, Message, SourceChanged, DocumentReady, Fail));
             browser = host;
             var body = workerAccount == null ? EmbeddedLoginPage.ReadyScript + "\n" + LoginCaptureScript.Read(origin) :
-                BrowserRequestScript.Read(workerAccount, origin, includeAudio: !OperatingSystem.IsWindows());
+                BrowserRequestScript.Read(workerAccount, origin);
             var script = "if(window===window.top && location.origin===" + JsonSerializer.Serialize(origin, Pookie.SoundCloud.SoundCloudJson.Default.String) + ") { (()=>{\n" +
                 "const pairing=" + JsonSerializer.Serialize(pairing, Pookie.SoundCloud.SoundCloudJson.Default.String) + ";\n" +
                 "window.__pookiePost=message=>{const raw=JSON.stringify({...message,pookie_pairing:pairing});" +

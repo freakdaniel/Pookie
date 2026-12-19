@@ -26,6 +26,8 @@ internal sealed partial class MainWindow
                 .Content(new StackPanel().Vertical().Children(scrollButton, new Border().Height(1000)))
                 .Width(180).Height(100).Left().Top().Margin(600, 240, 0, 0);
             fixture = new Grid().Columns("*").Rows("*").Children(middle, top, left, scroll);
+            if (OperatingSystem.IsWindows())
+                fixture.Insert(0, new Border().Background(Color.Black).BorderThickness(0).IsHitTestVisible(false));
             ((Panel)Window.Content!).Add(fixture);
             await WaitForLikedLayoutAsync(() => Math.Abs(middle.ActualWidth - 120) <= 1 / Window.DpiScale && top.Bounds.Right > 1000);
             MoveActionPointer(new(2, 2)); Window.FocusManager.ClearFocus();
@@ -44,7 +46,8 @@ internal sealed partial class MainWindow
                     if (tooltipLayer.IsOpen) openingPixels = true; else closingPixels = true;
                 }
             }
-            Window.FrameRendered += Sample;
+            if (OperatingSystem.IsWindows()) WindowPresentation.FramePresented(Window) += Sample;
+            else Window.FrameRendered += Sample;
             try
             {
                 MoveActionPointer(SettingsCenter(middle));
@@ -148,7 +151,11 @@ internal sealed partial class MainWindow
                 await VerifyAvatarGroupAsync(fixture, initialOverlayCount);
                 Console.WriteLine("MATERIAL_TOOLTIPS_UI_OK: anchor-centred placement, top/side edge fallback, DPI 96/110/144/192, wrapped emoji text, translucent enter/exit and continuous reversal, no native popup or focus/input capture, delayed-hover cancellation, keyboard/Escape, dynamic/recycled content, scroll/disable/deactivate/click cleanup and one idle-free overlay");
             }
-            finally { Window.FrameRendered -= Sample; }
+            finally
+            {
+                if (OperatingSystem.IsWindows()) WindowPresentation.FramePresented(Window) -= Sample;
+                else Window.FrameRendered -= Sample;
+            }
         }
         catch (Exception error) { VerificationFailure = error; Console.Error.WriteLine("MATERIAL_TOOLTIPS_UI_FAILED: " + error); }
         finally
@@ -269,6 +276,23 @@ internal sealed partial class MainWindow
     {
         var bounds = tooltipLayer.SurfaceBounds;
         if (bounds.Width < 1 || bounds.Height < 1) return;
+        if (OperatingSystem.IsWindows())
+        {
+            // Check the actual composited backing over the fixture's black
+            // underlay. Sample the padding below the text, inside the scaled card.
+            var p = Window.ClientToScreen(new Point(bounds.Center.X, bounds.Bottom - 2));
+            if (ProbeDwmFlush() < 0) throw new InvalidOperationException("Tooltip presentation failed.");
+            var dc = ProbeGetDC(0);
+            uint pixel;
+            try { pixel = ProbeGetPixel(dc, (int)Math.Round(p.X), (int)Math.Round(p.Y)); }
+            finally { ProbeReleaseDC(0, dc); }
+            var expected = MaterialTooltipLayer.Surface.R * tooltipLayer.Reveal;
+            var red = (int)(pixel & 255);
+            if (pixel == uint.MaxValue || red == 0 || Math.Abs(red - expected) > 3)
+                throw new InvalidOperationException($"Presented tooltip did not fade: red={red}, expected={expected:F2}, reveal={tooltipLayer.Reveal:F3}.");
+            Console.WriteLine($"TOOLTIP_PIXEL red={red} expected={expected:F2}");
+            return;
+        }
         using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
         using var surface = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.CpuPixels(
             (int)Math.Ceiling(bounds.Width * Window.DpiScale), (int)Math.Ceiling(bounds.Height * Window.DpiScale), Window.DpiScale, premultiplied: true));

@@ -312,7 +312,13 @@ internal sealed partial class MainWindow
             SendX11Button(point, 9);
             await WaitForSettingsLayoutAsync(() => settingsSection.Value == SettingsSection.About);
         }
-        else await AssignShortcutAsync(back, back.Default);
+        else
+        {
+            await AssignShortcutAsync(back, back.Default);
+            // F8 already navigated back to Shortcuts. Establish the same
+            // forward history entry as the X11 mouse-button test above.
+            await SelectSettingsTabAsync(SettingsSection.About);
+        }
 
         Stroke(Key.Left, ModifierKeys.Alt);
         await WaitForSettingsLayoutAsync(() => settingsSection.Value == SettingsSection.Shortcuts);

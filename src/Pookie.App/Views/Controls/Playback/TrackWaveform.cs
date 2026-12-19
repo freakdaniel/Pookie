@@ -51,14 +51,17 @@ internal sealed class TrackWaveform : Control
     public double Progress
     {
         get => progress;
-        set
-        {
-            var next = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
-            if (progress == next) return;
-            progress = next;
-            AnimateColors();
-        }
+        set => SetProgress(value, seek: false);
     }
+
+    private void SetProgress(double value, bool seek)
+    {
+        var next = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
+        if (progress == next) return;
+        progress = next;
+        AnimateColors(seek);
+    }
+
     public bool IsPlaying
     {
         get => playing;
@@ -120,9 +123,12 @@ internal sealed class TrackWaveform : Control
         if (repaint) SetColorsImmediately();
     }
 
-    private void AnimateColors()
+    private void AnimateColors(bool seek = false)
     {
-        if (hoverPaused)
+        // Focusing a partially visible row can scroll it into view just
+        // before MouseDown. Suppress incidental hover work, but keep the
+        // color transition for the waveform the user actually clicked.
+        if (hoverPaused && !seek && !colorMotion.IsRunning)
         {
             SetColorsImmediately();
             return;
@@ -186,7 +192,7 @@ internal sealed class TrackWaveform : Control
         base.OnMouseDown(e);
         if (e.Button != MouseButton.Left) return;
         var fraction = Math.Clamp(e.GetPosition(this).X / Math.Max(1, Bounds.Width), 0, 1);
-        Progress = fraction;
+        SetProgress(fraction, seek: true);
         SeekRequested?.Invoke(fraction);
         e.Handled = true;
     }

@@ -129,7 +129,7 @@ internal sealed partial class MainWindow
                 {
                     if (kind == SearchBlockKind.LibraryTrack && view.LibraryTrack?.Track?.Id == id)
                     { button = view.LibraryTrack.PlayButton; cover = null; }
-                    var compact = kind == SearchBlockKind.Hero ? view.Hero?.Tracks.FirstOrDefault(r => r.Track?.Id == id) : view.Track.Track?.Id == id ? view.Track : null;
+                    var compact = kind == SearchBlockKind.Hero ? view.Hero?.Tracks.FirstOrDefault(r => r.Track?.Id == id) : view.Track?.Track?.Id == id ? view.Track : null;
                     if (compact != null) { button = compact.PlaybackButton; cover = compact.Cover; }
                 }
                 return button is { ActualWidth: > 0 } && button.Bounds.IntersectsWith(shellScroll.Bounds);

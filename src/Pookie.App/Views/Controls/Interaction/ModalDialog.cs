@@ -320,6 +320,8 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
         var scale = .8 + .2 * pose; var angle = -Math.PI / 9 * (1 - pose);
         var sine = Math.Sin(angle); var cosine = Math.Cos(angle);
         var dpi = context.DpiScale;
+        var translation = context.GetTransform().M32;
+        double Snap(double y) => Math.Round((y + translation) * dpi) / dpi - translation;
         double Y(double y) => center.Y + scale * (y - center.Y) * cosine / (1 - scale * (y - center.Y) * sine / 500);
         // Near the end of the tilt, consecutive strips have effectively the same
         // projected width. Bound their edge drift to half a physical pixel.
@@ -333,8 +335,8 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
             // Adjacent clips share an exact physical pixel boundary. Draw with
             // overscan inside them so sampling/snapping cannot expose hairline gaps.
             // The clips also prevent repeated alpha blending at the joins.
-            var clipTop = Math.Round(Y(top) * dpi) / dpi;
-            var clipBottom = Math.Round(Y(bottom) * dpi) / dpi;
+            var clipTop = Snap(Y(top));
+            var clipBottom = Snap(Y(bottom));
             if (clipBottom <= clipTop) continue;
             var depth = 1 - scale * ((top + bottom) / 2 - center.Y) * sine / 500;
             var padding = 2 * depth * depth / (dpi * scale * cosine);

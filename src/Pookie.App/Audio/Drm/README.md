@@ -5,9 +5,21 @@ decrypt samples for normal playback. It does not extract content keys.
 
 ## Component installation
 
-Normal Windows startup uses system PlayReady for protected playback and skips
-Widevine setup entirely: no Google update request, download, consent card, or
-Widevine graphics warmup. Existing Widevine files/consent are not consulted.
+Windows tests system PlayReady in the background during the splash. The probe
+creates 250 ms of silent PCM in memory and requests a protected stream
+descriptor (MF_SD_PROTECTED). It uses the same Media Engine and volume effect
+as playback, with no account, network access or license request. Creating the
+engine alone can succeed before Windows rejects the effect during negotiation.
+Only a protected track requested early waits for the probe, up to three seconds.
+
+If the probe fails or times out, protected tracks start directly in the embedded
+WebView2 worker using browser-managed Widevine and Web Audio. If the probe
+succeeds but a real PlayReady track fails to start, Pookie stops that session
+and opens the same stream in WebView2. Both switches last until Pookie restarts.
+Cancellation and track changes do not trigger a switch. If WebView2 fails to start a
+track and the original PlayReady error was E_NOINTERFACE, Pookie tries
+PlayReady once without its optional volume effect. Windows skips the
+standalone Widevine installation.
 The following startup installation flow applies to Linux and macOS.
 
 When a component needs to be installed, Pookie queries Google's component updater
@@ -64,7 +76,7 @@ Interrupted downloads and failed verification preserve a previous installation.
 Supported process platforms are Linux x64, Windows x64/ARM64 and macOS x64/ARM64.
 Other architectures are reported as unsupported; no alternative browser or OS
 image is installed. Normal Windows production playback uses the existing
-PlayReady backend and does not prepare Widevine. Windows Widevine packages remain
+PlayReady backend and does not prepare a native Widevine CDM. Windows Widevine packages remain
 supported by the explicit native-CDM diagnostics, outside normal app startup.
 
 The downloader has no account credentials or cookies. Metadata comes only from

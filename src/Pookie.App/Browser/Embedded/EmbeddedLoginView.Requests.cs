@@ -45,6 +45,10 @@ internal sealed partial class EmbeddedLoginView
         pendingRequests.Add(command.Id, result);
         try
         {
+#if WINDOWS
+            if (browser is WindowsEmbeddedBrowser web && command.Audio is { Action: "start" or "stop" } audio)
+                web.SetAudioPlayback(audio.PlaybackId, audio.Action == "start");
+#endif
             await browser!.ExecuteAsync("if(window===window.top && location.origin===" + JsonSerializer.Serialize(origin, Pookie.SoundCloud.SoundCloudJson.Default.String) +
                 ") window.__pookieRequest?.(" + JsonSerializer.Serialize(command, SoundCloudJson.Default.BrowserRequestCommand) + ");");
             return await result.Task.WaitAsync(token);

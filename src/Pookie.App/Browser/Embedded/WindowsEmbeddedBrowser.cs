@@ -17,6 +17,7 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
     private CoreWebView2Controller? active;
     private nint parent;
     private BrowserBounds bounds;
+    private string? audioPlaybackId;
     private bool visible;
     private bool disposed;
     private string script = "";
@@ -68,7 +69,9 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
         web.SourceChanged += (_, _) => events.SourceChanged(web.Source);
         web.NavigationCompleted += (_, e) => { if (!disposed && e.IsSuccess && web.Source.StartsWith("http", StringComparison.Ordinal)) events.Ready(); };
         web.WebMessageReceived += (_, e) => ReceiveMessage(e);
-        web.FrameCreated += (_, e) => AttachFrame(e.Frame);
+        // Only the injected login/worker bridge needs messages from subframes.
+        // Widget messages must come from the parent document, never the player iframe.
+        if (!string.IsNullOrEmpty(script)) web.FrameCreated += (_, e) => AttachFrame(e.Frame);
         web.NewWindowRequested += async (_, e) =>
         {
             var pending = e.GetDeferral();
@@ -84,7 +87,9 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
         };
         web.WindowCloseRequested += (_, _) => ClosePopup(controller);
         web.ProcessFailed += (_, _) => events.Failed(new InvalidOperationException(UiText.Get("auth.browser.crashed")));
-        await web.AddScriptToExecuteOnDocumentCreatedAsync(script);
+        // The share preview supplies its own HTML. WebView2 rejects an empty startup script.
+        if (!string.IsNullOrEmpty(script))
+            await web.AddScriptToExecuteOnDocumentCreatedAsync(script);
         if (disposed) { controller.Close(); return null; }
         if (active != null) active.IsVisible = false;
         controllers.Add(controller); active = controller;
@@ -93,7 +98,7 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
 #else
         controller.DefaultBackgroundColor = System.Drawing.Color.FromArgb(17, 17, 19);
 #endif
-        controller.Bounds = bounds; controller.IsVisible = visible;
+        UpdatePresentation();
         return controller;
     }
 
@@ -101,7 +106,7 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
     {
         if (disposed || controllers.Count < 2 || controller != active) return;
         controllers.Remove(controller); controller.Close();
-        active = controllers[^1]; active.Bounds = bounds; active.IsVisible = visible;
+        active = controllers[^1]; UpdatePresentation();
         events.SourceChanged(active.CoreWebView2.Source);
     }
 
@@ -125,13 +130,31 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
     {
         bounds = new((int)Math.Round(area.X * scale), (int)Math.Round(area.Y * scale),
             Math.Max(1, (int)Math.Round(area.Width * scale)), Math.Max(1, (int)Math.Round(area.Height * scale)));
-        if (active != null) { active.Bounds = bounds; active.NotifyParentWindowPositionChanged(); }
+        UpdatePresentation();
+        active?.NotifyParentWindowPositionChanged();
     }
     public void SetVisible(bool value)
     {
         visible = value;
         HasBeenShown |= value;
-        if (active != null) active.IsVisible = value;
+        UpdatePresentation();
+    }
+
+    internal void SetAudioPlayback(string id, bool playing)
+    {
+        if (!playing && audioPlaybackId != id) return;
+        audioPlaybackId = playing ? id : null;
+        UpdatePresentation();
+    }
+
+    private void UpdatePresentation()
+    {
+        if (active == null) return;
+        // A hidden WebView2 defers MediaSource attachment. Keep the worker
+        // outside the client area while it owns audio, without showing a UI.
+        var offscreen = !visible && audioPlaybackId != null && active == controllers[0];
+        active.Bounds = offscreen ? new BrowserBounds(-32000, -32000, 900, 700) : bounds;
+        active.IsVisible = visible || offscreen;
     }
     public async Task<byte[]> CaptureAsync()
     {

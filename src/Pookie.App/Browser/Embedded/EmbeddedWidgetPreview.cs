@@ -197,6 +197,8 @@ internal sealed class EmbeddedWidgetPreview : ContentControl
         await PresentSnapshotAsync();
         if (disposed || version != refreshVersion || browser != host || loadedUrl != url) return;
         deadline.Stop(); refreshing = false; Frame(); InvalidateVisual();
+        // The new iframe can still be painting the waveform when READY fires.
+        _ = CaptureSettledAsync(revision, host);
     }
 
     private async Task InitializeAsync()
@@ -284,7 +286,11 @@ internal sealed class EmbeddedWidgetPreview : ContentControl
 
     private void Message(string raw, string source)
     {
-        if (disposed || browser == null || !source.StartsWith("data:text/html", StringComparison.Ordinal)) return;
+        // WebView2 can report about:blank for the data URL's top-level document.
+        // The per-load nonce below still identifies this exact preview.
+        if (disposed || browser == null || string.IsNullOrEmpty(nonce)) return;
+        if (!source.StartsWith("data:text/html", StringComparison.Ordinal) &&
+            !(OperatingSystem.IsWindows() && source == "about:blank")) return;
         try
         {
             using var json = JsonDocument.Parse(raw);

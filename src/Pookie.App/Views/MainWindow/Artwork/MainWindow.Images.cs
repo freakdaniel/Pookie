@@ -65,6 +65,10 @@ internal sealed partial class MainWindow
             if (page.Value != Page.UserProfile) hero.RefreshArtwork();
             if (hero.Prepare()) return;
         }
+        // A scrollbar drag or precision wheel can move the viewport without
+        // a running spring. Avoid synchronously reading back artwork for rows
+        // that are about to leave the screen. ResumeLibraryPointer restarts it.
+        if (OperatingSystem.IsWindows() && libraryHoverSuspended) return;
         foreach (var row in likedRows.Values)
             if (row.PrepareTrackArtGlass(contentFrame.Bounds)) return;
     }

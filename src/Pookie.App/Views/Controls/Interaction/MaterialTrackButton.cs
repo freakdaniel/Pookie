@@ -235,21 +235,27 @@ internal sealed class MaterialTrackButton : Button
             overlayBackdrop.Draw(context, bounds, CornerRadius);
             context.FillRoundedRectangle(bounds, CornerRadius, CornerRadius, glassTint);
         }
-        else if (glassBackdrop != null)
+        else if (glassBackdrop != null || cardGlassFallback && StyleName == TrackButtons.Glass)
         {
             var bounds = GetSnappedBorderBounds(Bounds);
             var corners = connected ? ConnectedCorners : new CornerRadius(CornerRadius);
-            var shape = geometry.Get(bounds,corners);
-            glassBackdrop.Draw(context, bounds, corners, shape, lens ??= new(), GetDpi() / 96d, InvalidateVisual);
-            context.FillPath(shape, glassTint);
-        }
-        else if (cardGlassFallback && StyleName == TrackButtons.Glass)
-        {
-            // Match the light control tint used over track-page backgrounds,
-            // including waveform rows with no custom background to sample.
-            var bounds = GetSnappedBorderBounds(Bounds);
-            var corners = connected ? ConnectedCorners : new CornerRadius(CornerRadius);
-            context.FillPath(geometry.Get(bounds, corners), glassTint);
+            // Scrolling only moves the button. Keep its geometry and lens
+            // in local coordinates so both remain usable on the next frame.
+            var local = OperatingSystem.IsWindows() && RetainDecorationOnDetach;
+            var origin = local ? bounds.Position : Point.Zero;
+            if (local) context.Save();
+            try
+            {
+                if (local)
+                {
+                    context.Translate(origin.X, origin.Y);
+                    bounds = new Rect(0, 0, bounds.Width, bounds.Height);
+                }
+                var shape = geometry.Get(bounds, corners);
+                glassBackdrop?.Draw(context, bounds, corners, shape, lens ??= new(), GetDpi() / 96d, InvalidateVisual, origin);
+                context.FillPath(shape, glassTint);
+            }
+            finally { if (local) context.Restore(); }
         }
         else if (connected)
             DrawBackgroundAndBorder(context, GetSnappedBorderBounds(Bounds), Background, BorderBrush, new Thickness(BorderThickness), ConnectedCorners);

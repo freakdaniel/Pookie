@@ -23,13 +23,13 @@ internal sealed class PlayReadyPlayback
     internal Task Ready => ready.Task;
     internal Task Completion { get; }
 
-    public PlayReadyPlayback(HttpClient http, AudioSource source, Func<Uri, bool> allowed, string store, double volume)
+    public PlayReadyPlayback(HttpClient http, AudioSource source, Func<Uri, bool> allowed, string store, double volume, bool withEffect)
     {
         state = new(0, source.Duration, false, true, false);
         gain = source.NormalizationGainDb;
         Volume(volume);
         // Even a synchronously completed HTTP read must not prepare HLS on the caller's UI thread.
-        Completion = Task.Run(() => RunAsync(http, source, allowed, store));
+        Completion = Task.Run(() => RunAsync(http, source, allowed, store, withEffect));
     }
 
     internal void Volume(double percent) => controls.Writer.TryWrite(new(ControlKind.Volume, Math.Clamp(percent / 100 * Math.Pow(10, gain / 20), 0, 4)));
@@ -71,7 +71,7 @@ internal sealed class PlayReadyPlayback
         }
     }
 
-    private async Task RunAsync(HttpClient http, AudioSource source, Func<Uri, bool> allowed, string store)
+    private async Task RunAsync(HttpClient http, AudioSource source, Func<Uri, bool> allowed, string store, bool withEffect)
     {
         var stop = lifetime.Token;
         try
@@ -83,7 +83,7 @@ internal sealed class PlayReadyPlayback
             await using var media = await PlayReadyHlsStream.OpenAsync(http, uri, allowed, stop).ConfigureAwait(false);
             media.Prefetch(0, stop);
             await PlayReadyMediaEngine.RunAsync(http, media, authorization, Directory.CreateDirectory(store).FullName,
-                engine => RunControls(engine, media, stop), stop).ConfigureAwait(false);
+                engine => RunControls(engine, media, stop), stop, withEffect).ConfigureAwait(false);
 #else
             await Task.FromException(new PlatformNotSupportedException("PlayReady playback requires Windows.")).ConfigureAwait(false);
 #endif
@@ -114,8 +114,6 @@ internal sealed class PlayReadyPlayback
 #if WINDOWS
     private void RunControls(PlayReadyMediaEngine engine, PlayReadyHlsStream media, CancellationToken stop)
     {
-        engine.Volume(0);
-        engine.Pause(false);
         var paused = false;
         var appliedRevision = 0;
         double? seekTarget = null;

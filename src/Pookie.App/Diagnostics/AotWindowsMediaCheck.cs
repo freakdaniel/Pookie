@@ -29,6 +29,7 @@ internal static unsafe class AotWindowsMediaCheck
                 using var exported = Export<IProtectedMediaSource>(wrapper);
                 using var trustedInput = Query(exported.Value, typeof(ITrustedMediaInput).GUID, "IMFTrustedInput");
                 using var agile = Query(exported.Value, new("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90"), "IAgileObject");
+                using var marshaler = Query(exported.Value, new("00000003-0000-0000-c000-000000000046"), "IMarshal");
                 uint expected, actual;
                 Check(Call(source.Value, 7, (nint)(&expected)), "Native.GetCharacteristics");
                 Check(Call(exported.Value, 7, (nint)(&actual)), "Generated.GetCharacteristics");

@@ -11,9 +11,19 @@ internal static class CombiningText
     private static bool IsMark(UnicodeCategory category) => category is UnicodeCategory.NonSpacingMark or
         UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
-    internal static bool ContainsMark(ReadOnlySpan<char> text)
+    internal static bool ContainsMark(ReadOnlySpan<char> text, bool requireStack = false)
     {
-        foreach (var rune in text.EnumerateRunes()) if (IsMark(Rune.GetUnicodeCategory(rune))) return true;
+        var marked = false;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (IsMark(category))
+            {
+                if (!requireStack || marked) return true;
+                marked = true;
+            }
+            else if (category != UnicodeCategory.Format) marked = false;
+        }
         return false;
     }
 

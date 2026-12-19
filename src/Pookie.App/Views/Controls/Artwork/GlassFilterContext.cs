@@ -7,11 +7,13 @@ namespace Pookie.App;
 // The blur and lens are evaluated in order. Keep their two texture views
 // attached to this capture, even across a dialog's height animation. They
 // are never leased to another backdrop while draw commands reference them.
-internal sealed class GlassFilterContext(DefaultFilterContext source) : IImageFilterContext, IDisposable
+internal sealed class GlassFilterContext(DefaultFilterContext source, IImageFilterExecutor executor)
+    : IImageFilterContext, IImageFilterExecutor, IDisposable
 {
     private readonly ScratchSurfacePool pool = new(source.Factory, source.LogicalToPixelScaleX);
     private readonly List<(ScratchSurfaceLease Lease, IImage View)> targets = [];
     private int next;
+    private bool blurReady;
     public FilterResult Source => source.Source;
     public Rect SourceBounds => source.SourceBounds;
     public IGraphicsFactory Factory => source.Factory;
@@ -20,6 +22,20 @@ internal sealed class GlassFilterContext(DefaultFilterContext source) : IImageFi
     public IImageFilterContext WithSource(FilterResult replacement) => source.WithSource(replacement);
     internal int Allocations => targets.Count;
     internal void BeginPass() => next = 0;
+    internal void SourceChanged() => blurReady = false;
+
+    // The lens changes shape throughout a reveal. Its first scratch texture
+    // contains the same 20 DIP blur until the underlying scene changes.
+    // Lease and image stay here. Each pass receives its own disposable view.
+    FilterResult IImageFilterExecutor.Execute(ImageFilter filter, IImageFilterContext context)
+    {
+        if (context != this || next != 0 || !ReferenceEquals(filter, GlassShader.InputBlur))
+            return executor.Execute(filter, context);
+        if (blurReady) return AcquireScratch(Source.PixelWidth, Source.PixelHeight, Source.Bounds);
+        var result = executor.Execute(filter, context);
+        blurReady = next == 1 && result is ScratchFilterResult;
+        return result;
+    }
 
     public ScratchFilterResult AcquireScratch(int pixelWidth, int pixelHeight, Rect bounds)
     {

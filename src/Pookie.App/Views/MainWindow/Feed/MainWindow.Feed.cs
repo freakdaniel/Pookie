@@ -27,7 +27,7 @@ internal sealed partial class MainWindow
     private FrameworkElement FeedPageView()
     {
         // Both publication types have a 28px byline, 12px gap and 184px body.
-        feedList = new ItemsControl().Items(Array.Empty<FeedEntry>(), entry => entry.Key).ItemsLayout(new RowsLayout { ItemHeight = 256 })
+        feedList = ViewportList().Items(Array.Empty<FeedEntry>(), entry => entry.Key).ItemsLayout(new RowsLayout { ItemHeight = 256 })
             .Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(0, 0, 0, 32));
         feedList.ItemTemplate = new DelegateTemplate<FeedEntry>(context =>
         {

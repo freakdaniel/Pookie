@@ -53,8 +53,34 @@ internal sealed partial class MainWindow
         Console.WriteLine("BACKDROP_BLUR_PIXELS_OK: SIMD output exactly matches direct clamped BGRA box sums");
     }
 
+    private static void VerifyPremultipliedRims()
+    {
+        long samples = 0;
+        foreach (var scale in new[] { 1d, 110 / 96d, 1.25, 1.5, 2 })
+        foreach (var (w, h) in new[] { (34.5, 27.5), (116d, 44d), (338.25, 316.75), (915d, 785d) })
+        {
+            var width = (int)Math.Ceiling(w * scale) + 3;
+            var height = (int)Math.Ceiling(h * scale) + 3;
+            var tile = new Rect(-1.25 / scale, -1.75 / scale, width / scale, height / scale);
+            var corners = new CornerRadius(22, 5, 12, 22);
+            var expected = new byte[width * height * 4];
+            var actual = new byte[expected.Length];
+            GlassRimRaster.Fill(expected, width, height, new Size(w, h), corners, tile, null);
+            GlassRimRaster.Fill(actual, width, height, new Size(w, h), corners, tile, null, premultiplied: true);
+            for (var i = 0; i < actual.Length; i += 4)
+            {
+                var alpha = expected[i + 3];
+                if (actual[i] != alpha || actual[i + 1] != alpha || actual[i + 2] != alpha || actual[i + 3] != alpha)
+                    throw new InvalidOperationException($"Rim pixel changed at {i / 4 % width},{i / 4 / width} in {width}x{height}: {alpha} -> {actual[i]}.");
+            }
+            samples += width * height;
+        }
+        Console.WriteLine($"PREMULTIPLIED_RIMS_OK: {samples} pixels match the straight alpha reference");
+    }
+
     private static void VerifyLiquidGlassPixels()
     {
+        VerifyPremultipliedRims();
         const int size = 48;
         var backdrop = new byte[size * size * 4];
         var lens = new byte[backdrop.Length];

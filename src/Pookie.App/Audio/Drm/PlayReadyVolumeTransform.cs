@@ -17,8 +17,10 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
     private bool floating = true;
     private float gain = 1;
     private int receivedSamples;
+    private bool appliedBoost;
     internal float Gain { set => Volatile.Write(ref gain, value); }
     internal bool IsProcessing => Volatile.Read(ref receivedSamples) != 0;
+    internal bool AppliedBoost => Volatile.Read(ref appliedBoost);
     private static readonly Guid Major = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f"), Subtype = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
     private static readonly Guid Audio = new("73647561-0000-0010-8000-00aa00389b71"), Float = new("00000003-0000-0010-8000-00aa00389b71"), Pcm = new("00000001-0000-0010-8000-00aa00389b71");
     [StructLayout(LayoutKind.Sequential)] private struct InputInfo { public long Latency; public uint Flags, Size, Lookahead, Alignment; }
@@ -118,6 +120,7 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
                         }
                     }
                     finally { Check(Call(buffer, 4), "IMFMediaBuffer.Unlock"); }
+                    if (length > 0) Volatile.Write(ref appliedBoost, true);
                 }
                 var output = (OutputBuffer*)buffers;
                 output->Sample = sample; output->Status = 0; output->Events = 0;

@@ -346,16 +346,27 @@ internal sealed partial class MainWindow
         CaptureUiPreview("overview-playlist-menu");
         var add = playlistMenu.Buttons.Single(button => button.Command?.Id == "pookie.collection.card.queue");
         RouteWaveformClick(SettingsCenter(add));
-        await WaitForLikedLayoutAsync(() => !playlistMenu.IsOpen && playbackQueue.Snapshot.ManualUpcoming.Count == libraryLikes!.Tracks.Length);
+        await WaitForLikedLayoutAsync(() => !playlistMenu.IsOpen && playlistMenu.Reveal == 0 &&
+            playbackQueue.Snapshot.ManualUpcoming.Count == libraryLikes!.Tracks.Length);
         if (page.Value != Page.Library || !playbackQueue.Snapshot.ManualUpcoming.Select(entry => entry.Track.Id).SequenceEqual(libraryLikes!.Tracks.Select(track => track.Id)))
             throw new InvalidOperationException("The playlist card did not enqueue the whole playlist in order.");
         playbackQueue.Clear();
-        var tile = libraryTiles.Values.First(tile => tile.Track != null && tile.Root.ActualWidth > 100);
+        var tile = libraryTiles.Values.First(tile => tile.Track != null && tile.Root.ActualWidth > 100 && shellScroll.IsAncestorOf(tile.Root));
         shellScroll.SetScrollOffsets(0, Math.Max(0, shellScroll.VerticalOffset + tile.Author.Bounds.Y - startupHeader.Bounds.Bottom - 80));
         await WaitForLoginFrameAsync();
         await WaitForLikedLayoutAsync(() => tile.Author.Bounds.Y > startupHeader.Bounds.Bottom && tile.Author.Bounds.Bottom < Window.ClientSize.Height - 100);
-        MoveActionPointer(new Point(tile.Author.Bounds.X + 5, tile.Author.Bounds.Center.Y));
-        await WaitForLikedLayoutAsync(() => tile.Author.Foreground != Muted);
+        MoveActionPointer(new Point(2, 2));
+        await WaitForLoginFrameAsync();
+        var authorPoint = tile.Author.Bounds.Center;
+        if (Window.HitTest(authorPoint) != tile.Author)
+            throw new InvalidOperationException($"Overview author at {authorPoint} obscured by {Window.HitTest(authorPoint)?.GetType().Name}.");
+        MoveActionPointer(authorPoint);
+        try { await WaitForLikedLayoutAsync(() => tile.Author.Foreground != Muted); }
+        catch (InvalidOperationException error)
+        {
+            throw new InvalidOperationException($"Overview author hover failed at {authorPoint}: bounds={tile.Author.Bounds}, " +
+                $"hit={Window.HitTest(authorPoint)?.GetType().Name}, hover={tile.Author.IsMouseOver}, user={tile.Track?.User?.Id}.", error);
+        }
         MoveActionPointer(new Point(2, 2));
         await WaitForLikedLayoutAsync(() => tile.Author.Foreground == Muted);
         shellScroll.SetScrollOffsets(0, Math.Max(0, shellScroll.VerticalOffset + overviewSections["playlists"].Grid.Bounds.Y - startupHeader.Bounds.Bottom - 24));

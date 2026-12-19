@@ -2,6 +2,7 @@ using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Rendering;
+using System.Numerics;
 
 namespace Pookie.App;
 
@@ -18,6 +19,7 @@ internal sealed class ChatProfileBackdrop : GlassCard
     private IGraphicsFactory? factory;
     private PlayerGradient painted;
     private float[] noise = [];
+    private Vector3[] columns = [];
     private byte[] alpha = [];
     private bool dirty = true;
     private double scrollOffset;
@@ -65,6 +67,7 @@ internal sealed class ChatProfileBackdrop : GlassCard
             Rasterizations++;
             image = OperatingSystem.IsWindows() ? BitmapImage.CreatePremultipliedView(graphics, raster) : BitmapImage.Create(graphics, raster);
             noise = new float[width * Rows];
+            columns = new Vector3[width];
             alpha = new byte[width * Rows];
             for (var y = 0; y < Rows; y++)
             {
@@ -88,11 +91,13 @@ internal sealed class ChatProfileBackdrop : GlassCard
             var premultiplied = OperatingSystem.IsWindows();
             using var write = raster!.LockForWrite();
             var pixels = write.PixelsBgra32;
-            for (var x = 0; x < width; x++)
+            // Sample each column once, then write contiguous scanlines.
+            for (var x = 0; x < width; x++) columns[x] = current.Sample((x + .5) / width);
+            for (var y = 0; y < Rows; y++)
             {
-                var color = current.Sample((x + .5) / width);
-                for (var y = 0; y < Rows; y++)
+                for (var x = 0; x < width; x++)
                 {
+                    var color = columns[x];
                     var i = y * width + x; var grain = noise[i];
                     var a = alpha[i];
                     var b = (byte)(color.Z + grain); var g = (byte)(color.Y + grain); var r = (byte)(color.X + grain);

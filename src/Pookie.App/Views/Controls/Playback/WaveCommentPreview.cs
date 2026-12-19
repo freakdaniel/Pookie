@@ -38,7 +38,7 @@ internal sealed class WaveCommentPreview : Panel, IVisualTreeHost
         content = new StackPanel().Vertical().Spacing(4).Children(
             new Grid().Columns("*,Auto").Rows("Auto").Spacing(12).Children(author.Column(0), time.Column(1).CenterVertical()), body);
         card = new GlassCard { HoverEnabled = false }.CornerRadius(12).Background(PopupAppearance.Surface);
-        glass = new LiveGlassBackdrop(card, RenderBehind);
+        glass = new LiveGlassBackdrop(this, RenderBehind, captureArea: () => card.Bounds);
         card.UseLiveBackdrop(glass);
         Add(card); Add(content);
     }

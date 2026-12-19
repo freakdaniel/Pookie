@@ -243,7 +243,7 @@ internal sealed partial class MainWindow
     }
     private StackPanel CreateChatInfoBody()
     {
-        chatInfoAvatar = new Image().Width(96).Height(96).StretchMode(Stretch.UniformToFill);
+        chatInfoAvatar = Icons.Avatar(96);
         chatInfoName = new TextBlock().FontSize(20).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis).CenterHorizontal();
         chatInfoTabs = new ChatTabs(glass: true);
         foreach (var (kind, label) in new[] {

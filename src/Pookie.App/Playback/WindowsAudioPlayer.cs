@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Playback;
 
-// SoundFlow handles ordinary audio; Windows protected audio stays inside browser EME.
+// SoundFlow handles ordinary audio. The WebView owns the fallback EME session.
 internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudioSession?> session) : IAudioPlayer
 {
     private readonly object sync = new();
@@ -18,17 +18,27 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
     private double volume = 70;
     private CancellationTokenSource? preparing;
     private readonly List<Task> controls = [];
+    private Task stopping = Task.CompletedTask;
 
     public async Task PlayAsync(AudioSource source, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        await StopAsync();
-        cancellationToken.ThrowIfCancellationRequested();
         if (source.Transport != AudioTransport.WidevineHls)
         {
+            ClearBrowser();
             await native.PlayAsync(source, cancellationToken);
             return;
         }
+        await StopAsync();
+        await StartBrowserAsync(source, cancellationToken);
+    }
+
+    // The PlayReady caller has already stopped both players. Register this
+    // start synchronously so a newer Stop can cancel it before the first await.
+    internal async Task StartBrowserAsync(AudioSource source, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
         var connected = session() ?? throw new InvalidOperationException(UiText.Get("drm.playback.signInRequired"));
         var id = Guid.NewGuid().ToString("N");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -45,14 +55,24 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
             await connected.SendAudioAsync(new("start", id, source.Location, source.LicenseAuthToken, Volume: volume,
                 NormalizationGainDb: source.NormalizationGainDb, PageUrl: source.BrowserPage), timeout.Token);
             timeout.Token.ThrowIfCancellationRequested();
-            lock (sync) if (playbackId != id) throw new OperationCanceledException();
+            lock (sync)
+            {
+                if (playbackId != id) throw new OperationCanceledException();
+                if (error != null) throw error;
+            }
         }
-        catch
+        catch (Exception startupError)
         {
             Exception? failure;
-            lock (sync) failure = playbackId == id ? error : null;
-            lock (sync) if (playbackId == id) Stop();
+            bool timedOut;
+            lock (sync)
+            {
+                timedOut = playbackId == id && timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
+                failure = playbackId == id ? error : null;
+                if (playbackId == id) ClearBrowser();
+            }
             if (failure != null) throw failure;
+            if (timedOut && startupError is OperationCanceledException) throw new TimeoutException(UiText.Get("drm.stream.loadFailed"), startupError);
             throw;
         }
         finally { lock (sync) if (preparing == timeout) preparing = null; }
@@ -138,28 +158,33 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
     public Task StopAsync()
     {
         ClearBrowser();
-        return native.StopAsync();
+        lock (sync) return Task.WhenAll(native.StopAsync(), stopping);
     }
 
     private void ClearBrowser()
     {
         lock (sync)
         {
-            preparing?.Cancel();
-            if (browser is { } connected)
-            {
-                connected.Changed -= Received;
-                if (playbackId is { } id) Queue(connected, new("stop", id));
-            }
+            // Cancel can resume StartBrowserAsync inline. Detach first so a
+            // track change never looks like a timeout or queues a second stop.
+            var pending = preparing;
+            preparing = null;
+            var connected = browser;
+            var id = playbackId;
             browser = null; playbackId = null; error = null; endedReported = false;
             state = new(0, 0, false, false, false);
+            if (connected != null) connected.Changed -= Received;
+            pending?.Cancel();
+            if (connected != null && id != null) stopping = Queue(connected, new("stop", id));
         }
     }
 
-    private void Queue(IBrowserAudioSession connected, BrowserAudioCommand command)
+    private Task Queue(IBrowserAudioSession connected, BrowserAudioCommand command)
     {
         controls.RemoveAll(task => task.IsCompleted);
-        controls.Add(SendControlAsync(connected, command));
+        var task = SendControlAsync(connected, command);
+        controls.Add(task);
+        return task;
     }
 
     private async Task SendControlAsync(IBrowserAudioSession connected, BrowserAudioCommand command)

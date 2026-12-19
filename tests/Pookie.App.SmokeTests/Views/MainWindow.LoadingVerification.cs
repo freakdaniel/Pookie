@@ -34,6 +34,7 @@ internal sealed partial class MainWindow
         if (!OperatingSystem.IsWindows()) return;
         if (!GetLikedActionCursor(out var originalCursor)) throw new InvalidOperationException("Could not save cursor position.");
         Window.Activate();
+        var originalPosition = await ExposeBottomEdgeAsync();
         timer.Stop();
         try
         {
@@ -41,14 +42,15 @@ internal sealed partial class MainWindow
             {
                 var center = new Point(slider.Bounds.X + slider.Bounds.Width / 2, slider.Bounds.Y + slider.Bounds.Height / 2);
                 MoveLikedActionCursor(center); SendLikedActionMouse(0x200, 0, center);
-                await WaitForLikedLayoutAsync(() => slider.IsMouseOver && slider.ThumbBrush.A == 255);
-                if (slider == progress && positionLabel.Opacity < .99)
-                    await WaitForLikedLayoutAsync(() => positionLabel.Opacity == 1 && durationLabel.Opacity == 1);
+                // The thumb can round to 255 before the label's last opacity tick.
+                await WaitForLikedLayoutAsync(() => slider.IsMouseOver && slider.ThumbBrush.A == 255 &&
+                    (slider != progress || positionLabel.Opacity == 1 && durationLabel.Opacity == 1));
                 var outside = new Point(1, 1);
                 MoveLikedActionCursor(outside); SendLikedActionMouse(0x200, 0, outside);
                 await WaitForLikedLayoutAsync(() => !slider.IsMouseOver);
                 if (slider.ThumbBrush.A != 255 || slider == progress && positionLabel.Opacity != 1)
-                    throw new InvalidOperationException("Slider details disappeared before the hover debounce elapsed.");
+                    throw new InvalidOperationException($"Slider details disappeared before the hover debounce elapsed, " +
+                        $"progress={slider == progress}, alpha={slider.ThumbBrush.A}, position={positionLabel.Opacity}.");
                 // A quick return cancels the pending hide rather than flashing the thumb off.
                 MoveLikedActionCursor(center); SendLikedActionMouse(0x200, 0, center);
                 await WaitForLikedLayoutAsync(() => slider.IsMouseOver && slider.ThumbBrush.A == 255);
@@ -82,6 +84,7 @@ internal sealed partial class MainWindow
         finally
         {
             timer.Start();
+            if (originalPosition is { } restore) Window.Position = restore;
             if (!SetLikedActionCursor(originalCursor.X, originalCursor.Y)) throw new InvalidOperationException("Could not restore cursor position.");
         }
     }

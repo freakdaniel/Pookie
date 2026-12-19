@@ -35,7 +35,7 @@ internal sealed partial class MainWindow
     private FeedPublicationView CreateFeedPublication(StackPanel host, FeedEntry entry)
     {
         var view = new FeedPublicationView(entry);
-        view.Avatar = new Image().Width(28).Height(28).StretchMode(Stretch.UniformToFill);
+        view.Avatar = Icons.Avatar(28);
         var avatar = new Border().Width(28).Height(28).CornerRadius(14).ClipToBounds().Child(view.Avatar);
         AttachUserLink(avatar, () => view.Actor);
         view.Name = new TextBlock().FontSize(12).SemiBold().MaxWidth(280).TextTrimming(TextTrimming.CharacterEllipsis);
@@ -100,7 +100,7 @@ internal sealed partial class MainWindow
 
     private FrameworkElement FeedAvatar(SoundCloudUser? user, int size, Func<bool> currentView)
     {
-        var image = new Image().Width(size).Height(size).StretchMode(Stretch.UniformToFill).Source(Icons.Source("user-circle", MutedIcon));
+        var image = Icons.Avatar(size).Source(Icons.Source("user-circle", MutedIcon));
         if (user?.AvatarUrl != null) Run(async () =>
         {
             var source = await GetCollectionArtworkAsync(UserItem(user));

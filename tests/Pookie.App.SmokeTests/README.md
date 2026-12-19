@@ -206,8 +206,10 @@ standard TextBlock pixels across fractional widths, Unicode and emoji.
 The chrome check verifies native-DPI page sampling,
 and pixel-readback motion of a contrast edge through the blur: each one-device-pixel
 step must remain continuous instead of freezing and jumping across the reduced grid.
-Windows Direct2D keeps capture and Gaussian blur on GPU surfaces at native DPI;
-the transparent filter halo stays outside the visible header. CPU fallback keeps
+Windows Direct2D copies the native-pixel region into a reusable GPU texture
+and downsamples it on the GPU for the blur and lens. A page replay supplies
+the input when the current target cannot be copied. Direct2D brushes sample
+the filtered bitmap in its own DIPs. CPU fallback keeps
 exact area reduction, while other reduction paths use aligned half-size stages.
 The real window's computed backdrop is checked before any isolated render: visible
 pixels must be opaque, contain page variation and change after scrolling. Isolated
@@ -1036,21 +1038,41 @@ The Windows scenario is muted by default; `--system-audio` uses 15% volume to
 verify unmuted playback. `--drm-native-cdm` selects the native Widevine route
 and `--drm-browser-audio` selects standalone WebView2 EME on Windows for comparison.
 
+For a Windows comparison, use the same track, app build, normalization setting
+and slider value on each machine. The app's debug log records `NATIVE_MF_VOLUME`
+after playback advances a second. It includes the Windows and DLL versions.
+`boostRequested` refers to gain above unity **after** normalization. A 200%
+slider with a −10 dB correction only requires a renderer level of 0.63.
+`boostAppliedThisTrack=True` means the volume effect has actually processed a
+nonempty buffer with gain above unity during this playback. The muted smoke
+test checks startup and transport controls, so it will not request that gain.
+The Windows app checks a silent protected PCM stream with the volume effect
+while the splash is visible. A failed check selects WebView2 before any real
+track is opened. The native-only probe skips this routing decision.
+If PlayReady fails to start a real track, the app switches to embedded WebView2 for this
+and all subsequent protected tracks until restart. If WebView2 fails to start
+a track or the native-only probe is running, an initial E_NOINTERFACE
+permits one new PlayReady session without the optional volume effect
+(`NATIVE_MF_RETRY_WITHOUT_EFFECT`).
+
 On Windows, `--direct-protected-audio-smoke-test TRACK_URL [TRACK_URL ...]`
 restores a copy of the saved session into an isolated app profile, resolves
-and plays each track through the main window, and checks that WebView2 never
-starts during startup or playback.
+and plays each track through the main window, and checks that successful
+native startup does not launch WebView2.
 
 `--embedded-protected-audio-smoke-test TRACK_URL [TRACK_URL ...]`
-uses the main window and its normal playback resolver. It verifies PlayReady
-playback at 15% volume, a forward seek while paused, buffered playback after
-resume, backward seek and switching tracks. Its isolated WebView2 profile is
-used for SoundCloud requests, and the test asserts it receives no audio events.
-The check skips playback history.
+uses the main window and its normal playback resolver with an isolated WebView2
+profile. Both UI checks are muted and skip playback history. They verify a
+forward seek while paused, buffered playback after resume, backward seek and
+switching tracks. Look for `NATIVE_PLAYREADY_UI_OK` or `WEBVIEW_FALLBACK_UI_OK`
+for each track. The fallback worker stays offscreen.
 
 `--browser-audio-state-smoke-test` uses local fake transports without a website
 or CDM. It verifies routing, volume, seek, pause, one-shot end, ignored stale-track
-events, worker failure and cancellation when switching tracks.
+events, worker failure and cancellation when switching tracks. On Windows it
+also forces a native stream failure and checks that subsequent protected tracks
+skip PlayReady across stops and ordinary playback. A fresh player tries
+PlayReady again, including after a cancelled start.
 
 `--browser-drm-capability-probe` reports AAC/MSE and Widevine key-system support
 in an isolated local fixture without real credentials, media or license requests.
@@ -1236,6 +1258,10 @@ compiler removes unimplemented hooks from the production assembly
 
 The production app keeps its standalone `--demo` preview mode. It contains no
 verification methods, test fixture servers, or diagnostic scenario runner
+
+On Windows, `--menus-ui-smoke-test --no-audio` also verifies Google Sans Latin
+and Cyrillic glyph advances from DirectWrite and the positions and blurred
+boundary of a three-colour GPU backdrop at several sample densities.
 
 `--menus-ui-smoke-test --no-audio` checks the profile popup and the queue drawer
 joined to the player: the profile's attachment-menu surface/shadow, the queue's
@@ -1765,3 +1791,42 @@ messages use glass playback controls and translucent neutral-white waveforms
 and durations; both inline and pinned dates use the shared matte glass finish.
 
 `--language-ui-smoke-test <expected-culture>` checks the detected OS language, live switching through all supported languages, returning to the system language, and preserving search text, navigation, and the queue in an isolated profile. For example, on Linux run with `LC_ALL=de_AT.UTF-8` and `--language-ui-smoke-test de-AT`.
+
+## Frame time matrix
+
+Build the smoke host in Release and run
+`node scripts/profile-ui.cjs <path-to-smoke-executable> <output-directory> [case ...]`
+from a clean environment on an interactive desktop. Leave the mouse and
+keyboard idle. The default matrix runs isolated fixtures sequentially, with
+audio disabled or routed to a silent test backend. Supply names such as `library detail feed-scroll menu-scroll`
+to repeat a subset. For a language override set `POOKIE_EXPECTED_LANGUAGE`.
+Use separate output directories for different adapters and runs.
+On multi-monitor desktops set `POOKIE_PROBE_POSITION=x,y` in desktop DIPs to
+place just the test window. The Windows host logs the initial refresh rate
+and DPI in `PROBE_DISPLAY` when compositor timing is active.
+
+Each case saves a log and native MewUI frame statistics. `summary.json` reports
+startup separately, then post-initialization p50, p95, p99, maximum, frames
+above 11 ms, absolute changes between consecutive frames, and full range.
+Times are milliseconds. MewUI measures the render pass including synchronous
+waits. Its layout statistic is the latest layout pass, which can run before
+rendering and must be considered separately. The adjacent `.timeline.json`
+file records window frame entry and the end of presentation, including idle
+gaps between paints. `GcPauseMs` records process GC pauses during the outer
+frame and `PriorGcPauseMs` covers the gap since the preceding presentation.
+On Windows, `SwapReadyMs` and `SwapSubmitMs` bracket the optional wait before
+the swap-chain call. These timestamps measure host activity. They do not
+measure GPU execution or physical scanout.
+
+`WHEEL_PERF` includes the idle tail after a wheel burst. `WHEEL_MOTION` and
+the corresponding `.motion.json` files track actual offset changes after
+presentation. Duplicate positions between changes count towards the next
+interval. The summary checks each motion group against the same limits.
+For a separate native pixel comparison, run the Windows scrolling fixture
+directly with `POOKIE_LIBRARY_SCROLL_PERF=1` and `POOKIE_SCROLL_CACHE_PIXELS=1`.
+Keep readback out of timing runs.
+
+`passed` checks the
+fixture and capture. `budgetMet` additionally requires a maximum of 11 ms
+and a range of at most 2 ms after startup. Set `POOKIE_STRICT_TIMING=1` to
+exit with code 2 for budget misses. Fixture failures return code 1.

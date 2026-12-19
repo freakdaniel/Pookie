@@ -1,6 +1,10 @@
 using Aprillz.MewUI;
 using Pookie.App.Platform;
 using Pookie.Logging;
+#if WINDOWS
+using Aprillz.MewUI.Rendering;
+using System.Runtime.InteropServices;
+#endif
 
 namespace Pookie.App;
 
@@ -41,10 +45,52 @@ internal sealed partial class MainWindow
             if (metrics == lastDisplay) return;
             lastDisplay = metrics;
             AppLog.For("Pookie.Display").Information("Параметры экрана {Display}", metrics.ToString());
+#if WINDOWS
+            if (Window.GraphicsFactory is ID3D11RenderTargetDeviceProvider provider &&
+                ReadRenderAdapter(provider, Window.Handle) is { } adapter)
+                AppLog.For("Pookie.Display").Information("Direct2D / D3D11 GPU {Adapter}", adapter);
+#endif
         }
         catch (Exception error)
         {
             AppLog.Failure("Pookie.Display", "Не удалось получить параметры экрана", error, Serilog.Events.LogEventLevel.Debug);
         }
     }
+
+#if WINDOWS
+    // Ask the renderer for its own device. The adapter driving the display
+    // can differ from the one doing the rendering on a hybrid laptop.
+    [StructLayout(LayoutKind.Sequential)]
+    private unsafe struct AdapterDescription
+    {
+        public fixed char Name[128];
+        public uint Vendor, Device, Subsystem, Revision;
+        public nuint VideoMemory, SystemMemory, SharedMemory;
+        public uint LuidLow, LuidHigh;
+    }
+
+    private static unsafe string? ReadRenderAdapter(ID3D11RenderTargetDeviceProvider provider, nint handle)
+    {
+        var device = provider.RetainD3D11DeviceForRenderTarget(handle);
+        if (device == 0) return null;
+        nint dxgi = 0, adapter = 0;
+        try
+        {
+            var iid = new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c"); // IDXGIDevice
+            if (Marshal.QueryInterface(device, in iid, out dxgi) < 0) return null;
+            var getAdapter = (delegate* unmanaged[Stdcall]<nint, nint*, int>)(*(nint**)dxgi)[7];
+            if (getAdapter(dxgi, &adapter) < 0 || adapter == 0) return null;
+            var getDesc = (delegate* unmanaged[Stdcall]<nint, AdapterDescription*, int>)(*(nint**)adapter)[8];
+            AdapterDescription desc = default;
+            if (getDesc(adapter, &desc) < 0) return null;
+            return $"{new string(desc.Name)} ({desc.Vendor:X4}:{desc.Device:X4}, LUID {desc.LuidHigh:X8}:{desc.LuidLow:X8})";
+        }
+        finally
+        {
+            if (adapter != 0) Marshal.Release(adapter);
+            if (dxgi != 0) Marshal.Release(dxgi);
+            Marshal.Release(device);
+        }
+    }
+#endif
 }
