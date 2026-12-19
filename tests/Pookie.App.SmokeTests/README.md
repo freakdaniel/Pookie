@@ -1824,8 +1824,11 @@ presentation. Duplicate positions between changes count towards the next
 interval. The summary checks each motion group against the same limits.
 For a separate native pixel comparison, run the Windows scrolling fixture
 directly with `POOKIE_LIBRARY_SCROLL_PERF=1` and `POOKIE_SCROLL_CACHE_PIXELS=1`.
-The first comparison checks a visible row with and without cached artwork
-and opacity clipping. `ROW_MOTION_PIXELS` then compares 12 offsets per
+For rows with custom artwork, `ROW_GLASS_PIXELS` checks the play and like
+buttons on a flat white image with the normal scrim. Scrolling defers the
+glass capture. Once the cached row settles, the prepared glass should keep
+the same button colors. `ROW_PIXELS` compares a visible row with and without
+cached artwork and opacity clipping. `ROW_MOTION_PIXELS` compares 12 offsets per
 view against a fresh redraw with the capture-key optimization disabled
 and a second redraw after restoring it. The offsets include partial rows,
 fractional moves, recycling and direction changes. A difference of more

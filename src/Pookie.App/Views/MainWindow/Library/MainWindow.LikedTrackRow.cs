@@ -85,14 +85,17 @@ internal sealed partial class MainWindow
                 actionButtons.Column(0),
                 new StackPanel().Horizontal().Spacing(12).Right().CenterVertical().Column(1).Children(playsStat, commentsStat));
             details = new Grid().Columns("*").Rows("36,56,36").Spacing(16).Padding(TrackRowLayout.ContentInset, TrackRowLayout.VerticalInset);
+            var artLayers = new Grid().Columns("*").Rows("*").Children(TrackArt,
+                new Border().Background(ArtworkBackdrop.TrackArtScrim).IsHitTestVisible(false));
             trackArtFrame = new Border().CornerRadius(TrackRowLayout.CornerRadius).ClipToBounds()
-                .IsHitTestVisible(false).IsVisible(false).Child(
-                    new Grid().Columns("*").Rows("*").Children(TrackArt,
-                        new Border().Background(ArtworkBackdrop.TrackArtScrim).IsHitTestVisible(false)));
+                .IsHitTestVisible(false).IsVisible(false).Child(artLayers);
             // Only the static artwork and scrim go through this rounded clip.
             // Keep text, buttons and playback progress on the native window.
             if (recycleBuffers && OperatingSystem.IsWindows()) trackArtFrame.CacheMode = new BitmapCache();
-            TrackArtGlass = new(TrackArt, background: trackArtFrame, deferRefraction: recycleBuffers, retainBuffers: recycleBuffers);
+            // The window's bitmap cache is not a source for the separate CPU
+            // capture. Render the artwork and scrim directly into the glass.
+            TrackArtGlass = new(TrackArt, background: trackArtFrame.CacheMode == null ? trackArtFrame : artLayers,
+                deferRefraction: recycleBuffers, retainBuffers: recycleBuffers);
             PlayButton = TrackButtons.Icon(new Grid().Columns("*").Rows("*").Children(play, pause),
                 () => { if (Track is { } track) select(track); }, TrackButtons.Glass, TrackRowLayout.ActionSize);
             ((MaterialTrackButton)PlayButton).UseCardGlassFallback();

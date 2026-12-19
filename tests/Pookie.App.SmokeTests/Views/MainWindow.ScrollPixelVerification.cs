@@ -39,6 +39,8 @@ internal sealed partial class MainWindow
                 return ReadRowPixels(bounds);
             }
 
+            if (name.EndsWith("-art", StringComparison.Ordinal))
+                await CheckSettledButtonPixelsAsync(name, wave!);
             var direct = await PaintAsync(false);
             var retained = await PaintAsync(true);
             var reference = await PaintAsync(false);
@@ -54,6 +56,47 @@ internal sealed partial class MainWindow
             WindowPresentation.ClipOpacity(null) = clip;
             if (artwork != null) artwork.CacheMode = cache;
         }
+    }
+
+    // Capture after the artwork has entered the window cache. Capturing it
+    // immediately on a rebind can take the live path and hide a blank sample.
+    private async Task CheckSettledButtonPixelsAsync(string name, LikedTrackRow row)
+    {
+        if (row.TrackArt.Source is not ImageSource original)
+            throw new InvalidOperationException($"Missing artwork for {name}.");
+        var suspended = libraryHoverSuspended;
+        var glass = row.TrackArtGlass;
+        var play = row.PlayButton.Bounds;
+        var like = FindLikeAction(row.Root).Bounds;
+        // Flat artwork should have exactly the same tone under the glass.
+        // Sample away from the icon, rim and connected corners.
+        byte[] Read(Rect bounds) => ReadRowPixels(new Rect(bounds.X + 5, bounds.Center.Y - 1, 3, 3));
+        try
+        {
+            libraryHoverSuspended = true;
+            row.SetTrackArt(ImageSource.FromBgraPixels(1, 1, [255, 255, 255, 255], hasAlpha: false));
+            await Task.Delay(150, lifetime.Token);
+            if (glass.HasBlurredArtwork || !Window.IsActive)
+                throw new InvalidOperationException($"Missing scrolling state for {name}.");
+            var beforePlay = Read(play);
+            var beforeLike = Read(like);
+            libraryHoverSuspended = false;
+            await WaitForLikedLayoutAsync(() => { glass.Prepare(); return glass.IsCurrent; });
+            await Task.Delay(150, lifetime.Token);
+            var playDiff = ComparePixels(beforePlay, Read(play), beforePlay, 0).Max;
+            var likeDiff = ComparePixels(beforeLike, Read(like), beforeLike, 0).Max;
+            var brightness = glass.Brightness(play);
+            Console.WriteLine($"ROW_GLASS_PIXELS {name} play={playDiff} like={likeDiff} brightness={brightness:F1}");
+            if (!Window.IsActive || brightness < 90 || playDiff > 2 || likeDiff > 2)
+                throw new InvalidOperationException($"Artwork buttons changed when scrolling stopped in {name}.");
+        }
+        finally
+        {
+            libraryHoverSuspended = suspended;
+            row.SetTrackArt(original);
+        }
+        await WaitForLikedLayoutAsync(() => { glass.Prepare(); return glass.IsCurrent; });
+        await Task.Delay(150, lifetime.Token);
     }
 
     private IEnumerable<FrameworkElement> ScrollPixelElements(string name) => name switch
