@@ -26,15 +26,16 @@ internal sealed class WaveCommentPreview : Panel, IVisualTreeHost
     private Size size, targetSize;
     private double anchor, reveal;
     private SoundCloudComment? comment;
+    private long? closingId;
     internal long? CommentId => comment?.Id;
     internal double Reveal => reveal;
     internal Rect CardBounds { get; private set; }
     internal bool Animating => motion.IsRunning || textFade.IsRunning;
-    internal bool HasGlassBackdrop => glass.Ready;
+    internal bool HasGlassBackdrop => glass.Ready && card.PopupBackdropPaintVersion == glass.Version;
 
     internal WaveCommentPreview()
     {
-        IsVisible = false; IsHitTestVisible = false; Opacity = 0;
+        IsVisible = false; IsHitTestVisible = false;
         content = new StackPanel().Vertical().Spacing(4).Children(
             new Grid().Columns("*,Auto").Rows("Auto").Spacing(12).Children(author.Column(0), time.Column(1).CenterVertical()), body);
         card = new GlassCard { HoverEnabled = false }.CornerRadius(12).Background(PopupAppearance.Surface);
@@ -43,13 +44,9 @@ internal sealed class WaveCommentPreview : Panel, IVisualTreeHost
         Add(card); Add(content);
     }
 
-    internal void CaptureLiveGlass(IGraphicsContext context)
-    {
-        // While the preview is translucent the renderer paints into a
-        // secondary surface. The settled card can sample the window directly.
-        if (!OperatingSystem.IsLinux() || !Animating) glass.CaptureLive(context);
-    }
-    internal void SetTranslationInProgress(bool moving) => glass.SetTranslationInProgress(moving);
+    // Keep the host on the window surface. Fading the whole panel would
+    // sample an empty opacity layer and let sharp waveform bars show through.
+    internal void CaptureLiveGlass(IGraphicsContext context) => glass.CaptureLive(context);
 
     private void RenderBehind(IGraphicsContext context, Element root)
     {
@@ -71,37 +68,47 @@ internal sealed class WaveCommentPreview : Panel, IVisualTreeHost
         if (comment?.Id == value?.Id && comment?.Body == value?.Body && comment?.User?.Username == value?.User?.Username) return;
         motion.Stop(); textFade.Stop();
         var from = reveal; var fromSize = size; var fromAnchor = anchor;
+        var resume = IsVisible && value != null && value.Id == closingId;
+        closingId = value == null ? comment?.Id : null;
         comment = value;
         if (value != null)
         {
+            if (!IsVisible) card.Opacity = 1;
             if (from < .001) glass.Reset();
             author.Text = value.User?.Username ?? UiText.Get("profile.soundcloudUser");
             var seconds = Math.Max(0, (value.Timestamp ?? 0) / 1000);
             time.Text = $"{(int)(seconds / 60)}:{(int)(seconds % 60):00}";
             body.Text = value.Body;
             targetSize = MeasureCard(ActualWidth > 0 ? ActualWidth : 340);
-            if (from < .001) { fromSize = targetSize; fromAnchor = fraction; }
-            content.Opacity = from > .001 ? 0 : 1;
-            textFade.TickCallback = t => content.Opacity = t;
-            if (from > .001) textFade.Start();
+            if (from < .001) { size = fromSize = targetSize; anchor = fromAnchor = fraction; }
+            var start = resume ? content.Opacity : 0;
+            content.Opacity = start;
+            textFade.TickCallback = t => content.Opacity = start + (1 - start) * t;
+            textFade.Start();
             IsVisible = true;
         }
+        // Fade the painted glass alongside the text, leaving the backdrop
+        // capture on the window. An interrupted exit starts at its current alpha.
+        var fromGlass = card.Opacity;
+        var fromText = content.Opacity;
         var to = value == null ? 0d : 1d;
         var toAnchor = value == null ? fromAnchor : Math.Clamp(fraction, 0, 1);
         motion.TickCallback = t =>
         {
-            reveal = from + (to - from) * t; Opacity = reveal;
+            reveal = from + (to - from) * t;
+            card.Opacity = fromGlass + (to - fromGlass) * t;
+            if (value == null) content.Opacity = fromText * (1 - t);
             size = new(fromSize.Width + (targetSize.Width - fromSize.Width) * t, fromSize.Height + (targetSize.Height - fromSize.Height) * t);
             anchor = fromAnchor + (toAnchor - fromAnchor) * t;
             InvalidateArrange(); InvalidateVisual();
         };
-        motion.CompletedCallback = () => { reveal = to; Opacity = reveal; size = targetSize; anchor = toAnchor; IsVisible = to > 0; InvalidateArrange(); };
+        motion.CompletedCallback = () => { reveal = to; card.Opacity = to; size = targetSize; anchor = toAnchor; IsVisible = to > 0; InvalidateArrange(); };
         motion.Start(); InvalidateMeasure();
     }
 
     internal void Reset()
     {
-        motion.Stop(); textFade.Stop(); comment = null; reveal = 0; Opacity = 0;
+        motion.Stop(); textFade.Stop(); comment = null; closingId = null; reveal = 0;
         author.Text = time.Text = body.Text = ""; content.Opacity = 1; IsVisible = false;
         glass.Reset();
     }

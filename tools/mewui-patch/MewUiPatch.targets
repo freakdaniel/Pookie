@@ -9,7 +9,7 @@
   <Target Name="PatchPookieMewUi" AfterTargets="ResolveReferences"
           Condition="('$(MSBuildProjectName)' == 'Pookie.App' or '$(MSBuildProjectName)' == 'Pookie.App.SmokeTests') and '$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
-      <PookieMewUiOriginal Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll')" />
+      <PookieMewUiOriginal Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and ('%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.MewVG.X11.dll'))" />
     </ItemGroup>
     <ItemGroup>
       <PookieMewUiOriginal Update="@(PookieMewUiOriginal)">
@@ -19,9 +19,9 @@
     <WriteLinesToFile File="$(IntermediateOutputPath)mewui-patch-references.txt" Lines="@(ReferencePath->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <Exec Condition="'@(PookieMewUiOriginal)' != ''" Command="dotnet &quot;@(PookieMewUiPatcher->'%(FullPath)')&quot; &quot;%(PookieMewUiOriginal.FullPath)&quot; &quot;%(PookieMewUiOriginal.Patched)&quot; &quot;$(IntermediateOutputPath)mewui-patch-references.txt&quot;" />
     <ItemGroup Condition="'@(PookieMewUiOriginal)' != ''">
-      <ReferencePath Remove="@(ReferencePath)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll')" />
+      <ReferencePath Remove="@(ReferencePath)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and ('%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.MewVG.X11.dll'))" />
       <ReferencePath Include="@(PookieMewUiOriginal->'%(Patched)')" />
-      <ReferencePathWithRefAssemblies Remove="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll')" />
+      <ReferencePathWithRefAssemblies Remove="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and ('%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.MewVG.X11.dll'))" />
       <ReferencePathWithRefAssemblies Include="@(PookieMewUiOriginal->'%(Patched)')" />
       <ReferenceCopyLocalPaths Remove="@(PookieMewUiOriginal)" />
       <ReferenceCopyLocalPaths Include="@(PookieMewUiOriginal->'%(Patched)')" />
@@ -32,7 +32,7 @@
     <!-- Publish resolves package runtime assets independently of build references.
          Replace its Core entry before trimming/bundling; keep duplicate checks enabled. -->
     <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll')" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and ('%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.MewVG.X11.dll'))" />
       <ResolvedFileToPublish Include="@(PookieMewUiOriginal->'%(Patched)')">
         <RelativePath>%(Filename)%(Extension)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
@@ -44,7 +44,7 @@
     <!-- AOT obtains runtime assets separately; remove the original as well as
          duplicate patched entries before ILC resolves its first assembly match. -->
     <ItemGroup>
-      <IlcReference Remove="@(IlcReference)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll')" />
+      <IlcReference Remove="@(IlcReference)" Condition="'%(Filename)%(Extension)' == 'Aprillz.MewUI.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.Direct2D.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.Win32.dll' or ('$(PookiePatchMetal)' == 'true' and '%(Filename)%(Extension)' == 'Aprillz.MewVG.Metal.dll') or ('$(PookiePatchX11)' == 'true' and ('%(Filename)%(Extension)' == 'Aprillz.MewUI.Platform.X11.dll' or '%(Filename)%(Extension)' == 'Aprillz.MewUI.Backend.MewVG.X11.dll'))" />
       <IlcReference Include="@(PookieMewUiOriginal->'%(Patched)')" />
     </ItemGroup>
   </Target>

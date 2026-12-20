@@ -18,6 +18,8 @@ else if (assembly.Name.Version != new Version(0,23,0,0) || information?.Contains
     throw new InvalidOperationException("Review Pookie's MewUI extensions for this dependency version.");
 if (assembly.Name.Name == "Aprillz.MewUI.Platform.X11")
     X11FramePacingPatch.Apply(assembly.MainModule);
+else if (assembly.Name.Name == "Aprillz.MewUI.Backend.MewVG.X11")
+    SeparateFilteredGlyphs(assembly.MainModule);
 else if (assembly.Name.Name == "Aprillz.MewUI.Platform.Win32")
     ScheduleWindowsFrames(assembly.MainModule);
 else if (assembly.Name.Name == "Aprillz.MewUI.Backend.Direct2D")
@@ -139,6 +141,25 @@ assembly.Write(temporary);
 if (File.Exists(output) && File.ReadAllBytes(output).AsSpan().SequenceEqual(File.ReadAllBytes(temporary))) File.Delete(temporary);
 else File.Move(temporary, output, overwrite: true);
 Console.WriteLine($"Applied Pookie extension to {assembly.Name.Name}.");
+
+static void SeparateFilteredGlyphs(ModuleDefinition module)
+{
+    // AddPlaced extends a filtered quad by one texel. With a single shared
+    // gutter, linear filtering can reach the next glyph's ink. Give each
+    // glyph its own clear texel, keeping the existing one-texel outer border.
+    var atlas = module.GetType("Aprillz.MewUI.Rendering.MewVG.MewVGGlyphAtlas");
+    var plot = atlas.NestedTypes.Single(t => t.Name == "Plot");
+    var code = plot.Methods.Single(m => m.Name == "TryAllocate").Body.Instructions;
+    var advance = code.Single(i => i.Operand is MethodReference { Name: "set_NextX", DeclaringType.Name: "Shelf" });
+    var first = code.Single(i => i.Operand is MethodReference { Name: ".ctor", DeclaringType.Name: "Shelf" });
+    var down = code.Single(i => i.OpCode == OpCodes.Stfld && i.Operand is FieldReference { Name: "_nextShelfY" });
+    foreach (var add in new[] { advance.Previous, first.Previous, down.Previous.Previous })
+    {
+        if (add.OpCode != OpCodes.Add || add.Previous.OpCode != OpCodes.Ldc_I4_1)
+            throw new InvalidOperationException("Review MewVG glyph atlas spacing.");
+        add.Previous.OpCode = OpCodes.Ldc_I4_2;
+    }
+}
 
 static void ScheduleWindowsFrames(ModuleDefinition module)
 {

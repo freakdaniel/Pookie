@@ -55,6 +55,13 @@ path draws into the X11 window target, invalidating both the retained
 target identity and the presented frame. Returning to the normal path forces a
 full repaint before partial updates can resume.
 
+On X11, MewVG extends filtered glyph quads one texel beyond the ink.
+The stock atlas shares a single transparent texel between neighbours, so
+linear filtering at a fractional scale can pick up the next glyph's edge.
+The Linux build reserves two clear texels between adjacent glyphs and
+between shelves. The outer border, text advances and glyph sizes stay
+unchanged. This keeps the active lyric zoom sharp without caching whole rows.
+
 `MewUiPatch.targets` patches a private Core assembly copy under the consumer's
 obj directory for offscreen rendering, window frame scheduling and compatibility emoji
 presentation in standard text controls. Compile, runtime

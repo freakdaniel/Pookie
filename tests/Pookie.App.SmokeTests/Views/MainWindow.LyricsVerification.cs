@@ -43,6 +43,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Active lyric was not centered/highlighted.");
             if (lyricsRows.Count > 64) throw new InvalidOperationException("Lyrics materialized all 1000 rows instead of virtualizing them.");
             CaptureExpandedPanelPreview("lyrics-synced");
+            if (OperatingSystem.IsLinux()) VerifyScaledLyricInk(active.Value.Zoom);
             await VerifyLyricEmphasisAsync();
             await VerifyLyricsFollowPixelAlignmentAsync();
             var restingGap = lyricsRows.Values.Single(view => view.Row?.Index == 3);
@@ -320,6 +321,26 @@ internal sealed partial class MainWindow
         Console.WriteLine("LYRICS_SEEK_OK: forward/backward/zero slider drags while playing and paused, preview, one commit and subsequent lyric timing");
     }
 
+    private void VerifyScaledLyricInk(TransformDecorator zoom)
+    {
+        // The tall right edge of и used to bleed into the left gutter of т.
+        // A bold stem in this fixture is wider than one isolated pixel.
+        var pixels = CaptureSectionButton(zoom);
+        var stride = (int)Math.Ceiling(zoom.ActualWidth * Window.DpiScale) * 4;
+        var ink = false;
+        for (var x = 7; x < stride - 4; x += 4)
+        {
+            var streak = 0;
+            for (var i = x; i < pixels.Length; i += stride)
+            {
+                ink |= pixels[i] > 200;
+                streak = pixels[i] > 4 && pixels[i - 4] == 0 && pixels[i + 4] == 0 ? streak + 1 : 0;
+                if (streak >= 8) throw new InvalidOperationException($"Stray vertical line in active lyric at pixel {x / 4}.");
+            }
+        }
+        if (!ink) throw new InvalidOperationException("The enlarged lyric had no visible text.");
+    }
+
     private async Task VerifyLyricEmphasisAsync()
     {
         var current = lyricsRows.Values.Single(view => view.Row?.Index == 4);
@@ -441,7 +462,7 @@ internal sealed partial class MainWindow
         {
             Id = 9001, TrackName = "Тестовая песня", ArtistName = "Pookie preview", Duration = 3000,
             SyncedLyrics = string.Join('\n', Enumerable.Range(0, 1000).Select(index =>
-                $"[{index * 3 / 60:00}:{index * 3 % 60:00}.00]" + (index == 3 ? "" : index % 7 == 2 ?
+                $"[{index * 3 / 60:00}:{index * 3 % 60:00}.00]" + (index == 3 ? "" : index == 4 ? "и такой, и такой," : index % 7 == 2 ?
                     "Длинная тестовая строка, которая переносится по ширине области" : $"Тестовая строка {index + 1}")))
         };
         public Task<LyricsCandidate?> GetAsync(LyricsQuery query, CancellationToken token) { Calls++; return Reply.Task; }

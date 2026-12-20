@@ -1226,6 +1226,7 @@ opening a window. An unavailable physical mode is reported as unknown.
 
 `--lyrics-ui-smoke-test` uses a fake provider and local player. It checks 1000
 virtualized lines, active-line scaling with stable row bounds and reduced motion,
+isolated vertical streaks beside scaled Cyrillic glyphs on X11,
 smooth hover/click-to-seek with native and speed-adjusted
 timestamps, the real seven-second idle timer
 and its reset on wheel input, larger dots with lyric shading and smooth wave

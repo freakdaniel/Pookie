@@ -62,7 +62,32 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Appending comments rebuilt existing waveform avatars.");
             var second = trackCommentMarkers.Single(m => m.Comment.Id == longer.Id);
             var reveals = new List<double>(); var widths = new List<double>();
-            void PreviewFrames() { reveals.Add(trackWaveCommentPreview.Reveal); widths.Add(trackWaveCommentPreview.CardBounds.Width); }
+            var missingGlass = 0; var capturedOpening = false; var capturedClosing = false;
+            var previewCard = (GlassCard)trackWaveCommentPreview.FindVisualChild<GlassCard>()!;
+            var previewText = (StackPanel)trackWaveCommentPreview.FindVisualChild<StackPanel>()!;
+            var closingFrames = new List<(double Glass, double Text)>();
+            void PreviewFrames()
+            {
+                var preview = trackWaveCommentPreview;
+                reveals.Add(preview.Reveal);
+                widths.Add(preview.CardBounds.Width);
+                if (!preview.IsVisible || preview.CardBounds.IsEmpty) return;
+                if (!preview.HasGlassBackdrop || preview.Opacity < 1) missingGlass++;
+                if (preview.CommentId == null && preview.Reveal is > .01 and < .99)
+                {
+                    closingFrames.Add((previewCard.Opacity, previewText.Opacity));
+                    if (!capturedClosing && preview.Reveal < .65)
+                    {
+                        capturedClosing = true;
+                        CaptureUiPreview("wave-comment-closing");
+                    }
+                }
+                if (!capturedOpening && preview.Reveal is > .3 and < .85)
+                {
+                    capturedOpening = true;
+                    CaptureUiPreview("wave-comment-opening");
+                }
+            }
             Window.FrameRendered += PreviewFrames;
             MoveActionPointer(SettingsCenter(first.Button));
             await WaitForLikedLayoutAsync(() => trackWaveCommentPreview.CommentId == first.Comment.Id && !trackWaveCommentPreview.Animating &&
@@ -82,9 +107,24 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Wave comment preview snapped its appearance/size or escaped the waveform.");
             CaptureUiPreview("wave-comment-resized");
             MoveActionPointer(new(1, 1)); Window.FocusManager.ClearFocus();
+            await WaitForLikedLayoutAsync(() => previewCard.Opacity is > .05 and < .95);
+            var interrupted = (previewCard.Opacity, previewText.Opacity);
+            MoveActionPointer(SettingsCenter(second.Button));
+            if (interrupted != (previewCard.Opacity, previewText.Opacity))
+                throw new InvalidOperationException("Returning to the same marker restarted the fade.");
+            await WaitForLikedLayoutAsync(() => trackWaveCommentPreview.CommentId == second.Comment.Id && !trackWaveCommentPreview.Animating);
+            MoveActionPointer(new(1, 1));
             await WaitForLikedLayoutAsync(() => !trackWaveCommentPreview.IsVisible);
+            if (closingFrames.Count < 2 || !closingFrames.Any(frame => frame.Glass is > .01 and < .5) ||
+                closingFrames.Any(frame => Math.Abs(frame.Glass - frame.Text) > .001))
+                throw new InvalidOperationException("Wave comment glass did not fade with the text.");
             AdvanceTrackCommentPreview(14.9, true); AdvanceTrackCommentPreview(15.1, true);
             await WaitForLikedLayoutAsync(() => trackWaveCommentPreview.CommentId == first.Comment.Id && !trackWaveCommentPreview.Animating);
+            if (previewCard.Opacity != 1) throw new InvalidOperationException("The next comment inherited the closing opacity.");
+            shellScroll.SetScrollOffsets(0, 12);
+            await WaitForLoginFrameAsync();
+            shellScroll.SetScrollOffsets(0, 0);
+            await WaitForLoginFrameAsync();
             AdvanceTrackCommentPreview(16.1, true); AdvanceTrackCommentPreview(17.1, true); AdvanceTrackCommentPreview(18.3, true);
             if (trackWaveCommentPreview.CommentId != first.Comment.Id || trackAutoComment?.Comment.Id != first.Comment.Id)
                 throw new InvalidOperationException("Dense automatic comments interrupted the readable card instead of being skipped.");
@@ -100,6 +140,8 @@ internal sealed partial class MainWindow
             if (trackWaveCommentPreview.CommentId != null || trackWaveCommentPreview.Animating)
                 throw new InvalidOperationException("Seeking beyond comments replayed historical comments.");
             Window.FrameRendered -= PreviewFrames;
+            if (missingGlass != 0)
+                throw new InvalidOperationException($"Wave comment showed an unblurred background for {missingGlass} frames.");
             api.BrowserTransport = new PlayerArtistFixture(track.User!);
             RouteWaveformClick(SettingsCenter(playerTrackArtist));
             await WaitForLikedLayoutAsync(() => page.Value == Page.UserProfile && userProfileState?.User.Id == track.User!.Id && !navigationHistory[navigationIndex].Pending);
@@ -107,7 +149,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Wave comment animation survived navigation to the artist.");
             api.BrowserTransport = transport;
             await MoveNavigationAsync(-1);
-            Console.WriteLine("PLAYER_WAVE_COMMENTS_OK: centred metadata, animated links and artist navigation, idempotent title clicks, skeletons/avatar fades, glass previews with white authors and seeking passthrough, animated sizing, timed cues with dense-comment skipping and hover priority");
+            Console.WriteLine("PLAYER_WAVE_COMMENTS_OK: centred metadata, animated links and artist navigation, idempotent title clicks, skeletons/avatar fades, glass from first frame through resizing and scrolling, white authors and seeking passthrough, timed cues with dense-comment skipping and hover priority");
         }
         finally
         {

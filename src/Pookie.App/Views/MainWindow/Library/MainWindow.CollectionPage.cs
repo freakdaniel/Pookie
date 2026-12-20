@@ -54,7 +54,6 @@ internal sealed partial class MainWindow
         page.Value == Page.LibraryCollection && playlistCollectionVisible.Value &&
         (collectionMode.Value == TrackViewMode.List || OperatingSystem.IsLinux() ||
             OperatingSystem.IsWindows() && collectionMode.Value == TrackViewMode.Waveform));
-    private bool TrackPreviewCanMove => OperatingSystem.IsLinux() && workspace.IsVisible && page.Value == Page.Track;
     private bool PlaybackScrollVisible => OperatingSystem.IsLinux() && workspace.IsVisible &&
         !TrackDialogVisible && !expandedHost.IsVisible && (audioPreparing || audioReady && !paused);
     private bool LibraryPointerPaused => libraryHoverSuspended || TrackDialogVisible;
@@ -71,7 +70,7 @@ internal sealed partial class MainWindow
         if (OperatingSystem.IsLinux()) startupHeader.InvalidateBackdrop();
         var wasPlaybackViewportMoving = playbackViewportMoving;
         playbackViewportMoving = PlaybackScrollVisible;
-        if (!LibraryHoverViewsVisible && !TrackPreviewCanMove && !playbackViewportMoving) return;
+        if (!LibraryHoverViewsVisible && !playbackViewportMoving) return;
         lastLibraryHoverMovement = Environment.TickCount64;
         if (libraryHoverSuspended)
         {
@@ -94,7 +93,7 @@ internal sealed partial class MainWindow
 
     private void ResumeLibraryPointer()
     {
-        if ((LibraryHoverViewsVisible || TrackPreviewCanMove || PlaybackScrollVisible) &&
+        if ((LibraryHoverViewsVisible || PlaybackScrollVisible) &&
             Environment.TickCount64 - lastLibraryHoverMovement < 90) return;
         playbackViewportMoving = false;
         libraryHoverTimer?.Stop();
@@ -113,7 +112,6 @@ internal sealed partial class MainWindow
             if (tile.Root.IsMouseOver) tile.RefreshHover();
         if (OperatingSystem.IsLinux())
         {
-            trackWaveCommentPreview.SetTranslationInProgress(libraryHoverSuspended && TrackPreviewCanMove);
             var movingCollectionTools = libraryHoverSuspended && page.Value == Page.LibraryCollection &&
                 (playbackViewportMoving ||
                     collectionMode.Value == TrackViewMode.Waveform && IsSystemCollection(displayedCollection));
