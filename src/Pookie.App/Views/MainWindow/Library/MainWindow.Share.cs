@@ -184,12 +184,13 @@ internal sealed partial class MainWindow
         configuringShare = true;
         try
         {
-            RefreshPrivateShare(opening: true);
             shareTitle.Text = item.Title; shareAuthor.Text = item.Track?.Author ?? item.Playlist?.MadeFor?.Username ?? item.Playlist?.User?.Username ?? item.Subtitle;
             RefreshShareTrackStats();
             shareStartSeconds = null; UpdateShareTimeLabel(false);
             shareTimeAction.IsVisible = item.Track != null;
             ResetShareCompose(); ResetShareEmbed(); SelectShareTab(0, animate: false);
+            // Apply mix permissions after resetting the previous dialog's selection.
+            RefreshPrivateShare(opening: true);
             RefreshShareLink();
         }
         finally { configuringShare = false; }

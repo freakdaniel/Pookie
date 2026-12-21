@@ -29,8 +29,10 @@ internal sealed partial class MainWindow
     private int libraryColumns = 6;
 
     private StackPanel libraryTabs = null!;
+    private static bool ShowsLibraryTabs(Page value) => IsLibrary(value) && value != Page.LibraryCollection;
+
     private FrameworkElement LibraryTabs() => libraryTabs = new StackPanel().Horizontal().Spacing(22)
-        .BindIsVisible(page, value => IsLibrary(value) && value != Page.LibraryCollection).Children(
+        .BindIsVisible(page, ShowsLibraryTabs).Children(
             LibraryTab(UiText.Get("library.overview"), Page.Library, () =>
             {
                 if (!demo && me != null && libraryLikes == null) { Run(() => LikesAsync()); return; }
@@ -50,7 +52,8 @@ internal sealed partial class MainWindow
             LibraryTab(UiText.Get("library.following"), Page.LibraryFollowing, () => Run(() => ShowLibrarySectionAsync(Page.LibraryFollowing))),
             LibraryTab(UiText.Get("header.history"), Page.LibraryHistory, () => Run(() => ShowLibrarySectionAsync(Page.LibraryHistory))));
 
-    private Button LibraryTab(string label, Page target, Action action) => SectionTab(label, page, target, action);
+    private Button LibraryTab(string label, Page target, Action action) =>
+        SectionTab(label, page, target, action, showsTabs: ShowsLibraryTabs);
 
     private ItemsControl CreateLikedGrid(Dictionary<Button, LikedTrackTile> tiles)
     {

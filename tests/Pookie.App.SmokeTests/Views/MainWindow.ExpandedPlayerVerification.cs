@@ -169,6 +169,18 @@ internal sealed partial class MainWindow
         finally { settings.TargetFps = previous; }
     }
 
+    private async Task VerifyPlayerMessageTabAsync(string player)
+    {
+        var tab = shareSectionTabs[1];
+        await WaitForLikedLayoutAsync(() => !shareContent.Animating && !shareContent.Resizing && tab.ActualWidth > 0);
+        var point = SettingsCenter(tab);
+        MoveActionPointer(point);
+        RouteWaveformClick(point);
+        if (shareTab.Value != 1)
+            throw new InvalidOperationException($"Message click failed in {player} player: enabled={tab.IsEnabled}, hover={tab.IsMouseOver}, selected={shareTab.Value}.");
+        await WaitForLikedLayoutAsync(() => shareComposePanel.IsVisible && !sharePages.Animating && !shareContent.Resizing);
+    }
+
     private async Task VerifyExpandedPlayerAsync()
     {
         var original = player;
@@ -272,6 +284,7 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => shareDialog.IsOpen && !shareDialog.Running);
             if (shareTarget?.Track?.Id != current?.Id || expandedHost.IsVisible)
                 throw new InvalidOperationException("Normal player Share opened the wrong track or expanded playback.");
+            await VerifyPlayerMessageTabAsync("normal");
             CloseShare(true);
             playerArtworkButton.Focus();
             await WaitForLikedLayoutAsync(() => playerArtworkOverlay.Opacity > .99);
@@ -307,8 +320,9 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => shareDialog.IsOpen && !shareDialog.Running);
             if (shareTarget?.Track?.Id != current?.Id || !expandedHost.IsVisible)
                 throw new InvalidOperationException("Expanded player Share lost the playing track or dismissed expanded playback.");
+            await VerifyPlayerMessageTabAsync("expanded");
             CloseShare(true);
-            Console.WriteLine("PLAYER_SHARE_UI_OK: normal and expanded player buttons open sharing for the current track");
+            Console.WriteLine("PLAYER_SHARE_UI_OK: normal and expanded player buttons open sharing and switch to Message");
             await VerifyExpandedGlassAsync();
             await VerifyPausedExpandedReentryAsync();
             if (expandedGlassUiSmoke)

@@ -61,9 +61,23 @@ internal sealed partial class MainWindow
         await NavigateAsync(Page.Feed);
         await StableActive(Tab("Лента"), "top-bar feed");
         await NavigateAsync(Page.Library);
+        var overview = Tab("Обзор");
+        var overviewLabel = (TextBlock)overview.FindVisualChild<TextBlock>()!;
+        var overviewLine = (Border)VisualTree.Find(overview, element => element is Border { Height: 2 })!;
+        void CheckOverviewEntry()
+        {
+            if (overviewLabel.Foreground != Color.White || overviewLine.Opacity != 1)
+                throw new InvalidOperationException($"Library opened with a fading Overview tab: label={overviewLabel.Foreground}, line={overviewLine.Opacity}.");
+        }
+        CheckOverviewEntry();
+        await WaitForLoginFrameAsync();
+        CheckOverviewEntry();
         await StableActive(Tab("Библиотека"), "top-bar library overview");
-        await StableActive(Tab("Обзор"), "library overview tab");
+        await StableActive(overview, "library overview tab");
+        RouteWaveformPointer(new Point(2, 2)); // Hover would keep the outgoing label white.
         ShowLibraryTracks(); likedFilter.Text = ""; likesMode.Value = TrackViewMode.Waveform;
+        await WaitForLikedLayoutAsync(() => overviewLine.Opacity is > 0 and < 1 &&
+            overviewLabel.Foreground.A > Muted.A && overviewLabel.Foreground.A < 255);
         ReplaceTracks(new(Enumerable.Range(90000, 30).Select(id => new SoundCloudTrack { Id = id, Title = "Трек " + id }).ToArray(), null));
         await WaitForLikedLayoutAsync(() => NavigationScroll() is { } scroll && SmoothScroll.Maximum(scroll) > 300);
         NavigationScroll()!.SetScrollOffsets(0, 20);
@@ -74,6 +88,9 @@ internal sealed partial class MainWindow
         RouteWaveformClick(new Point(library.Bounds.X + library.ActualWidth / 2, library.Bounds.Y + library.ActualHeight / 2));
         await WaitForLikedLayoutAsync(() => page.Value == Page.Library && !library.IsEnabled);
         await StableActive(library, "library overview after child-page navigation");
+        await NavigateAsync(Page.Home);
+        await NavigateAsync(Page.Library);
+        CheckOverviewEntry();
 
         await NavigateRouteAsync(new(Page.Search, Search: "fixture", Section: SearchSection.Tracks), _ =>
         {

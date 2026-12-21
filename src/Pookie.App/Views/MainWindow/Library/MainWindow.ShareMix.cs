@@ -35,7 +35,8 @@ internal sealed partial class MainWindow
             ? UiText.Get("share.link.publicDisabled") : UiText.Get("share.link.unavailable");
         var canShare = !system || shareUri != null;
         var allowMessages = !system || me != null && api.Session != null;
-        shareSectionTabs[1].IsEnabled = canShare && allowMessages && shareTab.Value != 1;
+        // A direct IsEnabled assignment removes SectionTab's selection binding.
+        shareSectionTabs[1].SetCurrentValue(UIElement.IsEnabledProperty, canShare && allowMessages && shareTab.Value != 1);
         // Keep the last confirmed visibility while a mix privacy request is pending.
         if (opening || !system || !mixShareLoading)
             SetShareActionsVisible(canShare, allowMessages, animate: system && !opening && shareDialog.IsOpen);
