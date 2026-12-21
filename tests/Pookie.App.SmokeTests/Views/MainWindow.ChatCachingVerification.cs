@@ -22,13 +22,23 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("Unknown legacy media did not reserve a medium skeleton.");
         var before = row.Bubble.ActualWidth;
         CaptureUiPreview("chats-legacy-skeleton");
-        media.DownloadReady!.SetResult();
-        await WaitForLikedLayoutAsync(() => row.Content.IsResizing);
+        // A busy dispatcher can resume a polling timer after the intermediate
+        // frames have already been drawn. Sample the frames from the start.
         var widths = new List<double>();
-        while (row.Content.IsResizing) { widths.Add(row.Bubble.ActualWidth); await Task.Delay(16); }
-        await WaitForLikedLayoutAsync(() => row.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null });
+        void SampleResize()
+        {
+            if (row.Content.IsResizing) widths.Add(row.Bubble.ActualWidth);
+        }
+        Window.FrameRendered += SampleResize;
+        try
+        {
+            media.DownloadReady!.SetResult();
+            await WaitForLikedLayoutAsync(() => !row.Content.IsResizing &&
+                row.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null });
+        }
+        finally { Window.FrameRendered -= SampleResize; }
         if (!widths.Any(width => width > Math.Min(before, row.Bubble.ActualWidth) + 1 && width < Math.Max(before, row.Bubble.ActualWidth) - 1))
-            throw new InvalidOperationException("Legacy media size snapped instead of interpolating.");
+            throw new InvalidOperationException($"Legacy media size snapped instead of interpolating: {before} -> {row.Bubble.ActualWidth}, frames=[{string.Join(", ", widths)}].");
         CaptureUiPreview("chats-legacy-loaded");
         var viewer = (ScrollViewer)chatMessagesView.FindVisualChild<ScrollViewer>()!;
         await WaitForLikedLayoutAsync(() => !chatScrollBottom);

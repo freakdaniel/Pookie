@@ -27,6 +27,7 @@ const fs = require('node:fs'); const path = require('node:path');
 const assert = require('node:assert/strict'); const { spawn } = require('node:child_process');
 const root = path.dirname(process.env.XDG_RUNTIME_DIR);
 assert.equal(process.env.DISPLAY, ':999');
+assert.equal(process.env.LP_PERF, 'no_rast_linear');
 assert.ok(process.env.XAUTHORITY.startsWith(root + path.sep));
 for (const key of ['XDG_RUNTIME_DIR', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME']) {
     assert.equal(path.dirname(process.env[key]), root);

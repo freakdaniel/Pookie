@@ -1754,9 +1754,12 @@ The runner creates its own D-Bus, headless Mutter/Xwayland, clipboard and XDG
 storage. It exercises feed recycling, normal/filtered search queues, track pages,
 settings, chats and ownership/GC fixtures, requiring both a zero exit and the final
 scenario marker. `--case feed` (repeatable) selects a smaller set; `--logs PATH`
-keeps logs for diagnosis. CI uses software GL at 60 Hz for reproducible functional
-checks; physical GPU/driver performance and native Windows/macOS behavior still
-require their respective hosts. No saved user account is loaded and no real
+keeps logs for diagnosis. CI uses software GL at 60 Hz for functional checks.
+The runner sets `LP_PERF=no_rast_linear` only for fixture processes because
+llvmpipe can skip parts of the translucent video backdrop. The chat test still
+checks native pixels at the original sample points. Physical GPU performance
+and native Windows/macOS behavior require their respective hosts.
+No saved user account is loaded and no real
 social/account writes are performed. Timing benchmarks run separately on an idle
 host instead of treating shared CI frame intervals as product performance.
 

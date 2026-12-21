@@ -146,7 +146,9 @@ async function main() {
         for (const name of values.case ?? Object.keys(cases)) {
             if (interruption) return interruption;
             const [command, overrides, marker] = cases[name];
-            const runEnv = { ...env };
+            // llvmpipe's linear rasterizer can drop tiles from translucent fills
+            // such as the chat video backdrop. Keep the native pixel checks intact.
+            const runEnv = { ...env, LP_PERF: 'no_rast_linear' };
             for (const flag of caseFlags) delete runEnv[flag];
             Object.assign(runEnv, overrides);
             const log = path.join(logs, `${name}.log`);
