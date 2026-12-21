@@ -60,7 +60,7 @@ internal static class Program
         {
             if (OperatingSystem.IsLinux() && args is ["--linux-display-info"])
             {
-                var monitor = await Pookie.App.Platform.LinuxDisplay.ReadAsync(Point.Zero);
+                var monitor = await Pookie.App.Platform.LinuxDisplay.ReadAsync(new Rect(0, 0, 1, 1));
                 Console.WriteLine($"DISPLAY_INFO desktop_px={monitor.Desktop} output_px={monitor.Output}");
                 return;
             }

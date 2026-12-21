@@ -28,6 +28,24 @@ public static partial class LyricsMatcher
         }
         return normalized.ToString();
     }
+    internal static bool SameLyrics(string plain, string timed)
+    {
+        // Dice similarity over distinct adjacent word pairs ignores punctuation,
+        // line breaks and repeated choruses while retaining local word order.
+        static HashSet<(string, string)> Pairs(string text)
+        {
+            var words = Normalize(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var pairs = new HashSet<(string, string)>();
+            for (var i = 1; i < words.Length; i++) pairs.Add((words[i - 1], words[i]));
+            return pairs;
+        }
+
+        var left = Pairs(plain);
+        var right = Pairs(timed);
+        var common = right.Count(left.Contains);
+        return common >= 8 && 2d * common / (left.Count + right.Count) >= .85;
+    }
+
     public static string SearchTitle(string text) => FoldSpeedTags(Production().Replace(CompatibleText(text), "")).Trim();
     public static string WithoutParentheses(string text)
     {

@@ -6,9 +6,9 @@ namespace Pookie.App.Platform;
 
 internal static partial class LinuxDisplay
 {
-    internal static async Task<MonitorPixels> ReadAsync(Point center)
+    internal static async Task<MonitorPixels> ReadAsync(Rect window)
     {
-        var (connector, desktop) = GetMonitor(center);
+        var (connector, desktop) = GetMonitor(window);
         if (desktop.IsEmpty) return default;
         if (Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "x11")
             return new(desktop, desktop);
@@ -31,10 +31,10 @@ internal static partial class LinuxDisplay
                         @interface: service, member: "GetCurrentState");
                     request = writer.CreateMessage();
                 }
-                var mode = await bus.CallMethodAsync(request, static (message, state) =>
+                var (mode, refreshHz) = await bus.CallMethodAsync(request, static (message, state) =>
                     ReadMode(message.GetBodyReader(), (string)state!), connector).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
                 if ((mode.Width > mode.Height) != (desktop.Width > desktop.Height)) mode = new Size(mode.Height, mode.Width);
-                return new(desktop, mode);
+                return new(desktop, mode, refreshHz);
             }
             catch (Exception error)
             {
@@ -46,7 +46,7 @@ internal static partial class LinuxDisplay
 
     // GetCurrentState starts with a serial and an array of monitor specifications,
     // modes and properties. Only the active mode for the XRandR connector matters.
-    private static Size ReadMode(Reader reader, string connector)
+    private static (Size Pixels, int RefreshHz) ReadMode(Reader reader, string connector)
     {
         reader.ReadUInt32();
         var monitors = reader.ReadArrayStart(DBusType.Struct);
@@ -63,18 +63,36 @@ internal static partial class LinuxDisplay
                 reader.ReadStringAsSpan();
                 var width = reader.ReadInt32();
                 var height = reader.ReadInt32();
-                reader.ReadDouble(); reader.ReadDouble();
+                var refresh = reader.ReadDouble();
+                reader.ReadDouble(); // preferred scale
                 reader.SkipTo(reader.ReadArrayStart(DBusType.Double));
                 var properties = reader.ReadDictionaryOfStringToVariantValue();
                 if (properties.TryGetValue("is-current", out var current) && current.GetBool() && width > 0 && height > 0)
-                    return new Size(width, height);
+                    return (new Size(width, height), MonitorPixels.ModeRefreshHz(refresh));
             }
             reader.ReadDictionaryOfStringToVariantValue();
         }
-        return Size.Empty;
+        return (Size.Empty, 0);
     }
 
-    private static (string? Connector, Size Desktop) GetMonitor(Point center)
+    // The window center can be in a gap between outputs or below the desktop.
+    // Prefer the output showing the largest part of the client area.
+    internal static int VisibleMonitor(Rect window, ReadOnlySpan<Rect> monitors)
+    {
+        var selected = -1;
+        double largest = 0;
+        for (var i = 0; i < monitors.Length; i++)
+        {
+            var visible = monitors[i].Intersect(window);
+            var area = visible.Width * visible.Height;
+            if (area <= largest) continue;
+            largest = area;
+            selected = i;
+        }
+        return selected;
+    }
+
+    private static (string? Connector, Size Desktop) GetMonitor(Rect window)
     {
         var display = XOpenDisplay(0);
         if (display == 0) return default;
@@ -85,20 +103,23 @@ internal static partial class LinuxDisplay
             if (data == 0) return default;
             try
             {
+                var bounds = new Rect[count];
+                var stride = Marshal.SizeOf<Monitor>();
                 for (var i = 0; i < count; i++)
                 {
-                    var item = Marshal.PtrToStructure<Monitor>(data + i * Marshal.SizeOf<Monitor>());
-                    var bounds = new Rect(item.X, item.Y, item.Width, item.Height);
-                    if (!bounds.Contains(center)) continue;
-                    var name = XGetAtomName(display, item.Name);
-                    try { return (Marshal.PtrToStringUTF8(name), bounds.Size); }
-                    finally { if (name != 0) XFree(name); }
+                    var item = Marshal.PtrToStructure<Monitor>(data + i * stride);
+                    bounds[i] = new Rect(item.X, item.Y, item.Width, item.Height);
                 }
+                var selected = VisibleMonitor(window, bounds);
+                if (selected < 0) return default;
+                var monitor = Marshal.PtrToStructure<Monitor>(data + selected * stride);
+                var name = XGetAtomName(display, monitor.Name);
+                try { return (Marshal.PtrToStringUTF8(name), bounds[selected].Size); }
+                finally { if (name != 0) XFree(name); }
             }
             finally { XRRFreeMonitors(data); }
         }
         finally { XCloseDisplay(display); }
-        return default;
     }
 
     [StructLayout(LayoutKind.Sequential)]

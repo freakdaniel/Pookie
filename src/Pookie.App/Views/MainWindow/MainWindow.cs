@@ -126,6 +126,8 @@ internal sealed partial class MainWindow : IDisposable
         lyricSearch = new(http);
         regionalPlayback = RegionalPlaybackPool.FromEnvironment(enabledByDefault: !isolatedRun,
             cacheDirectory: !isolatedRun && options.AudioEnabled ? dataPaths.Cache : null);
+        if (!isolatedRun && options.AudioEnabled && regionalPlayback != null)
+            _ = Task.Run(() => regionalPlayback.VideoSearch.MonitorAsync(http, dataPaths.Cache));
         playbackResolver = new(api) { RegionalResolver = regionalPlayback };
         InitializePlaybackQueue();
         InitializeLyrics();
@@ -291,6 +293,8 @@ internal sealed partial class MainWindow : IDisposable
     private void OnWindowLoaded()
     {
         StartupLog.Event("app.window-loaded");
+        // The layout is built before Application.Create installs the UI dispatcher.
+        if (!isolatedRun && regionalPlayback != null) SubscribeCanvasNetwork();
         if (OperatingSystem.IsWindows()) UpdatePageInsets();
 #if WINDOWS
         if (player is WindowsPlayReadyAudioPlayer windows) windows.BeginProbe(lifetime.Token);

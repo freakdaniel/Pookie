@@ -7,7 +7,7 @@ namespace Pookie.App.Playback;
 
 // Only the anonymous HTTPS search can use a regional connection. The catalog
 // is shared with SoundCloud, but the useful countries and healthy exits differ.
-internal sealed class YandexVideoSearch(
+internal sealed partial class YandexVideoSearch(
     Func<CancellationToken, Task<IReadOnlyList<RegionalProxyEndpoint>>>? candidates = null,
     CancellationToken lifetime = default,
     Func<Uri, HttpMessageHandler>? handler = null)
@@ -26,16 +26,24 @@ internal sealed class YandexVideoSearch(
     {
         if (Interlocked.Exchange(ref regionRetryAt, 0) == 0) return false;
         CloseConnection();
+        warmRoutes = null;
         failed.Clear();
         return true;
     }
     private bool BackingOff => Environment.TickCount64 < Volatile.Read(ref serviceRetryAt);
 
+    private static string SearchUrl(string query) =>
+        $"https://api.music.yandex.net/search?text={Uri.EscapeDataString(query)}&type=track&page=0&nocorrect=true";
+
+    private HttpClient Open(RegionalProxyEndpoint endpoint) =>
+        new(handler?.Invoke(endpoint.Address) ?? RegionalProxyEndpoint.CreateHandler(endpoint.Address))
+            { DefaultRequestVersion = HttpVersion.Version20 };
+
     internal async Task<JsonDocument?> FindAsync(HttpClient primary, string query, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (BackingOff) return null;
-        var url = $"https://api.music.yandex.net/search?text={Uri.EscapeDataString(query)}&type=track&page=0&nocorrect=true";
+        var url = SearchUrl(query);
         if (!RegionUnavailable)
         {
             var direct = await RequestAsync(primary, url, null, token).ConfigureAwait(false);
@@ -61,9 +69,6 @@ internal sealed class YandexVideoSearch(
             {
                 race.Token.ThrowIfCancellationRequested();
                 var list = await candidates(race.Token).ConfigureAwait(false);
-                var now = Environment.TickCount64;
-                foreach (var item in failed)
-                    if (item.Value <= now) failed.TryRemove(item.Key, out _);
                 var queue = new ConcurrentQueue<RegionalProxyEndpoint>(Order(list));
                 async Task WorkerAsync()
                 {
@@ -86,8 +91,7 @@ internal sealed class YandexVideoSearch(
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(race.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(3));
-            var client = existing?.Client ?? new HttpClient(handler?.Invoke(endpoint.Address) ??
-                RegionalProxyEndpoint.CreateHandler(endpoint.Address)) { DefaultRequestVersion = HttpVersion.Version20 };
+            var client = existing?.Client ?? Open(endpoint);
             var keep = false;
             try
             {
@@ -116,15 +120,24 @@ internal sealed class YandexVideoSearch(
 
     // Interleave countries. Fast exits in one network can all be unreachable
     // from a VPN. An empty country denotes a fixed user-supplied proxy only.
-    private IEnumerable<RegionalProxyEndpoint> Order(IReadOnlyList<RegionalProxyEndpoint> list) =>
-        list.Where(p => !p.MaintainedRelay && !failed.ContainsKey(p.Address) && p.Country is
-                "" or "RU" or "BY" or "KZ" or "AM" or "AZ" or "GE" or "MD" or "KG" or "TJ" or "TM" or "MN" or "UZ")
-            .GroupBy(p => p.Country)
+    private IEnumerable<RegionalProxyEndpoint> Order(IReadOnlyList<RegionalProxyEndpoint> list)
+    {
+        var now = Environment.TickCount64;
+        foreach (var item in failed)
+            if (item.Value <= now) failed.TryRemove(item);
+        var warm = warmRoutes;
+        var eligible = list.Where(p => !p.MaintainedRelay && !failed.ContainsKey(p.Address) && p.Country is
+                "" or "RU" or "BY" or "KZ" or "AM" or "AZ" or "GE" or "MD" or "KG" or "TJ" or "TM" or "MN" or "UZ").ToArray();
+        var ranked = warm != null && now < warm.Expires
+            ? warm.Addresses.Join(eligible, uri => uri, p => p.Address, (_, p) => p) : [];
+        var diverse = eligible.GroupBy(p => p.Country)
             .SelectMany(group => group.OrderBy(p => p.Address.Scheme == "https").ThenBy(p => p.LatencyMs)
                 .Select((endpoint, index) => (endpoint, index)))
             .OrderBy(p => p.index + (p.endpoint.Country is "" or "RU" or "KG" or "KZ" or "BY" ? 0 : 1))
             .ThenBy(p => p.endpoint.LatencyMs)
-            .Select(p => p.endpoint).DistinctBy(p => p.Address.Host).Take(12);
+            .Select(p => p.endpoint);
+        return ranked.Concat(diverse).DistinctBy(p => p.Address.Host).Take(12);
+    }
 
     private async Task<JsonDocument?> RequestAsync(HttpClient client, string url, RegionalProxyEndpoint? endpoint, CancellationToken token)
     {

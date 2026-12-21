@@ -146,6 +146,135 @@ public sealed class YandexVideoSearchTests
         Assert.Equal(1, calls);
     }
 
+    [Theory]
+    [InlineData(200)]
+    [InlineData(429)]
+    [InlineData(403)]
+    public async Task WarmupOnlyChecksRegionalRoutesAfterRegionalDenial(int status)
+    {
+        using var primary = new HttpClient(new Handler(request =>
+        {
+            Assert.Contains("text=music&", request.RequestUri!.Query);
+            return status == 200 ? Empty() : new((HttpStatusCode)status);
+        }));
+        var search = new YandexVideoSearch(_ => throw new InvalidOperationException("Unexpected discovery"));
+        await search.WarmAsync(primary, Path.GetTempPath());
+        Assert.False(search.RegionUnavailable);
+    }
+
+    [Fact]
+    public async Task WarmupKeepsFastConnectionAndRestoresOnlyCurrentCatalogEntries()
+    {
+        using var directory = new TempCache();
+        var slow = new RegionalProxyEndpoint(new("http://slow.test"), "RU", 1);
+        var fast = new RegionalProxyEndpoint(new("http://fast.test"), "KZ", 500);
+        var dead = new RegionalProxyEndpoint(new("http://dead.test"), "BY", 2);
+        var attempts = new List<string>();
+        var connections = 0;
+        using var primary = new HttpClient(new Handler(_ => Unavailable()));
+        var search = new YandexVideoSearch(_ => List(slow, fast, dead,
+            new(new("http://ineligible.test"), "DK", 1), new(new("http://relay.test"), "", 1, true)),
+            handler: proxy =>
+            {
+                connections++;
+                return new ProbeHandler(async (request, token) =>
+                {
+                    Assert.Null(request.Headers.Authorization);
+                    Assert.False(request.Headers.Contains("Cookie"));
+                    Assert.Equal("api.music.yandex.net", request.RequestUri!.Host);
+                    attempts.Add(proxy.Host);
+                    if (proxy == slow.Address) await Task.Delay(80, token);
+                    if (proxy == dead.Address) return new(HttpStatusCode.Forbidden);
+                    return Empty();
+                });
+            });
+        await search.WarmAsync(primary, directory.Path);
+        Assert.Equal(3, connections);
+        using var data = await search.FindAsync(primary, "Sky Night", default);
+        Assert.NotNull(data);
+        Assert.Equal("fast.test", attempts.Last());
+        Assert.Equal(3, connections);
+        search.CloseConnection();
+
+        var hashes = await File.ReadAllLinesAsync(Path.Combine(directory.Path, "canvas-routes"));
+        Assert.Equal(2, hashes.Length);
+        Assert.All(hashes, hash => Assert.Matches("^[A-F0-9]{64}$", hash));
+        var fresh = new RegionalProxyEndpoint(new("http://new.test"), "RU", 1);
+        attempts.Clear();
+        var restarted = new YandexVideoSearch(_ => List(fresh, fast),
+            handler: proxy => new Handler(_ => { attempts.Add(proxy.Host); return Empty(); }));
+        await restarted.WarmAsync(primary, directory.Path);
+        Assert.Equal(new[] { "fast.test", "new.test" }, attempts);
+        restarted.CloseConnection();
+    }
+
+    [Fact]
+    public async Task WarmupLimitsConcurrencyAndSkipsFailedExitsDuringPlayback()
+    {
+        using var directory = new TempCache();
+        var routes = Enumerable.Range(1, 16).Select(n =>
+            new RegionalProxyEndpoint(new Uri($"http://p{n}.test"), "RU", n)).ToArray();
+        using var primary = new HttpClient(new Handler(_ => Unavailable()));
+        int active = 0, calls = 0;
+        var search = new YandexVideoSearch(_ => List(routes), handler: proxy => new ProbeHandler(async (request, token) =>
+        {
+            if (!request.RequestUri!.Query.Contains("text=music&"))
+            {
+                Assert.DoesNotContain(routes.Take(12), item => item.Address == proxy);
+                return Empty();
+            }
+            Assert.InRange(Interlocked.Increment(ref active), 1, 3);
+            Interlocked.Increment(ref calls);
+            await Task.Delay(10, token);
+            Interlocked.Decrement(ref active);
+            throw new HttpRequestException();
+        }));
+        await search.WarmAsync(primary, directory.Path);
+        Assert.Equal(12, calls);
+        Assert.Empty(Directory.GetFiles(directory.Path));
+        using var data = await search.FindAsync(primary, "Sky Night", default);
+        Assert.NotNull(data);
+        search.CloseConnection();
+    }
+
+    [Fact]
+    public async Task WarmupStopsOnShutdownAndNeverCachesFixedCredentials()
+    {
+        using var directory = new TempCache();
+        using var primary = new HttpClient(new Handler(_ => Unavailable()));
+        var proxy = Fixed with { Address = new("http://user:pass@fixed.test") };
+        var search = new YandexVideoSearch(_ => List(proxy), handler: _ => new Handler(_ => Empty()));
+        await search.WarmAsync(primary, directory.Path);
+        search.CloseConnection();
+        Assert.Empty(Directory.GetFiles(directory.Path));
+
+        using var lifetime = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new YandexVideoSearch(_ => List(proxy), lifetime.Token, _ => new ProbeHandler(async (_, token) =>
+        {
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return Empty();
+        }));
+        var warmup = pending.WarmAsync(primary, directory.Path);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        lifetime.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => warmup);
+        Assert.Empty(Directory.GetFiles(directory.Path));
+    }
+
+    private sealed class TempCache : IDisposable
+    {
+        internal string Path { get; } = Directory.CreateTempSubdirectory("pookie-canvas-").FullName;
+        public void Dispose() => Directory.Delete(Path, true);
+    }
+
+    private sealed class ProbeHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+            send(request, token);
+    }
+
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>

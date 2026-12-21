@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Aprillz.MewUI;
 using Pookie.App.Platform;
 using Pookie.Logging;
@@ -32,6 +33,11 @@ internal sealed partial class MainWindow
 #endif
     }
 
+#if !POOKIE_WINDOWS && !POOKIE_MACOS
+    [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "PookieOutputRefreshHz")]
+    private static extern ref int OutputRefreshHz(Aprillz.MewUI.Platform.Linux.X11.X11PlatformHost? host);
+#endif
+
     private async Task RefreshDisplayAsync()
     {
         if (disposed || Window.Handle == 0) return;
@@ -40,6 +46,15 @@ internal sealed partial class MainWindow
         {
             var monitor = await MonitorPixels.ReadAsync(Window);
             if (disposed || generation != displayGeneration) return;
+#if !POOKIE_WINDOWS && !POOKIE_MACOS
+            // An offscreen window or a temporary Mutter lookup failure must
+            // not reset a known rate to XWayland's virtual screen rate.
+            if (OperatingSystem.IsLinux())
+            {
+                if (monitor.Desktop.IsEmpty) return;
+                if (monitor.RefreshHz > 0) OutputRefreshHz(null) = monitor.RefreshHz;
+            }
+#endif
             monitorPixels = monitor;
             var metrics = Display;
             if (metrics == lastDisplay) return;

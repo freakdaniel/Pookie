@@ -477,6 +477,34 @@ public sealed class CanvasClientTests
     }
 
     [Fact]
+    public async Task SlowSpotifyDoesNotDelayAvailableYandexClipAndIsCancelled()
+    {
+        var handler = new SlowSpotify();
+        using var http = new HttpClient(handler);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var clip = await new CanvasClient(http).FindAsync(Recording with { Isrc = null }, deadline.Token);
+        Assert.Equal(Bytes, clip);
+        Assert.True(handler.Cancelled);
+    }
+
+    private sealed class SlowSpotify : HttpMessageHandler
+    {
+        internal bool Cancelled;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var uri = request.RequestUri!;
+            if (uri.Host == "tools.wallstream.com")
+            {
+                try { await Task.Delay(Timeout.Infinite, token); }
+                finally { Cancelled = token.IsCancellationRequested; }
+            }
+            if (uri.AbsoluteUri == Search) return Shots();
+            Assert.Equal(Resolver, uri.AbsoluteUri);
+            return Clip();
+        }
+    }
+
+    [Fact]
     public async Task CancellationDoesNotStartFallback()
     {
         using var stop = new CancellationTokenSource();

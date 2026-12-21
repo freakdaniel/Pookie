@@ -12,6 +12,18 @@ internal static class X11FramePacingPatch
         var refreshRate = host.Methods.Single(method => method.Name == "GetDisplayRefreshHz");
         var render = backend.Methods.Single(method => method.Name == "RenderIfNeeded");
 
+        // XWayland's virtual screen can report 15 Hz for a 155 Hz output.
+        // Prefer the active output for both animations and invalidated frames.
+        // Zero retains the original RandR lookup and its fallback.
+        var outputHz = new FieldDefinition("PookieOutputRefreshHz", FieldAttributes.Public | FieldAttributes.Static, module.TypeSystem.Int32);
+        host.Fields.Add(outputHz);
+        var original = refreshRate.Body.Instructions[0];
+        var rate = refreshRate.Body.GetILProcessor();
+        rate.InsertBefore(original, rate.Create(OpCodes.Ldsfld, outputHz));
+        rate.InsertBefore(original, rate.Create(OpCodes.Brfalse_S, original));
+        rate.InsertBefore(original, rate.Create(OpCodes.Ldsfld, outputHz));
+        rate.InsertBefore(original, rate.Create(OpCodes.Ret));
+
         // Match the pinned backend's expression: 16 * Stopwatch.Frequency / 1000.
         var start = render.Body.Instructions.Single(instruction => instruction.OpCode == OpCodes.Ldc_I4_S &&
             Convert.ToInt32(instruction.Operand) == 16);

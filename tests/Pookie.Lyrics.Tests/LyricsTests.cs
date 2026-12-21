@@ -144,9 +144,9 @@ public sealed class LyricsTests : IDisposable
             Assert.Equal("/s/FR59R2697892.lrc", uri.AbsolutePath);
             return new(HttpStatusCode.OK) { Content = new StringContent("[00:02]Test") };
         }));
-        var result = await new LrcRedSearch(http).FindLyricsAsync(identity, false, default);
+        var result = await new LrcRedSearch(http).FindLyricsAsync(identity, "Existing text", default);
         if (ambiguous) Assert.Null(result); else Assert.Equal(LyricsStatus.Synced, result?.Status);
-        Assert.Single(calls.Where(path => path.StartsWith("/search.json?in=lyrics")));
+        Assert.Single(calls, path => path.StartsWith("/search.json?in=lyrics"));
         Assert.Equal(ambiguous ? 3 : 4, calls.Count);
     }
 
@@ -266,9 +266,69 @@ public sealed class LyricsTests : IDisposable
                 _ => throw new InvalidOperationException(path)
             };
         }));
-        var result = await new LrcRedSearch(http).FindLyricsAsync(identity, allowPlain: false, default);
+        var result = await new LrcRedSearch(http).FindLyricsAsync(identity, "Existing text", default);
         Assert.Equal(LrcRedSearch.Name, result!.Source);
         Assert.Equal(new[] { "/s/RUZZZ2600001.lrc", "/search.json", "/s/RUB421401328.lrc" }, requests);
+    }
+
+    [Theory]
+    [InlineData("обязательно", 163.52, false, true, 1, LyricsStatus.Synced)]
+    [InlineData("обязательно", 163.52, false, false, 1, LyricsStatus.Plain)]
+    [InlineData("обязательно", 163.52, true, true, 0, LyricsStatus.Plain)]
+    [InlineData("обязательно", 164.579, false, true, 0, LyricsStatus.Plain)]
+    [InlineData("обязательно (Live)", 163.52, false, true, 0, LyricsStatus.Plain)]
+    public async Task ArtistAliasNeedsUniqueRecordingAndMatchingPlainLyrics(string title, double duration,
+        bool ambiguous, bool sameText, int expectedDownloads, LyricsStatus expected)
+    {
+        var identity = new LyricsIdentity(1638724344, "обязательно", "ПОЛМАТЕРИ", 163.579, "Music Virus Bot");
+        const string plain = "За окном уже светло, на столе остывает чай.\nМы идём по тихой улице и видим первый снег.";
+        var primary = new Provider { Exact = new LyricsCandidate
+        {
+            Id = 9975747, TrackName = identity.Title, ArtistName = identity.Artist, Duration = 164, PlainLyrics = plain
+        } };
+        var downloads = 0;
+        using var http = new HttpClient(new Handler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.AbsolutePath == "/search.json")
+            {
+                var hits = new List<LrcRedHit>();
+                if (!uri.Query.StartsWith("?in=lyrics"))
+                {
+                    hits.Add(new(title, "плм", "DGA0M2329208", duration));
+                    if (ambiguous && uri.Query.Contains("%20")) hits.Add(new(title, "Другой", "RUZZZ2600002", duration));
+                }
+                return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(
+                    new LrcRedResults([.. hits]), LrcRedJson.Default.LrcRedResults)) };
+            }
+            Assert.Equal("/s/DGA0M2329208.lrc", uri.AbsolutePath);
+            downloads++;
+            return new(HttpStatusCode.OK) { Content = new StringContent(sameText
+                ? "[00:02]за окном уже светло\n[00:06]на столе остывает чай мы идем по тихой улице и видим белый снег"
+                : "[00:02]За окном уже светло\n[00:06]Город просыпается под шум дождя") };
+        }));
+        var clock = new Clock();
+        var cache = Path.Combine(root, "Cache");
+        using var service = new LyricsService(primary, cache, new LrcRedSearch(http).FindLyricsAsync, clock);
+        var old = new LyricsCacheRecord(identity.Fingerprint, clock.GetUtcNow(),
+            new(LyricsStatus.Plain, primary.Exact.ToDocument()), SelectionVersion: 4);
+        await File.WriteAllTextAsync(Path.Combine(cache, $"{identity.TrackId}-{identity.Fingerprint}.json"),
+            JsonSerializer.Serialize(old, LyricsJson.Default.LyricsCacheRecord));
+
+        var result = await service.ResolveAsync(identity, default);
+        Assert.Equal(expected, result.Status);
+        Assert.Equal(expected == LyricsStatus.Synced ? LrcRedSearch.Name : LrclibClient.Name, result.Document!.Source);
+        if (expected == LyricsStatus.Plain) Assert.Equal(plain, result.Document.PlainText);
+        else Assert.Equal(2, result.Document.Lines[0].Start);
+        Assert.Equal(expected, (await service.ResolveAsync(identity, default)).Status);
+        Assert.Equal(expectedDownloads, downloads);
+    }
+
+    [Fact]
+    public void RepeatedShortPhraseDoesNotConfirmAnArtistAlias()
+    {
+        var chorus = string.Join(' ', Enumerable.Repeat("один и тот же припев", 10));
+        Assert.False(LyricsMatcher.SameLyrics(chorus, chorus));
     }
 
     [Fact]
@@ -276,9 +336,9 @@ public sealed class LyricsTests : IDisposable
     {
         var primary = new Provider { Exact = Candidate() with { SyncedLyrics = null } };
         var calls = 0;
-        using var service = new LyricsService(primary, Path.Combine(root, "Cache"), (_, allowPlain, _) =>
+        using var service = new LyricsService(primary, Path.Combine(root, "Cache"), (_, primaryText, _) =>
         {
-            Assert.False(allowPlain);
+            Assert.Equal(primary.Exact.PlainLyrics, primaryText);
             if (++calls == 1) throw new HttpRequestException("offline");
             return Task.FromResult<LyricsDocument?>(LrcParser.Parse("[00:02.00]Тест", null, LrcRedSearch.Name, null, track.Title, track.Artist));
         });

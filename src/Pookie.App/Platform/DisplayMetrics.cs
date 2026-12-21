@@ -17,12 +17,15 @@ internal readonly record struct DisplayMetrics(Size ClientDip, double RenderScal
         static string Format(Size size) => size.IsEmpty ? "unknown" : FormattableString.Invariant($"{size.Width:0.##}x{size.Height:0.##}");
         var scale = OutputScale?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown";
         return FormattableString.Invariant($"client_dip={Format(ClientDip)} render_px={RenderWidth}x{RenderHeight} render_scale={RenderScale:0.###}") +
-            $" desktop_dip={Format(DesktopDip)} desktop_px={Format(Monitor.Desktop)} output_px={Format(Monitor.Output)} output_scale={scale}";
+            $" desktop_dip={Format(DesktopDip)} desktop_px={Format(Monitor.Desktop)} output_px={Format(Monitor.Output)} output_scale={scale}" +
+            (Monitor.RefreshHz > 0 ? $" refresh_hz={Monitor.RefreshHz}" : "");
     }
 }
 
-internal readonly partial record struct MonitorPixels(Size Desktop, Size Output)
+internal readonly partial record struct MonitorPixels(Size Desktop, Size Output, int RefreshHz = 0)
 {
+    internal static int ModeRefreshHz(double hz) => hz is >= 1 and <= 1000 ? (int)Math.Round(hz) : 0;
+
     internal static Task<MonitorPixels> ReadAsync(Window window)
     {
         if (OperatingSystem.IsWindows())
@@ -36,8 +39,13 @@ internal readonly partial record struct MonitorPixels(Size Desktop, Size Output)
         }
         if (OperatingSystem.IsLinux())
         {
-            var center = window.ClientToScreen(new Point(window.ClientSize.Width / 2, window.ClientSize.Height / 2));
-            return Task.Run(() => LinuxDisplay.ReadAsync(center));
+            // ClientToScreen returns X11 pixels. Keep the whole rectangle in
+            // that coordinate system, including the part outside the desktop.
+            var origin = window.ClientToScreen(Point.Zero);
+            var bounds = new Rect(origin.X, origin.Y,
+                LayoutRounding.RoundToPixelInt(window.ClientSize.Width, window.DpiScale),
+                LayoutRounding.RoundToPixelInt(window.ClientSize.Height, window.DpiScale));
+            return Task.Run(() => LinuxDisplay.ReadAsync(bounds));
         }
         return Task.FromResult(default(MonitorPixels));
     }

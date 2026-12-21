@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using Pookie.Logging;
 using Pookie.Lyrics;
 
 namespace Pookie.App.Playback;
@@ -16,18 +18,30 @@ internal sealed partial class CanvasClient(HttpClient http, YandexVideoSearch? v
     {
         token.ThrowIfCancellationRequested();
         var queries = SearchQueries(track);
-        try
-        {
-            if (await SpotifyAsync(track, queries, token).ConfigureAwait(false) is { } canvas) return canvas;
-        }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
-
-        token.ThrowIfCancellationRequested();
-        if (queries.Length == 0) return null;
+        using var lookup = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var spotify = TrySpotifyAsync();
+        if (queries.Length == 0) return await spotify.ConfigureAwait(false);
         var shots = new CatalogSearch(queries, Catalog.Yandex);
         var attempted = new HashSet<Uri>();
         bool retryRegionalSearch = false;
-        if (await TryYandexAsync().ConfigureAwait(false) is { } shot) return shot;
+
+        // A slow Spotify catalog must not consume the entire first 15 seconds.
+        // Give fast hits priority, then take the first verified clip from either.
+        if (!spotify.IsCompleted)
+            await Task.WhenAny(spotify, Task.Delay(TimeSpan.FromSeconds(1), lookup.Token)).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (spotify.IsCompleted && await spotify.ConfigureAwait(false) is { } canvas) return canvas;
+        var regional = TryYandexAsync();
+        var first = await Task.WhenAny(spotify, regional).ConfigureAwait(false);
+        var second = first == spotify ? regional : spotify;
+        if (await first.ConfigureAwait(false) is { } winner)
+        {
+            lookup.Cancel();
+            await second.ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return winner;
+        }
+        if (await second.ConfigureAwait(false) is { } other) return other;
 
         token.ThrowIfCancellationRequested();
         using var apple = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -43,9 +57,15 @@ internal sealed partial class CanvasClient(HttpClient http, YandexVideoSearch? v
         token.ThrowIfCancellationRequested();
         return retryRegionalSearch && yandexSearch.CanRetryRegion ? await TryYandexAsync().ConfigureAwait(false) : null;
 
+        async Task<byte[]?> TrySpotifyAsync()
+        {
+            try { return await SpotifyAsync(track, queries, lookup.Token).ConfigureAwait(false); }
+            catch (Exception e) when (!token.IsCancellationRequested && e is OperationCanceledException or HttpRequestException or IOException) { return null; }
+        }
+
         async Task<byte[]?> TryYandexAsync()
         {
-            using var yandex = CancellationTokenSource.CreateLinkedTokenSource(token);
+            using var yandex = CancellationTokenSource.CreateLinkedTokenSource(lookup.Token);
             yandex.CancelAfter(TimeSpan.FromSeconds(15));
             try
             {
@@ -64,7 +84,7 @@ internal sealed partial class CanvasClient(HttpClient http, YandexVideoSearch? v
                         return data;
                 }
             }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+            catch (Exception e) when (!token.IsCancellationRequested && e is OperationCanceledException or HttpRequestException or IOException) { }
             return null;
         }
     }
@@ -120,6 +140,7 @@ internal sealed partial class CanvasClient(HttpClient http, YandexVideoSearch? v
 
     private async Task<byte[]?> DownloadAsync(Uri url, CancellationToken token)
     {
+        var started = Stopwatch.GetTimestamp();
         try
         {
             // The shared client disables automatic redirects. Yandex's resolver
@@ -152,6 +173,8 @@ internal sealed partial class CanvasClient(HttpClient http, YandexVideoSearch? v
                     await response.Content.LoadIntoBufferAsync(MaxVideoBytes, token).ConfigureAwait(false);
                     data = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
                 }
+                AppLog.For("Pookie.Canvas").Debug("Загрузка MP4: {Bytes} байт за {ElapsedMs} мс",
+                    data.Length, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 return data.Length > 12 && data.AsSpan(4, 4).SequenceEqual("ftyp"u8) ? data : null;
             }
         }

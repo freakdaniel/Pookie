@@ -8,9 +8,9 @@ namespace Pookie.Lyrics;
 // Automatic resolution is independent of the audio player and UI dispatcher.
 public sealed class LyricsService : IDisposable
 {
-    private const int SelectionVersion = 4;
+    private const int SelectionVersion = 5;
     private readonly ILyricsProvider provider;
-    private readonly Func<LyricsIdentity, bool, CancellationToken, Task<LyricsDocument?>>? lyricsFallback;
+    private readonly Func<LyricsIdentity, string?, CancellationToken, Task<LyricsDocument?>>? lyricsFallback;
     private readonly string cache;
     private readonly TimeProvider time;
     private readonly CancellationTokenSource lifetime = new();
@@ -19,7 +19,7 @@ public sealed class LyricsService : IDisposable
         : this(provider, cacheDirectory, null, timeProvider) { }
 
     internal LyricsService(ILyricsProvider provider, string cacheDirectory,
-        Func<LyricsIdentity, bool, CancellationToken, Task<LyricsDocument?>>? lyricsFallback, TimeProvider? timeProvider = null)
+        Func<LyricsIdentity, string?, CancellationToken, Task<LyricsDocument?>>? lyricsFallback, TimeProvider? timeProvider = null)
     {
         this.provider = provider; cache = cacheDirectory; time = timeProvider ?? TimeProvider.System;
         this.lyricsFallback = lyricsFallback;
@@ -167,7 +167,7 @@ public sealed class LyricsService : IDisposable
             {
                 try
                 {
-                    var fallback = await lyricsFallback(identity, allowPlainFallback, token).ConfigureAwait(false);
+                    var fallback = await lyricsFallback(identity, result.Document?.PlainText, token).ConfigureAwait(false);
                     if (fallback is { Status: LyricsStatus.Synced } ||
                         allowPlainFallback && fallback is { Status: LyricsStatus.Plain } && !string.IsNullOrWhiteSpace(fallback.PlainText))
                     {

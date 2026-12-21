@@ -40,9 +40,15 @@ restores the parent framebuffer, viewport, clip, program and texture state
 after the filter graph finishes inside a frame.
 
 The upstream X11 offscreen frame session now drains `TextCache.ReleasePendingDeletes()`.
-Linux builds patch the X11 invalidation interval to use the reported refresh rate
-above 60 Hz. The backend keeps its original 16 ms interval at 60 Hz or below and
-when XRandR cannot report the rate. Idle windows keep the same event-driven loop.
+On GNOME Wayland, the active output mode from Mutter supplies the refresh
+rate for animation and invalidation. The rate follows the monitor showing
+the largest part of the window. While the window is entirely offscreen or
+the mode is unavailable, the last known rate remains in effect.
+XWayland's virtual screen can otherwise report 15 Hz for
+a physical 155 Hz display. A zero override leaves MewUI's XRandR lookup intact.
+Linux builds use the reported refresh rate for invalidation above 60 Hz and
+keep the original 16 ms interval when the rate is lower or unknown.
+Idle windows keep the same event-driven loop.
 The X11 window uses MewUI's retained frame surface throughout page changes,
 scrolling, modal transitions and idle repaints. Switching presentation targets
 mid-gesture can leave the next partial repaint with an older frame.

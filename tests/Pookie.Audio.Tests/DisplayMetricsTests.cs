@@ -6,6 +6,42 @@ namespace Pookie.Audio.Tests;
 
 public sealed class DisplayMetricsTests
 {
+    [Theory]
+    [InlineData(7000, 2000, 1)] // center below the shorter screen
+    [InlineData(7000, 2303, 1)] // one visible pixel row
+    [InlineData(7000, 2304, -1)] // completely offscreen
+    [InlineData(3000, 2800, 0)]
+    [InlineData(6000, 2100, 0)] // more visible area on the taller screen
+    [InlineData(6000, 100, 1)]
+    [InlineData(-2500, 100, 0)]
+    public void LinuxUsesVisibleWindowAreaAcrossUnequalMonitors(int x, int y, int expected)
+    {
+        Rect[] outputs = [new(0, 0, 6880, 2880), new(6880, 0, 4096, 2304)];
+        Assert.Equal(expected, LinuxDisplay.VisibleMonitor(new Rect(x, y, 2560, 1680), outputs));
+    }
+
+    [Theory]
+    [InlineData(154.9996185, 155)]
+    [InlineData(165.0012817, 165)]
+    [InlineData(59.94, 60)]
+    [InlineData(double.NaN, 0)]
+    [InlineData(double.PositiveInfinity, 0)]
+    [InlineData(0, 0)]
+    public void PhysicalRefreshUsesRoundedModeOrBackendFallback(double hz, int expected)
+    {
+        Assert.Equal(expected, MonitorPixels.ModeRefreshHz(hz));
+    }
+
+    [Fact]
+    public void ChangingOnlyTheOutputRateUpdatesDisplayMetrics()
+    {
+        var first = new DisplayMetrics(new Size(1280, 840), 2, new(new(6880, 2880), new(3440, 1440), 155));
+        var second = first with { Monitor = first.Monitor with { RefreshHz = 165 } };
+        Assert.NotEqual(first, second);
+        Assert.Contains("refresh_hz=165", second.ToString());
+        Assert.Equal(first.RenderWidth, second.RenderWidth);
+    }
+
     [Fact]
     public void XwaylandOutputDoesNotChangeTheRenderTarget()
     {

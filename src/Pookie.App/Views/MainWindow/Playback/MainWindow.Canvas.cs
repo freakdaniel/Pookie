@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.NetworkInformation;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
@@ -143,7 +144,10 @@ internal sealed partial class MainWindow
         {
             // Publish the owner before even a synchronous cache hit can complete.
             await Task.Yield();
+            var started = Stopwatch.GetTimestamp();
             var bytes = await Task.Run(() => client.FindAsync(IdentifyLyrics(track), token), token);
+            AppLog.For("Pookie.Canvas").Debug("Поиск и загрузка видео: {ElapsedMs} мс, найдено {Found}",
+                (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, bytes != null);
             if (disposed || token.IsCancellationRequested || clip != playerCanvas && clip != trackCanvas) return;
             clip.Bytes = bytes;
             if (client.RegionUnavailable) SubscribeCanvasNetwork();

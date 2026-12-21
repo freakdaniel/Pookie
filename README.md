@@ -22,21 +22,6 @@
 | **Library** | Revisit your likes and listening history, edit playlists and change their covers |
 | **Chats** | Share tracks and playlists in your SoundCloud conversations. With other Pookie users, you can send photos, videos and voice messages, reply to a specific message or react with an emoji. Search the conversation to find a track someone sent you |
 
-### Regional playback
-
-When fresh SoundCloud metadata indicates a regional block or a preview,
-Pookie can ask anonymous proxy servers for a full stream. Listening still
-requires a playable stream and any required license. A proxy may see the
-destination host. The anonymous client uses HTTPS without your SoundCloud
-cookies or account token. Playback traffic stays on the regular connection.
-
-Automatic selection gives a recently successful exit a short head start.
-The cache retains a timestamp and a fingerprint of the last verified proxy
-for ten minutes. It contains no track history or stream URLs. After a
-restart, Pookie only considers the saved exit if it appears in the current
-catalog. Set `POOKIE_REGIONAL_PROXY=off` to disable these proxies or set
-it to a trusted HTTP, HTTPS or SOCKS5 proxy URI to use that one exclusively.
-
 ## Download and run
 
 Choose a package from the [Releases page](https://github.com/freakdaniel/Pookie/releases). Each download includes the .NET runtime. The commands below use version `0.0.1` as an example.
