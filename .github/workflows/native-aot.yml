@@ -57,6 +57,7 @@ jobs:
         id: publish
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
           dotnet publish src/Pookie.App -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishAot=true -p:TrimmerSingleWarn=false -p:TreatWarningsAsErrors=true -p:ILLinkTreatWarningsAsErrors=true -o artifacts/native-aot/${{ matrix.rid }} 2>&1 | Tee-Object artifacts/native-aot-${{ matrix.rid }}.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify early exit cannot pass the native runner
