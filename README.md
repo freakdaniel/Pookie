@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="assets/home.png">
-    <img src="assets/home-fan.png" width="50%" alt="Home screen">
+    <img src="assets/home-fan.png" width="100%" alt="Home screen">
   </a>
 </p>
 
