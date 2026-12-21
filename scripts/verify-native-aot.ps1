@@ -13,10 +13,11 @@ if ($Check -eq 'dependencies') {
     $markers = @('AOT_LOGGING_OK:', 'AOT_METADATA_OK:', 'AOT_AUDIO_OK:', 'AOT_VIDEO_OK:', 'NATIVE_AOT_OK:')
 }
 $lines = @(& $Executable @arguments 2>&1 | Tee-Object -FilePath $LogFile)
+# Keep native diagnostics in the job log even when a check throws below.
+$lines
 if ($LASTEXITCODE -ne 0) { throw "Native $Check check exited with code $LASTEXITCODE. See $LogFile." }
 foreach ($marker in $markers) {
     if (-not ($lines | Where-Object { $_.ToString().StartsWith($marker, [StringComparison]::Ordinal) })) {
         throw "Native $Check check is missing $marker See $LogFile."
     }
 }
-$lines
