@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
-export VERSION=${1:?expected version, publish directory and release directory}
-publish=$(realpath "$2")
-mkdir -p "$3"
-output=$(realpath "$3")
+expected=()
+if [[ $# == 3 ]]; then expected=("$1"); shift; fi
+if [[ $# != 2 ]]; then echo "Usage: $0 <publish directory> <output directory>" >&2; exit 1; fi
+VERSION=$(node "$root/scripts/package-version.cjs" "$1" linux-x64 "${expected[@]}")
+export VERSION
+publish=$(realpath "$1")
+mkdir -p "$2"
+output=$(realpath "$2")
 work=$(mktemp -d "$output/.pookie-linux.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 base="$work/Pookie-$VERSION-linux-x64"

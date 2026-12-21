@@ -1,6 +1,18 @@
 <Project>
   <Import Project="$(MSBuildThisFileDirectory)tools/mewui-patch/MewUiPatch.targets" />
   <Import Project="$(MSBuildThisFileDirectory)tools/libvlc-linux/LibVlcLinux.targets" />
+  <Target Name="SyncPookieVersion" BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildProjectName)' == 'Pookie.App' and '$(DesignTimeBuild)' != 'true'"
+          Inputs="$(MSBuildThisFileDirectory)Directory.Build.props;
+                  $(MSBuildThisFileDirectory)scripts/sync-version.cs;
+                  $(MSBuildThisFileDirectory)package.json;
+                  $(MSBuildThisFileDirectory)package-lock.json;
+                  $(MSBuildThisFileDirectory)packaging/flatpak/io.github.freakdaniel.Pookie.metainfo.xml"
+          Outputs="$(IntermediateOutputPath)version.stamp">
+    <Exec WorkingDirectory="$(MSBuildThisFileDirectory)" Command="dotnet run --file scripts/sync-version.cs" />
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Touch Files="$(IntermediateOutputPath)version.stamp" AlwaysCreate="true" />
+  </Target>
   <!-- WebView2's SDK adds WPF and WinForms references to every .NET consumer.
        Pookie hosts CoreWebView2 directly and does not load either UI framework. -->
   <Target Name="UseWebView2CoreOnly" BeforeTargets="ResolveAssemblyReferences">

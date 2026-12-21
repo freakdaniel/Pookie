@@ -1,12 +1,15 @@
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { packageVersion } = require('./package-version.cjs');
 
 function packageWindows(args) {
-    const [version, source, destination] = args;
-    if (args.length !== 3 || !/^\d+\.\d+\.\d+$/.test(version)) {
-        throw new Error('Usage: node scripts/package-windows.cjs <major.minor.patch> <publish directory> <output directory>');
+    const expected = args.length === 3 ? args.shift() : undefined;
+    if (args.length !== 2) {
+        throw new Error('Usage: node scripts/package-windows.cjs <publish directory> <output directory>');
     }
+    const [source, destination] = args;
+    const version = packageVersion(source, 'win-x64', expected);
     const publish = path.resolve(source);
     const output = path.resolve(destination);
     if (output === publish || output.startsWith(publish + path.sep)) {

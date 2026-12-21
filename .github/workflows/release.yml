@@ -26,22 +26,13 @@ jobs:
         id: version
         shell: python
         run: |
-          import json
           import os
           import re
           import xml.etree.ElementTree as ET
-          from pathlib import Path
 
           version = ET.parse("Directory.Build.props").findtext("./PropertyGroup/VersionPrefix")
           if not re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", version or ""):
               raise SystemExit("Set VersionPrefix to a numeric major.minor.patch version.")
-          package = json.loads(Path("package.json").read_text())
-          lock = json.loads(Path("package-lock.json").read_text())
-          appstream = ET.parse("packaging/flatpak/io.github.freakdaniel.Pookie.metainfo.xml")
-          versions = [package["version"], lock["version"], lock["packages"][""]["version"],
-                      appstream.find("./releases/release").get("version")]
-          if any(value != version for value in versions):
-              raise SystemExit(f"Update npm and Flatpak release metadata to match {version}.")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print(f"number={version}", file=output)
 

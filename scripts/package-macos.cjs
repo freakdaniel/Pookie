@@ -1,6 +1,7 @@
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { packageVersion } = require('./package-version.cjs');
 
 const root = path.resolve(__dirname, '..');
 
@@ -8,10 +9,7 @@ function stageApp(version, rid, publish, diskRoot) {
     if (!/^\d+\.\d+\.\d+$/.test(version) || !['osx-x64', 'osx-arm64'].includes(rid)) {
         throw new Error('Expected a numeric release version and a supported macOS RID.');
     }
-    const deps = JSON.parse(fs.readFileSync(path.join(publish, 'Pookie.deps.json'), 'utf8'));
-    if (!deps.runtimeTarget.name.endsWith('/' + rid) || !deps.libraries['Pookie/' + version]) {
-        throw new Error(`Publish directory does not contain Pookie ${version} for ${rid}.`);
-    }
+    packageVersion(publish, rid, version);
     fs.accessSync(path.join(publish, 'Pookie'), fs.constants.X_OK);
     fs.accessSync(path.join(publish, 'licenses', 'THIRD-PARTY-NOTICES.txt'));
 
@@ -80,10 +78,13 @@ function packageMac(version, rid, source, destination) {
 
 if (require.main === module) {
     try {
-        if (process.argv.length !== 6 || process.platform !== 'darwin') {
-            throw new Error('Run on macOS: node scripts/package-macos.cjs <version> <rid> <publish directory> <output directory>');
+        const args = process.argv.slice(2);
+        const expected = args.length === 4 ? args.shift() : undefined;
+        if (args.length !== 3 || process.platform !== 'darwin') {
+            throw new Error('Run on macOS: node scripts/package-macos.cjs <rid> <publish directory> <output directory>');
         }
-        packageMac(...process.argv.slice(2));
+        const [rid, publish, output] = args;
+        packageMac(expected ?? packageVersion(publish, rid), rid, publish, output);
     } catch (error) {
         console.error(error.message);
         process.exitCode = 1;
