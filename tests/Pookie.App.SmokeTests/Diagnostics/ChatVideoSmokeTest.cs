@@ -77,11 +77,24 @@ internal static class ChatVideoSmokeTest
 
     private static async Task VerifyPlaybackAsync()
     {
+        // The desktop loads GIO before playback, but its TLS module can be
+        // loaded lazily while VLC plugins and their dependencies are resident.
+        var checkGio = OperatingSystem.IsLinux() && NativeLibrary.TryLoad("libgio-2.0.so.0", out _);
         foreach (var extension in new[] { "mp4", "webm", "mov", "mkv", "avi" })
         {
             using var fixture = typeof(ChatVideoSmokeTest).Assembly.GetManifestResourceStream("Pookie.TestFixtures.Media.chat-video." + extension)!;
             using var output = new MemoryStream(); fixture.CopyTo(output); var bytes = output.ToArray();
             await using var session = await ChatVideoSession.StartAsync(bytes, silent: true);
+            if (checkGio && extension == "mp4")
+            {
+                var module = new[] { "/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib" }
+                    .Select(root => Path.Combine(root, "gio/modules/libgiognutls.so")).FirstOrDefault(File.Exists);
+                if (module != null)
+                {
+                    NativeLibrary.Free(NativeLibrary.Load(module));
+                    Console.WriteLine("VIDEO_GIO_TLS_OK: system GnuTLS module loads during playback");
+                }
+            }
             Array.Clear(bytes); // The media original can be evicted while video is open.
             WriteableBitmap? bitmap = null; long version = 0;
             try

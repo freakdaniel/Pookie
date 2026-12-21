@@ -18,6 +18,11 @@ rewrites RUNPATH relative to the shipped libraries. Package/source versions,
 package hashes and redistribution notices stay in `manifest.json` and `licenses/`.
 The host supplies glibc and its loader.
 
+Before loading VLC, Pookie tries to load the host's GIO and GnuTLS by
+SONAME. This lets GIO load its own TLS module even when the module needs
+newer symbols than the bundled GnuTLS exports. The bundled libraries
+remain available through RUNPATH on systems without those dependencies.
+
 `pack-runtime.cjs` creates `libvlc-linux-x64.tar.gz` with deterministic ordering,
 timestamps, ownership and gzip metadata, plus its `.sha256` file. The application
 jobs download this artifact and pass the producer job's SHA-256 to the C# installer,

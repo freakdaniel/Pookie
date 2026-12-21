@@ -23,6 +23,11 @@ internal static class ChatVideoRuntime
             // without a launcher script or a process-wide LD_LIBRARY_PATH.
             if (!resolverInstalled)
             {
+                // GIO can open its system TLS module after VLC has loaded an
+                // older libgnutls with the same SONAME. Keep the host pair
+                // loaded for process life. Missing libraries fall back to RUNPATH.
+                if (NativeLibrary.TryLoad("libgio-2.0.so.0", out _))
+                    NativeLibrary.TryLoad("libgnutls.so.30", out _);
                 library = NativeLibrary.Load(path);
                 RegisterResolver();
             }
