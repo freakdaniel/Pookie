@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Pookie.Lyrics;
@@ -30,12 +31,25 @@ public sealed record LyricsCandidate
     public string TrackName { get; init; } = "";
     public string ArtistName { get; init; } = "";
     public string? AlbumName { get; init; }
+    [JsonConverter(typeof(LrclibDurationConverter))]
     public double Duration { get; init; }
     public bool Instrumental { get; init; }
     public string? PlainLyrics { get; init; }
     public string? SyncedLyrics { get; init; }
     public LyricsDocument ToDocument() => LrcParser.Parse(SyncedLyrics, PlainLyrics, LrclibClient.Name, Id, TrackName, ArtistName, Instrumental);
 }
+
+// LRCLIB can explicitly return null. Treat it like an omitted duration,
+// which the matcher already recognizes as unknown.
+internal sealed class LrclibDurationConverter : JsonConverter<double>
+{
+    public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.Null ? 0 : reader.GetDouble();
+
+    public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) =>
+        writer.WriteNumberValue(value);
+}
+
 public sealed record LyricsIdentity(long TrackId, string Title, string Artist, double Duration,
     string? Album = null, bool TimingAvailable = true)
 {

@@ -992,6 +992,36 @@ public sealed class LyricsTests : IDisposable
         Assert.Equal(LyricsStatus.Synced, (await service.ResolveAsync(track, default)).Status);
     }
 
+    [Fact] public async Task NullDurationDoesNotDiscardOtherSearchResultsOrSupplySpeedTiming()
+    {
+        const string results = """
+            [
+              {"id":1,"trackName":"Красавица","artistName":"Ярче Солнца","duration":161.5,"plainLyrics":"Текст"},
+              {"id":36205277,"trackName":"Красавица","artistName":"Ярче Солнца","duration":null,"syncedLyrics":"[00:02]Текст"},
+              {"id":6595576,"trackName":"Красавица","artistName":"Ярче Солнца","duration":209,"syncedLyrics":"[01:44.50]Текст"}
+            ]
+            """;
+        using var http = new HttpClient(new Handler(_ => new(HttpStatusCode.OK) { Content = new StringContent(results) }));
+        using var client = new LrclibClient(http);
+        var candidates = await client.SearchAsync("Красавица", "Ярче Солнца", default);
+        Assert.Equal(new[] { 161.5, 0, 209 }, candidates.Select(item => item.Duration));
+        var identity = new LyricsIdentity(1481711422, "ЯРЧЕ СОЛНЦА - КРАСАВИЦА (speed up)", "Татьяна♡", 159.948);
+        Assert.Equal(LyricsStatus.Plain, LyricsMatcher.SpedUpDocument(identity, candidates[1]).Status);
+        var original = LyricsMatcher.ChooseSpedUpOriginal(identity, candidates);
+        Assert.Equal(6595576, original!.Id);
+        Assert.Equal(79.974, Assert.Single(LyricsMatcher.SpedUpDocument(identity, original).Lines).Start, 3);
+    }
+
+    [Fact] public async Task ExactResponseWithNullDurationKeepsTheText()
+    {
+        using var http = new HttpClient(new Handler(_ => new(HttpStatusCode.OK)
+            { Content = new StringContent("""{"duration":null,"plainLyrics":"Текст"}""") }));
+        using var client = new LrclibClient(http);
+        var candidate = await client.GetAsync(track.Queries()[0], default);
+        Assert.Equal(0, candidate!.Duration);
+        Assert.Equal("Текст", candidate.PlainLyrics);
+    }
+
     [Fact] public async Task ClientUsesIndependentCredentialsAndEscapesMetadata()
     {
         using var http = new HttpClient(new Handler(request =>
