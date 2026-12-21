@@ -15,6 +15,7 @@
   "artwork.limit.small": "JPEG до 1 МБ",
   "artwork.validation.largeJpeg": "Нужна обложка JPEG размером до 5 МБ.",
   "artwork.validation.smallJpeg": "Нужна обложка JPEG размером до 1 МБ.",
+  "artwork.flip": "Перевернуть обложку",
   "artwork.view": "Посмотреть обложку",
   "audio.analysis.limit": "Исчерпан бюджет фонового аудиоанализа.",
   "audio.backend.playReady": "Аудио: SoundFlow / PlayReady",

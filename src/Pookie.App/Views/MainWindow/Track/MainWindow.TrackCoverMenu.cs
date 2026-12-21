@@ -13,10 +13,19 @@ internal sealed partial class MainWindow
     private Func<SaveFileDialogOptions, CancellationToken, Task<string?>> artworkSaveDialog = FileDialog.SaveFileAsync;
 
     private AnimatedContextMenu AttachArtworkMenu(FrameworkElement owner, Func<ArtworkMenuImage?> current,
-        Func<Point, bool>? contains = null)
+        Func<Point, bool>? contains = null, bool showPreview = false)
     {
         var menu = PopupAppearance.CreateMenu();
         ArtworkMenuImage? selected = null;
+        if (showPreview)
+        {
+            var view = PopupAppearance.MenuCommand("pookie.cover.view", UiText.Get("artwork.view"), "image");
+            owner.Commands.Register(view, () =>
+            {
+                if (selected is { } artwork) OpenArtworkPreview(artwork.Source, artwork.Title, owner, artwork.Link);
+            }, () => selected != null);
+            menu.Item(view, opensDialog: true);
+        }
         var image = PopupAppearance.MenuCommand("pookie.cover.copy-image", UiText.Get("clipboard.copyImage"), "copy");
         var link = PopupAppearance.MenuCommand("pookie.cover.copy-link", UiText.Get("share.link.copy"), "link");
         var save = PopupAppearance.MenuCommand("pookie.cover.save-as", UiText.Get("files.saveAs"), "download-simple");

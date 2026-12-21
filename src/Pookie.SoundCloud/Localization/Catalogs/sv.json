@@ -15,6 +15,7 @@
   "artwork.limit.small": "JPEG upp till 1 MB",
   "artwork.validation.largeJpeg": "Välj en JPEG bild upp till 5 MB.",
   "artwork.validation.smallJpeg": "Välj en JPEG bild upp till 1 MB.",
+  "artwork.flip": "Vänd omslaget",
   "artwork.view": "Se konstverk",
   "audio.analysis.limit": "Gränsen för bakgrundsanalys uppnås.",
   "audio.backend.playReady": "Ljud: SoundFlow / PlayReady",

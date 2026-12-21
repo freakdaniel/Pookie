@@ -103,7 +103,10 @@ internal static class WindowPresentation
             }
             else if (element is GlassCard card) card.DrawLiveGlass(context);
             else if (element is PresentationRoot root && root.FindVisualRoot() is Window window)
+            {
+                if (OperatingSystem.IsLinux()) OpenGlBackdropCopy.ObserveFrame();
                 LiveGlassBackdrop.WarmInFrame(window, context);
+            }
         } : null;
         PopupDamage(null) = enabled ? LiveGlassBackdrop.ExpandDamage : null;
     }

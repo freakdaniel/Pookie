@@ -15,6 +15,7 @@
   "artwork.limit.small": "JPEG jusqu'à 1 MB",
   "artwork.validation.largeJpeg": "Choisissez une image JPEG jusqu'à 5 MB.",
   "artwork.validation.smallJpeg": "Choisissez un JPEG image jusqu'à 1 MB.",
+  "artwork.flip": "Retourner la pochette",
   "artwork.view": "Voir artwork",
   "audio.analysis.limit": "Le seuil d’analyse audio est atteint.",
   "audio.backend.playReady": "Audio: SoundFlow / PlayReady",

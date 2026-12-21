@@ -15,6 +15,7 @@
   "artwork.limit.small": "JPEG tot 1 MB",
   "artwork.validation.largeJpeg": "Kies een JPEG afbeelding tot 5 MB.",
   "artwork.validation.smallJpeg": "Kies een JPEG afbeelding tot 1 MB.",
+  "artwork.flip": "Hoes omdraaien",
   "artwork.view": "Bekijk kunstwerk",
   "audio.analysis.limit": "De achtergrond audio-analyse limiet is bereikt.",
   "audio.backend.playReady": "Audio: SoundFlow / PlayReady",

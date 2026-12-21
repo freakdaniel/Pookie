@@ -159,7 +159,7 @@ internal sealed partial class MainWindow
         var request = CompactArtworkAsync(url, side, cached);
         var loading = !request.IsCompletedSuccessfully;
         if (loading && current == null)
-            SetCardArtwork(row.Cover, null, url, fallback);
+            SetCardArtwork(row.Cover, cached, url, fallback);
         var source = await request;
         // A late thumbnail invalidates the entire moving row. Keep fetching in
         // parallel and commit it after the slide, if the row is still bound.
@@ -170,8 +170,9 @@ internal sealed partial class MainWindow
             await queueSlideFinished.Task.WaitAsync(lifetime.Token);
         }
         if (disposed || generation != row.ArtworkGeneration) return null;
-        SetCardArtwork(row.Cover, source ?? current, url, fallback, finished: true);
-        return source ?? current;
+        var artwork = source ?? current ?? cached;
+        SetCardArtwork(row.Cover, artwork, url, fallback, finished: true);
+        return artwork;
     }
 
     private void RefreshCompactArtworkDpi()

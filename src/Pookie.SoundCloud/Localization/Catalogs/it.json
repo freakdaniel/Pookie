@@ -15,6 +15,7 @@
   "artwork.limit.small": "JPEG fino a 1 MB",
   "artwork.validation.largeJpeg": "Scegli un'immagine di JPEG fino a 5 MB.",
   "artwork.validation.smallJpeg": "Scegli un'immagine di JPEG fino a 1 MB.",
+  "artwork.flip": "Gira la copertina",
   "artwork.view": "Visualizza Artwork",
   "audio.analysis.limit": "Il limite di analisi audio di sfondo è stato raggiunto.",
   "audio.backend.playReady": "Audio: SoundFlow / PlayReady",

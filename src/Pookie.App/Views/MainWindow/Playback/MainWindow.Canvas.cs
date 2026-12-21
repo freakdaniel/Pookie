@@ -224,7 +224,7 @@ internal sealed partial class MainWindow
                     {
                         if (running && play || trackCanvasLayer.Frame == 0)
                         {
-                            trackCanvasLayer.Update(session);
+                            if (trackCanvasLayer.Update(session) is { } pixels) trackCoverFlip.UpdateFrame(pixels);
                             trackDetailGlass?.SetLiveBackground(trackCanvasLayer.Frame != 0);
                             trackDetailWaveform.OnArtwork = trackCanvasLayer.Frame != 0;
                         }

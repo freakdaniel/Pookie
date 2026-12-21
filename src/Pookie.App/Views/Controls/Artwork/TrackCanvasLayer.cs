@@ -7,7 +7,7 @@ using Pookie.App.Messages;
 namespace Pookie.App;
 
 // Keep the cover-derived image underneath until the first decoded frame.
-// Only this background layer repaints. It never handles waveform or button input.
+// The background never handles waveform or button input.
 internal sealed class TrackCanvasLayer : Control
 {
     private readonly CanvasBackdrop backdrop = new();
@@ -23,13 +23,14 @@ internal sealed class TrackCanvasLayer : Control
         reveal.CompletedCallback = () => { amount = 1; InvalidateVisual(); };
     }
 
-    internal void Update(ChatVideoSession session)
+    internal WriteableBitmap? Update(ChatVideoSession session)
     {
         var previous = frame;
-        backdrop.UpdateFrame(session, ref frame, notify: false);
-        if (frame == previous) return;
+        var pixels = backdrop.UpdateFrame(session, ref frame, notify: false);
+        if (pixels == null) return null;
         if (previous == 0 && amount == 0) reveal.Start();
         InvalidateVisual();
+        return pixels;
     }
 
     internal void Reset()

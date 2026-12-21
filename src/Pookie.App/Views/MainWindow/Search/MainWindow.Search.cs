@@ -47,6 +47,13 @@ internal sealed partial class MainWindow
             .Background(Color.Transparent).BorderThickness(0).Padding(0).Margin(-SearchShadowGutter, 0, -SearchShadowGutter, 0).Content(searchList));
         searchLoadingView.Skeleton.SetGeometry(likedArtworkSize, libraryColumns, false);
         searchLoadingView.Skeleton.CompactList = false;
+        if (OperatingSystem.IsLinux())
+            searchLoadingView.ContentRevealed += () =>
+            {
+                // Refresh the header and gutters once too. A retained X11 frame
+                // otherwise keeps any stray loading pixels outside the list.
+                if (page.Value == Page.Search && Window.Content is UIElement root) root.InvalidateVisual();
+            };
         searchLoading.Changed += () =>
         {
             searchLoadingView.Skeleton.SetGeometry(likedArtworkSize, libraryColumns, searchSection.Value == SearchSection.Tracks);

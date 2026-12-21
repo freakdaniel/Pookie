@@ -47,11 +47,20 @@ internal sealed partial class MainWindow
             if (trackDetailCommentsStatus.IsVisible || trackDetailComments.Opacity != 0)
                 throw new InvalidOperationException("Loading comments retained a status label or unmasked rows.");
             CaptureUiPreview("track-comments-loading");
-            var avatarFrames = new List<double>(); void Avatars() => avatarFrames.Add(trackDetailMarkerLayer.Reveal);
+            await WaitForLikedLayoutAsync(() => trackDetailWaveform.HasSamples && trackDetailWaveform.RevealProgress == 1);
+            var avatarFrames = new List<double>();
+            var lostWave = false;
+            void Avatars()
+            {
+                avatarFrames.Add(trackDetailMarkerLayer.Reveal);
+                lostWave |= !trackDetailWaveform.HasSamples || trackDetailWaveform.RevealProgress < 1;
+            }
             Window.FrameRendered += Avatars;
             trackDetailState = savedState; RenderTrackDetailComments();
             await WaitForLikedLayoutAsync(() => trackDetailMarkerLayer.Reveal > .999 && !trackCommentsLoadingView.Skeleton.IsVisible);
             Window.FrameRendered -= Avatars;
+            if (lostWave || trackDetailMarkerLayer.Bounds.Height > 25)
+                throw new InvalidOperationException("Comment entrance reset the waveform or composited over the full wave.");
             if (!avatarFrames.Any(v => v is > .01 and < .99)) throw new InvalidOperationException("Comment markers appeared without an entrance fade.");
             var first = trackCommentMarkers.Single();
             var longer = first.Comment with { Id = 88001, Timestamp = 30000, Body = "Длинный комментарий, который занимает несколько строк и меняет размер карточки 🎧" };

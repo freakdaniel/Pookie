@@ -85,6 +85,17 @@ internal sealed class TrackWaveform : Control
     public void SetSamples(float[] values, Func<bool>? revealOnce = null)
     {
         if (ReferenceEquals(samples, values)) return;
+        // A new track is explicitly cleared first. Metadata can refresh the
+        // current track's samples while its entrance or playback is in progress.
+        if (HasSamples && values.Length > 0)
+        {
+            if (samples.AsSpan().SequenceEqual(values)) return;
+            samples = values;
+            barCount = 0;
+            rasterDirty = true;
+            InvalidateVisual();
+            return;
+        }
         colorMotion.Stop(); revealMotion.Stop();
         if (values.Length == 0) ReleaseStrips();
         // A pooled row can change tracks many times at a fixed width. Keep
@@ -305,7 +316,7 @@ internal sealed class TrackWaveform : Control
         context.Save();
         try
         {
-            context.SetClip(bounds);
+            context.IntersectClip(bounds);
             context.GlobalAlpha = alpha * (float)(1 - reveal);
             context.FillRectangle(new Rect(bounds.X, bounds.Y + bounds.Height * .7, bounds.Width, 1), Color.FromRgb(65, 65, 65));
             for (var group = 0; group < groups; group++)

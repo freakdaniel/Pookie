@@ -5,8 +5,8 @@ using Pookie.App.Messages;
 
 namespace Pookie.App;
 
-// A single low-resolution frame feeds the fullscreen background and queue edges.
-// This is deliberately separate from the cover, its transition and the controls.
+// Keep the decoded frame for the track cover and a small blurred texture
+// for the backdrop and queue edges. Both belong to this layer.
 internal sealed class CanvasBackdrop
 {
     private const int BlurSize = 64;
@@ -18,10 +18,10 @@ internal sealed class CanvasBackdrop
     internal double Amount { get; private set; }
     internal event Action? Changed;
 
-    internal void UpdateFrame(ChatVideoSession session, ref long version, bool notify = true)
+    internal WriteableBitmap? UpdateFrame(ChatVideoSession session, ref long version, bool notify = true)
     {
         var previous = pixels;
-        if (!session.CopyFrame(ref pixels, ref version)) return;
+        if (!session.CopyFrame(ref pixels, ref version)) return null;
         var graphics = Application.Current.GraphicsFactory;
         if (previous != pixels || graphics != factory)
         {
@@ -37,6 +37,7 @@ internal sealed class CanvasBackdrop
         blur!.UpdateVideo(pixels!);
         blended = false;
         if (notify) Changed?.Invoke();
+        return pixels;
     }
 
     internal void SetAmount(double value)

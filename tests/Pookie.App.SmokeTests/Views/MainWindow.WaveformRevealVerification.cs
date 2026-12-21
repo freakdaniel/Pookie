@@ -30,7 +30,7 @@ internal sealed partial class MainWindow
             if (!middle && waveform.RevealProgress is >= .45 and < .8)
             {
                 var before = waveform.RevealProgress;
-                waveform.SetSamples(values, RevealOnce);
+                waveform.SetSamples(values.ToArray(), RevealOnce);
                 if (before != waveform.RevealProgress) throw new InvalidOperationException("Repeated waveform data restarted its entrance.");
                 middle = true;
             }

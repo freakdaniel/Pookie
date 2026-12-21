@@ -361,7 +361,7 @@ internal sealed partial class MainWindow
             SetCardArtwork(trackDetailCover, source, track.ArtworkUrl ?? track.User?.AvatarUrl, finished: true);
             var samples = await samplesTask;
             if (!IsTrackDetailArtworkCurrent(track, generation)) return;
-            if (samples != null && !ReferenceEquals(renderedTrackDetailSamples, samples))
+            if (samples != null && trackDetailState!.Track.WaveformUrl == track.WaveformUrl && !ReferenceEquals(renderedTrackDetailSamples, samples))
             { renderedTrackDetailSamples = samples; trackDetailWaveform.SetSamples(samples); }
             var avatar = await avatarTask;
             if (IsTrackDetailArtworkCurrent(track, generation)) trackDetailAvatar.Source = avatar != null ? avatar : Icons.Source("user");

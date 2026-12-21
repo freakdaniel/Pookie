@@ -26,10 +26,10 @@ internal sealed partial class MainWindow
         {
             RouteContextRightClick(point);
             await WaitForLikedLayoutAsync(() => menu.Reveal > .999);
-            if (menu.Model.Items.OfType<MenuItem>().Count() != 3 ||
+            if (menu.Model.Items.OfType<MenuItem>().Count() != (menu == trackCoverMenu ? 4 : 3) ||
                 !Row("Скопировать изображение").IsEffectivelyEnabled || Row("Скопировать ссылку").IsEffectivelyEnabled != (link != null) ||
                 !Row("Сохранить как").IsEffectivelyEnabled)
-                throw new InvalidOperationException("Artwork menu is missing one of its three enabled actions.");
+                throw new InvalidOperationException("Artwork menu is missing an expected action.");
         }
         try
         {

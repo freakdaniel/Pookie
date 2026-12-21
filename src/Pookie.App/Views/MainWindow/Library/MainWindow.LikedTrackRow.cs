@@ -215,8 +215,15 @@ internal sealed partial class MainWindow
 
         public void Bind(SoundCloudTrack track)
         {
-            SetTrackArt(null);
-            if (Track?.Id != track.Id)
+            var sameTrack = Track != null && Track.Id == track.Id;
+            if (!sameTrack || Track?.TrackArtUrl != track.TrackArtUrl) SetTrackArt(null);
+            if (!sameTrack || Track?.WaveformUrl != track.WaveformUrl)
+            {
+                Waveform.SetSamples([]);
+                Waveform.IsPlaying = false;
+                Waveform.Progress = 0;
+            }
+            if (!sameTrack)
             {
                 ClearActionFocus(); snapActionColors = true;
                 TrackButtons.SnapNextChange(likeButton); TrackButtons.SnapNextChange(repostButton);
@@ -233,9 +240,6 @@ internal sealed partial class MainWindow
             playsCount.Text = ShortCount(track.PlaybackCount ?? 0);
             commentsCount.Text = ShortCount(track.CommentCount ?? 0);
             duration.Text = FormatTime(track.DurationSeconds);
-            Waveform.SetSamples([]);
-            Waveform.IsPlaying = false;
-            Waveform.Progress = 0;
             FitPublicationActions();
         }
 

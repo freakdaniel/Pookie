@@ -46,9 +46,13 @@ internal sealed partial class MainWindow
     private void BindLibraryTrackRow(LikedTrackRow row, SoundCloudTrack track)
     {
         row.Bind(track);
-        SetCardArtwork(row.Cover, libraryCoverCache.GetValueOrDefault(track.Id), track.ArtworkUrl ?? track.User?.AvatarUrl);
-        likedArtworkTracks[row.Cover] = (track.Id, track.ArtworkUrl ?? track.User?.AvatarUrl);
-        Run(() => LoadLikedArtworkAsync(row.Cover, track));
+        var url = track.ArtworkUrl ?? track.User?.AvatarUrl;
+        if (!likedArtworkTracks.TryGetValue(row.Cover, out var binding) || binding != (track.Id, url) || row.Cover.Source is not ImageSource)
+        {
+            likedArtworkTracks[row.Cover] = (track.Id, url);
+            SetCardArtwork(row.Cover, libraryCoverCache.GetValueOrDefault(track.Id), url);
+            Run(() => LoadLikedArtworkAsync(row.Cover, track));
+        }
         Run(() => LoadLikedWaveformAsync(row, track));
         Run(() => LoadLikedTrackArtAsync(row, track));
         RefreshLikedRow(row);

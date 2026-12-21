@@ -24,6 +24,8 @@ internal sealed partial class MainWindow
             await ShowWorkspaceAsync();
             Window.Activate();
             await WaitForLikedLayoutAsync(() => Window.IsActive && !startupSplash.IsVisible && workspace.IsVisible);
+            if (OperatingSystem.IsLinux() && int.TryParse(Environment.GetEnvironmentVariable("POOKIE_SEARCH_RENDER_PASSES"), out var passes) && passes > 0)
+            { await VerifySearchRenderingAsync(passes); return; }
             var playback = current?.Id; var playbackGeneration = playGeneration;
             page.Changed += ObservePage;
             var historyCount = navigationHistory.Count;

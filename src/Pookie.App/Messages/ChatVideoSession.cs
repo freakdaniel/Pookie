@@ -123,7 +123,10 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
         {
             if (sourceWidth is 0 or > 32768 || sourceHeight is 0 or > 32768) return 0;
             if (canvas && (Math.Max(sourceWidth, sourceHeight) > 3840 || Math.Min(sourceWidth, sourceHeight) > 2160)) return 0;
-            var scale = Math.Min(1, Math.Min((preview ? 380d : canvas ? 256d : 1920d) / sourceWidth, (preview ? 380d : canvas ? 256d : 1080d) / sourceHeight));
+            // The cover crops a square from the same frame used by the blurred backdrop.
+            var scale = canvas
+                ? Math.Min(1, Math.Min(400d / Math.Min(sourceWidth, sourceHeight), 720d / Math.Max(sourceWidth, sourceHeight)))
+                : Math.Min(1, Math.Min((preview ? 380d : 1920d) / sourceWidth, (preview ? 380d : 1080d) / sourceHeight));
             lock (frameSync)
             {
                 // Stop can finish a pending format negotiation. Keep callbacks

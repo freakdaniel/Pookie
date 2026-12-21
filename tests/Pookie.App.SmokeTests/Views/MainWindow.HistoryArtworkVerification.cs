@@ -47,7 +47,11 @@ internal sealed partial class MainWindow
             var pending = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
             compactArtworkRequests[(pendingUrl, sides[0])] = pending.Task;
             var reused = rows[0];
+            libraryCoverCache[78004] = full;
             BindCompactTrackRow(reused, track with { Id = 78004, ArtworkUrl = pendingUrl });
+            libraryCoverCache.Remove(78004);
+            if (!ReferenceEquals(reused.Cover.Source, full) || ArtworkSkeleton(reused.Cover).IsVisible)
+                throw new InvalidOperationException("A pending thumbnail hid an available full-size cover.");
             BindCompactTrackRow(reused, null);
             pending.SetResult(expected);
             await WaitForLoginFrameAsync();

@@ -15,6 +15,7 @@
   "artwork.limit.small": "JPEG up to 1 MB",
   "artwork.validation.largeJpeg": "Choose a JPEG image up to 5 MB.",
   "artwork.validation.smallJpeg": "Choose a JPEG image up to 1 MB.",
+  "artwork.flip": "Flip cover",
   "artwork.view": "View artwork",
   "audio.analysis.limit": "Background audio analysis limit reached.",
   "audio.backend.playReady": "Audio: SoundFlow / PlayReady",

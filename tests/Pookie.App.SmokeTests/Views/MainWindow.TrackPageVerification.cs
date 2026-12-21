@@ -89,8 +89,8 @@ internal sealed partial class MainWindow
                 trackDetailCover.Source = actualCover;
                 RouteContextRightClick(SettingsCenter(trackDetailCover));
                 await WaitForLikedLayoutAsync(() => trackCoverMenu.Reveal > .999);
-                if (trackCoverMenu.Model.Items.OfType<MenuItem>().Count() != 3)
-                    throw new InvalidOperationException("Artwork menu must expose copying, image-link copying and saving.");
+                if (trackCoverMenu.Model.Items.OfType<MenuItem>().Count() != 4)
+                    throw new InvalidOperationException("Artwork menu must expose viewing, copying, image-link copying and saving.");
                 CaptureUiPreview("track-cover-menu", trackCoverMenu.Card);
                 trackCoverMenu.Close();
                 await WaitForLikedLayoutAsync(() => !trackCoverMenu.IsVisible);

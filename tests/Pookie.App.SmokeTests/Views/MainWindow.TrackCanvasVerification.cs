@@ -74,16 +74,21 @@ internal sealed partial class MainWindow
         }
         var fallback = FallbackPixels();
         CaptureUiPreview("track-canvas-before");
+        if (!network && trackCoverFlip.Progress != 0) throw new InvalidOperationException("Cover flipped before the first frame.");
         fixture.Release.TrySetResult();
         await WaitForLikedLayoutAsync(() => trackCanvasLayer.Frame > 12, network ? 35000 : 6000);
         if (current?.Id != initial || !ReferenceEquals(cover, trackDetailCover.Source) ||
             !fallback.SequenceEqual(FallbackPixels()) || trackCanvasLayer.IsHitTestVisible)
             throw new InvalidOperationException("Card preview changed playback, artwork or hit testing.");
+        await WaitForLikedLayoutAsync(() => trackCoverFlip.Progress == 1);
+        var coverPixels = CaptureSectionButton(trackCoverFlip);
         var pixels = CaptureSectionButton(trackCanvasLayer);
         var frame = trackCanvasLayer.Frame;
         await WaitForLikedLayoutAsync(() => trackCanvasLayer.Frame > frame + 5);
         if (pixels.SequenceEqual(CaptureSectionButton(trackCanvasLayer)))
             throw new InvalidOperationException("The card canvas did not render changing pixels.");
+        if (coverPixels.SequenceEqual(CaptureSectionButton(trackCoverFlip)))
+            throw new InvalidOperationException("The reverse side of the cover did not play the video.");
         CaptureUiPreview("track-canvas-playing");
         // The opening seconds of ДИНАСТИЯ are nearly black. Include a later
         // shot so a stale dark tint is visible in the preview as well.
@@ -93,6 +98,34 @@ internal sealed partial class MainWindow
         if (!trackDetailWaveform.OnArtwork) throw new InvalidOperationException("Missing waveform contrast.");
         var session = canvasSession;
         Console.WriteLine($"TRACK_CANVAS_STARTED bytes={trackCanvas?.Bytes?.Length} frame={trackCanvasLayer.Frame}");
+        if (!network)
+        {
+            var point = trackDetailCover.Bounds.Center;
+            RouteContextRightClick(point);
+            await WaitForLikedLayoutAsync(() => trackCoverMenu.Reveal > .999);
+            var view = trackCoverMenu.Buttons.Single(button =>
+                (button.FindVisualChild<TextBlock>() as TextBlock)?.Text == "Посмотреть обложку");
+            RouteWaveformClick(view.Bounds.Center);
+            await WaitForLikedLayoutAsync(() => chatVideoOpen.Value && chatVideoSurface.Reveal > .999);
+            if (!ReferenceEquals(chatVideoImage.Source, cover) || trackCoverFlip.Progress != 1)
+                throw new InvalidOperationException("The Canvas menu did not open the original cover.");
+            RouteShareKey(Key.Escape);
+            await chatVideoClosing;
+
+            RouteWaveformClick(point);
+            await WaitForLikedLayoutAsync(() => trackCoverFlip.Progress is > 0 and < 1);
+            CaptureUiPreview("track-canvas-turn");
+            RouteWaveformClick(point);
+            await WaitForLikedLayoutAsync(() => trackCoverFlip.Progress == 1);
+            RouteWaveformClick(point);
+            await WaitForLikedLayoutAsync(() => trackCoverFlip.Progress == 0);
+            frame = trackCanvasLayer.Frame;
+            await WaitForLikedLayoutAsync(() => trackCanvasLayer.Frame > frame + 5);
+            if (trackCoverFlip.Progress != 0 || chatVideoOpen.Value)
+                throw new InvalidOperationException("A later frame overrode the selected artwork side.");
+            RouteWaveformClick(point);
+            await WaitForLikedLayoutAsync(() => trackCoverFlip.Progress == 1);
+        }
         SetQueue(fixtures[1]);
         await PlayAsync(fixtures[1]);
         await WaitForLikedLayoutAsync(() => isPlaying.Value && !playbackLoading.Value && playerCanvas != null);
@@ -129,13 +162,13 @@ internal sealed partial class MainWindow
         }
         await OpenTrackPageAsync(fixtures[0] with { Visuals = null });
         await WaitForLikedLayoutAsync(() => ReferenceEquals(trackDetailBackdrop.Source, art));
-        if (trackCanvas != null || trackCanvasLayer.Frame != 0)
+        if (trackCanvas != null || trackCanvasLayer.Frame != 0 || trackCoverFlip.Progress != 0)
             throw new InvalidOperationException("A previous canvas covered the artist's background.");
         await WaitForLikedLayoutAsync(() => trackDetailGlass!.IsCurrent);
         await MoveNavigationAsync(-1);
         await WaitForLikedLayoutAsync(() => trackCanvasLayer.Frame > 0);
         if (trackCanvas != playerCanvas || !network && fixture.Downloads != 1)
             throw new InvalidOperationException("History lost the player canvas.");
-        Console.WriteLine("TRACK_CANVAS_OK: artist priority, silent preview, live glass, pause, static glass restoration, shared decoder, navigation and cache reuse");
+        Console.WriteLine("TRACK_CANVAS_OK: cover flip, artwork preview, artist priority, silent preview, live glass, pause, static glass restoration, shared decoder, navigation and cache reuse");
     }
 }

@@ -1143,7 +1143,8 @@ diagnostic profile under `artifacts/drm-probe-*`; it does not copy browser cooki
 from the Windows browser EME route.
 
 Set `POOKIE_TRACK_CANVAS_PROBE=fixture` with `--track-page-ui-smoke-test --no-audio`
-to check artist artwork priority, a silent preview, translucent controls over
+to check artist artwork priority, a silent preview, automatic and manual cover flips,
+opening the original artwork from the Canvas menu, translucent controls over
 playing and paused video, restoration of static glass, offscreen behavior,
 private tracks, cancellation and reuse of the download and decoder in the player.
 Use `network-dynasty` for the same card with the public Spotify Canvas for *ДИНАСТИЯ*.
@@ -1697,6 +1698,11 @@ before Enter, and Enter opens track pages without playback, user profiles, playl
 system mixes directly, without a search frame or a duplicate resolve request. It also checks
 atomic chip editing, native undo, normal text search and section selection, back navigation, late response isolation, unavailable links
 and recovery after an error. Short SoundCloud share links are covered by `MusicLinkTests`.
+
+On Linux, set `POOKIE_SEARCH_RENDER_PASSES=120` with the same command to run repeated
+searches with fresh tracks and a visible player in a single process. This mode samples
+the X11 header and gutters on every presented frame. Keep the 1536 × 795 DIP window
+unobstructed (e.g. use a 4096 × 2304 Xvfb screen at 192 DPI for a 2× render).
 
 The `--chat-music-ui-smoke-test --no-audio` scenario also exercises the shared link
 preview in the composer and search: profile URLs, typed URL continuation, the loading

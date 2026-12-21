@@ -5,6 +5,7 @@ namespace Pookie.App;
 internal sealed partial class MainWindow
 {
     private readonly TrackCanvasLayer trackCanvasLayer = new();
+    private TrackCoverFlip trackCoverFlip = null!;
     private CanvasClip? trackCanvas;
     private bool trackCanvasVisible;
     private bool ShowTrackCanvas => !expandedOpen && trackCanvasVisible && trackCanvas?.Bytes != null;
@@ -53,6 +54,7 @@ internal sealed partial class MainWindow
 
     private void ResetTrackCanvasFrame()
     {
+        trackCoverFlip.Reset();
         trackCanvasLayer.Reset();
         trackDetailWaveform.OnArtwork = false;
         trackDetailGlass?.SetLiveBackground(false);

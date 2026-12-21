@@ -15,6 +15,7 @@
   "artwork.limit.small": "JPEG bis zu 1 MB",
   "artwork.validation.largeJpeg": "Wählen Sie eine JPEG Bild bis zu 5 MB.",
   "artwork.validation.smallJpeg": "Wählen Sie JPEG Bilder bis zu 1 MB aus.",
+  "artwork.flip": "Cover umdrehen",
   "artwork.view": "Sehen Sie Kunstwerk",
   "audio.analysis.limit": "Hintergrund-Audio-Analysezeit erreicht.",
   "audio.backend.playReady": "Audio: SoundFlow / PlayReady",

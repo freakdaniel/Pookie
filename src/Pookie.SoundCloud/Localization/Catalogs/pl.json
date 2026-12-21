@@ -15,6 +15,7 @@
   "artwork.limit.small": "JPEG do 1 MB",
   "artwork.validation.largeJpeg": "Wybierz JPEG zdjęć do 5 MB.",
   "artwork.validation.smallJpeg": "Wybierz JPEG zdjęć do 1 MB.",
+  "artwork.flip": "Odwróć okładkę",
   "artwork.view": "Zobacz artwork",
   "audio.analysis.limit": "Doszło do granicy analizy dźwięku.",
   "audio.backend.playReady": "Dźwięk: SoundFlow / PlayReady",

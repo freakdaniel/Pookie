@@ -9,6 +9,23 @@ namespace Pookie.App;
 // blit can downsample in the same operation without transferring pixels to CPU.
 internal static unsafe partial class OpenGlBackdropCopy
 {
+    private static long nextRenderSample;
+
+    // Sample while the X11 window context is current. FramePresented runs
+    // after the swap, when the backend has already released that context.
+    internal static void ObserveFrame()
+    {
+        var now = Environment.TickCount64;
+        if (now < nextRenderSample) return;
+        nextRenderSample = now + 60_000;
+        if (GetCurrentContext() == 0) return;
+        var error = GetError();
+        var log = Pookie.Logging.AppLog.For("Pookie.Display");
+        if (error != 0) log.Warning("Ошибка OpenGL 0x{Error:X}", error);
+        log.Debug("Память процесса rss_mb={Resident} managed_mb={Managed}",
+            Environment.WorkingSet / 1048576, GC.GetTotalMemory(false) / 1048576);
+    }
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "FlushQueuedDraws")]
     private static extern void FlushQueuedDraws(
         [UnsafeAccessorType("Aprillz.MewUI.Rendering.MewVG.MewVGX11GraphicsContext, Aprillz.MewUI.Backend.MewVG.X11")] object context, bool keepClips);
@@ -118,6 +135,7 @@ internal static unsafe partial class OpenGlBackdropCopy
     [LibraryImport(Library, EntryPoint = "glGetFloatv")] private static partial void GetFloats(uint name, float* value);
     private static int Get(uint name) { int value = 0; GetIntegers(name, &value); return value; }
     private const string Library = "libGL.so.1";
+    [LibraryImport(Library, EntryPoint = "glGetError")] private static partial uint GetError();
     [LibraryImport(Library, EntryPoint = "glGetString")] private static partial nint GetString(uint name);
     internal static string? Renderer => Marshal.PtrToStringUTF8(GetString(0x1F01)); // GL_RENDERER
     [LibraryImport(Library, EntryPoint = "glXGetCurrentContext")] internal static partial nint GetCurrentContext();

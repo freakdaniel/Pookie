@@ -162,6 +162,20 @@ internal sealed class LibrarySkeleton : Control
     protected override void OnRender(IGraphicsContext context)
     {
         var bounds = Bounds;
+        if (bounds.IsEmpty) return;
+        // The moving gradient extends past both edges. Keep its ink inside the
+        // loading slot even during a partial repaint or a shrinking preview.
+        context.Save();
+        try
+        {
+            context.IntersectClip(bounds);
+            DrawSkeleton(context, bounds);
+        }
+        finally { context.Restore(); }
+    }
+
+    private void DrawSkeleton(IGraphicsContext context, Rect bounds)
+    {
         var band = Math.Max(180, bounds.Width * .35);
         var x = bounds.X - band + phase * (bounds.Width + 2 * band);
         var brush = new LinearGradientBrush(new Point(x, bounds.Y), new Point(x + band, bounds.Y + 80),

@@ -34,7 +34,7 @@ internal sealed partial class MainWindow
         trackDetailPosition = new CommentTextBlock().Text("0:00").FontSize(11).Bold().Right();
         trackDetailDuration = new CommentTextBlock().FontSize(11).Right();
         trackDetailMarkerLayer = new CommentMarkerLayer();
-        trackDetailMarkerLayer.Columns("*").Rows("*").Height(146);
+        trackDetailMarkerLayer.Columns("*").Rows("*").Top().Height(24).Margin(0, 103, 0, 0);
         trackWaveCommentPreview = new WaveCommentPreview();
         trackCommentPreviewTimer = new DispatcherTimer(TimeSpan.FromSeconds(4));
         trackCommentPreviewTimer.Tick += () => { trackCommentPreviewTimer.Stop(); trackAutoComment = null; RefreshTrackCommentPreview(); };
@@ -59,7 +59,7 @@ internal sealed partial class MainWindow
         var actions = trackCommentActions = new TrackCommentActionRow(TrackButtons.Connected(trackDetailLike, trackDetailRepost), comment,
             new StackPanel().Horizontal().Spacing(TrackButtons.ActionSpacing).Children(ShareTrackButton(() => trackDetailState?.Track), playlist, queue));
         var coverFrame = ArtworkPreviewButton(trackDetailCover, () => trackDetailState?.Track.Title,
-            () => trackDetailState?.Track.ArtworkUrl ?? trackDetailState?.Track.User?.AvatarUrl, out trackCoverMenu).Column(1);
+            () => trackDetailState?.Track.ArtworkUrl ?? trackDetailState?.Track.User?.AvatarUrl, out trackCoverMenu, flipCanvas: true).Column(1);
         // Video is already darkened by the player's blur. Apply the scrim only to still artwork.
         FrameworkElement[] background = [trackDetailBackdrop, trackDetailScrim = new Border().Background(ArtworkBackdrop.CardScrim),
             trackCanvasLayer, new ArtworkGlassSheen(deferResize: true)];

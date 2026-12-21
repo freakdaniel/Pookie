@@ -179,7 +179,7 @@ internal sealed partial class MainWindow
     {
         var width = trackDetailWaveformLayer.ActualWidth;
         foreach (var marker in trackCommentMarkers)
-            marker.Button.Margin = new Thickness(Math.Clamp(marker.Fraction * width - 12, 0, Math.Max(0, width - 24)), 103, 0, 0);
+            marker.Button.Margin = new Thickness(Math.Clamp(marker.Fraction * width - 12, 0, Math.Max(0, width - 24)), 0, 0, 0);
         trackDetailMarkerLayer.RefreshSnapshot();
     }
 
