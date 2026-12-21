@@ -6,6 +6,13 @@
 version = 1
 
 [[annotations]]
+path = ["assets/home.png", "assets/home-fan.svg", "assets/home-fan.png"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Daniel Freak"
+SPDX-License-Identifier = "BSD-3-Clause"
+SPDX-FileComment = "Covers the Pookie interface and mockup layout. Third-party artwork shown in the player belongs to its respective owners."
+
+[[annotations]]
 path = ["src/Pookie.App/Assets/Branding/app-icon*", "packaging/flatpak/*.desktop", "packaging/flatpak/pookie"]
 precedence = "closest"
 SPDX-FileCopyrightText = ["2023 Richard Habitzreuter", "2026 Daniel Freak"]

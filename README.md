@@ -12,6 +12,12 @@
   <a href="https://github.com/freakdaniel/Pookie/issues">Report an issue</a>
 </p>
 
+<p align="center">
+  <a href="assets/home.png">
+    <img src="assets/home-fan.png" width="50%" alt="Home screen">
+  </a>
+</p>
+
 ## Inside the player
 
 | Feature | Description |
