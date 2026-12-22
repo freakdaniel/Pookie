@@ -6,7 +6,6 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    private enum SettingsSection { General, Interface, Playback, Chats, Data, About, Shortcuts }
     private readonly ObservableValue<SettingsSection> settingsSection = new(SettingsSection.General);
     private readonly ObservableValue<string> settingsMessage = new("");
     private readonly List<Action> settingsRefreshers = [];
@@ -29,7 +28,7 @@ internal sealed partial class MainWindow
             (SettingsSection.Chats, UiText.Get("header.chats"), ChatSettingsView), (SettingsSection.Shortcuts, UiText.Get("settings.shortcuts.title"), ShortcutSettingsView), (SettingsSection.Data, UiText.Get("settings.data.title"), DataSettingsView),
             (SettingsSection.About, UiText.Get("settings.about.title"), AboutSettingsView) })
         {
-            var tab = SectionTab(title, settingsSection, section, () => Run(() => ShowSettingsAsync(section)));
+            var tab = SectionTabs.Create(title, settingsSection, section, () => Run(() => ShowSettingsAsync(section)));
             settingsTabs[section] = tab; tabs.Add(tab);
             body.Add(content().BindIsVisible(settingsSection, value => value == section));
         }
@@ -42,13 +41,13 @@ internal sealed partial class MainWindow
                     .BindIsVisible(settingsMessage, value => value.Length > 0)), settingsScroll);
     }
 
-    private Task ShowSettingsAsync(SettingsSection section) => NavigateRouteAsync(new(Page.Settings, SettingsSection: section), _ =>
+    private Task ShowSettingsAsync(SettingsSection section) => pageCoordinator.LoadAsync(new(Page.Settings, SettingsSection: section), _ =>
     {
-        CloseShellMenus(true); queueOpen.Value = false;
+        menus.CloseAll(true); queueOpen.Value = false;
         settingsSection.Value = section;
         settingsScroll.SetScrollOffsets(0, 0);
         RefreshSettingsControls(); RefreshSettingsData();
-        if(section==SettingsSection.Chats)Run(RefreshChatCacheStatisticsAsync);
+        if(section==SettingsSection.Chats)Run(chats.RefreshChatCacheStatisticsAsync);
         return Task.CompletedTask;
     });
 

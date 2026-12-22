@@ -7,6 +7,7 @@ namespace Pookie.App;
 internal static class PopupAppearance
 {
     internal static readonly Color AppBackground = Color.FromRgb(18, 18, 20);
+    internal static readonly Color Raised = Color.FromRgb(43, 43, 43);
     internal static readonly Color Surface = Color.FromRgb(30, 30, 34);
     internal const double Radius = 16;
     internal const double Padding = 4;

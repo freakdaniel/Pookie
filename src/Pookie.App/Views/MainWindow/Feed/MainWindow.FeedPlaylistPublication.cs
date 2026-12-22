@@ -13,7 +13,7 @@ internal sealed partial class MainWindow
         var cover = new Image().Width(TrackRowLayout.CoverSize).Height(TrackRowLayout.CoverSize).StretchMode(Stretch.UniformToFill);
         view.Covers.Add(cover);
         var artwork = new Button().Background(Color.Transparent).BorderThickness(0).Padding(0).OnClick(Open)
-            .Content(new Border().CornerRadius(TrackRowLayout.CornerRadius).ClipToBounds().Child(ArtworkLayer(cover)));
+            .Content(new Border().CornerRadius(TrackRowLayout.CornerRadius).ClipToBounds().Child(covers.ArtworkLayer(cover)));
         view.PlaylistAuthor = new TextBlock().FontSize(11.5).Foreground(Muted).TextTrimming(TextTrimming.CharacterEllipsis);
         AttachUserLink(view.PlaylistAuthor, () => view.CurrentItem?.Playlist?.User);
         view.PlaylistTitle = new TextBlock().FontSize(14).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);
@@ -53,8 +53,8 @@ internal sealed partial class MainWindow
     private void BindFeedPlaylistPublication(FeedPublicationView view, Func<bool> currentView)
     {
         var item = view.Entry.Item; var playlist = item.Playlist!;
-        var cover = view.Covers[0]; SetCollectionArtwork(cover, item);
-        Run(async () => { var source = await GetCollectionArtworkAsync(item); if (currentView()) SetCollectionArtwork(cover, item, source, finished: true); });
+        var cover = view.Covers[0]; covers.SetCollectionArtwork(cover, item);
+        Run(async () => { var source = await artworkLoader.GetCollectionArtworkAsync(item); if (currentView()) covers.SetCollectionArtwork(cover, item, source, finished: true); });
         view.PlaylistAuthor.Text = playlist.User?.Username ?? item.Subtitle;
         view.PlaylistTitle.Text = item.Title;
         var count = UserPlaylistTrackCount(playlist);
@@ -72,9 +72,9 @@ internal sealed partial class MainWindow
         Preview(playlist.Tracks ?? []);
         if (view.Preview.All(row => row.Track == null)) Run(async () =>
         {
-            var detail = collectionDetails.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
+            var detail = libraryState.Details.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
             if (!currentView()) return;
-            collectionDetails[item.Key] = detail; Preview(detail.Tracks.Tracks);
+            libraryState.Details[item.Key] = detail; Preview(detail.Tracks.Tracks);
         });
         foreach (var actions in view.Actions) { actions.Item = item; feedPlaylistActions.Add(actions); }
         RefreshUserPlaylistActions();

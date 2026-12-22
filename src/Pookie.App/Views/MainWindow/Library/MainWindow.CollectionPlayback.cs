@@ -29,36 +29,13 @@ internal sealed partial class MainWindow
         card.Playback.SetPlaying(selected, isPlaying.Value, animate);
     }
 
-    private AnimatedContextMenu CreatePlaylistCardMenu(CollectionCardView card)
-    {
-        var menu = PopupAppearance.CreateMenu();
-        menu.HideUnavailableItems = true;
-        Uri? Link() => TrackLink(card.Item?.Playlist?.PermalinkUrl);
-        void Item(string id, string label, string icon, Action<LibraryItem> action, Func<bool>? enabled = null)
-        {
-            var command = PopupAppearance.MenuCommand("pookie.collection.card." + id, label, icon);
-            card.Root.Commands.Register(command,
-                () => { if (card.Item is { Playlist: not null } item) action(item); },
-                () => card.Item?.Playlist != null && (enabled?.Invoke() ?? true));
-            menu.Item(command);
-        }
-        Item("open", UiText.Get("collection.openPage"), "books", item => Run(() => OpenLibraryItemAsync(item)));
-        Item("play", UiText.Get("collection.actions.play"), "play", item => Run(() => PlayLibraryCollectionAsync(item)));
-        Item("queue", UiText.Get("queue.actions.addCollection"), "queue", item => Run(() => EnqueueLibraryCollectionAsync(item)),
-            () => !demo && api.Session != null);
-        Item("share", UiText.Get("common.share"), "arrow-square-out", OpenShare);
-        Item("copy", UiText.Get("share.link.copy"), "copy", _ => { if (Link() is { } link) CopyText(link.AbsoluteUri); }, () => Link() != null);
-        Item("soundcloud", UiText.Get("links.openInSoundCloud"), "globe", item => OpenSoundCloudPage(item.Playlist?.PermalinkUrl), () => Link() != null);
-        return menu;
-    }
-
     private async Task EnqueueLibraryCollectionAsync(LibraryItem item)
     {
         if (!CanUseWorkspace || api.Session is not { } session) return;
         var sourceVersion = playbackQueue.SourceVersion;
-        var detail = collectionDetails.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
+        var detail = libraryState.Details.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
         if (disposed || api.Session != session || playbackQueue.SourceVersion != sourceVersion) return;
-        collectionDetails[item.Key] = detail;
+        libraryState.Details[item.Key] = detail;
         var page = detail.Tracks;
         var tracks = new List<SoundCloudTrack>(page.Tracks);
         var cursors = new HashSet<string>(StringComparer.Ordinal);
@@ -86,10 +63,10 @@ internal sealed partial class MainWindow
         var request = ++collectionPlaybackRequest;
         if (playbackQueue.Context?.Key == item.Key && current != null) { await ToggleAsync(); return; }
         var session = api.Session; var sourceVersion = playbackQueue.SourceVersion; var generation = playGeneration;
-        var detail = collectionDetails.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
+        var detail = libraryState.Details.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
         if (disposed || request != collectionPlaybackRequest || api.Session != session ||
             sourceVersion != playbackQueue.SourceVersion || generation != playGeneration) return;
-        collectionDetails[item.Key] = detail;
+        libraryState.Details[item.Key] = detail;
         var tracks = detail.Tracks.Tracks;
         if (tracks.Length == 0) { status.Value = UiText.Get("playlist.tracks.empty"); return; }
         StartQueueContext(CollectionPlaybackContext(detail), tracks, tracks[0], 0);

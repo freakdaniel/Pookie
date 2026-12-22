@@ -86,8 +86,8 @@ internal sealed partial class MainWindow
             UpdateProfileFollow(user, artist, following);
             if (libraryPages.TryGetValue("following", out var list))
             {
-                libraryPages["following"] = ChangeMembership(list, UserItem(artist), following);
-                if (page.Value == Page.LibraryFollowing) { activeCollection = libraryPages["following"]; RenderLibrarySection(); }
+                library.Store("following", ChangeMembership(list, UserItem(artist), following));
+                if (page.Value == Page.LibraryFollowing) { libraryState.Collection = libraryPages["following"]; RenderLibrarySection(); }
                 RefreshOverviewSections();
             }
             InvalidateLibrarySource("following");

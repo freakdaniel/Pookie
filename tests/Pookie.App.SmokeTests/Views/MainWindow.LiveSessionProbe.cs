@@ -85,12 +85,12 @@ internal sealed partial class MainWindow
             await Visit("likes", () => LikesAsync(showAll: true));
             await Visit("likes-compact", () =>
             {
-                likesMode.Value = TrackViewMode.List;
+                libraryState.LikesMode.Value = TrackViewMode.List;
                 RestoreNavigationScroll(0);
                 return Task.CompletedTask;
             });
             var track = await api.GetTrackAsync(1966465007, token);
-            await Visit("track-page", () => OpenTrackPageAsync(track));
+            await Visit("track-page", () => trackDetails.OpenAsync(track));
             await Visit("drm-play", async () =>
             {
                 SetQueue(track);
@@ -101,12 +101,12 @@ internal sealed partial class MainWindow
             }, scroll: false);
             await Visit("expanded", () =>
             {
-                SetExpandedPlayer(true);
-                return WaitForTrackPageLiveAsync(() => expandedHost.IsVisible && !expandedAnimation.IsRunning);
+                fullPlayer.SetOpen(true);
+                return WaitForTrackPageLiveAsync(() => fullPlayer.Host.IsVisible && !fullPlayer.Animation.IsRunning);
             }, scroll: false);
-            SetExpandedPlayer(false);
+            fullPlayer.SetOpen(false);
             if (track.User is { } artist) await Visit("artist", () => OpenUserProfileAsync(artist));
-            await Visit("chats-list", OpenChatsAsync, scroll: false);
+            await Visit("chats-list", chats.OpenAsync, scroll: false);
             Console.WriteLine("LIVE_SESSION_OK");
         }
         finally

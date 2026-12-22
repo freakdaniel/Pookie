@@ -8,8 +8,8 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyChatMusicCardsAsync()
     {
-        var trackBubble = ChatRows.Single(row => row.Body.Text == "Послушай");
-        var playlistBubble = ChatRows.Single(row => row.Message?.Body == "https://soundcloud.com/fixture/sets/list");
+        var trackBubble = chats.ChatRows.Single(row => row.Body.Text == "Послушай");
+        var playlistBubble = chats.ChatRows.Single(row => row.Message?.Body == "https://soundcloud.com/fixture/sets/list");
         var track = (ChatMusicView)trackBubble.Attachments.Children[0];
         var playlist = (ChatMusicView)playlistBubble.Attachments.Children[0];
         await WaitForLikedLayoutAsync(() => track.Row.Waveform.HasSamples && playlist.Row.Waveform.HasSamples && track.ActualWidth > 400);
@@ -48,13 +48,13 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("Music controls no longer align with the top/bottom of the artwork or the embedded waveform is too tall.");
         // The embedded row exposes Play, Like, Repost, Share and Add to playlist.
         if (glassActions != 5 || trackBubble.Bubble.Background != Raised || playlistBubble.Bubble.Background != Raised ||
-            trackBubble.Content.CaptionBackground != ChatOutgoingColor || playlistBubble.Content.CaptionBackground != Color.Transparent ||
+            trackBubble.Content.CaptionBackground != ChatBubbleRow.ChatOutgoingColor || playlistBubble.Content.CaptionBackground != Color.Transparent ||
             trackBubble.Footer.Bounds.Bottom > trackBubble.Body.Bounds.Bottom + 1.1 ||
             playlistBubble.Footer.Bounds.Bottom > playlistBubble.Attachments.Bounds.Bottom ||
             playlistBubble.Content.ActualHeight > TrackRowLayout.EmbeddedHeight + 1)
             throw new InvalidOperationException("Music messages lost their artwork backdrop, glass actions or inline delivery footer.");
         // Narrow conversations retain the waveform and four actions without overflow.
-        var narrow = new ChatBubbleRow(this); narrow.Bind(trackBubble.Message!);
+        var narrow = new ChatBubbleRow(chats.BubbleBindings); narrow.Bind(trackBubble.Message!);
         var narrowView = (ChatMusicView)narrow.Attachments.Children[0];
         // Captions add an outside margin. Allocate the measured total height,
         // as the conversation does, rather than taking that margin out of the row.
@@ -70,7 +70,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException($"A narrow chat clipped the track's share or other glass actions: action={action.Bounds}, view={narrowView.Bounds}.");
         });
         var removed = narrowView.Row.Root; narrow.Clear();
-        if (chatMusicViews.TryGetValue(removed, out _)) throw new InvalidOperationException("A recycled chat row retained its music playback binding.");
+        if (chats.Music.Rows.TryGetValue(removed, out _)) throw new InvalidOperationException("A recycled chat row retained its music playback binding.");
         narrow.Bind(trackBubble.Message! with { Body = "Plain text" });
         if (narrow.MusicBackdrop.Source != null || !ReferenceEquals(narrow.Bubble.Child, narrow.Content) || narrow.Bubble.MaxWidth != 520)
             throw new InvalidOperationException("A recycled music message retained its background or layout on a text message.");
@@ -80,18 +80,17 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("A narrow playlist message put delivery time on a separate row.");
         narrow.Clear();
 
-        var viewer = (ScrollViewer)chatMessagesView.FindVisualChild<ScrollViewer>()!;
-        var originalOffset = viewer.VerticalOffset; var wasAtBottom = ChatIsAtBottom();
-        viewer.SetScrollOffsets(0, Math.Max(0, viewer.VerticalOffset + trackBubble.Bubble.Bounds.Y - chatMessagesView.Bounds.Y - 8));
+        var viewer = (ScrollViewer)chats.chatMessagesView.FindVisualChild<ScrollViewer>()!;
+        var originalOffset = viewer.VerticalOffset; var wasAtBottom = chats.ChatIsAtBottom();
+        viewer.SetScrollOffsets(0, Math.Max(0, viewer.VerticalOffset + trackBubble.Bubble.Bounds.Y - chats.chatMessagesView.Bounds.Y - 8));
         await WaitForLoginFrameAsync(); CaptureUiPreview("chats-music-waveform");
-        var originalPlayer = player; var originalTrack = current; var originalReady = audioReady;
-        var originalPreparing = audioPreparing; var originalPaused = paused; var originalPlaying = isPlaying.Value;
+        var originalPlayer = player; var originalTrack = current; var originalStatus = playbackController.Status; var originalPlaying = isPlaying.Value;
         var originalMaximum = progress.Maximum; var originalProgress = progress.Value;
         var originalQueue = playbackQueue.Snapshot;
         var fixture = new ChatMusicFixturePlayer(); player = fixture;
         try
         {
-            current = track.Item!.Track; audioReady = true; audioPreparing = false; paused = false; isPlaying.Value = true;
+            current = track.Item!.Track; playbackController.Restore(new(Ready: true, Preparing: false, Paused: false)); isPlaying.Value = true;
             progress.Maximum = 120;
             var sourceVersion = playbackQueue.SourceVersion;
             RefreshLikedPlayback();
@@ -125,12 +124,11 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            CancelSeek(); player = originalPlayer; current = originalTrack; audioReady = originalReady; audioPreparing = originalPreparing;
-            paused = originalPaused; isPlaying.Value = originalPlaying;
+            CancelSeek(); player = originalPlayer; current = originalTrack; playbackController.Restore(originalStatus); isPlaying.Value = originalPlaying;
             if (originalQueue.Context == null) playbackQueue.Clear();
-            updatingProgress = true; progress.Maximum = originalMaximum; progress.Value = originalProgress; updatingProgress = false;
+            timeline.Updating = true; progress.Maximum = originalMaximum; progress.Value = originalProgress; timeline.Updating = false;
             RefreshLikedRows(0); RefreshLikedPlayback();
-            if (wasAtBottom) RequestChatBottom(); else viewer.SetScrollOffsets(0, originalOffset);
+            if (wasAtBottom) chats.RequestChatBottom(); else viewer.SetScrollOffsets(0, originalOffset);
         }
     }
 

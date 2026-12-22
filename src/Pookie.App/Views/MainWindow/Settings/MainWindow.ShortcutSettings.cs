@@ -7,7 +7,14 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    private ShortcutBinding? recordingShortcut;
+    private ShortcutRecorder shortcutRecorder = null!;
+
+    private FrameworkElement ShortcutRecorderView()
+    {
+        shortcutRecorder = new(Edge, Assigned, ShortcutConflicts, StoreShortcut);
+        return shortcutRecorder.Dialog;
+    }
+
     private bool confirmingShortcut;
     private readonly Dictionary<ShortcutBinding, Button> shortcutButtons = [];
     private readonly List<Action> shortcutRefreshers = [];
@@ -32,7 +39,7 @@ internal sealed partial class MainWindow
     private FrameworkElement ShortcutRow(ShortcutBinding binding)
     {
         var face = new Border().Background(Color.Transparent).BorderThickness(0);
-        var edit = TrackButtons.Action(face, () => OpenShortcutRecorder(binding), TrackButtons.Text);
+        var edit = TrackButtons.Action(face, () => shortcutRecorder.Open(binding, shortcutButtons[binding]), TrackButtons.Text);
         var clear = TrackButtons.Action(new TextBlock().Text(UiText.Get("common.remove")), () => Run(() => AssignShortcutAsync(binding, "")), TrackButtons.Text);
         var reset = TrackButtons.Action(new TextBlock().Text(UiText.Get("common.reset")), () => Run(() => AssignShortcutAsync(binding, binding.Default)), TrackButtons.Text);
         shortcutButtons.Add(binding, edit);

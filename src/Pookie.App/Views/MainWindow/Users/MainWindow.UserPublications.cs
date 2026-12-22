@@ -28,9 +28,9 @@ internal sealed partial class MainWindow
         var request = ++collectionPlaybackRequest;
         if (IsCurrentTrack(track)) { await ToggleAsync(); return; }
         var session = api.Session; var sourceVersion = playbackQueue.SourceVersion; var generation = playGeneration;
-        var detail = collectionDetails.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
+        var detail = libraryState.Details.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
         if (disposed || request != collectionPlaybackRequest || api.Session != session || playbackQueue.SourceVersion != sourceVersion || playGeneration != generation) return;
-        collectionDetails[item.Key] = detail;
+        libraryState.Details[item.Key] = detail;
         StartQueueContext(CollectionPlaybackContext(detail), detail.Tracks.Tracks, track);
         await PlayAsync(track);
     }

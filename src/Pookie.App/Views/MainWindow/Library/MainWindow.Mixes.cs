@@ -23,15 +23,11 @@ internal sealed partial class MainWindow
             libraryMixLoading.Root, libraryMixEmpty);
     }
 
-    private async Task<LibraryPage> LoadPersonalMixesAsync(long userId) =>
-        new(await api.GetPersonalMixesAsync(userId, lifetime.Token), null);
-
     private void CachePersonalMixes(SoundCloudDiscoverShelves discover)
     {
-        libraryPages["mixes"] = new(discover.Mixes.Concat(discover.MadeForYou).DistinctBy(item => item.Key).ToArray(), null);
-        libraryLoadedAt["mixes"] = DateTimeOffset.UtcNow;
-        overviewReady.Add("mixes");
-        overviewErrors.Remove("mixes");
+        library.Store("mixes", new(discover.Mixes.Concat(discover.MadeForYou).DistinctBy(item => item.Key).ToArray(), null));
+        overview.Ready.Add("mixes");
+        overview.Errors.Remove("mixes");
     }
 
     private void RefreshLibraryMixOverview()
@@ -45,14 +41,14 @@ internal sealed partial class MainWindow
             {
                 var card = CollectionCard(button);
                 card.Item = null;
-                StopCardArtwork(card.Cover);
+                covers.StopCardArtwork(card.Cover);
             }
             libraryMixGrid.Clear();
             foreach (var item in items)
                 libraryMixGrid.Add(CreateHomeShelfCard(item, responsive: true).Root);
         }
-        var pending = overviewPending.Contains("mixes");
-        var error = overviewErrors.GetValueOrDefault("mixes");
+        var pending = overview.Pending.Contains("mixes");
+        var error = overview.Errors.GetValueOrDefault("mixes");
         libraryMixLoading.SetLoading(items.Length == 0 && pending);
         libraryMixLoading.Root.IsVisible = items.Length > 0 || pending;
         libraryMixEmpty.IsVisible = (items.Length == 0 && !pending) || error != null;

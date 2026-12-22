@@ -37,7 +37,7 @@ internal sealed partial class MainWindow
                     var index = (y * 32 + x) * 4;
                     pixels[index] = color.B; pixels[index + 1] = color.G; pixels[index + 2] = color.R; pixels[index + 3] = 255;
                 }
-                libraryCoverCache[id] = ImageSource.FromBgraPixels(32, 32, pixels);
+                artworkLoader.LibraryCoverCache[id] = ImageSource.FromBgraPixels(32, 32, pixels);
             }
             ReplaceTracks(new(Enumerable.Range(1, 80).Select(id => new SoundCloudTrack {
                 Id = id, Title = "Музыка для твоего вечера " + id, Duration = 180000,
@@ -133,7 +133,7 @@ internal sealed partial class MainWindow
             }
             shellScroll.SetScrollOffsets(0, 320);
             await WaitForLikedLayoutAsync(() => shellScroll.VerticalOffset == 320 && !shellPageScroll.IsArrangeDirty);
-            await NavigateAsync(Page.Home);
+            await pageCoordinator.OpenAsync(Page.Home);
             await WaitForLikedLayoutAsync(() => shellScroll.VerticalOffset == 0 &&
                 Math.Abs(contentFrame.ActualWidth - Math.Min(1440, Window.ClientSize.Width)) < 1 / Window.DpiScale && !contentFrame.IsArrangeDirty &&
                 shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) == 0);
@@ -174,7 +174,7 @@ internal sealed partial class MainWindow
             Window.Activate();
             await WaitForLikedLayoutAsync(() => Window.IsActive);
             RouteWaveformClick(new Point(backButton.Bounds.Right - 2, backButton.Bounds.Y + backButton.ActualHeight / 2));
-            await WaitForLikedLayoutAsync(() => page.Value == Page.LibraryTracks && pendingNavigationScroll == null &&
+            await WaitForLikedLayoutAsync(() => page.Value == Page.LibraryTracks && pageScroll.PendingOffset == null &&
                 Math.Abs(shellScroll.VerticalOffset - 320) < 1);
             RouteWaveformPointer(new Point(2, 2));
             await WaitForLoginFrameAsync();
@@ -205,7 +205,7 @@ internal sealed partial class MainWindow
         try
         {
             homeScroll.Content = new HeaderSamplingProbe().Height(2400);
-            await NavigateAsync(Page.Home);
+            await pageCoordinator.OpenAsync(Page.Home);
             await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1000);
             shellScroll.SetScrollOffsets(0, 500);
             await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && homeScroll.VerticalOffset > 0);
@@ -214,7 +214,7 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => Window.IsActive);
             await VerifyHistoryFirstPaintAsync(backButton, Page.LibraryTracks, likes, savedLikes);
             await VerifyHistoryFirstPaintAsync(forwardButton, Page.Home, homeScroll, savedHome);
-            await MoveNavigationAsync(-1);
+            await pageCoordinator.MoveAsync(-1);
         }
         finally { homeScroll.Content = homeBody; }
         shellScroll.SetScrollOffsets(0, 0);
@@ -279,7 +279,7 @@ internal sealed partial class MainWindow
         {
             var fixture = new HeaderSamplingProbe { Ink = Surface }.Height(2400);
             homeScroll.Content = fixture;
-            await NavigateAsync(Page.Home);
+            await pageCoordinator.OpenAsync(Page.Home);
             await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && shellScroll.VerticalOffset == 0 &&
                 SmoothScroll.Maximum(shellScroll) > 1000);
             var card = startupHeader.HistoryCard;
@@ -414,7 +414,7 @@ internal sealed partial class MainWindow
         var firstNav = ShellHeader.StateLayerBounds((Button)topNavigation.Children[0], Window.DpiScale);
         var lastNav = ShellHeader.StateLayerBounds((Button)topNavigation.Children[^1], Window.DpiScale);
         var forward = ShellHeader.StateLayerBounds(forwardButton, Window.DpiScale);
-        var chats = ShellHeader.StateLayerBounds(chatHeaderButton, Window.DpiScale);
+        var chats = ShellHeader.StateLayerBounds(this.chats.Header.Button, Window.DpiScale);
         var profile = ShellHeader.StateLayerBounds(profileButton, Window.DpiScale);
         VerifyHeaderInset(history, forward, history.Right - forward.Right);
         VerifyHeaderInset(nav, firstNav, firstNav.X - nav.X);
@@ -479,7 +479,7 @@ internal sealed partial class MainWindow
             var savedPreparing = audioPreparing;
             try
             {
-                audioPreparing = true;
+                playbackController.Restore(playbackController.Status with { Preparing = true });
                 RouteSearchTestWheel(shellScroll.Bounds.Center, -2);
                 await WaitForLikedLayoutAsync(TrackScrollInMotion);
                 versions = cards.Select(card => card.PopupBackdropPaintVersion).ToArray();
@@ -553,7 +553,7 @@ internal sealed partial class MainWindow
             }
             finally
             {
-                audioPreparing = savedPreparing;
+                playbackController.Restore(playbackController.Status with { Preparing = savedPreparing });
                 smoothScrolls[shellScroll].Stop();
                 page.Value = savedPage;
                 shellScroll.SetScrollOffsets(0, savedOffset);
@@ -624,7 +624,7 @@ internal sealed partial class MainWindow
         var navigation = startupHeader.NavigationCard.Bounds;
         if (Math.Abs(backButton.ActualWidth - 36) > 1 / Window.DpiScale || Math.Abs(forwardButton.ActualHeight - 36) > 1 / Window.DpiScale ||
             Math.Abs(forwardButton.Bounds.X - backButton.Bounds.Right - 2) > 1 ||
-            topSearchBar.Bounds.X <= forwardButton.Bounds.Right || topSearchBar.Bounds.Right >= chatHeaderButton.Bounds.X ||
+            topSearchBar.Bounds.X <= forwardButton.Bounds.Right || topSearchBar.Bounds.Right >= chats.Header.Button.Bounds.X ||
             Math.Abs(topSearchInput.Bounds.Y + topSearchInput.ActualHeight / 2 - (navigation.Y + navigation.Height / 2)) > 1 ||
             topSearchInput.Text != query.Value)
             throw new InvalidOperationException("The glass search field overlaps the header actions or lost native input alignment/binding.");

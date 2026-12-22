@@ -15,29 +15,29 @@ internal sealed partial class MainWindow
         // virtualization, waveform appearance/hover and artwork glass.
         foreach (var track in fixtures)
         {
-            libraryCoverCache[track.Id] = await Task.Run(() => PrepareImage(ArtworkFixtureBitmap(500), 500), lifetime.Token);
+            artworkLoader.LibraryCoverCache[track.Id] = await Task.Run(() => ArtworkLoader.PrepareImage(ArtworkFixtureBitmap(500), 500), lifetime.Token);
             waveformRequests[track.WaveformUrl!] = Task.FromResult<float[]?>(Enumerable.Range(0, 1000)
                 .Select(i => (float)(.2 + .7 * Math.Abs(Math.Sin(i * .077)))).ToArray());
         }
         const string artUrl = "https://i1.sndcdn.com/scroll-art-original.jpg";
-        trackArtRequests[artUrl] = Task.FromResult<ImageSource?>(TrackArtFixture());
+        artworkLoader.TrackArtRequests[artUrl] = Task.FromResult<ImageSource?>(TrackArtFixture());
         var withArt = fixtures.Select(t => t with { Visuals = new(true, [new(artUrl)]) }).ToArray();
         foreach (var mode in new[] { TrackViewMode.Cards, TrackViewMode.List, TrackViewMode.Waveform })
         {
-            likesMode.Value = mode;
+            libraryState.LikesMode.Value = mode;
             ReplaceTracks(new(fixtures, null));
             await MeasureScrollCaseAsync("library-" + mode);
         }
-        likesMode.Value = TrackViewMode.Waveform;
+        libraryState.LikesMode.Value = TrackViewMode.Waveform;
         ReplaceTracks(new(withArt, null));
         await MeasureScrollCaseAsync("library-Waveform-art");
         var transport = new CollectionFixtureTransport();
         api.BrowserTransport = transport; me = new() { Id = 42, Username = "Scroll fixture" }; signedIn.Value = true;
         await OpenLibraryItemAsync(LibraryData.FromPlaylist(transport.Playlist));
-        activeCollection = new(withArt.Select(LibraryItem.FromTrack).ToArray(), null);
-        collectionMode.Value = TrackViewMode.List; RefreshCollectionTracks();
+        libraryState.Collection = new(withArt.Select(LibraryItem.FromTrack).ToArray(), null);
+        libraryState.CollectionMode.Value = TrackViewMode.List; RefreshCollectionTracks();
         await MeasureScrollCaseAsync("playlist-List");
-        collectionMode.Value = TrackViewMode.Waveform; RefreshCollectionTracks();
+        libraryState.CollectionMode.Value = TrackViewMode.Waveform; RefreshCollectionTracks();
         await MeasureScrollCaseAsync("playlist-Waveform-art");
         Console.WriteLine("LIBRARY_SCROLL_PERF_OK: cached covers/waves, cold/warm row traversal and wheel bursts");
     }

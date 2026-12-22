@@ -22,14 +22,14 @@ internal sealed partial class MainWindow
             me = await browser!.GetMeAsync(timeout.Token);
             api.Session = browser.Account; signedIn.Value = true;
             await ShowWorkspaceAsync();
-            await NavigateAsync(Page.Chats);
-            for (var pageIndex = 0; pageIndex < 5 && chatListCursor != null && !chatConversations.Any(c => c.Recipient.Username.Equals(peer, StringComparison.OrdinalIgnoreCase)); pageIndex++)
-                await LoadMoreChatsAsync();
-            var conversation = chatConversations.FirstOrDefault(c => c.Recipient.Username.Equals(peer, StringComparison.OrdinalIgnoreCase))
+            await pageCoordinator.OpenAsync(Page.Chats);
+            for (var pageIndex = 0; pageIndex < 5 && chats.Data.ListCursor != null && !chats.Data.Conversations.Any(c => c.Recipient.Username.Equals(peer, StringComparison.OrdinalIgnoreCase)); pageIndex++)
+                await chats.Data.LoadMoreAsync();
+            var conversation = chats.Data.Conversations.FirstOrDefault(c => c.Recipient.Username.Equals(peer, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException("The authorized chat recipient was not found.");
-            await SelectChatAsync(conversation.Recipient);
-            await WaitForTrackPageLiveAsync(() => chatMessageItems.Count > 0 && chatColumns.ActualWidth > 760);
-            Console.WriteLine($"VIDEO_LIVE_CHAT_READY: rows={chatMessageItems.Count}, viewport={Window.ClientSize}");
+            await chats.Data.SelectAsync(conversation.Recipient);
+            await WaitForTrackPageLiveAsync(() => chats.chatMessageItems.Count > 0 && chats.Columns.ActualWidth > 760);
+            Console.WriteLine($"VIDEO_LIVE_CHAT_READY: rows={chats.chatMessageItems.Count}, viewport={Window.ClientSize}");
             VerifyChatVideoDirtyClip();
             await VerifyChatVideoPlaybackBackdropAsync(path);
             Console.WriteLine("VIDEO_LIVE_CHAT_OK: real session/chat, local video playback, no message sends");

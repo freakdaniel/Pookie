@@ -34,7 +34,7 @@ internal sealed partial class MainWindow
         try
         {
             await Show();
-            CaptureUiPreview("artwork-menu-" + (chatVideoShowingImage ? "preview" : "page"), menu.Card);
+            CaptureUiPreview("artwork-menu-" + (chats.Viewer.ShowingImage ? "preview" : "page"), menu.Card);
             if (clipboard != null && link != null)
             {
                 RouteWaveformClick(Row("Скопировать ссылку").Bounds.Center);
@@ -61,12 +61,12 @@ internal sealed partial class MainWindow
 
             // Cancel must preserve an existing file and leave the viewer open.
             var before = await File.ReadAllBytesAsync(destination);
-            var wasPreview = chatVideoOpen.Value;
+            var wasPreview = chats.Viewer.Open.Value;
             await Show();
             status.Value = "Save fixture cancelled";
             RouteWaveformClick(Row("Сохранить как").Bounds.Center);
             await WaitForLikedLayoutAsync(() => requests == 2 && !menu.IsVisible);
-            if (status.Value != "Save fixture cancelled" || chatVideoOpen.Value != wasPreview ||
+            if (status.Value != "Save fixture cancelled" || chats.Viewer.Open.Value != wasPreview ||
                 !(await File.ReadAllBytesAsync(destination)).SequenceEqual(before) || Directory.GetFiles(directory).Length != 1)
                 throw new InvalidOperationException("Cancelling Save as modified a file or dismissed the preview.");
         }

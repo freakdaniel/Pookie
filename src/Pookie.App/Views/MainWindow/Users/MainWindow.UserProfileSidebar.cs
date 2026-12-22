@@ -85,7 +85,7 @@ internal sealed partial class MainWindow
         }
         foreach (var row in oldPlaylists.Where(row => !rows.Contains(row.Root)))
         {
-            row.Overlay.Reset(); ClearCardArtwork(row.Cover); userSidebarPlaylists.Remove(row); userSidebarLikes.Remove(row.Root);
+            row.Overlay.Reset(); covers.ClearCardArtwork(row.Cover); userSidebarPlaylists.Remove(row); userSidebarLikes.Remove(row.Root);
         }
         for (var i = 0; i < rows.Count; i++)
         {
@@ -116,7 +116,7 @@ internal sealed partial class MainWindow
         var generation = navigationGeneration;
         Run(async () =>
         {
-            var source = await FetchImageAsync(user.AvatarUrl, lifetime.Token);
+            var source = await artworkLoader.FetchImageAsync(user.AvatarUrl, lifetime.Token);
             if (IsUserProfileCurrent(profileId, generation) && source != null) image.Source = source;
         });
         return new Border().Width(size).Height(size).CornerRadius(size / 2d).ClipToBounds().Child(image);

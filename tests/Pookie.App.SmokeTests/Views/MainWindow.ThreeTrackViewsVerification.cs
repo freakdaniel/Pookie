@@ -7,18 +7,18 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyThreeLikedViewsAsync()
     {
-        var original = likesMode.Value; var cursor = nextHref; var version = playbackQueue.SourceVersion;
+        var original = libraryState.LikesMode.Value; var cursor = nextHref; var version = playbackQueue.SourceVersion;
         var controls = new[] { likedGrid, likedList, likedCompactList };
         foreach (var mode in Enum.GetValues<TrackViewMode>())
         {
-            likesMode.Value = mode;
+            libraryState.LikesMode.Value = mode;
             await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && LikedTrackView.ActualHeight > 100 && !LikedTrackView.IsArrangeDirty);
             if (controls.Count(control => control.IsVisible) != 1 || pageItems[LikedTrackView].DataCount != tracks.Count ||
                 !ReferenceEquals(PageContentScroll(), LikedTrackView.FindVisualChild<ScrollViewer>()) || nextHref != cursor || playbackQueue.SourceVersion != version)
                 throw new InvalidOperationException("Library view switching lost its source, viewport, pagination cursor or queue.");
             CaptureUiPreview("likes-view-" + mode.ToString().ToLowerInvariant());
         }
-        likesMode.Value = original;
+        libraryState.LikesMode.Value = original;
         Console.WriteLine("THREE_LIKES_VIEWS_OK: square cards, waveform cards and compact list share loaded likes, pagination, active scroll routing and queue");
     }
 
@@ -43,11 +43,11 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("Refreshing a trends track lost its play button or keyboard focus.");
         var cover = (ImageSource)row.Cover.Source!;
         var refreshedCover = ImageSource.FromBgraPixels(1, 1, [48, 60, 180, 255]);
-        SetCardArtwork(row.Cover, refreshedCover, refreshed[0].ArtworkUrl, finished: true);
+        covers.SetCardArtwork(row.Cover, refreshedCover, refreshed[0].ArtworkUrl, finished: true);
         await WaitForLoginFrameAsync();
         if (row.Overlay.Opacity < .99 || !row.PlaybackButton.IsFocused)
             throw new InvalidOperationException("Replacing the trends cover hid the focused play button.");
-        SetCardArtwork(row.Cover, cover, refreshed[0].ArtworkUrl, finished: true);
+        covers.SetCardArtwork(row.Cover, cover, refreshed[0].ArtworkUrl, finished: true);
         VerifyCompactCoverDimming(row);
         if (OperatingSystem.IsWindows()) await VerifyTrendingActionPixelsAsync(row);
         CaptureUiPreview("home-trending-actions");

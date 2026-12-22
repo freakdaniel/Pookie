@@ -48,13 +48,13 @@ internal sealed partial class MainWindow
                 };
             }
             var trackArt = TrackArtFixture();
-            trackArtRequests[fixtures[0].TrackArtUrl!] = Task.FromResult<ImageSource?>(trackArt);
+            artworkLoader.TrackArtRequests[fixtures[0].TrackArtUrl!] = Task.FromResult<ImageSource?>(trackArt);
             await imageDiskCache.WriteAsync(fixtures[0].ArtworkUrl!, ArtworkFixtureBitmap(500), lifetime.Token);
             waveformRequests[fixtures[0].WaveformUrl!] = Task.FromResult<float[]?>(Enumerable.Range(0, 300)
                 .Select(i => (float)(.22 + .55 * Math.Abs(Math.Sin(i * .41)) * (.45 + .55 * Math.Abs(Math.Sin(i * .037))))).ToArray());
             var browser = new TrackPageFixtureBrowser(fixtures);
             api.Session = new("fixture", "fixture-token", "Test"); api.BrowserTransport = browser;
-            libraryLikes = new(fixtures, null); ShowLibraryTracks(); likesMode.Value = TrackViewMode.Waveform;
+            libraryState.Likes = new(fixtures, null); ShowLibraryTracks(); libraryState.LikesMode.Value = TrackViewMode.Waveform;
             await WaitForLikedLayoutAsync(() => likedRows.Values.Any(row => row.Track?.Id == fixtures[0].Id && row.Title.ActualWidth > 100));
             await VerifyTrackArtRowAsync(likedRows.Values.First(row => row.Track?.Id == fixtures[0].Id), fixtures[0], trackArt);
             var originalPlayback = current?.Id; var originalGeneration = playGeneration;
@@ -64,11 +64,11 @@ internal sealed partial class MainWindow
                 var point = new Point(row.Title.Bounds.X + 12, row.Title.Bounds.Y + row.Title.Bounds.Height / 2);
                 SendLikedActionMouse(0x200, 0, point); SendLikedActionMouse(0x201, 1, point); SendLikedActionMouse(0x202, 0, point);
             }
-            else await OpenTrackPageAsync(fixtures[0]);
-            await WaitForLikedLayoutAsync(() => page.Value == Page.Track && trackDetailState is { CommentsLoading: false, RelatedLoading: false, SidebarLoading: false } &&
-                !navigationHistory[navigationIndex].Pending && trackDetailWaveform.HasSamples && trackDetailCover.Source is ImageSource &&
-                trackDetailWaveform.ActualWidth > 100 && trackDetailMarkerLayer.ActualHeight > 0 && !trackDetailScroll.IsArrangeDirty);
-            VerifyDetailHeadingCentered(trackDetailPlay, trackDetailTitle, trackDetailMetadataLine);
+            else await trackDetails.OpenAsync(fixtures[0]);
+            await WaitForLikedLayoutAsync(() => page.Value == Page.Track && trackDetails.State is { CommentsLoading: false, RelatedLoading: false, SidebarLoading: false } &&
+                !navigationHistory[navigationIndex].Pending && trackDetails.Waveform.HasSamples && trackDetails.Cover.Source is ImageSource &&
+                trackDetails.Waveform.ActualWidth > 100 && trackDetails.Comments.MarkerLayer.ActualHeight > 0 && !trackDetails.Scroll.IsArrangeDirty);
+            VerifyDetailHeadingCentered(trackDetails.PlayButton, trackDetails.TitleLabel, trackDetails.MetadataLine);
             if (canvasProbe is "fixture" or "network-dynasty")
             { await VerifyTrackCanvasAsync(fixtures, trackArt, canvasProbe == "network-dynasty"); return; }
             if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_PROBE") == "1")
@@ -81,13 +81,13 @@ internal sealed partial class MainWindow
             { await VerifyDescriptionFocusScrollAsync(); return; }
             if (HasTrackCoverImage)
             {
-                var actualCover = trackDetailCover.Source;
-                trackDetailCover.Source = Icons.Source(Icons.MissingTrackArtwork);
-                RouteContextRightClick(SettingsCenter(trackDetailCover));
+                var actualCover = trackDetails.Cover.Source;
+                trackDetails.Cover.Source = Icons.Source(Icons.MissingTrackArtwork);
+                RouteContextRightClick(SettingsCenter(trackDetails.Cover));
                 await WaitForLoginFrameAsync();
                 if (trackCoverMenu.IsOpen) throw new InvalidOperationException("Placeholder artwork opened an image context menu.");
-                trackDetailCover.Source = actualCover;
-                RouteContextRightClick(SettingsCenter(trackDetailCover));
+                trackDetails.Cover.Source = actualCover;
+                RouteContextRightClick(SettingsCenter(trackDetails.Cover));
                 await WaitForLikedLayoutAsync(() => trackCoverMenu.Reveal > .999);
                 if (trackCoverMenu.Model.Items.OfType<MenuItem>().Count() != 4)
                     throw new InvalidOperationException("Artwork menu must expose viewing, copying, image-link copying and saving.");
@@ -101,15 +101,15 @@ internal sealed partial class MainWindow
                 {
                     timer.Stop();
                     var fixture = new BufferFixturePlayer(); player = fixture;
-                    await VerifyTrackPreviewDurationAsync(trackDetailState!.Track, fixture);
+                    await VerifyTrackPreviewDurationAsync(trackDetails.State!.Track, fixture);
                     return;
                 }
                 VerifyCommentTextPixels(); await VerifyTrackPlaybackVisibilityAsync(); return;
             }
             if (waveformUiSmoke)
             {
-                await VerifyWaveformRevealAsync(trackDetailWaveform, "track");
-                await MoveNavigationAsync(-1);
+                await VerifyWaveformRevealAsync(trackDetails.Waveform, "track");
+                await pageCoordinator.MoveAsync(-1);
                 await WaitForLoginFrameAsync();
                 await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && likedRows.Values.Any(row => row.Track?.Id == fixtures[1].Id &&
                     likedList.IsAncestorOf(row.Root) && row.Waveform.ActualWidth > 100 && row.Waveform.Bounds.IntersectsWith(shellScroll.Bounds)));
@@ -148,89 +148,89 @@ internal sealed partial class MainWindow
                 await WaitForLikedLayoutAsync(() => Window.ClientSize.Height <= Math.Max(680, viewport.Height) + 1);
             }
             await VerifyPlayerLinksAndWaveCommentsAsync(fixtures[0]);
-            var seekPoint = new Point(trackDetailWaveform.Bounds.X + 30, trackDetailWaveform.Bounds.Y + 30);
+            var seekPoint = new Point(trackDetails.Waveform.Bounds.X + 30, trackDetails.Waveform.Bounds.Y + 30);
             var seekHit = ((UIElement)Window.Content!).HitTest(seekPoint);
-            if (seekHit != trackDetailWaveform)
-                throw new InvalidOperationException($"Comment avatars intercepted the waveform outside their buttons: hit={seekHit?.GetType().Name}, point={seekPoint}, waveform={trackDetailWaveform.Bounds}, markers={trackDetailMarkerLayer.Bounds}.");
-            if (trackCommentMarkers.FirstOrDefault()?.Button is { } marker)
+            if (seekHit != trackDetails.Waveform)
+                throw new InvalidOperationException($"Comment avatars intercepted the waveform outside their buttons: hit={seekHit?.GetType().Name}, point={seekPoint}, waveform={trackDetails.Waveform.Bounds}, markers={trackDetails.Comments.MarkerLayer.Bounds}.");
+            if (trackDetails.Comments.Markers.FirstOrDefault()?.Button is { } marker)
             {
                 var hit = ((UIElement)Window.Content!).HitTest(new Point(marker.Bounds.X + 12, marker.Bounds.Y + 12));
                 var belongs = false;
                 VisualTree.Visit(marker, element => { if (ReferenceEquals(element, hit)) belongs = true; });
                 if (!belongs) throw new InvalidOperationException("Cached comment avatars lost their input targets.");
             }
-            if (trackDetailState!.Comments.Comments.Length != 1 || trackDetailRelatedRows.Count(row => row.Root.IsVisible) != 1 ||
-                !trackDetailTitle.Text.Contains("Этажи") || !trackDetailDescription.Text.Contains("релиза"))
+            if (trackDetails.State!.Comments.Comments.Length != 1 || trackDetails.RelatedRows.Count(row => row.Root.IsVisible) != 1 ||
+                !trackDetails.TitleLabel.Text.Contains("Этажи") || !trackDetails.DescriptionText.Text.Contains("релиза"))
                 throw new InvalidOperationException("Track metadata, comments or related tracks were not displayed.");
-            if (trackDetailState.Comments.Comments[0].Replies.Length != 1 || trackDetailState.Sidebar?.Fans.Length != 1 ||
-                trackDetailPlaylists.Children.Count != 4 || trackDetailAlbums.Children.Count != 1 || trackDetailSidebarReposts.Text != "28" || trackDetailRepostCount.Text != "28")
+            if (trackDetails.State.Comments.Comments[0].Replies.Length != 1 || trackDetails.State.Sidebar?.Fans.Length != 1 ||
+                trackDetails.Playlists.Children.Count != 4 || trackDetails.Albums.Children.Count != 1 || trackDetails.SidebarReposts.Text != "28" || trackDetails.RepostCount.Text != "28")
                 throw new InvalidOperationException("Threaded replies or track sidebar information were not displayed.");
-            var countedState = trackDetailState;
-            trackDetailState = countedState with { Track = countedState.Track with { RepostsCount = 0 } };
+            var countedState = trackDetails.State;
+            trackDetails.State = countedState with { Track = countedState.Track with { RepostsCount = 0 } };
             RefreshRepostState();
-            await WaitForLikedLayoutAsync(() => !trackDetailRepostCount.IsVisible && Math.Abs(trackDetailRepost.ActualWidth - 44) < 1 / Window.DpiScale);
-            trackDetailState = countedState; RefreshRepostState();
-            await WaitForLikedLayoutAsync(() => trackDetailRepostCount.IsVisible && trackDetailRepostCount.Text == "28" && trackDetailRepost.ActualWidth > 44);
-            await WaitForLikedLayoutAsync(() => trackDetailDescription.Bounds.Y > 350 && trackDetailDescription.Bounds.Y < 650 &&
-                trackDetailCommentsTitle.ActualHeight > 0);
+            await WaitForLikedLayoutAsync(() => !trackDetails.RepostCount.IsVisible && Math.Abs(trackDetails.RepostButton.ActualWidth - 44) < 1 / Window.DpiScale);
+            trackDetails.State = countedState; RefreshRepostState();
+            await WaitForLikedLayoutAsync(() => trackDetails.RepostCount.IsVisible && trackDetails.RepostCount.Text == "28" && trackDetails.RepostButton.ActualWidth > 44);
+            await WaitForLikedLayoutAsync(() => trackDetails.DescriptionText.Bounds.Y > 350 && trackDetails.DescriptionText.Bounds.Y < 650 &&
+                trackDetails.Comments.Title.ActualHeight > 0);
             await VerifyLongTrackHeroResizeAsync();
             await VerifyTrackPlayGlassEntranceAsync();
-            await VerifyCardGlassSourceAsync(trackDetailGlass!, trackDetailCover, trackDetailBackdrop, trackDetailPlay);
+            await VerifyCardGlassSourceAsync(trackDetails.Glass!, trackDetails.Cover, trackDetails.Backdrop, trackDetails.PlayButton);
             await VerifyTrackArtHeroAsync(trackArt);
             await WaitForLoginFrameAsync(); CaptureUiPreview("track-page");
-            if (trackDetailTitle.Bounds.Y >= trackDetailAuthor.Bounds.Y || trackDetailPlay.Bounds.X >= trackDetailTitle.Bounds.X ||
-                trackDetailLike.Bounds.Bottom > trackDetailCover.Bounds.Bottom + 1 || trackDetailLike.Bounds.Y <= trackDetailWaveform.Bounds.Y)
+            if (trackDetails.TitleLabel.Bounds.Y >= trackDetails.Author.Bounds.Y || trackDetails.PlayButton.Bounds.X >= trackDetails.TitleLabel.Bounds.X ||
+                trackDetails.LikeButton.Bounds.Bottom > trackDetails.Cover.Bounds.Bottom + 1 || trackDetails.LikeButton.Bounds.Y <= trackDetails.Waveform.Bounds.Y)
                 throw new InvalidOperationException("Hero title, author, playback, waveform and actions do not follow the reference layout.");
             await VerifyTrackDescriptionAsync();
             Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
             await VerifyCommentUserLinksAsync();
-            await MoreTrackRepliesAsync(fixtures[0], trackDetailState.Comments.Comments[0]);
-            if (trackDetailState.Comments.Comments[0].Replies.Length != 2 || trackDetailState.Comments.Comments[0].RepliesCursor != null)
+            await trackDetails.Comments.MoreRepliesAsync(fixtures[0], trackDetails.State.Comments.Comments[0]);
+            if (trackDetails.State.Comments.Comments[0].Replies.Length != 2 || trackDetails.State.Comments.Comments[0].RepliesCursor != null)
                 throw new InvalidOperationException("Replies did not append or deduplicate correctly.");
             Window.WindowSize = WindowSize.Resizable(1000, 900, minWidth: 1000, minHeight: 680);
-            await WaitForLikedLayoutAsync(() => trackDetailCover.ActualWidth is >= 270 and <= 282 && trackDetailLike.Bounds.Right <= trackDetailCover.Bounds.X);
+            await WaitForLikedLayoutAsync(() => trackDetails.Cover.ActualWidth is >= 270 and <= 282 && trackDetails.LikeButton.Bounds.Right <= trackDetails.Cover.Bounds.X);
             await WaitForLoginFrameAsync(); CaptureUiPreview("track-page-narrow");
             browser.DelayComments = true;
-            var cancelledComments = MoreTrackCommentsAsync();
-            await MoveNavigationAsync(-1); await MoveNavigationAsync(1);
+            var cancelledComments = trackDetails.Comments.MoreAsync();
+            await pageCoordinator.MoveAsync(-1); await pageCoordinator.MoveAsync(1);
             browser.DelayedComments.SetResult(); await cancelledComments;
-            if (trackDetailState is not { CommentsLoading: false, Comments.NextHref: not null })
+            if (trackDetails.State is not { CommentsLoading: false, Comments.NextHref: not null })
                 throw new InvalidOperationException("Returning to a page kept a cancelled comments request in its loading state.");
             browser.DelayComments = false;
-            await MoreTrackCommentsAsync();
-            if (trackDetailState.Comments.Comments.Length != 2 || trackDetailMoreComments.IsVisible)
+            await trackDetails.Comments.MoreAsync();
+            if (trackDetails.State.Comments.Comments.Length != 2 || trackDetails.Comments.More.IsVisible)
                 throw new InvalidOperationException("Comments pagination did not deduplicate entries or reach its end.");
-            await MoveNavigationAsync(-1);
-            if (page.Value != Page.LibraryTracks || likesMode.Value != TrackViewMode.Waveform || tracks.Count != 2)
+            await pageCoordinator.MoveAsync(-1);
+            if (page.Value != Page.LibraryTracks || libraryState.LikesMode.Value != TrackViewMode.Waveform || tracks.Count != 2)
                 throw new InvalidOperationException("Back lost the likes view.");
-            await MoveNavigationAsync(1);
-            if (page.Value != Page.Track || trackDetailState?.Comments.Comments.Length != 2 || trackDetailState.Sidebar?.Playlists.Length != 4)
+            await pageCoordinator.MoveAsync(1);
+            if (page.Value != Page.Track || trackDetails.State?.Comments.Comments.Length != 2 || trackDetails.State.Sidebar?.Playlists.Length != 4)
                 throw new InvalidOperationException("Forward lost loaded track comments.");
-            await OpenTrackPageAsync(fixtures[1]);
+            await trackDetails.OpenAsync(fixtures[1]);
             browser.DelayTrack = fixtures[0].Id;
-            var late = OpenTrackPageAsync(fixtures[0]);
-            await OpenTrackPageAsync(fixtures[1]);
+            var late = trackDetails.OpenAsync(fixtures[0]);
+            await trackDetails.OpenAsync(fixtures[1]);
             browser.Delayed.SetResult(fixtures[0] with { Title = "Stale response" });
             await late;
-            if (trackDetailState?.Track.Id != fixtures[1].Id || trackDetailTitle.Text != fixtures[1].Title)
+            if (trackDetails.State?.Track.Id != fixtures[1].Id || trackDetails.TitleLabel.Text != fixtures[1].Title)
                 throw new InvalidOperationException("A late metadata response replaced the new track page.");
-            await WaitForLikedLayoutAsync(() => !trackDetailScroll.IsArrangeDirty && TrackTimelineInViewport());
+            await WaitForLikedLayoutAsync(() => !trackDetails.Scroll.IsArrangeDirty && trackDetails.TrackTimelineInViewport());
             SetQueue(fixtures[1]);
             if (playbackQueue.Current?.Track.Id != fixtures[1].Id || playbackQueue.Context?.Kind != Pookie.App.Playback.PlaybackContextKind.Track)
                 throw new InvalidOperationException("Track page playback copied the likes queue.");
             await PlayAsync(fixtures[1]);
             await SeekLikedTrackAsync(fixtures[1], .25);
-            if (Math.Abs(progress.Value - progress.Maximum * .25) > .1 || trackDetailPosition.Text != FormatTime(progress.Value))
+            if (Math.Abs(progress.Value - progress.Maximum * .25) > .1 || trackDetails.PositionLabel.Text != TrackText.FormatTime(progress.Value))
                 throw new InvalidOperationException("Track page seek is not connected to the shared player.");
-            await VerifyTrackPlaylistButtonAsync(FindTrackAction(trackDetailScroll, "Добавить в плейлист"), trackDetailState!.Track);
-            await VerifyTrackClipboardAsync(FindTrackAction(trackDetailScroll, "Поделиться"), trackDetailState!.Track);
+            await VerifyTrackPlaylistButtonAsync(FindTrackAction(trackDetails.Scroll, "Добавить в плейлист"), trackDetails.State!.Track);
+            await VerifyTrackClipboardAsync(FindTrackAction(trackDetails.Scroll, "Поделиться"), trackDetails.State!.Track);
             repostedIds.Add(fixtures[1].Id); RefreshRepostState();
-            if (trackDetailRepost.StyleName != TrackButtons.Reposted)
+            if (trackDetails.RepostButton.StyleName != TrackButtons.Reposted)
                 throw new InvalidOperationException("Hero repost state was not selected.");
             repostedIds.Remove(fixtures[1].Id); RefreshRepostState();
             await VerifyActionColorTransitionsAsync();
             await VerifyTrackSectionsUiAsync();
-            ShowLibraryTracks(); likesMode.Value = TrackViewMode.Waveform;
+            ShowLibraryTracks(); libraryState.LikesMode.Value = TrackViewMode.Waveform;
             await WaitForLikedLayoutAsync(() => likedRows.Values.Any(row => row.Track?.Id == fixtures[0].Id && row.Root.ActualHeight > 100));
             var copyRow = likedRows.Values.First(row => row.Track?.Id == fixtures[0].Id);
             var connectedActions = new List<MaterialTrackButton>();
@@ -262,7 +262,7 @@ internal sealed partial class MainWindow
 
     private async Task VerifyLongTrackHeroResizeAsync()
     {
-        var title = trackDetailTitle.Text; var author = trackDetailAuthor.Text; var meta = trackDetailMeta.Text;
+        var title = trackDetails.TitleLabel.Text; var author = trackDetails.Author.Text; var meta = trackDetails.Meta.Text;
         var longTitle = "wtwice, plusix, lusgardd — Бай бай " + string.Concat(Enumerable.Repeat("очень длинное название трека ", 8));
         var longAuthor = string.Concat(Enumerable.Repeat("Исполнитель с длинным именем, ", 8));
         try
@@ -270,32 +270,32 @@ internal sealed partial class MainWindow
             foreach (var width in new[] { 1600, 1320, 1160, 1000, 1120, 1400, 1000, 1160 }.Select(VerificationWindowWidth))
             {
                 Window.WindowSize = WindowSize.Resizable(width, 900, minWidth: 1000, minHeight: 680);
-                trackDetailTitle.Text = title; trackDetailAuthor.Text = author; trackDetailMeta.Text = meta;
+                trackDetails.TitleLabel.Text = title; trackDetails.Author.Text = author; trackDetails.Meta.Text = meta;
                 await WaitForLikedLayoutAsync(() => Math.Abs(Window.ClientSize.Width - width) < 1 &&
                     Window.Content is Aprillz.MewUI.Controls.FrameworkElement root && Math.Abs(root.ActualWidth - width) < 1 &&
                     Math.Abs(contentFrame.ActualWidth - Math.Min(1440, width)) < 1 && shellPageScroll.IsReady &&
-                    !trackDetailScroll.IsMeasureDirty && !trackDetailScroll.IsArrangeDirty);
+                    !trackDetails.Scroll.IsMeasureDirty && !trackDetails.Scroll.IsArrangeDirty);
                 await WaitForLoginFrameAsync();
-                if (Math.Abs(trackDetailBackdrop.Bounds.X - contentFrame.Bounds.X - contentFrame.Padding.Left) > 1 ||
-                    Math.Abs(trackDetailBackdrop.Bounds.Right - (contentFrame.Bounds.Right - contentFrame.Padding.Right)) > 1)
-                    throw new InvalidOperationException($"The track page retained a scrollbar gutter at width {width}: card={trackDetailBackdrop.Bounds}, frame={contentFrame.Bounds}.");
-                var titleY = trackDetailTitle.Bounds.Y; var authorY = trackDetailAuthor.Bounds.Y;
-                var waveY = trackDetailWaveform.Bounds.Y; var waveHeight = trackDetailWaveform.ActualHeight;
-                var actionsY = trackCommentActions.Bounds.Y;
+                if (Math.Abs(trackDetails.Backdrop.Bounds.X - contentFrame.Bounds.X - contentFrame.Padding.Left) > 1 ||
+                    Math.Abs(trackDetails.Backdrop.Bounds.Right - (contentFrame.Bounds.Right - contentFrame.Padding.Right)) > 1)
+                    throw new InvalidOperationException($"The track page retained a scrollbar gutter at width {width}: card={trackDetails.Backdrop.Bounds}, frame={contentFrame.Bounds}.");
+                var titleY = trackDetails.TitleLabel.Bounds.Y; var authorY = trackDetails.Author.Bounds.Y;
+                var waveY = trackDetails.Waveform.Bounds.Y; var waveHeight = trackDetails.Waveform.ActualHeight;
+                var actionsY = trackDetails.Comments.Actions.Bounds.Y;
                 foreach (var names in new[] { (longTitle, author, meta), (title, longAuthor, meta),
                     (longTitle, longAuthor, "· " + string.Concat(Enumerable.Repeat("Длинный жанр · ", 8)) + "3 месяца назад") })
                 {
-                    trackDetailTitle.Text = names.Item1; trackDetailAuthor.Text = names.Item2; trackDetailMeta.Text = names.Item3;
-                    await WaitForLikedLayoutAsync(() => !trackDetailScroll.IsMeasureDirty && !trackDetailScroll.IsArrangeDirty);
+                    trackDetails.TitleLabel.Text = names.Item1; trackDetails.Author.Text = names.Item2; trackDetails.Meta.Text = names.Item3;
+                    await WaitForLikedLayoutAsync(() => !trackDetails.Scroll.IsMeasureDirty && !trackDetails.Scroll.IsArrangeDirty);
                     await WaitForLoginFrameAsync();
-                    var right = trackDetailCover.Bounds.X - 32;
-                    if (Math.Abs(trackDetailTitle.Bounds.Y - titleY) > 1 || Math.Abs(trackDetailAuthor.Bounds.Y - authorY) > 1 ||
-                        Math.Abs(trackDetailWaveform.Bounds.Y - waveY) > 1 || Math.Abs(trackDetailWaveform.ActualHeight - waveHeight) > 1 ||
-                        Math.Abs(trackCommentActions.Bounds.Y - actionsY) > 1 || trackDetailAuthor.Bounds.Bottom > trackDetailWaveform.Bounds.Y ||
-                        trackDetailTitle.Bounds.Right > right + 1 || trackDetailAuthor.Bounds.Right > right + 1 || trackDetailMeta.Bounds.Right > right + 1)
+                    var right = trackDetails.Cover.Bounds.X - 32;
+                    if (Math.Abs(trackDetails.TitleLabel.Bounds.Y - titleY) > 1 || Math.Abs(trackDetails.Author.Bounds.Y - authorY) > 1 ||
+                        Math.Abs(trackDetails.Waveform.Bounds.Y - waveY) > 1 || Math.Abs(trackDetails.Waveform.ActualHeight - waveHeight) > 1 ||
+                        Math.Abs(trackDetails.Comments.Actions.Bounds.Y - actionsY) > 1 || trackDetails.Author.Bounds.Bottom > trackDetails.Waveform.Bounds.Y ||
+                        trackDetails.TitleLabel.Bounds.Right > right + 1 || trackDetails.Author.Bounds.Right > right + 1 || trackDetails.Meta.Bounds.Right > right + 1)
                     {
                         CaptureUiPreview("track-page-long-title-failed");
-                        throw new InvalidOperationException($"Long track names changed hero geometry at width {width}: title={trackDetailTitle.Bounds.Y - titleY:F1}, author={trackDetailAuthor.Bounds.Y - authorY:F1}, wave={trackDetailWaveform.Bounds.Y - waveY:F1}, titleBounds={trackDetailTitle.Bounds}, titleDesired={trackDetailTitle.DesiredSize}, heading={trackDetailTitle.Parent!.Bounds}, headingDesired={trackDetailTitle.Parent!.DesiredSize}, waveBounds={trackDetailWaveform.Bounds}, cover={trackDetailCover.Bounds}, actions={trackCommentActions.Bounds}.");
+                        throw new InvalidOperationException($"Long track names changed hero geometry at width {width}: title={trackDetails.TitleLabel.Bounds.Y - titleY:F1}, author={trackDetails.Author.Bounds.Y - authorY:F1}, wave={trackDetails.Waveform.Bounds.Y - waveY:F1}, titleBounds={trackDetails.TitleLabel.Bounds}, titleDesired={trackDetails.TitleLabel.DesiredSize}, heading={trackDetails.TitleLabel.Parent!.Bounds}, headingDesired={trackDetails.TitleLabel.Parent!.DesiredSize}, waveBounds={trackDetails.Waveform.Bounds}, cover={trackDetails.Cover.Bounds}, actions={trackDetails.Comments.Actions.Bounds}.");
                     }
                 }
                 if (width == 1000) CaptureUiPreview("track-page-long-title-narrow");
@@ -304,9 +304,9 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            trackDetailTitle.Text = title; trackDetailAuthor.Text = author; trackDetailMeta.Text = meta;
+            trackDetails.TitleLabel.Text = title; trackDetails.Author.Text = author; trackDetails.Meta.Text = meta;
             Window.WindowSize = WindowSize.Resizable(1160, 900, minWidth: 1000, minHeight: 680);
-            await WaitForLikedLayoutAsync(() => !trackDetailScroll.IsMeasureDirty && !trackDetailScroll.IsArrangeDirty);
+            await WaitForLikedLayoutAsync(() => !trackDetails.Scroll.IsMeasureDirty && !trackDetails.Scroll.IsArrangeDirty);
         }
     }
 

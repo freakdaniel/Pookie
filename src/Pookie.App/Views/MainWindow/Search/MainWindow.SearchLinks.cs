@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
     private async Task OpenSearchLinkAsync(string url)
     {
         var generation = navigationGeneration; var session = api.Session;
-        var token = loading?.Token ?? lifetime.Token;
+        var token = navigation.Token;
         LibraryItem item;
         try { item = await GetSearchLinkAsync(url).WaitAsync(token); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }

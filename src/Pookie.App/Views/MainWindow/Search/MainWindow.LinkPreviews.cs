@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
         if (!linkPreviewLoads.TryGetValue(url, out var task))
         {
             while (linkPreviewLoads.Count >= 128) linkPreviewLoads.Remove(linkPreviewLoads.First().Key);
-            task = chatMusicCache.TryGetValue(url, out var cached) ? Task.FromResult(cached) : api.ResolveLinkAsync(url, linkPreviewLifetime.Token);
+            task = chats.Music.Cache.TryGetValue(url, out var cached) ? Task.FromResult(cached) : api.ResolveLinkAsync(url, linkPreviewLifetime.Token);
             linkPreviewLoads[url] = task;
         }
         try { return await task.WaitAsync(token); }
@@ -40,7 +40,7 @@ internal sealed partial class MainWindow
     private async Task<(LibraryItem Item, ImageSource? Cover)> LoadLinkPreviewAsync(string url, CancellationToken token)
     {
         var item = await ResolveLinkPreviewItemAsync(url, token);
-        var cover = await GetCollectionArtworkAsync(item).WaitAsync(token);
+        var cover = await artworkLoader.GetCollectionArtworkAsync(item).WaitAsync(token);
         return (item, cover);
     }
 }

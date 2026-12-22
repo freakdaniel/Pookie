@@ -89,7 +89,7 @@ internal sealed partial class MainWindow
         var heading = new Grid().Columns("36,*").Rows("36").Spacing(10).Children(play.Column(0),
             new StackPanel().Vertical().Spacing(3).CenterVertical().Column(1).Children(view.PlaylistByline, view.Title));
         var artwork = new Button().Background(Color.Transparent).BorderThickness(0).Padding(0)
-            .Content(new Border().CornerRadius(TrackRowLayout.CornerRadius).ClipToBounds().Child(ArtworkLayer(view.Cover))).OnClick(Open);
+            .Content(new Border().CornerRadius(TrackRowLayout.CornerRadius).ClipToBounds().Child(covers.ArtworkLayer(view.Cover))).OnClick(Open);
         var preview = new StackPanel().Vertical().Spacing(2);
         for (var i = 0; i < 3; i++)
         {
@@ -122,7 +122,7 @@ internal sealed partial class MainWindow
         view.Play.Source = Icons.Source(playbackQueue.Context?.Key == item.Key && isPlaying.Value ? "pause-solid" : "play-solid", TrackButtons.OnSurface);
         userPlaylistPlayIcons.Add((item, view.Play)); userPublicationCovers.Add(view.Cover);
         foreach (var actions in view.Actions) { actions.Item = item; userPlaylistActionViews.Add(actions); }
-        RefreshUserPlaylistActions(); SetCollectionArtwork(view.Cover, item);
+        RefreshUserPlaylistActions(); covers.SetCollectionArtwork(view.Cover, item);
         var count = UserPlaylistTrackCount(playlist);
         view.Count.Text = UiText.Compose($"{(count == 1 ? UiText.Get("common.total") : UiText.Get("common.all"))} {count:N0} {UiText.Plural(count, "collection.track")}");
         void Preview(SoundCloudTrack[] tracks)
@@ -135,18 +135,18 @@ internal sealed partial class MainWindow
                 if (row.Track != null && !userPreviewRows.Contains(row)) userPreviewRows.Add(row);
             }
         }
-        Preview(collectionDetails.GetValueOrDefault(item.Key)?.Tracks.Tracks ?? playlist.Tracks ?? []);
+        Preview(libraryState.Details.GetValueOrDefault(item.Key)?.Tracks.Tracks ?? playlist.Tracks ?? []);
         Run(async () =>
         {
             try
             {
-                var source = await GetCollectionArtworkAsync(item);
+                var source = await artworkLoader.GetCollectionArtworkAsync(item);
                 if (!current()) return;
-                SetCollectionArtwork(view.Cover, item, source, finished: true);
+                covers.SetCollectionArtwork(view.Cover, item, source, finished: true);
                 if (view.Preview.Any(row => row.Track != null) || playlist.TrackCount == 0) return;
-                var detail = collectionDetails.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
+                var detail = libraryState.Details.GetValueOrDefault(item.Key) ?? await api.GetCollectionDetailAsync(item, lifetime.Token);
                 if (!current()) return;
-                collectionDetails[item.Key] = detail; Preview(detail.Tracks.Tracks);
+                libraryState.Details[item.Key] = detail; Preview(detail.Tracks.Tracks);
             }
             catch (OperationCanceledException) { }
             catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException) { }
@@ -163,7 +163,7 @@ internal sealed partial class MainWindow
         foreach (var row in view.Preview) { BindCompactTrackRow(row, null); userPreviewRows.Remove(row); }
         if (view.Playlist != null)
         {
-            ClearCardArtwork(view.Cover); userPublicationCovers.Remove(view.Cover);
+            covers.ClearCardArtwork(view.Cover); userPublicationCovers.Remove(view.Cover);
             userPlaylistPlayIcons.RemoveAll(entry => ReferenceEquals(entry.Icon, view.Play));
         }
         foreach (var actions in view.Actions) userPlaylistActionViews.Remove(actions);

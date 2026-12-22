@@ -25,22 +25,22 @@ internal sealed partial class MainWindow
             Sharing = "public", Title = "Kill Bill", Duration = 153946,
             PublisherMetadata = new() { Artist = "SZA", Isrc = "USRC12204584" }
         };
-        var canvas = expandedBackdrop.Canvas;
-        SetExpandedPlayer(true);
-        await WaitForLikedLayoutAsync(() => !expandedAnimation.IsRunning && !playerBackdrop.Running);
+        var canvas = fullPlayer.Backdrop.Canvas;
+        fullPlayer.SetOpen(true);
+        await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning && !playerBackdrop.Running);
         Console.WriteLine($"CANVAS_SETUP {Display} playing={isPlaying.Value}");
-        var coverSource = expandedArtwork.Source;
-        var coverBounds = expandedArtwork.Bounds;
+        var coverSource = fullPlayer.Artwork.Source;
+        var coverBounds = fullPlayer.Artwork.Bounds;
         void CheckCover()
         {
-            if (expandedArtwork.Source != coverSource || expandedArtwork.Bounds != coverBounds ||
-                expandedArtwork.Opacity != 1 || !expandedCover.ClipToBounds || !expandedArtwork.IsVisible)
+            if (fullPlayer.Artwork.Source != coverSource || fullPlayer.Artwork.Bounds != coverBounds ||
+                fullPlayer.Artwork.Opacity != 1 || !fullPlayer.Cover.ClipToBounds || !fullPlayer.Artwork.IsVisible)
                 throw new InvalidOperationException("Canvas changed the track cover.");
         }
         await MeasureCanvasAsync("still");
-        await MeasureCanvasAsync("still-queue", () => ToggleExpandedPanel(PlayerPanel.Queue));
-        ToggleExpandedPanel(PlayerPanel.Queue);
-        await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning);
+        await MeasureCanvasAsync("still-queue", () => fullPlayer.TogglePanel(PlayerPanel.Queue));
+        fullPlayer.TogglePanel(PlayerPanel.Queue);
+        await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning);
         using var live = new HttpClient(new ShotRequests(null)) { Timeout = http.Timeout };
         canvasClient = new CanvasClient(network ? live : local);
         current = track with { Sharing = "private" };
@@ -70,7 +70,7 @@ internal sealed partial class MainWindow
         if (!network) CaptureUiPreview("canvas-before");
         handler.Release.TrySetResult();
         await WaitForLikedLayoutAsync(() => canvas.Amount > 0 || canvasDownload == null && canvasPlayback == null, network ? 35000 : 22000);
-        if (canvasFrame == 0 || canvas.Amount <= 0 || !expandedLayout.ReduceMotion && canvas.Amount >= 1)
+        if (canvasFrame == 0 || canvas.Amount <= 0 || !fullPlayer.Layout.ReduceMotion && canvas.Amount >= 1)
             throw new InvalidOperationException($"Missing Canvas reveal, frame={canvasFrame}, amount={canvas.Amount}.");
         CheckCover();
         await MeasureCanvasAsync("first-frame-fade", duration: 460);
@@ -81,10 +81,10 @@ internal sealed partial class MainWindow
         var length = session.Snapshot().Length;
         Console.WriteLine($"CANVAS_STARTED frame={canvasFrame} ms={length} bytes={canvasBytes?.Length}");
         await MeasureCanvasAsync("video");
-        await MeasureCanvasAsync("queue", () => ToggleExpandedPanel(PlayerPanel.Queue));
+        await MeasureCanvasAsync("queue", () => fullPlayer.TogglePanel(PlayerPanel.Queue));
         if (!network) CaptureExpandedPanelPreview("canvas-queue");
-        ToggleExpandedPanel(PlayerPanel.Queue);
-        await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning);
+        fullPlayer.TogglePanel(PlayerPanel.Queue);
+        await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning);
         SetPlaybackPaused(true);
         SetPlaybackPaused(false);
         SetPlaybackPaused(true);
@@ -110,11 +110,11 @@ internal sealed partial class MainWindow
         Console.WriteLine($"CANVAS_LOOP frames={canvasFrame - resumed} max_video_gap_ms={longestGap:F2} state={session.Snapshot()}");
         if (session != canvasSession || canvas.Amount != 1 || canvasFrame < resumed + 15 || !session.Snapshot().Playing)
             throw new InvalidOperationException($"Canvas did not loop. frames={canvasFrame} resumed={resumed} state={session.Snapshot()}");
-        SetExpandedPlayer(false);
-        await WaitForLikedLayoutAsync(() => !expandedHost.IsVisible && canvasCleanup.IsCompleted);
+        fullPlayer.SetOpen(false);
+        await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible && canvasCleanup.IsCompleted);
         if (canvasSession != null || canvas.Amount != 0)
             throw new InvalidOperationException("Closed player retained video.");
-        SetExpandedPlayer(true);
+        fullPlayer.SetOpen(true);
         await WaitForLikedLayoutAsync(() => canvas.Amount == 1);
         if (!network && handler.Downloads != 1) throw new InvalidOperationException("Reopening downloaded the same Canvas twice.");
         Console.WriteLine($"CANVAS_REOPEN frame={canvasFrame}");
@@ -134,8 +134,8 @@ internal sealed partial class MainWindow
         if (canvasSession != null || canvas.Amount != 0 || canvasDownload != null || canvasPlayback != null || canvasCachedTrack == track.Id)
             throw new InvalidOperationException("Superseded Canvas reached the player.");
 
-        SetExpandedPlayer(false);
-        await WaitForLikedLayoutAsync(() => !expandedHost.IsVisible && canvasCleanup.IsCompleted);
+        fullPlayer.SetOpen(false);
+        await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible && canvasCleanup.IsCompleted);
         using var prefetch = new CanvasFixture();
         using var prefetchHttp = new HttpClient(prefetch);
         canvasClient = new CanvasClient(prefetchHttp);
@@ -144,10 +144,10 @@ internal sealed partial class MainWindow
         var pending = canvasDownload;
         if (pending == null || canvasPlayback != null || canvasSession != null)
             throw new InvalidOperationException("Compact player should only download the clip.");
-        SetExpandedPlayer(true);
-        await WaitForLikedLayoutAsync(() => expandedReveal == 1 && !expandedAnimation.IsRunning);
-        SetExpandedPlayer(false);
-        await WaitForLikedLayoutAsync(() => !expandedHost.IsVisible);
+        fullPlayer.SetOpen(true);
+        await WaitForLikedLayoutAsync(() => fullPlayer.Reveal == 1 && !fullPlayer.Animation.IsRunning);
+        fullPlayer.SetOpen(false);
+        await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible);
         if (canvasDownload != pending || prefetch.Cancelled.Task.IsCompleted || prefetch.Downloads != 1)
             throw new InvalidOperationException("Opening or closing interrupted a shared download.");
         prefetch.Release.TrySetResult();
@@ -160,7 +160,7 @@ internal sealed partial class MainWindow
         await Task.Delay(250);
         if (prepared.Snapshot().Playing || canvasFrame != warmFrame || canvas.Amount != 0)
             throw new InvalidOperationException("Hidden player did not stay paused at its first frame.");
-        SetExpandedPlayer(true);
+        fullPlayer.SetOpen(true);
         await WaitForLikedLayoutAsync(() => canvas.Amount == 1);
         if (prefetch.Downloads != 1 || canvasSession != prepared || canvasFrame == 0)
             throw new InvalidOperationException("Opening did not reuse the prefetched video.");
@@ -168,7 +168,7 @@ internal sealed partial class MainWindow
         await WaitForLikedLayoutAsync(() => canvas.Amount == 0 && canvasCleanup.IsCompleted);
         if (canvasSession != null || canvasPlayback != null || canvasBytes != null || canvasDownload != null)
             throw new InvalidOperationException("End of playback retained the video.");
-        if (OperatingSystem.IsLinux() && !expandedLayout.ReduceMotion && Environment.GetEnvironmentVariable("POOKIE_HANDOFF_PROBE") == "1")
+        if (OperatingSystem.IsLinux() && !fullPlayer.Layout.ReduceMotion && Environment.GetEnvironmentVariable("POOKIE_HANDOFF_PROBE") == "1")
             await VerifyPlayerHandoffAsync();
         Console.WriteLine("CANVAS_PREFETCH_OK: compact download, cancellation, close while loading, cache reuse, teardown");
         Console.WriteLine("CANVAS_UI_OK: first frame, loop, pause, reopen, unchanged cover, private, missing and stale video");
@@ -176,30 +176,30 @@ internal sealed partial class MainWindow
 
     private void VerifyCanvasBarTransition()
     {
-        var reduced = expandedLayout.ReduceMotion;
+        var reduced = fullPlayer.Layout.ReduceMotion;
         try
         {
             // Hold the same decoded frame and inspect the expanded layer alone.
             // A transparent strip here would expose the unrelated compact gradient.
-            expandedLayout.ReduceMotion = false;
-            var height = (int)Math.Ceiling(expandedHost.ActualHeight * Window.DpiScale);
-            var bar = (int)Math.Round((expandedBackdrop.CompactTop - expandedHost.Bounds.Y) * Window.DpiScale);
+            fullPlayer.Layout.ReduceMotion = false;
+            var height = (int)Math.Ceiling(fullPlayer.Host.ActualHeight * Window.DpiScale);
+            var bar = (int)Math.Round((fullPlayer.Backdrop.CompactTop - fullPlayer.Host.Bounds.Y) * Window.DpiScale);
             if (bar <= 0 || bar >= height - 1) throw new InvalidOperationException("Missing compact player bounds.");
             foreach (var reveal in new[] { .31, .62, .98, .85, .45, .2 })
             {
-                ApplyExpandedReveal(reveal);
-                var pixels = CaptureSectionButton(expandedHost);
+                fullPlayer.ApplyReveal(reveal);
+                var pixels = CaptureSectionButton(fullPlayer.Host);
                 var stride = pixels.Length / height;
-                var x = (int)(expandedHost.ActualWidth * .93 * Window.DpiScale) * 4;
+                var x = (int)(fullPlayer.Host.ActualWidth * .93 * Window.DpiScale) * 4;
                 var edge = bar * stride + x;
                 var bottomAlpha = pixels[(height - 2) * stride + x + 3];
                 if (playerContentFrame.Opacity > 0)
                 {
-                    if (bottomAlpha != 0 || expandedBackdrop.Canvas.Amount != 0)
+                    if (bottomAlpha != 0 || fullPlayer.Backdrop.Canvas.Amount != 0)
                         throw new InvalidOperationException("Canvas covered visible compact controls.");
                     continue;
                 }
-                if (expandedBackdrop.Canvas.Amount <= 0 || bottomAlpha != 255)
+                if (fullPlayer.Backdrop.Canvas.Amount <= 0 || bottomAlpha != 255)
                     throw new InvalidOperationException($"Canvas did not reach the bottom at {reveal}.");
                 for (var channel = 0; channel < 4; channel++)
                     if (Math.Abs(pixels[edge + channel] - pixels[edge - stride + channel]) > 2)
@@ -207,13 +207,13 @@ internal sealed partial class MainWindow
             }
             Console.WriteLine("CANVAS_BAR_OK: continuous video through the compact strip in both directions");
         }
-        finally { expandedLayout.ReduceMotion = reduced; ApplyExpandedReveal(1); }
+        finally { fullPlayer.Layout.ReduceMotion = reduced; fullPlayer.ApplyReveal(1); }
     }
 
     private async Task VerifyPlayerHandoffAsync()
     {
-        SetExpandedPlayer(false);
-        await WaitForLikedLayoutAsync(() => !expandedHost.IsVisible);
+        fullPlayer.SetOpen(false);
+        await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible);
         await Task.Delay(250);
         var connection = XOpenDisplay(0);
         if (connection == 0) throw new InvalidOperationException("Need an X11 window for the handoff check.");
@@ -238,24 +238,24 @@ internal sealed partial class MainWindow
             }
             var before = Sample();
             if (before.Max() - before.Min() < 60) throw new InvalidOperationException("No contrasting navigation controls.");
-            SetExpandedPlayer(true);
-            await WaitForLikedLayoutAsync(() => workspace.PageImage.Source != null && expandedReveal > .34);
+            fullPlayer.SetOpen(true);
+            await WaitForLikedLayoutAsync(() => workspace.PageImage.Source != null && fullPlayer.Reveal > .34);
             var during = Sample();
-            SetExpandedPlayer(false);
-            await WaitForLikedLayoutAsync(() => !expandedHost.IsVisible);
+            fullPlayer.SetOpen(false);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible);
             if (workspace.PageImage.Source != null) throw new InvalidOperationException("Reversal retained the page.");
             var after = Sample();
             static double Difference(byte[] a, byte[] b) => a.Zip(b, (x, y) => Math.Abs(x - y)).Average();
             Console.WriteLine($"HANDOFF_PIXELS during={Difference(before, during):F3} after={Difference(before, after):F3}");
             if (Difference(before, during) > 1 || Difference(before, after) > 1)
                 throw new InvalidOperationException("The visible part of the page changed during expansion.");
-            SetExpandedPlayer(true);
+            fullPlayer.SetOpen(true);
             await WaitForLikedLayoutAsync(() => workspace.PageImage.Source != null);
             var size = Window.ClientSize;
             Window.WindowSize = WindowSize.Resizable(size.Width + 90, size.Height, minWidth: 1000, minHeight: 680);
             await WaitForLikedLayoutAsync(() => Window.ClientSize != size && workspace.PageImage.Source == null);
-            SetExpandedPlayer(false);
-            await WaitForLikedLayoutAsync(() => !expandedHost.IsVisible);
+            fullPlayer.SetOpen(false);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible);
             Console.WriteLine("HANDOFF_RESIZE_OK");
         }
         finally { Window.WindowSize = original; XCloseDisplay(connection); }
@@ -279,7 +279,7 @@ internal sealed partial class MainWindow
                     stats.Gen0Collections + stats.Gen1Collections + stats.Gen2Collections > 0);
         }
         var pulse = new AnimationClock(during == null ? TimeSpan.FromMilliseconds(duration + 50) : TimeSpan.FromSeconds(90), Easing.Linear)
-            { TickCallback = _ => { if (expandedOpen) expandedProgress.InvalidateVisual(); else playerContentFrame.InvalidateVisual(); } };
+            { TickCallback = _ => { if (fullPlayer.IsOpen) fullPlayer.Progress.InvalidateVisual(); else playerContentFrame.InvalidateVisual(); } };
         WindowPresentation.FramePresented(Window) += Presented;
         try
         {

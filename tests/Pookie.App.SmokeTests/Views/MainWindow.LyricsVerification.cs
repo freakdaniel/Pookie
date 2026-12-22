@@ -9,17 +9,17 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyLyricsUiAsync()
     {
-        var original = player; var originalService = lyricsService;
+        var original = player; var originalService = lyricPanel.Service;
         var audio = new BufferFixturePlayer(); var provider = new LyricsFixtureProvider();
         using var service = new LyricsService(provider, Path.Combine(dataPaths.Cache, "FixtureLyrics"));
-        timer.Stop(); player = audio; lyricsService = service;
+        timer.Stop(); player = audio; lyricPanel.Service = service;
         try
         {
             var track = new SoundCloudTrack { Id = 901, Title = "Тестовая песня", Duration = 3000000, User = new() { Username = "Pookie preview" } };
-            var published = IdentifyLyrics(track with { PublisherMetadata = new() { Artist = "Исполнитель", AlbumTitle = "Альбом" } });
+            var published = TrackLyrics.Identify(track with { PublisherMetadata = new() { Artist = "Исполнитель", AlbumTitle = "Альбом" } });
             if (published.Artist != "Исполнитель" || published.Album != "Альбом" ||
-                IdentifyLyrics(track with { PublisherMetadata = new() { Artist = " " } }).Artist != track.Author ||
-                IdentifyLyrics(track with { FullDuration = track.Duration + 3000 }).TimingAvailable)
+                TrackLyrics.Identify(track with { PublisherMetadata = new() { Artist = " " } }).Artist != track.Author ||
+                TrackLyrics.Identify(track with { FullDuration = track.Duration + 3000 }).TimingAvailable)
                 throw new InvalidOperationException("Lyrics identity lost publisher metadata or treated a preview as a full recording.");
             ReplaceTracks(new([track], null)); SetQueue(track); await PlayAsync(track);
             if (provider.Calls != 0) throw new InvalidOperationException("Closed lyrics panel fetched the network.");
@@ -27,37 +27,37 @@ internal sealed partial class MainWindow
             for (var i = 0; i < pixels.Length; i += 4)
             { pixels[i] = 35; pixels[i + 1] = 125; pixels[i + 2] = 38; pixels[i + 3] = 255; }
             SetPlayerArtwork(ImageSource.FromBgraPixels(256, 256, pixels), playGeneration);
-            SetExpandedPlayer(true); ToggleExpandedPanel(PlayerPanel.Lyrics);
+            fullPlayer.SetOpen(true); fullPlayer.TogglePanel(PlayerPanel.Lyrics);
             VerifyDirectLyricsReveal();
-            await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning && lyricsSkeleton.IsVisible);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning && lyricPanel.Skeleton.IsVisible);
             CaptureExpandedPanelPreview("lyrics-loading"); provider.Reply.SetResult(provider.Record);
-            await WaitForLikedLayoutAsync(() => lyricsResult.Status == LyricsStatus.Synced && lyricsList.ActualHeight > 100 && lyricsRequest == null);
+            await WaitForLikedLayoutAsync(() => lyricPanel.Result.Status == LyricsStatus.Synced && lyricPanel.ListView.ActualHeight > 100 && lyricPanel.Request == null);
             await VerifyLyricsLoadingFadeAsync("lyrics-transition");
             audio.State = new(12, 3000, false, false, false); Poll(); await Task.Delay(900, lifetime.Token);
             var allocated = GC.GetAllocatedBytesForCurrentThread();
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            for (var i = 0; i < 2000; i++) TickLyrics(12, false);
+            for (var i = 0; i < 2000; i++) lyricPanel.Tick(12, false);
             Console.WriteLine($"LYRICS_STEADY_TICKS: repeats=2000; elapsed_ms={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F2}; bytes={GC.GetAllocatedBytesForCurrentThread() - allocated}");
-            var active = lyricsRows.Single(pair => pair.Value.Row?.Index == 4);
-            if (lyricsActiveLine != 4 || Math.Abs(active.Key.Bounds.Y + active.Key.ActualHeight / 2 - lyricsScroll.Bounds.Y - lyricsScroll.ActualHeight * .4) > 4 || active.Value.Text.Foreground.A / 255d < .99)
+            var active = lyricPanel.Rows.Single(pair => pair.Value.Row?.Index == 4);
+            if (lyricPanel.ActiveLine != 4 || Math.Abs(active.Key.Bounds.Y + active.Key.ActualHeight / 2 - lyricPanel.Scroll.Bounds.Y - lyricPanel.Scroll.ActualHeight * .4) > 4 || active.Value.Text.Foreground.A / 255d < .99)
                 throw new InvalidOperationException("Active lyric was not centered/highlighted.");
-            if (lyricsRows.Count > 64) throw new InvalidOperationException("Lyrics materialized all 1000 rows instead of virtualizing them.");
+            if (lyricPanel.Rows.Count > 64) throw new InvalidOperationException("Lyrics materialized all 1000 rows instead of virtualizing them.");
             CaptureExpandedPanelPreview("lyrics-synced");
             if (OperatingSystem.IsLinux()) VerifyScaledLyricInk(active.Value.Zoom);
             await VerifyLyricEmphasisAsync();
             await VerifyLyricsFollowPixelAlignmentAsync();
-            var restingGap = lyricsRows.Values.Single(view => view.Row?.Index == 3);
+            var restingGap = lyricPanel.Rows.Values.Single(view => view.Row?.Index == 3);
             if (LyricsWaveDots.Diameter <= 10 || restingGap.Dots.WaveAmount != 0 ||
                 Enumerable.Range(0, 3).Any(index => restingGap.Dots.VerticalOffset(index) != 0) ||
                 Math.Abs(restingGap.Dots.Foreground.A / 255d - restingGap.Text.Foreground.A / 255d) > .01)
                 throw new InvalidOperationException("Inactive dots were not thicker, aligned and shaded like lyric lines.");
             await Task.Delay(300, lifetime.Token); Poll();
-            if (lyricsActiveLine != 4) throw new InvalidOperationException("Paused lyrics advanced with wall time.");
+            if (lyricPanel.ActiveLine != 4) throw new InvalidOperationException("Paused lyrics advanced with wall time.");
             var lineFrames = new List<double>();
             long previousFrame = 0;
             void SampleLineScroll()
             {
-                if (!smoothScrolls[lyricsScroll].IsRunning) { previousFrame = 0; return; }
+                if (!smoothScrolls[lyricPanel.Scroll].IsRunning) { previousFrame = 0; return; }
                 var now = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (previousFrame != 0) lineFrames.Add(System.Diagnostics.Stopwatch.GetElapsedTime(previousFrame, now).TotalMilliseconds);
                 previousFrame = now;
@@ -72,7 +72,7 @@ internal sealed partial class MainWindow
             Window.Activate();
             await WaitForLikedLayoutAsync(() => Window.IsActive);
             RouteExpandedPointer(new Point(1, 1));
-            var next = lyricsRows.First(pair => pair.Value.Row?.Index == 5);
+            var next = lyricPanel.Rows.First(pair => pair.Value.Row?.Index == 5);
             // A previous native test can leave the OS cursor over this row.
             // Start from its actual resting color before sampling the hover.
             await WaitForLikedLayoutAsync(() => !next.Value.Hovered && next.Value.Text.Foreground.A == (byte)Math.Round(.48 * 255));
@@ -91,37 +91,37 @@ internal sealed partial class MainWindow
             await VerifyLyricsProgressSeekingAsync(audio);
 
             // The real seven-second timer is reset by another wheel event.
-            var wheelPoint = new Point(lyricsScroll.Bounds.X + 40, lyricsScroll.Bounds.Y + 80);
+            var wheelPoint = new Point(lyricPanel.Scroll.Bounds.X + 40, lyricPanel.Scroll.Bounds.Y + 80);
             RouteSearchTestWheel(wheelPoint); await Task.Delay(650, lifetime.Token);
-            var offset = lyricsScroll.VerticalOffset;
+            var offset = lyricPanel.Scroll.VerticalOffset;
             audio.State = audio.State with { Position = 90 }; Poll(); await Task.Delay(1800, lifetime.Token);
-            if (lyricsFollow || Math.Abs(offset - lyricsScroll.VerticalOffset) > 1)
+            if (lyricPanel.Follow || Math.Abs(offset - lyricPanel.Scroll.VerticalOffset) > 1)
                 throw new InvalidOperationException("Lyric changes took over a manually scrolled viewport.");
             RouteSearchTestWheel(wheelPoint); await Task.Delay(5500, lifetime.Token);
-            if (lyricsFollow) throw new InvalidOperationException("Auto-follow timer did not restart after scrolling.");
-            await WaitForLikedLayoutAsync(() => lyricsFollow); await Task.Delay(900, lifetime.Token);
-            var followed = lyricsRows.Single(pair => pair.Value.Row?.Index == 30).Key;
-            if (Math.Abs(followed.Bounds.Y + followed.ActualHeight / 2 - lyricsScroll.Bounds.Y - lyricsScroll.ActualHeight * .4) > 4)
+            if (lyricPanel.Follow) throw new InvalidOperationException("Auto-follow timer did not restart after scrolling.");
+            await WaitForLikedLayoutAsync(() => lyricPanel.Follow); await Task.Delay(900, lifetime.Token);
+            var followed = lyricPanel.Rows.Single(pair => pair.Value.Row?.Index == 30).Key;
+            if (Math.Abs(followed.Bounds.Y + followed.ActualHeight / 2 - lyricPanel.Scroll.Bounds.Y - lyricPanel.Scroll.ActualHeight * .4) > 4)
                 throw new InvalidOperationException("Timed return did not smoothly center the current line.");
 
             // Moving within the active line's viewport uses the shorter idle delay.
-            var centeredOffset = lyricsScroll.VerticalOffset;
+            var centeredOffset = lyricPanel.Scroll.VerticalOffset;
             RouteSearchTestWheel(wheelPoint, 2);
             await Task.Delay(1800, lifetime.Token);
-            if (lyricsFollow || centeredOffset - lyricsScroll.VerticalOffset < 30 ||
-                !lyricsScroll.Bounds.Contains(followed.Bounds.Center))
+            if (lyricPanel.Follow || centeredOffset - lyricPanel.Scroll.VerticalOffset < 30 ||
+                !lyricPanel.Scroll.Bounds.Contains(followed.Bounds.Center))
                 throw new InvalidOperationException("Nearby lyric scrolling did not preserve the active line during the short pause.");
-            await WaitForLikedLayoutAsync(() => lyricsFollow, timeoutMs: 1600);
+            await WaitForLikedLayoutAsync(() => lyricPanel.Follow, timeoutMs: 1600);
             Console.WriteLine("LYRICS_FOLLOW_DELAY_OK: short return with the active line visible and seven-second return elsewhere");
 
             audio.State = audio.State with { Position = 9, Playing = true }; Poll();
-            await WaitForLikedLayoutAsync(() => lyricsRows.Values.Any(view => view.Row?.Index == 3 && view.Dots.IsVisible));
+            await WaitForLikedLayoutAsync(() => lyricPanel.Rows.Values.Any(view => view.Row?.Index == 3 && view.Dots.IsVisible));
             await Task.Delay(80, lifetime.Token);
-            var startingGap = lyricsRows.Values.Single(view => view.Row?.Index == 3);
+            var startingGap = lyricPanel.Rows.Values.Single(view => view.Row?.Index == 3);
             if (startingGap.Dots.WaveAmount <= 0 || startingGap.Dots.WaveAmount >= 1 || startingGap.Dots.Foreground.A / 255d >= 1)
                 throw new InvalidOperationException("Wave dots snapped into movement or active color.");
             await Task.Delay(350, lifetime.Token);
-            var gap = lyricsRows.Values.Single(view => view.Row?.Index == 3);
+            var gap = lyricPanel.Rows.Values.Single(view => view.Row?.Index == 3);
             if (!gap.Dots.IsVisible || gap.Text.IsVisible || !gap.Zoom.Transform.IsIdentity)
                 throw new InvalidOperationException("Timed gap did not use the unscaled wave dots.");
             var phase = gap.Dots.Phase; await Task.Delay(150, lifetime.Token);
@@ -141,80 +141,80 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Completed gap did not return to an aligned inactive row.");
             CaptureExpandedPanelPreview("lyrics-gap-settled");
 
-            PauseLyricsFollowing(); lyricsList.ScrollIntoView(lyricsItems.DataCount - 2);
-            await WaitForLikedLayoutAsync(() => lyricsRows.Values.Any(view => view.Row?.Index == -3 && view.Credit is { ActualWidth: > 0 }));
-            var credit = lyricsRows.Values.Single(view => view.Row?.Index == -3).Credit!;
+            lyricPanel.PauseFollowing(); lyricPanel.ListView.ScrollIntoView(lyricPanel.Items.DataCount - 2);
+            await WaitForLikedLayoutAsync(() => lyricPanel.Rows.Values.Any(view => view.Row?.Index == -3 && view.Credit is { ActualWidth: > 0 }));
+            var credit = lyricPanel.Rows.Values.Single(view => view.Row?.Index == -3).Credit!;
             if (credit.FindVisualChild<TextBlock>() is not TextBlock { Text: "Текст предоставлен" } label ||
                 label.Foreground != TextAppearance.Secondary ||
                 credit.FindVisualChild<Image>() is not Image { Source: ImageSource { PixelWidth: 200, PixelHeight: 200 } } ||
                 !credit.IsVisible || !credit.IsHitTestVisible || !credit.Focusable)
                 throw new InvalidOperationException("The LRCLIB credit lost its clickable button or official logo.");
             CaptureExpandedPanelPreview("lyrics-credit");
-            var lrclib = lyricsResult;
-            ApplyLyrics(new(LyricsStatus.Plain, lrclib.Document! with { Source = LrcRedSearch.Name, Lines = [] }));
-            lyricsList.ScrollIntoView(lyricsItems.DataCount - 2);
-            await WaitForLikedLayoutAsync(() => lyricsRows.Values.Any(view => view.Row?.Index == -3 &&
+            var lrclib = lyricPanel.Result;
+            lyricPanel.Apply(new(LyricsStatus.Plain, lrclib.Document! with { Source = LrcRedSearch.Name, Lines = [] }));
+            lyricPanel.ListView.ScrollIntoView(lyricPanel.Items.DataCount - 2);
+            await WaitForLikedLayoutAsync(() => lyricPanel.Rows.Values.Any(view => view.Row?.Index == -3 &&
                 view.CreditProvider == LrcRedSearch.Name && view.Credit is { IsVisible: true, IsHitTestVisible: true, Focusable: true }));
-            var fallbackCredit = lyricsRows.Values.Single(view => view.Row?.Index == -3).Credit!;
-            if (!lyricsList.IsVisible || lyricsMessage.IsVisible || lyricsActiveLine != -1 ||
+            var fallbackCredit = lyricPanel.Rows.Values.Single(view => view.Row?.Index == -3).Credit!;
+            if (!lyricPanel.ListView.IsVisible || lyricPanel.Message.IsVisible || lyricPanel.ActiveLine != -1 ||
                 fallbackCredit.FindVisualChild<Image>() != null ||
                 VisualTree.Find(fallbackCredit, element => element is TextBlock { Text: LrcRedSearch.Name }) == null)
                 throw new InvalidOperationException("Untimed lrc.red lyrics were not shown with their own credit.");
             CaptureExpandedPanelPreview("lyrics-credit-lrc-red");
-            ApplyLyrics(lrclib);
-            ResumeLyricsFollowing();
-            SetExpandedPlayer(false); await WaitForLikedLayoutAsync(() => !expandedAnimation.IsRunning);
-            SetExpandedPlayer(true); VerifyDirectLyricsReveal(); await WaitForLikedLayoutAsync(() => !expandedAnimation.IsRunning);
+            lyricPanel.Apply(lrclib);
+            lyricPanel.ResumeFollowing();
+            fullPlayer.SetOpen(false); await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning);
+            fullPlayer.SetOpen(true); VerifyDirectLyricsReveal(); await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning);
             if (provider.Calls != 1) throw new InvalidOperationException("Reopening lyrics repeated a resolved lookup.");
-            ToggleExpandedPanel(PlayerPanel.Lyrics);
-            await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning);
-            ToggleExpandedPanel(PlayerPanel.Queue);
-            await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning);
-            ToggleExpandedPanel(PlayerPanel.Queue);
+            fullPlayer.TogglePanel(PlayerPanel.Lyrics);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning);
+            fullPlayer.TogglePanel(PlayerPanel.Queue);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning);
+            fullPlayer.TogglePanel(PlayerPanel.Queue);
             // Reopen during the closing motion: retained queue content must not slide out.
-            ToggleExpandedPanel(PlayerPanel.Lyrics); VerifyDirectLyricsReveal();
-            await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning);
-            ToggleExpandedPanel(PlayerPanel.Queue);
-            await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning && expandedPanel.ContentOpacity == 1);
-            ToggleExpandedPanel(PlayerPanel.Lyrics);
-            if (panelAnimation.IsRunning || expandedPanel.Transition.Kind != ContentTransitionKind.Slide || expandedPanel.ContentOpacity >= 1)
+            fullPlayer.TogglePanel(PlayerPanel.Lyrics); VerifyDirectLyricsReveal();
+            await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning);
+            fullPlayer.TogglePanel(PlayerPanel.Queue);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning && fullPlayer.Panel.ContentOpacity == 1);
+            fullPlayer.TogglePanel(PlayerPanel.Lyrics);
+            if (fullPlayer.PanelAnimation.IsRunning || fullPlayer.Panel.Transition.Kind != ContentTransitionKind.Slide || fullPlayer.Panel.ContentOpacity >= 1)
                 throw new InvalidOperationException("Switching two visible panels lost the content transition.");
-            await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning && expandedPanel.ContentOpacity == 1);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning && fullPlayer.Panel.ContentOpacity == 1);
 
             var plain = provider.Record with { SyncedLyrics = null, PlainLyrics = "Первая строка без времени\nВторая строка без времени" };
-            ApplyLyrics(new(LyricsStatus.Plain, plain.ToDocument()));
+            lyricPanel.Apply(new(LyricsStatus.Plain, plain.ToDocument()));
             await Task.Delay(350, lifetime.Token); await WaitForLoginFrameAsync(); CaptureExpandedPanelPreview("lyrics-plain");
-            if (lyricsRows.Values.Any(view => view.Row is { Index: >= 0 } && !view.Zoom.Transform.IsIdentity))
+            if (lyricPanel.Rows.Values.Any(view => view.Row is { Index: >= 0 } && !view.Zoom.Transform.IsIdentity))
                 throw new InvalidOperationException("Plain lyrics retained a highlighted row after recycling.");
-            if (lyricsRows.Keys.Any(button => button.IsHitTestVisible)) throw new InvalidOperationException("Plain text offered timestamp seeking.");
+            if (lyricPanel.Rows.Keys.Any(button => button.IsHitTestVisible)) throw new InvalidOperationException("Plain text offered timestamp seeking.");
             foreach (var status in new[] { LyricsStatus.NotFound, LyricsStatus.Instrumental, LyricsStatus.Unavailable })
             {
-                ApplyLyrics(new(LyricsStatus.Loading)); await WaitForLoginFrameAsync();
-                ApplyLyrics(new(status)); await VerifyLyricsLoadingFadeAsync("lyrics-empty-transition");
-                if (!lyricsMessage.IsVisible || lyricsMessage.Text != "Для текущего трека\nотсутствует текст" || lyricsMessage.FontWeight != FontWeight.Bold ||
-                    Math.Abs(lyricsMessage.FontSize - lyricsFontSize) > .1)
+                lyricPanel.Apply(new(LyricsStatus.Loading)); await WaitForLoginFrameAsync();
+                lyricPanel.Apply(new(status)); await VerifyLyricsLoadingFadeAsync("lyrics-empty-transition");
+                if (!lyricPanel.Message.IsVisible || lyricPanel.Message.Text != "Для текущего трека\nотсутствует текст" || lyricPanel.Message.FontWeight != FontWeight.Bold ||
+                    Math.Abs(lyricPanel.Message.FontSize - lyricPanel.FontSize) > .1)
                     throw new InvalidOperationException("Missing text was not a two-line active-style caption.");
             }
             CaptureExpandedPanelPreview("lyrics-empty");
-            ApplyLyrics(new(LyricsStatus.Synced, provider.Record.ToDocument()));
+            lyricPanel.Apply(new(LyricsStatus.Synced, provider.Record.ToDocument()));
             Window.WindowState = WindowState.Normal;
             Window.WindowSize = WindowSize.Resizable(1000, 680, minWidth: 1000, minHeight: 680);
-            await WaitForLikedLayoutAsync(() => lyricsScroll.ActualWidth < 500 && lyricsFontSize <= 32 && !expandedLayout.IsMeasureDirty);
+            await WaitForLikedLayoutAsync(() => lyricPanel.Scroll.ActualWidth < 500 && lyricPanel.FontSize <= 32 && !fullPlayer.Layout.IsMeasureDirty);
             await Task.Delay(650, lifetime.Token); CaptureExpandedPanelPreview("lyrics-narrow");
             Window.WindowSize = WindowSize.Resizable(1440, 900, minWidth: 1000, minHeight: 680);
-            await WaitForLikedLayoutAsync(() => lyricsScroll.ActualWidth > 500);
+            await WaitForLikedLayoutAsync(() => lyricPanel.Scroll.ActualWidth > 500);
 
             var spedIdentity = new LyricsIdentity(track.Id, track.Title + " (ꜱᴘᴇᴇᴅ + reverb by DJ Speed)", track.Author, 2500);
             var adjusted = LyricsMatcher.SpedUpDocument(spedIdentity, provider.Record);
-            ApplyLyrics(new(LyricsStatus.Synced, adjusted));
+            lyricPanel.Apply(new(LyricsStatus.Synced, adjusted));
             audio.State = audio.State with { Position = 50 }; Poll();
-            await WaitForLikedLayoutAsync(() => lyricsActiveLine == 20 && lyricsRows.Values.Any(view => view.Row?.Index == 21));
+            await WaitForLikedLayoutAsync(() => lyricPanel.ActiveLine == 20 && lyricPanel.Rows.Values.Any(view => view.Row?.Index == 21));
             await Task.Delay(650, lifetime.Token);
-            var spedRow = lyricsRows.First(pair => pair.Value.Row?.Index == 21).Key;
+            var spedRow = lyricPanel.Rows.First(pair => pair.Value.Row?.Index == 21).Key;
             RouteWaveformClick(new Point(spedRow.Bounds.X + spedRow.ActualWidth / 2, spedRow.Bounds.Y + spedRow.ActualHeight / 2));
             await WaitForLikedLayoutAsync(() => Math.Abs(audio.State.Position - 52.5) < .001);
             CaptureExpandedPanelPreview("lyrics-spedup");
-            ApplyLyrics(new(LyricsStatus.Synced, provider.Record.ToDocument()));
+            lyricPanel.Apply(new(LyricsStatus.Synced, provider.Record.ToDocument()));
 
             var calls = provider.Calls;
             var track2 = track with { Id = 902, Title = "Новый трек" };
@@ -227,21 +227,21 @@ internal sealed partial class MainWindow
             await PlayAsync(track2 with { Id = 903, Title = "Следующий трек" });
             oldReply.SetResult(provider.Record with { TrackName = "Новый трек" });
             await WaitForLikedLayoutAsync(() => provider.Calls == calls + 2); provider.Reply.SetResult(provider.Record);
-            await WaitForLikedLayoutAsync(() => lyricsResult.Document?.Title == "Следующий трек");
-            if (lyricsIdentity?.TrackId != 903) throw new InvalidOperationException("Late lyric reply replaced the selected track.");
+            await WaitForLikedLayoutAsync(() => lyricPanel.Result.Document?.Title == "Следующий трек");
+            if (lyricPanel.Identity?.TrackId != 903) throw new InvalidOperationException("Late lyric reply replaced the selected track.");
             await VerifyPlainLyricsTrackSwitchAsync(audio, provider, track with { Id = 904, Title = "Трек без таймкодов" });
             Console.WriteLine("LYRICS_UI_OK: direct panel reveal without queue slides, skeleton crossfade to text/missing, larger shaded wave dots with smooth aligned start/finish, 1000 virtualized lines, original/scaled click seeking and highlighting, seven-second return, end credit, responsive layout and stale replies");
         }
         catch (Exception error) { VerificationFailure = error; Environment.ExitCode = 1; Console.Error.WriteLine("LYRICS_UI_FAILED: " + error); }
-        finally { player = original; lyricsService = originalService; Window.Close(); }
+        finally { player = original; lyricPanel.Service = originalService; Window.Close(); }
     }
 
     private async Task VerifyPlainLyricsTrackSwitchAsync(BufferFixturePlayer audio, LyricsFixtureProvider provider, SoundCloudTrack track)
     {
-        var motion = smoothScrolls[lyricsScroll];
+        var motion = smoothScrolls[lyricPanel.Scroll];
         audio.State = audio.State with { Position = 90 };
         Poll();
-        await WaitForLikedLayoutAsync(() => lyricsScroll.VerticalOffset > 1500 && !motion.IsRunning);
+        await WaitForLikedLayoutAsync(() => lyricPanel.Scroll.VerticalOffset > 1500 && !motion.IsRunning);
         motion.Scroll(300);
 
         provider.Record = provider.Record with
@@ -257,9 +257,9 @@ internal sealed partial class MainWindow
         var firstPaint = new TaskCompletionSource<(double Offset, bool FirstLine)>();
         void Sample()
         {
-            if (lyricsResult.Status == LyricsStatus.Plain && lyricsContent.Opacity > 0)
-                firstPaint.TrySetResult((lyricsScroll.VerticalOffset, lyricsRows.Any(pair =>
-                    pair.Value.Row?.Index == 0 && lyricsScroll.Bounds.Contains(pair.Key.Bounds.Center))));
+            if (lyricPanel.Result.Status == LyricsStatus.Plain && lyricPanel.Content.Opacity > 0)
+                firstPaint.TrySetResult((lyricPanel.Scroll.VerticalOffset, lyricPanel.Rows.Any(pair =>
+                    pair.Value.Row?.Index == 0 && lyricPanel.Scroll.Bounds.Contains(pair.Key.Bounds.Center))));
         }
         Window.FrameRendered += Sample;
         try
@@ -271,29 +271,29 @@ internal sealed partial class MainWindow
         }
         finally { Window.FrameRendered -= Sample; }
 
-        await WaitForLikedLayoutAsync(() => !lyricsReveal.IsRunning);
-        lyricsScroll.SetScrollOffsets(0, SmoothScroll.Maximum(lyricsScroll));
+        await WaitForLikedLayoutAsync(() => !lyricPanel.Reveal.IsRunning);
+        lyricPanel.Scroll.SetScrollOffsets(0, SmoothScroll.Maximum(lyricPanel.Scroll));
         await WaitForLoginFrameAsync();
-        var before = lyricsScroll.VerticalOffset;
-        var point = new Point(lyricsScroll.Bounds.X + 40, lyricsScroll.Bounds.Y + 80);
+        var before = lyricPanel.Scroll.VerticalOffset;
+        var point = new Point(lyricPanel.Scroll.Bounds.X + 40, lyricPanel.Scroll.Bounds.Y + 80);
         RouteSearchTestWheel(point, 3);
         await WaitForLikedLayoutAsync(() => !motion.IsRunning);
-        var after = lyricsScroll.VerticalOffset;
+        var after = lyricPanel.Scroll.VerticalOffset;
         audio.State = audio.State with { Position = 160 };
         Poll();
         await WaitForLoginFrameAsync();
-        if (after <= 1 || before - after < 80 || Math.Abs(after - lyricsScroll.VerticalOffset) > 1)
-            throw new InvalidOperationException($"Scrolling plain lyrics up did not settle independently of playback: {before} → {after} → {lyricsScroll.VerticalOffset}.");
+        if (after <= 1 || before - after < 80 || Math.Abs(after - lyricPanel.Scroll.VerticalOffset) > 1)
+            throw new InvalidOperationException($"Scrolling plain lyrics up did not settle independently of playback: {before} → {after} → {lyricPanel.Scroll.VerticalOffset}.");
         Console.WriteLine("LYRICS_PLAIN_SCROLL_OK: first visible line after changing tracks and independent manual upward scrolling");
     }
 
     private void VerifyDirectLyricsReveal()
     {
-        if (expandedPanel.Content != expandedLyricsContent || expandedPanel.ContentOpacity != 1)
+        if (fullPlayer.Panel.Content != fullPlayer.LyricsContent || fullPlayer.Panel.ContentOpacity != 1)
             throw new InvalidOperationException("Opening hidden lyrics started a content slide.");
-        ((IVisualTreeHost)expandedPanel).VisitChildren(element =>
+        ((IVisualTreeHost)fullPlayer.Panel).VisitChildren(element =>
         {
-            if (element == expandedQueueContent) throw new InvalidOperationException("Hidden queue appeared as outgoing lyrics content.");
+            if (element == fullPlayer.QueueContent) throw new InvalidOperationException("Hidden queue appeared as outgoing lyrics content.");
             return true;
         });
     }
@@ -305,16 +305,16 @@ internal sealed partial class MainWindow
         {
             audio.State = audio.State with { Playing = playing };
             var seeks = audio.SeekCount;
-            BeginSeekDrag(); expandedProgress.Value = target; Poll();
-            if (audio.SeekCount != seeks || lyricsActiveLine != lyricsResult.Document!.ActiveLine(target))
+            BeginSeekDrag(); fullPlayer.Progress.Value = target; Poll();
+            if (audio.SeekCount != seeks || lyricPanel.ActiveLine != lyricPanel.Result.Document!.ActiveLine(target))
                 throw new InvalidOperationException("Expanded slider lost the lyric preview or sought before release.");
             EndSeekDrag(); await WaitForLikedLayoutAsync(() => !seeking);
             Poll();
             if (audio.SeekCount != seeks + 1 || Math.Abs(audio.State.Position - target) > .001 ||
-                lyricsActiveLine != lyricsResult.Document.ActiveLine(audio.State.Position))
+                lyricPanel.ActiveLine != lyricPanel.Result.Document.ActiveLine(audio.State.Position))
                 throw new InvalidOperationException("Forward/backward expanded seeking lost the audio/lyric timestamp.");
             audio.State = audio.State with { Position = target + 1 }; Poll();
-            if (lyricsActiveLine != lyricsResult.Document.ActiveLine(target + 1))
+            if (lyricPanel.ActiveLine != lyricPanel.Result.Document.ActiveLine(target + 1))
                 throw new InvalidOperationException("Lyrics retained a seek offset during subsequent playback.");
         }
         audio.State = audio.State with { Position = 15 }; Poll();
@@ -343,49 +343,49 @@ internal sealed partial class MainWindow
 
     private async Task VerifyLyricEmphasisAsync()
     {
-        var current = lyricsRows.Values.Single(view => view.Row?.Index == 4);
-        var next = lyricsRows.Values.Single(view => view.Row?.Index == 5);
+        var current = lyricPanel.Rows.Values.Single(view => view.Row?.Index == 4);
+        var next = lyricPanel.Rows.Values.Single(view => view.Row?.Index == 5);
         var currentBounds = current.Text.Bounds;
         var nextBounds = next.Text.Bounds;
-        var reduced = expandedLayout.ReduceMotion;
-        PauseLyricsFollowing();
+        var reduced = fullPlayer.Layout.ReduceMotion;
+        lyricPanel.PauseFollowing();
         try
         {
-            expandedLayout.ReduceMotion = false;
-            TickLyrics(15, false);
-            await WaitForLikedLayoutAsync(() => next.Zoom.Transform.M11 > 1 && next.Zoom.Transform.M11 < ActiveLyricScale.M11 &&
-                current.Zoom.Transform.M11 > 1 && current.Zoom.Transform.M11 < ActiveLyricScale.M11);
-            await WaitForLikedLayoutAsync(() => next.Zoom.Transform == ActiveLyricScale && current.Zoom.Transform.IsIdentity);
+            fullPlayer.Layout.ReduceMotion = false;
+            lyricPanel.Tick(15, false);
+            await WaitForLikedLayoutAsync(() => next.Zoom.Transform.M11 > 1 && next.Zoom.Transform.M11 < LyricsPanelController.ActiveLyricScale.M11 &&
+                current.Zoom.Transform.M11 > 1 && current.Zoom.Transform.M11 < LyricsPanelController.ActiveLyricScale.M11);
+            await WaitForLikedLayoutAsync(() => next.Zoom.Transform == LyricsPanelController.ActiveLyricScale && current.Zoom.Transform.IsIdentity);
             var painted = next.Text.TranslateRect(new Rect(Point.Zero, nextBounds.Size), Window);
             if (current.Text.Bounds != currentBounds || next.Text.Bounds != nextBounds ||
                 painted.Width <= nextBounds.Width || Math.Abs(painted.Center.X - nextBounds.Center.X) > .5 ||
-                Math.Abs(painted.Center.Y - nextBounds.Center.Y) > .5 || !lyricsScroll.Bounds.Contains(painted))
+                Math.Abs(painted.Center.Y - nextBounds.Center.Y) > .5 || !lyricPanel.Scroll.Bounds.Contains(painted))
                 throw new InvalidOperationException($"Active lyric moved or clipped while growing from {nextBounds} to {painted}.");
 
-            expandedLayout.ReduceMotion = true;
-            TickLyrics(12, false);
-            if (current.Zoom.Transform != ActiveLyricScale || !next.Zoom.Transform.IsIdentity)
+            fullPlayer.Layout.ReduceMotion = true;
+            lyricPanel.Tick(12, false);
+            if (current.Zoom.Transform != LyricsPanelController.ActiveLyricScale || !next.Zoom.Transform.IsIdentity)
                 throw new InvalidOperationException("Reduced motion should apply the active line's size immediately.");
         }
         finally
         {
-            expandedLayout.ReduceMotion = reduced;
-            ResumeLyricsFollowing();
+            fullPlayer.Layout.ReduceMotion = reduced;
+            lyricPanel.ResumeFollowing();
         }
     }
 
     private async Task VerifyLyricsFollowPixelAlignmentAsync()
     {
-        var scroll = smoothScrolls[lyricsScroll];
-        var height = lyricsScroll.Height;
+        var scroll = smoothScrolls[lyricPanel.Scroll];
+        var height = lyricPanel.Scroll.Height;
         var scale = Window.DpiScale;
         // At this viewport height the 40% anchor falls between device pixels.
-        var testHeight = (Math.Floor(lyricsScroll.ActualHeight * scale / 5) * 5 - 1) / scale;
+        var testHeight = (Math.Floor(lyricPanel.Scroll.ActualHeight * scale / 5) * 5 - 1) / scale;
         try
         {
-            lyricsScroll.Height = testHeight;
-            await WaitForLikedLayoutAsync(() => Math.Abs(lyricsScroll.ActualHeight - testHeight) < .1 / scale && !scroll.IsRunning);
-            var offset = LayoutRounding.RoundToPixel(lyricsScroll.VerticalOffset, scale);
+            lyricPanel.Scroll.Height = testHeight;
+            await WaitForLikedLayoutAsync(() => Math.Abs(lyricPanel.Scroll.ActualHeight - testHeight) < .1 / scale && !scroll.IsRunning);
+            var offset = LayoutRounding.RoundToPixel(lyricPanel.Scroll.VerticalOffset, scale);
             var before = await SampleTargetAsync(offset - .49 / scale);
             var after = await SampleTargetAsync(offset + .49 / scale);
             if (before == null || before != after)
@@ -393,18 +393,18 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            lyricsScroll.Height = height;
+            lyricPanel.Scroll.Height = height;
             scroll.Stop();
-            ResumeLyricsFollowing();
+            lyricPanel.ResumeFollowing();
         }
 
         async Task<double?> SampleTargetAsync(double offset)
         {
             scroll.Stop();
-            lyricsScroll.SetScrollOffsets(0, offset);
-            lyricsFollowTarget = null;
+            lyricPanel.Scroll.SetScrollOffsets(0, offset);
+            lyricPanel.FollowTarget = null;
             double? target = null;
-            void Sample() => target ??= lyricsFollowTarget;
+            void Sample() => target ??= lyricPanel.FollowTarget;
             Window.FrameRendered += Sample;
             try { await WaitForLoginFrameAsync(); return target; }
             finally { Window.FrameRendered -= Sample; }
@@ -414,7 +414,7 @@ internal sealed partial class MainWindow
     private async Task VerifyLyricsFollowAcrossWrappedLinesAsync(BufferFixturePlayer audio)
     {
         var initial = audio.State;
-        var scroll = smoothScrolls[lyricsScroll];
+        var scroll = smoothScrolls[lyricPanel.Scroll];
         // The next rows include wrapped text that is measured as it enters the virtualized list.
         // Each line must reach the anchor without another playback update to restart the scroll.
         for (var index = 5; index <= 18; index++)
@@ -432,25 +432,25 @@ internal sealed partial class MainWindow
             var deadline = Environment.TickCount64 + 1600;
             while (Environment.TickCount64 < deadline)
             {
-                var row = lyricsRows.FirstOrDefault(pair => pair.Value.Row?.Index == index).Key;
+                var row = lyricPanel.Rows.FirstOrDefault(pair => pair.Value.Row?.Index == index).Key;
                 if (row != null && !scroll.IsRunning &&
-                    Math.Abs(row.Bounds.Center.Y - lyricsScroll.Bounds.Y - lyricsScroll.ActualHeight * .4) < 4)
+                    Math.Abs(row.Bounds.Center.Y - lyricPanel.Scroll.Bounds.Y - lyricPanel.Scroll.ActualHeight * .4) < 4)
                     return;
                 await Task.Delay(30, lifetime.Token);
             }
-            throw new InvalidOperationException($"Lyric {index} stalled before centering at offset {lyricsScroll.VerticalOffset} (target {lyricsFollowTarget}).");
+            throw new InvalidOperationException($"Lyric {index} stalled before centering at offset {lyricPanel.Scroll.VerticalOffset} (target {lyricPanel.FollowTarget}).");
         }
     }
 
     private async Task VerifyLyricsLoadingFadeAsync(string preview)
     {
         await Task.Delay(80, lifetime.Token);
-        if (!lyricsReveal.IsRunning || !lyricsSkeleton.IsVisible || lyricsContent.Opacity <= 0 || lyricsContent.Opacity >= 1 ||
-            lyricsSkeleton.Opacity <= 0 || lyricsSkeleton.Opacity >= 1 || Math.Abs(lyricsContent.Opacity + lyricsSkeleton.Opacity - 1) > .001)
+        if (!lyricPanel.Reveal.IsRunning || !lyricPanel.Skeleton.IsVisible || lyricPanel.Content.Opacity <= 0 || lyricPanel.Content.Opacity >= 1 ||
+            lyricPanel.Skeleton.Opacity <= 0 || lyricPanel.Skeleton.Opacity >= 1 || Math.Abs(lyricPanel.Content.Opacity + lyricPanel.Skeleton.Opacity - 1) > .001)
             throw new InvalidOperationException("Skeleton did not crossfade through intermediate opacity to the result.");
         CaptureExpandedPanelPreview(preview);
-        await WaitForLikedLayoutAsync(() => !lyricsReveal.IsRunning);
-        if (lyricsSkeleton.IsVisible || lyricsContent.Opacity != 1)
+        await WaitForLikedLayoutAsync(() => !lyricPanel.Reveal.IsRunning);
+        if (lyricPanel.Skeleton.IsVisible || lyricPanel.Content.Opacity != 1)
             throw new InvalidOperationException("Lyrics result did not finish fading in or retained the skeleton.");
     }
 

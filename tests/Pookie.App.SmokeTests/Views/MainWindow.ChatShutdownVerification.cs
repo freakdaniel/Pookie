@@ -20,15 +20,15 @@ internal sealed partial class MainWindow
             // This successful read persists its inbox. Keep that account
             // separate so the subsequent first-load skeleton case stays cold.
             me = previousUser with { Id = 424244 };
-            chatTimer.Stop(); ResetChats();
-            chatPersistenceClosing = Task.WhenAll(chatPersistenceClosing, restore.Task);
+            chats.PollTimer.Stop(); chats.ResetChats();
+            chats.Data.PersistenceClosing = Task.WhenAll(chats.Data.PersistenceClosing, restore.Task);
             var before = transport.ListReads;
-            first = RefreshChatsAsync(); second = RefreshChatsAsync();
+            first = chats.Data.RefreshAsync(); second = chats.Data.RefreshAsync();
             if (transport.ListReads != before || first.IsCompleted || second.IsCompleted)
                 throw new InvalidOperationException("Chat refresh did not wait for the controlled account restore.");
             restore.SetResult();
             await WaitForLikedLayoutAsync(() => transport.ListReady != null && (first.IsCompleted || second.IsCompleted));
-            if (transport.ListReads != before + 1 || !chatsBusy)
+            if (transport.ListReads != before + 1 || !chats.Data.InboxBusy)
                 throw new InvalidOperationException("Concurrent chat refreshes bypassed admission after account restoration.");
             transport.ListReady!.SetResult();
             await Task.WhenAll(first, second);
@@ -40,7 +40,7 @@ internal sealed partial class MainWindow
         {
             restore.TrySetResult(); transport.ListReady?.TrySetResult();
             await Task.WhenAll(first, second);
-            preferences = previousPreferences; ResetChats(); await chatPersistenceClosing;
+            preferences = previousPreferences; chats.ResetChats(); await chats.Data.PersistenceClosing;
             me = previousUser;
             transport.DelayList = true; transport.ListReady = null;
         }
@@ -100,17 +100,17 @@ internal sealed partial class MainWindow
         var startup = new TaskCompletionSource<ShutdownRecorder>(TaskCreationOptions.RunContinuationsAsynchronously);
         var rejection = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var replacedSessionReply = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        RetireChatHistory();
-        var store = chatHistory = new ChatHistoryStore(dataPaths, 424242);
+        chats.Data.RetireHistory();
+        var store = chats.Data.History = new ChatHistoryStore(dataPaths, 424242);
         var enqueue = typeof(ChatHistoryStore).GetMethod("Run", flags)!.MakeGenericMethod(typeof(bool));
         var blocked = (Task<bool>)enqueue.Invoke(store,
             [new Func<Microsoft.Data.Sqlite.SqliteConnection, bool>(_ => { entered.Set(); release.Wait(); return true; }), CancellationToken.None])!;
         try
         {
             if (!await Task.Run(() => entered.Wait(TimeSpan.FromSeconds(5)))) throw new InvalidOperationException("Shutdown history worker did not start.");
-            chatVoiceRecorder = recorder;
-            using var pendingNative = new AsyncResourceStartup<ShutdownRecorder>(() => startup.Task, chatNativeStarts!.Token);
-            TrackChatCleanup(pendingNative.Completion);
+            chats.Voice.Recorder = recorder;
+            using var pendingNative = new AsyncResourceStartup<ShutdownRecorder>(() => startup.Task, chats.Resources.StartToken);
+            chats.Resources.Retain(pendingNative.Completion);
             var original = SynchronizationContext.Current;
             var context = new ShutdownExceptionContext(original);
             signedIn.Value = true;
@@ -132,19 +132,19 @@ internal sealed partial class MainWindow
                 Run(async () => { await rejection.Task; throw new SoundCloudException("Late rejected fixture", 401) { SessionRejected = true }; });
             }
             finally { SynchronizationContext.SetSynchronizationContext(original); }
-            ResetChats();
-            var accountClosing = chatPersistenceClosing;
+            chats.ResetChats();
+            var accountClosing = chats.Data.PersistenceClosing;
             if (accountClosing.IsCompleted) throw new InvalidOperationException("Account replacement skipped history/native cleanup.");
             // Leave a normal close waiting on a UI context that will no longer
             // pump. The later immediate disposal must still drain its pixels.
             var heldUi = new HeldShutdownContext();
-            var fadedBitmap = chatVideoBitmap = new WriteableBitmap(8, 8);
-            chatVideoImage.Source = fadedBitmap; chatVideoOpen.Value = true;
-            _ = chatVideoSurface.SetOpen(true, immediate: true);
+            var fadedBitmap = chats.Viewer.Bitmap = new WriteableBitmap(8, 8);
+            chats.Viewer.Image.Source = fadedBitmap; chats.Viewer.Open.Value = true;
+            _ = chats.Viewer.Surface.SetOpen(true, immediate: true);
             SynchronizationContext.SetSynchronizationContext(heldUi);
-            try { CloseChatVideo(); }
+            try { chats.Viewer.Close(); }
             finally { SynchronizationContext.SetSynchronizationContext(original); }
-            var fadedPresentation = chatVideoClosing;
+            var fadedPresentation = chats.Viewer.Closing;
             if (fadedPresentation.IsCompleted) throw new InvalidOperationException("Normal viewer close did not hold a fade continuation.");
             Dispose();
             var session = api.Session; var before = status.Value;
@@ -175,7 +175,7 @@ internal sealed partial class MainWindow
         {
             release.Set(); startup.TrySetResult(lateResource); rejection.TrySetResult(); replacedSessionReply.TrySetResult();
             recorder.Closing.TrySetResult(); lateResource.Closing.TrySetResult();
-            await blocked; await store.DisposeAsync(); await chatCleanup.DrainAsync();
+            await blocked; await store.DisposeAsync(); await chats.Resources.DrainAsync();
         }
     }
 }

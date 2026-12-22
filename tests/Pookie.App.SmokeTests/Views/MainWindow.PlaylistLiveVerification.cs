@@ -34,9 +34,9 @@ internal sealed partial class MainWindow
             Console.WriteLine($"LIVE_PLAYLIST_RESOLVE ms={resolve.Elapsed.TotalMilliseconds:F0} advertised={item.Playlist.TrackCount}");
             var opening = Stopwatch.StartNew();
             await OpenLibraryItemAsync(item).WaitAsync(timeout.Token);
-            await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && playlistCollectionVisible.Value &&
-                activeCollection is { Items.Length: > 0 } && compactTrackRows.Any(row => row.CollectionRow && row.Track != null));
-            var count = activeCollection!.Items.Length;
+            await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && libraryState.PlaylistVisible.Value &&
+                libraryState.Collection is { Items.Length: > 0 } && compactTrackRows.Any(row => row.CollectionRow && row.Track != null));
+            var count = libraryState.Collection!.Items.Length;
             if (count < 100 || current != null) throw new InvalidOperationException("Expected a large playlist with playback stopped.");
             Console.WriteLine($"LIVE_PLAYLIST_OPEN ms={opening.Elapsed.TotalMilliseconds:F0} tracks={count} frame={Window.LastFramePerformanceStats.FrameIndex}");
 
@@ -50,9 +50,9 @@ internal sealed partial class MainWindow
                 {
                     var seen = new HashSet<ImageSource>();
                     await ProbeLivePlaylistWheelAsync(timeout.Token, "cold", seen);
-                    var side = CompactArtworkSide(CompactCoverSize);
-                    await Task.WhenAll(activeCollection.Items.Take(90).Select(item =>
-                        CompactArtworkAsync(item.Track?.ArtworkUrl ?? item.Track?.User?.AvatarUrl, side))).WaitAsync(timeout.Token);
+                    var side = artworkLoader.CompactArtworkSide(CompactCoverSize);
+                    await Task.WhenAll(libraryState.Collection.Items.Take(90).Select(item =>
+                        artworkLoader.CompactArtworkAsync(item.Track?.ArtworkUrl ?? item.Track?.User?.AvatarUrl, side))).WaitAsync(timeout.Token);
                     shellScroll.SetScrollOffsets(0, 0);
                     await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && !libraryHoverSuspended);
                     await ProbeLivePlaylistWheelAsync(timeout.Token, "warm", seen);

@@ -32,23 +32,23 @@ internal sealed partial class MainWindow
             await SkipAsync(1, naturalEnd: true); await queueLoader.EnsureAheadAsync();
             if (playbackQueue.Current?.Origin != PlaybackEntryOrigin.Recommendation || current?.Id is 101 or 102 or 201 or 800 ||
                 !audioReady || !isPlaying.Value || AllowsRecommendation(Track(201)) || playbackQueue.SourceVersion != version ||
-                playbackQueue.Context?.Title != "Исходный плейлист" || playbackHistoryContext != null)
+                playbackQueue.Context?.Title != "Исходный плейлист" || playbackHistory.Context != null)
                 throw new InvalidOperationException("Source completion or missing recommendation did not continue with independent playback/history identity.");
             AssertRecommendations();
             queueOpen.Value = true;
             await WaitForLikedLayoutAsync(() => popupQueueData.Any(block => block.Key == "recommendations" && block.Title == "Похожие дальше") &&
-                shellMenus.Single(menu => ReferenceEquals(menu.State, queueOpen)).Layer.Reveal > .999);
+                menus.Entries.Single(menu => ReferenceEquals(menu.State, queueOpen)).Layer.Reveal > .999);
             CaptureUiPreview("queue-continuation");
             var selection = playbackQueue.Snapshot.Upcoming.First();
             await PlayQueueEntryAsync(selection.EntryId);
             await WaitForLoginFrameAsync();
-            DismissUnfocusedShellMenus();
+            menus.DismissUnfocused();
             if (!queueOpen.Value) throw new InvalidOperationException("Selecting a queue track dismissed the queue panel.");
-            SetExpandedPlayer(true); ToggleExpandedPanel(PlayerPanel.Queue);
-            await WaitForLikedLayoutAsync(() => !expandedAnimation.IsRunning && !panelAnimation.IsRunning && panelReveal > .999);
-            if (!expandedQueueData.Any(block => block.Key == "recommendations" && block.Title == "Похожие дальше") ||
-                expandedQueueData.Single(block => block.Key == "source").Title != "Исходный плейлист" ||
-                expandedQueueData.Any(block => block.Key == "upcoming") || expandedQueueData.Any(block => block.Track?.Id == 201))
+            fullPlayer.SetOpen(true); fullPlayer.TogglePanel(PlayerPanel.Queue);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning && !fullPlayer.PanelAnimation.IsRunning && fullPlayer.PanelReveal > .999);
+            if (!fullPlayer.Queue.Data.Any(block => block.Key == "recommendations" && block.Title == "Похожие дальше") ||
+                fullPlayer.Queue.Data.Single(block => block.Key == "source").Title != "Исходный плейлист" ||
+                fullPlayer.Queue.Data.Any(block => block.Key == "upcoming") || fullPlayer.Queue.Data.Any(block => block.Track?.Id == 201))
                 throw new InvalidOperationException("Expanded queue did not distinguish continuation from the original playlist.");
             await WaitForExpandedQueueSettledAsync();
             VerifyNowPlayingAnchor();
@@ -63,34 +63,34 @@ internal sealed partial class MainWindow
                 VerifyNowPlayingAnchor();
             }
             var previousSize = Window.WindowSize;
-            var previousViewport = expandedHost.Bounds.Size;
+            var previousViewport = fullPlayer.Host.Bounds.Size;
             try
             {
                 Window.WindowSize = WindowSize.Resizable(1000, 681, minWidth: 1000, minHeight: 680);
-                await WaitForLikedLayoutAsync(() => Math.Abs(expandedHost.ActualHeight - 681) <= 1 / Window.DpiScale);
+                await WaitForLikedLayoutAsync(() => Math.Abs(fullPlayer.Host.ActualHeight - 681) <= 1 / Window.DpiScale);
                 await WaitForExpandedQueueSettledAsync();
                 VerifyNowPlayingAnchor();
                 CaptureExpandedPanelPreview("queue-continuation-expanded");
             }
             finally { Window.WindowSize = previousSize; }
-            await WaitForLikedLayoutAsync(() => expandedHost.Bounds.Size == previousViewport);
+            await WaitForLikedLayoutAsync(() => fullPlayer.Host.Bounds.Size == previousViewport);
             await WaitForExpandedQueueSettledAsync();
-            expandedQueueRows.Values.Single(row => row.EntryId == playbackQueue.Current!.EntryId && row.Track != null)
+            fullPlayer.Queue.Rows.Values.Single(row => row.EntryId == playbackQueue.Current!.EntryId && row.Track != null)
                 .PlaybackButton.Focus();
-            for (var step = 0; step < 6 && expandedQueueScroll.VerticalOffset > 1; step++)
+            for (var step = 0; step < 6 && fullPlayer.Queue.Scroll.VerticalOffset > 1; step++)
             {
-                RouteSearchTestWheel(expandedQueueScroll.Bounds.Center, 6);
-                await WaitForLikedLayoutAsync(() => !smoothScrolls[expandedQueueScroll].IsRunning);
+                RouteSearchTestWheel(fullPlayer.Queue.Scroll.Bounds.Center, 6);
+                await WaitForLikedLayoutAsync(() => !smoothScrolls[fullPlayer.Queue.Scroll].IsRunning);
             }
-            if (expandedQueueScroll.VerticalOffset > 1)
-                throw new InvalidOperationException($"Could not scroll to the beginning of the queue history: offset={expandedQueueScroll.VerticalOffset}.");
-            SetExpandedPlayer(false);
-            await WaitForLikedLayoutAsync(() => !expandedHost.IsVisible);
-            SetExpandedPlayer(true);
-            await WaitForLikedLayoutAsync(() => !expandedAnimation.IsRunning);
+            if (fullPlayer.Queue.Scroll.VerticalOffset > 1)
+                throw new InvalidOperationException($"Could not scroll to the beginning of the queue history: offset={fullPlayer.Queue.Scroll.VerticalOffset}.");
+            fullPlayer.SetOpen(false);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible);
+            fullPlayer.SetOpen(true);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning);
             await WaitForExpandedQueueSettledAsync();
             VerifyNowPlayingAnchor();
-            SetExpandedPlayer(false);
+            fullPlayer.SetOpen(false);
             var retained = AssertRecommendations().ToArray();
             CycleRepeat();
             await queueLoader.EnsureAheadAsync();

@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
         var host = new StackPanel().Vertical().Spacing(12);
         var avatar = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
         const string avatarUrl = "https://i1.sndcdn.com/delayed-feed-avatar.jpg";
-        artworkRequests[avatarUrl] = avatar.Task;
+        artworkLoader.ArtworkRequests[avatarUrl] = avatar.Task;
         var first = new FeedEntry("recycle-a", LibraryItem.FromTrack(fixture.Tracks[0]),
             fixture.Tracks[0].User! with { AvatarUrl = avatarUrl }, "track-repost", fixture.Tracks[0].CreatedAt);
         BindFeedPublication(host, first);
@@ -37,7 +37,7 @@ internal sealed partial class MainWindow
         var playlistRoot = view.PlaylistRoot; var preview = view.Preview.ToArray(); var buttons = view.Actions.Single();
         var other = playlist with { Id = 90702, Title = "Current playlist", Tracks = fixture.Tracks.Skip(5).Take(1).ToArray(), TrackCount = 1 };
         publication = publication with { Key = "recycle-playlist-b", Item = LibraryData.FromPlaylist(other) };
-        collectionDetails[publication.Item.Key] = new(publication.Item, new(other.Tracks, null));
+        libraryState.Details[publication.Item.Key] = new(publication.Item, new(other.Tracks, null));
         BindFeedPublication(host, publication);
         delayed.SetResult(playlist with { Tracks = fixture.Tracks.Take(3).ToArray() });
         await WaitForLoginFrameAsync();

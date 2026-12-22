@@ -41,8 +41,8 @@ internal sealed partial class MainWindow
             if (!await published.TrySkipNextAsync()) throw new InvalidOperationException("OS Next failed.");
             await WaitForLikedLayoutAsync(() => current?.Id != first && audioReady);
             await VerifyPublishedTrackAsync();
-            SetExpandedPlayer(true);
-            ToggleExpandedPanel(PlayerPanel.Queue);
+            fullPlayer.SetOpen(true);
+            fullPlayer.TogglePanel(PlayerPanel.Queue);
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 var endedTrack = current!.Id;
@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
             if (!await published.TrySkipNextAsync()) throw new InvalidOperationException("OS Next after auto-advance failed.");
             await WaitForLikedLayoutAsync(() => current?.Id != beforeNext && audioReady);
             await VerifyPublishedTrackAsync();
-            SetExpandedPlayer(false);
+            fullPlayer.SetOpen(false);
             if (!await published.TryStopAsync()) throw new InvalidOperationException("OS Stop failed.");
             await WaitForLikedLayoutAsync(() => !audioReady && !audioPreparing && !isPlaying.Value);
             if (!await published.TryPlayAsync()) throw new InvalidOperationException("OS resume from Stop failed.");

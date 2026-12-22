@@ -50,7 +50,7 @@ internal sealed partial class MainWindow
             card.Item.Track?.Id == id && collectionGrid.IsAncestorOf(card.Frame)).Playback;
         await WaitForLikedLayoutAsync(() => current?.Id == fixtures[1].Id && isPlaying.Value && !playbackLoading.Value &&
             PlaybackFor(fixtures[1].Id) is { ShowsPause: true, Opacity: > .999 } && PlaybackFor(active.Item.Track!.Id) is { Opacity: < .001 });
-        if (!playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).SequenceEqual(activeCollection!.Items.Where(item => item.Track != null).Select(item => item.Track!.Id)))
+        if (!playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).SequenceEqual(libraryState.Collection!.Items.Where(item => item.Track != null).Select(item => item.Track!.Id)))
             throw new InvalidOperationException("Clicking history did not preserve the history playback queue");
         var playingCard = PlaybackFor(fixtures[1].Id)!;
         RouteWaveformPointer(SettingsCenter(playingCard.PlaybackButton!));

@@ -23,8 +23,8 @@ internal sealed partial class MainWindow
             foreach (var mode in Enum.GetValues<TrackViewMode>())
             {
                 current = null; likedFilter.Text = ""; await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
-                libraryLikes = new(data, null); ShowLibraryTracks();
-                likesMode.Value = mode; likedFilter.Text = " t-fEST "; await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
+                libraryState.Likes = new(data, null); ShowLibraryTracks();
+                libraryState.LikesMode.Value = mode; likedFilter.Text = " t-fEST "; await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
                 await ClickFilteredTrackAsync(mode, collection: false, 4);
                 await WaitForLikedLayoutAsync(() => current?.Id == 4 && audioReady);
                 AssertSource([2, 4, 5], 3);
@@ -56,13 +56,13 @@ internal sealed partial class MainWindow
                 User = new() { Id = 7, Username = "Fixture" } };
             var item = LibraryData.FromPlaylist(playlist);
             var duplicates = new[] { data[0], data[1], data[2], data[3], data[1] };
-            BeginNavigation(new(Page.LibraryCollection, Item: item));
-            collectionDetails[item.Key] = new(item, new(duplicates, null));
-            activeCollection = new(duplicates.Select(LibraryItem.FromTrack).ToArray(), null);
-            librarySectionTitle.Value = item.Title; RenderLibrarySection();
+            pageCoordinator.Begin(new(Page.LibraryCollection, Item: item));
+            libraryState.Details[item.Key] = new(item, new(duplicates, null));
+            libraryState.Collection = new(duplicates.Select(LibraryItem.FromTrack).ToArray(), null);
+            libraryState.Title.Value = item.Title; RenderLibrarySection();
             foreach (var mode in Enum.GetValues<TrackViewMode>())
             {
-                current = null; collectionMode.Value = mode; collectionFilter.Text = "T-Fest"; await WaitForLikedLayoutAsync(() => !collectionFilterDebounce.Pending);
+                current = null; libraryState.CollectionMode.Value = mode; collectionFilter.Text = "T-Fest"; await WaitForLikedLayoutAsync(() => !collectionFilterDebounce.Pending);
                 RefreshCollectionTracks();
                 await ClickFilteredTrackAsync(mode, collection: true, 2, position: 4);
                 await WaitForLikedLayoutAsync(() => current?.Id == 2 && audioReady);
@@ -100,8 +100,8 @@ internal sealed partial class MainWindow
             queueLoader = loader;
             StartQueueContext(new("filtered-pages", "T-Fest", "Фильтр", "page0", Filter: "T-Fest"), [data[1]], data[1]);
             await PlayAsync(data[1]);
-            BeginNavigation(new(Page.Home));
-            likedFilterText = "Другой"; collectionFilterText = "Другой";
+            pageCoordinator.Begin(new(Page.Home));
+            libraryState.LikesFilter = "Другой"; libraryState.CollectionFilter = "Другой";
             await SkipAsync(1);
             if (calls != 7 || current?.Id != 4 || playbackQueue.Current?.SourceIndex != 7 || playbackQueue.Context?.Filter != "T-Fest")
                 throw new InvalidOperationException("Filtered pagination stopped early or followed the newly visible page/filter.");

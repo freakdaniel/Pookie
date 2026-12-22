@@ -25,7 +25,7 @@ internal sealed partial class MainWindow
                 likedIds.ExceptWith(previous.Items.Where(item => item.Track != null).Select(item => item.Track!.Id));
                 likedPlaylistIds.ExceptWith(previous.Items.Where(item => item.Playlist != null).Select(item => item.Playlist!.Id));
             }
-            if (libraryLikes != null) libraryLikes = new(tracks, null);
+            if (libraryState.Likes != null) libraryState.Likes = new(tracks, null);
         }
         likedIds.UnionWith(tracks.Select(track => track.Id));
         likedPlaylistIds.UnionWith(playlists);

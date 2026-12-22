@@ -73,7 +73,7 @@ internal sealed partial class MainWindow
             Page.Search => searchList,
             Page.Feed => feedList,
             Page.LibraryTracks => LikedTrackView,
-            var collection when IsCollectionPage(collection) => playlistCollectionVisible.Value ? CollectionTrackView : collectionGrid,
+            var collection when NavigationRoute.IsCollectionPage(collection) => libraryState.PlaylistVisible.Value ? CollectionTrackView : collectionGrid,
             _ => (ScrollableItemsBase)list
         };
         if (pageItems.TryGetValue(control, out var source))
@@ -84,17 +84,16 @@ internal sealed partial class MainWindow
     private void ObservePageScrolling()
     {
         if (disposed) return;
-        ClearUnboundExpandedQueueRows();
-        if (expandedQueueAnchor == null) expandedQueuePositions.Clear();
+        fullPlayer.Queue.AfterLayout();
         RefreshHomeMixMotion();
         if (page.Value == Page.Track) ObserveTrackCanvasViewport();
         // The expanded player owns input throughout its reveal. Resume page
         // maintenance when the underlying viewport is interactive again.
-        if (!workspace.IsVisible || expandedAnimation.IsRunning) { trackTimelineVisible = false; return; }
+        if (!workspace.IsVisible || fullPlayer.Animation.IsRunning) { trackDetails.TimelineVisible = false; return; }
         shellPageScroll.Refresh();
-        RefreshTrackTimelineViewport();
+        trackDetails.RefreshTrackTimelineViewport();
         contentBottomFade.IsVisible = page.Value != Page.Chats;
-        if (playlistCollectionVisible.Value && collectionDescriptionExpanded) RefreshCollectionDescriptionGeometry();
+        if (libraryState.PlaylistVisible.Value && libraryState.DescriptionExpanded) RefreshCollectionDescriptionGeometry();
         RefreshSearchScrollLayout();
         foreach (var (skeleton, source) in pageSkeletons)
             skeleton.ConfigureLoadingRow(likedArtworkSize, libraryColumns, source.Style);
@@ -109,7 +108,7 @@ internal sealed partial class MainWindow
             {
                 Func<bool>? responsiveWheel = OperatingSystem.IsLinux() && ReferenceEquals(viewer, shellScroll)
                     ? () => page.Value is Page.Home or Page.Library or Page.UserProfile ||
-                        page.Value == Page.LibraryCollection && playlistCollectionVisible.Value
+                        page.Value == Page.LibraryCollection && libraryState.PlaylistVisible.Value
                     : null;
                 smoothScrolls[viewer] = new SmoothScroll(viewer, responsiveWheel);
                 viewer.ScrollChanged += CheckPageEnd;
@@ -119,7 +118,7 @@ internal sealed partial class MainWindow
         // Positions belong to this edit's first layout, never to rows realized
         // later by scrolling or pagination.
         likedEditPositions.Clear();
-        CheckPageEnd(); CheckTrackSectionEnd(); CheckUserProfileEnd();
+        CheckPageEnd(); trackDetails.CheckTrackSectionEnd(); CheckUserProfileEnd();
     }
 
     private void RefreshSearchScrollLayout()
@@ -151,12 +150,12 @@ internal sealed partial class MainWindow
         Page.Chats => null,
         Page.Settings => null,
         Page.Search => searchResults?.NextHref,
-        var collection when IsCollectionPage(collection) => activeCollection?.NextHref,
+        var collection when NavigationRoute.IsCollectionPage(collection) => libraryState.Collection?.NextHref,
         _ => nextHref
     };
 
     private int PageItemCount() => page.Value == Page.Feed ? VisibleFeedEntries.Length : page.Value == Page.Search ? searchResults?.Items.Length ?? 0 :
-        IsCollectionPage(page.Value) ? pageItems.GetValueOrDefault(playlistCollectionVisible.Value ? CollectionTrackView : collectionGrid)?.DataCount ?? 0 :
+        NavigationRoute.IsCollectionPage(page.Value) ? pageItems.GetValueOrDefault(libraryState.PlaylistVisible.Value ? CollectionTrackView : collectionGrid)?.DataCount ?? 0 :
         page.Value == Page.LibraryTracks ? pageItems.GetValueOrDefault(LikedTrackView)?.DataCount ?? 0 : tracks.Count;
 
     private void OnPageWheel(MouseWheelEventArgs args)
@@ -171,8 +170,8 @@ internal sealed partial class MainWindow
     private void CheckPageEnd()
     {
         if (page.Value == Page.LibraryTracks && likedFilterDebounce.Pending) return;
-        if (disposed || !CanUseWorkspace || paginationLoading.Value || navigationHistory[navigationIndex].Pending ||
-            pendingNavigationScroll != null || likesLoading || searchLoading.Value || collectionLoadingView.Loading) return;
+        if (disposed || !CanUseWorkspace || paginationLoading.Value || navigation.Current.Pending ||
+            pageScroll.PendingOffset != null || libraryState.LikesLoading || searchLoading.Value || collectionLoadingView.Loading) return;
         var viewer = NavigationScroll();
         var cursor = PageCursor();
         if (viewer == null || viewer.ViewportHeight <= 0 || cursor == null) return;
@@ -200,7 +199,7 @@ internal sealed partial class MainWindow
         {
             if (page.Value == Page.Feed) await LoadFeedAsync(append: true);
             else if (page.Value == Page.Search) await LoadMoreSearchAsync();
-            else if (IsCollectionPage(page.Value)) await LoadMoreLibraryAsync();
+            else if (NavigationRoute.IsCollectionPage(page.Value)) await LoadMoreLibraryAsync();
             else await MoreAsync();
             if (disposed || generation != navigationGeneration) return;
             loadedPageCursors.Add(cursor);
@@ -227,7 +226,7 @@ internal sealed partial class MainWindow
     private void ResetPageScrolling()
     {
         startupHeader.InvalidateBackdrop();
-        trackDetailSectionSkeleton?.SetActive(false);
+        trackDetails.SectionSkeleton?.SetActive(false);
         likedEditPositions.Clear();
         foreach (var motion in likedItemMotions.Keys) motion.ResetMotion();
         searchScrollAnchor = null;
@@ -242,11 +241,10 @@ internal sealed partial class MainWindow
         shellScroll.ScrollChanged -= ObserveLibraryPointerMotion;
         libraryHoverTimer?.Dispose();
         foreach (var motion in likedItemMotions.Keys) motion.ResetMotion();
-        Window.FrameRendered -= ObservePageScrolling;
         foreach (var (viewer, motion) in smoothScrolls)
         { viewer.ScrollChanged -= CheckPageEnd; viewer.MouseWheel -= OnPageWheel; motion.Dispose(); }
         smoothScrolls.Clear();
         foreach (var (skeleton, _) in pageSkeletons) skeleton.SetActive(false);
-        foreach (var (cover, _) in artworkLoading) StopCardArtwork(cover);
+        foreach (var (cover, _) in covers.Layers) covers.StopCardArtwork(cover);
     }
 }

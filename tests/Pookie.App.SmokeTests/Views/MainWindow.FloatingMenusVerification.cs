@@ -187,8 +187,8 @@ internal sealed partial class MainWindow
             foreach (var (button, state, name) in new[] {
                 (profileButton, profileOpen, "profile"), (queueButton, queueOpen, "queue") })
             {
-                CloseShellMenus(true); MoveActionPointer(new Point(2, 2));
-                var layer = shellMenus.Single(menu => ReferenceEquals(menu.State, state)).Layer;
+                menus.CloseAll(true); MoveActionPointer(new Point(2, 2));
+                var layer = menus.Entries.Single(menu => ReferenceEquals(menu.State, state)).Layer;
                 var opening = new List<double>(); var closing = new List<double>();
                 var drawerHeights = new List<double>();
                 var samples = opening;
@@ -330,15 +330,15 @@ internal sealed partial class MainWindow
             }
             MoveActionPointer(new Point(2, 2));
             await ClickMenuAsync(Center(profileButton));
-            await WaitForLikedLayoutAsync(() => shellMenus.Single(menu => ReferenceEquals(menu.State, profileOpen)).Layer.Reveal > .999);
+            await WaitForLikedLayoutAsync(() => menus.Entries.Single(menu => ReferenceEquals(menu.State, profileOpen)).Layer.Reveal > .999);
             await ClickMenuAsync(Center(queueButton));
             if (profileOpen.Value || !queueOpen.Value) throw new InvalidOperationException("Opening a shell menu left another menu open.");
-            CloseShellMenus(true);
-            if (shellMenus.Any(menu => menu.Layer.IsVisible || menu.Layer.IsOpen)) throw new InvalidOperationException("Immediate dismissal left an interactive menu behind.");
+            menus.CloseAll(true);
+            if (menus.Entries.Any(menu => menu.Layer.IsVisible || menu.Layer.IsOpen)) throw new InvalidOperationException("Immediate dismissal left an interactive menu behind.");
             queueOpen.Value = true;
-            await WaitForLikedLayoutAsync(() => shellMenus.Single(menu => ReferenceEquals(menu.State, queueOpen)).Layer.Reveal > .999);
+            await WaitForLikedLayoutAsync(() => menus.Entries.Single(menu => ReferenceEquals(menu.State, queueOpen)).Layer.Reveal > .999);
             playerVisible.Value = false;
-            if (queueOpen.Value || shellMenus.Single(menu => ReferenceEquals(menu.State, queueOpen)).Layer.IsVisible)
+            if (queueOpen.Value || menus.Entries.Single(menu => ReferenceEquals(menu.State, queueOpen)).Layer.IsVisible)
                 throw new InvalidOperationException("Hiding the player left its queue drawer visible.");
             Console.WriteLine("UI_FLOATING_MENUS_OK: player-attached queue morph and gradient, grouped playback order, scroll, close/hide, 1000x680/1280x840/1600x900 bounds; profile click/focus dismissal, animated reversal and keyboard Escape");
         }
@@ -348,7 +348,7 @@ internal sealed partial class MainWindow
             Console.Error.WriteLine($"UI_FLOATING_MENUS_STATE: active={Window.IsActive}, workspace={workspace.IsVisible}/{workspace.IsEnabled}, header={startupHeader.Opacity}, queue={queueButton.Bounds}, player={playerChrome.ActualHeight}");
             Console.Error.WriteLine("UI_FLOATING_MENUS_FAILED: " + error);
         }
-        finally { CloseShellMenus(true); Window.Close(); }
+        finally { menus.CloseAll(true); Window.Close(); }
         static Point Center(FrameworkElement element) => new(element.Bounds.X + element.ActualWidth / 2, element.Bounds.Y + element.ActualHeight / 2);
     }
 

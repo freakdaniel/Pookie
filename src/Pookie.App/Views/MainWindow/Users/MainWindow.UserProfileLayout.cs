@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
         userAvatar = new Image().StretchMode(Stretch.UniformToFill);
         userAvatar.Transitions = [Transition.Create(UIElement.OpacityProperty, 240)];
         userBanner = new Image().StretchMode(Stretch.UniformToFill).IsHitTestVisible(false);
-        var avatar = new Border().Width(144).Height(144).CornerRadius(72).ClipToBounds().Child(ArtworkLayer(userAvatar));
+        var avatar = new Border().Width(144).Height(144).CornerRadius(72).ClipToBounds().Child(covers.ArtworkLayer(userAvatar));
         userName = new TextBlock().FontSize(34).Bold().TextTrimming(TextTrimming.CharacterEllipsis);
         userVerified = new Grid().Columns("*").Rows("*").Width(28).Height(28).Children(
             Icons.View("seal-fill", 28, Color.FromRgb(111, 183, 255)).Center(),
@@ -80,7 +80,7 @@ internal sealed partial class MainWindow
             Counter(userFollowingCount, UiText.Get("profile.stats.following"), UserSection.Following).Column(1), userTracksCounter);
         var follow = ArtistFollowButton(() => userProfileState?.User, TrackButtons.Glass, 42, withLabel: true);
         userCopy = TrackButtons.Icon(Icons.View("copy", 20), () =>
-        { if (TrackLink(userProfileState?.User.PermalinkUrl) is { } uri) CopyText(uri.AbsoluteUri); }, TrackButtons.Glass, 42);
+        { if (ShareContent.TrackLink(userProfileState?.User.PermalinkUrl) is { } uri) CopyText(uri.AbsoluteUri); }, TrackButtons.Glass, 42);
         userOpen = TrackButtons.Icon(Icons.View("arrow-square-out", 20), () =>
         { if (userProfileState?.User.PermalinkUrl is { } url) OpenExternalUrl(url, () => ShowUserProfileError(UiText.Get("profile.browser.openFailed"))); }, TrackButtons.Glass, 42);
         var actions = new StackPanel().Horizontal().Spacing(10).Children(follow, userCopy, userOpen);
@@ -97,7 +97,7 @@ internal sealed partial class MainWindow
             .Margin(-12, -8, -12, -12);
         userTabs = new StackPanel().Horizontal().Spacing(22).Padding(8, 0).Children(
             new[] { UserSection.Overview, UserSection.Tracks, UserSection.Albums, UserSection.Playlists, UserSection.Reposts,
-                UserSection.Likes, UserSection.Comments, UserSection.About }.Select(section => (Element)SectionTab(
+                UserSection.Likes, UserSection.Comments, UserSection.About }.Select(section => (Element)SectionTabs.Create(
                 UserSectionTitle(section), userSection, section, () => Run(() => OpenUserSectionAsync(section)))).ToArray());
         userSectionHeading = new TextBlock().FontSize(22).Bold();
         userNotice = new TextBlock().FontSize(13).Foreground(Muted).TextWrapping(TextWrapping.Wrap);

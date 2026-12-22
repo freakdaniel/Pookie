@@ -16,8 +16,6 @@ internal sealed partial class MainWindow
     private HomeShortcutCoverStack homeHistoryCoverStack = null!;
     private string? homeHistoryFrontKey, homeHistoryRearKey;
     private int homeHistoryCoverGeneration;
-    private int? homeLikesCount;
-    private SoundCloudTrack[] homeLikesPreview = [];
     private long homeAccountGeneration;
     private string? homeHistoryTitle;
     private int homeHistoryTitleGeneration;
@@ -72,9 +70,9 @@ internal sealed partial class MainWindow
     private void RefreshHomeShortcuts()
     {
         if (homeLikesSubtitle == null) return;
-        var count = likedIdsReady ? likedIds.Count : homeLikesCount;
-        homeLikesSubtitle.Text = count is { } total ? UiText.Compose($"{DetailCount(total)} {UiText.Plural(total, "collection.track")}"): UiText.Get("library.savedTracks");
-        var likes = (libraryLikes?.Tracks ?? homeLikesPreview)
+        var count = likedIdsReady ? likedIds.Count : homeController.LikesCount;
+        homeLikesSubtitle.Text = count is { } total ? UiText.Compose($"{TrackText.DetailCount(total)} {UiText.Plural(total, "collection.track")}"): UiText.Get("library.savedTracks");
+        var likes = (libraryState.Likes?.Tracks ?? homeController.LikesPreview)
             .Take(2).Select(LibraryItem.FromTrack).ToArray();
         var history = localRecent.Concat(HomeItems("recent")).Where(item => item.Track != null || item.Playlist != null)
             .DistinctBy(item => item.Key).Take(2).ToArray();
@@ -117,7 +115,7 @@ internal sealed partial class MainWindow
             if (oldCoverVisible) frame.Opacity = 0;
             Run(async () => {
                 if (oldCoverVisible) await Task.Delay(190, lifetime.Token);
-                var source = await GetCollectionArtworkAsync(item);
+                var source = await artworkLoader.GetCollectionArtworkAsync(item);
                 if (disposed || generation != homeAccountGeneration || homeLikesCoverKeys[slot] != item.Key) return;
                 image.Source = source;
                 frame.IsVisible = source != null;
@@ -145,13 +143,13 @@ internal sealed partial class MainWindow
         {
             if (!animateFront && oldFrontKey == front?.Key)
             {
-                var backSource = rear == null ? null : await GetCollectionArtworkAsync(rear);
+                var backSource = rear == null ? null : await artworkLoader.GetCollectionArtworkAsync(rear);
                 if (!disposed && generation == homeHistoryCoverGeneration) homeHistoryCoverStack.SetRear(backSource);
                 return;
             }
 
-            var frontTask = front == null ? Task.FromResult<ImageSource?>(null) : GetCollectionArtworkAsync(front);
-            var rearTask = rear == null || animateFront ? Task.FromResult<ImageSource?>(null) : GetCollectionArtworkAsync(rear);
+            var frontTask = front == null ? Task.FromResult<ImageSource?>(null) : artworkLoader.GetCollectionArtworkAsync(front);
+            var rearTask = rear == null || animateFront ? Task.FromResult<ImageSource?>(null) : artworkLoader.GetCollectionArtworkAsync(rear);
             await Task.WhenAll(frontTask, rearTask);
             if (disposed || generation != homeHistoryCoverGeneration) return;
             IImageSource? frontSource = oldFrontKey == front?.Key ? retainedFront : await frontTask;

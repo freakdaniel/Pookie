@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
         var transport = new LikesEditTransport { LikedIdsResponse = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         var session = new WebSession("fixture", "optimistic-token", "Test");
         api.Session = session; api.Transport = transport;
-        page.Value = Page.Home; libraryLikes = null;
+        page.Value = Page.Home; libraryState.Likes = null;
         likedLoading?.Cancel(); likedTask = null; likedIdsReady = false; likedIds.Clear();
         var track = new SoundCloudTrack { Id = 99001, Title = "Optimistic fixture" };
         current = track; UpdateLikeState();

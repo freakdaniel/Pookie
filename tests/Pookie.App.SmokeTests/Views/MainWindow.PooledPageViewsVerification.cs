@@ -22,17 +22,17 @@ internal sealed partial class MainWindow
             LibraryData.FromPlaylist(new SoundCloudPlaylist { Id = 90000 + i, Title = "Playlist " + i, User = user,
                 Tracks = tracks.Skip(i).Take(3).ToArray(), TrackCount = 3 })).ToArray();
 
-        BeginNavigation(new(Page.Search, Search: "pool", Section: SearchSection.Tracks)); searchSection.Value = SearchSection.Tracks;
+        pageCoordinator.Begin(new(Page.Search, Search: "pool", Section: SearchSection.Tracks)); searchSection.Value = SearchSection.Tracks;
         SetSearchResults(new(tracks.Take(1000).Select(LibraryItem.FromTrack).ToArray(), null));
         await Probe("search", () => searchViews.Values.Select(view => view.LibraryTrack).OfType<LikedTrackRow>(), () => searchViews.Count);
 
-        BeginNavigation(new(Page.UserProfile, Item: UserItem(user), UserSection: UserSection.Tracks));
+        pageCoordinator.Begin(new(Page.UserProfile, Item: UserItem(user), UserSection: UserSection.Tracks));
         userSection.Value = UserSection.Tracks;
         userProfileState = new(user, new() { [UserSection.Tracks] = new(tracks.Take(1000).Select(LibraryItem.FromTrack).ToArray(), null) }, [], [], [], false);
         RenderUserProfile();
         await Probe("profile-tracks", () => likedRows.Values.Where(row => row.Root.FindVisualRoot() == Window && userTrackList.IsAncestorOf(row.Root)), () => likedRows.Count);
 
-        BeginNavigation(new(Page.UserProfile, Item: UserItem(user)));
+        pageCoordinator.Begin(new(Page.UserProfile, Item: UserItem(user)));
         userSection.Value = UserSection.Overview;
         userProfileState = new(user, new() { [UserSection.Overview] = new(items, null) }, [], [], [], false);
         RenderUserProfile();
@@ -74,16 +74,16 @@ internal sealed partial class MainWindow
         }
         finally { api.Session = previousSession; api.BrowserTransport = previousTransport; }
 
-        BeginNavigation(new(Page.Track, Item: LibraryItem.FromTrack(tracks[0])));
-        trackDetailState = new(tracks[0], new([], null), new([], null), false, false)
+        pageCoordinator.Begin(new(Page.Track, Item: LibraryItem.FromTrack(tracks[0])));
+        trackDetails.State = new(tracks[0], new([], null), new([], null), false, false)
         { MetadataLoading = false, SidebarLoading = false, Sections = new Dictionary<TrackSection, LibraryPage>
             { [TrackSection.Related] = new(tracks.Take(1000).Select(LibraryItem.FromTrack).ToArray(), null),
                 [TrackSection.Playlists] = new(items.Where(item => item.Playlist != null).ToArray(), null) } };
-        trackDetailSection.Value = TrackSection.Related; RenderTrackSection();
-        await Probe("track-related", () => trackSectionRows, () => trackSectionRowPool.Count);
-        if (trackSectionRowPool.Count > 20) throw new InvalidOperationException("Related tracks lost bounded virtualization.");
-        trackDetailSection.Value = TrackSection.Playlists; RenderTrackSection();
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && BoundTrackSectionCards.Any(card => card.Root.ActualWidth > 100));
+        trackDetails.Section.Value = TrackSection.Related; trackDetails.RenderTrackSection();
+        await Probe("track-related", () => trackDetails.SectionRows, () => trackDetails.SectionRowPool.Count);
+        if (trackDetails.SectionRowPool.Count > 20) throw new InvalidOperationException("Related tracks lost bounded virtualization.");
+        trackDetails.Section.Value = TrackSection.Playlists; trackDetails.RenderTrackSection();
+        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && trackDetails.BoundTrackSectionCards.Any(card => card.Root.ActualWidth > 100));
         foreach (var width in new[] { 1000, 1440, 1160 })
         {
             Window.WindowSize = WindowSize.Resizable(width, 1000, minWidth: 1000, minHeight: 680);
@@ -91,8 +91,8 @@ internal sealed partial class MainWindow
             foreach (var offset in new[] { 0d, 5000d, 12000d, 0d })
             {
                 shellScroll.SetScrollOffsets(0, offset); await WaitForLoginFrameAsync(); await WaitForLoginFrameAsync();
-                var cards = BoundTrackSectionCards.ToArray();
-                if (cards.Length == 0 || cards.Length > 48 || cards.Any(card => Math.Abs(card.Cover.ActualWidth - trackSectionCardWidth) > 1 / Window.DpiScale))
+                var cards = trackDetails.BoundTrackSectionCards.ToArray();
+                if (cards.Length == 0 || cards.Length > 48 || cards.Any(card => Math.Abs(card.Cover.ActualWidth - trackDetails.SectionCardWidth) > 1 / Window.DpiScale))
                     throw new InvalidOperationException("Track collection virtualization changed the responsive grid or realized all cards.");
             }
         }

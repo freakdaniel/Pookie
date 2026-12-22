@@ -1,5 +1,4 @@
 using Pookie.App.Storage;
-using Pookie.Lyrics;
 
 namespace Pookie.App;
 
@@ -17,7 +16,7 @@ internal sealed partial class MainWindow
             previousVolume = Math.Min(previousVolume, preferences.MaximumVolume);
             volume.Value = Math.Min(volume.Value, preferences.MaximumVolume);
             if (volumeSlider != null) volumeSlider.Maximum = preferences.MaximumVolume;
-            if (expandedVolumeSlider != null) expandedVolumeSlider.Maximum = preferences.MaximumVolume;
+            if (fullPlayer?.VolumeSlider != null) fullPlayer.VolumeSlider.Maximum = preferences.MaximumVolume;
             ApplyMusicVolume(); UpdateSystemMedia();
         }
         if (before.AutoContinue != preferences.AutoContinue)
@@ -27,23 +26,10 @@ internal sealed partial class MainWindow
             RefreshQueue();
             if (preferences.AutoContinue) Run(() => queueLoader.EnsureAheadAsync());
         }
-        if (before.LyricsEnabled != preferences.LyricsEnabled)
-        {
-            CancelLyricsRequest(); ++lyricsGeneration;
-            lyricsResolvedFingerprint = null;
-            lyricsResult = new(preferences.LyricsEnabled ? LyricsStatus.Loading : LyricsStatus.NotFound);
-            RenderLyrics();
-            if (preferences.LyricsEnabled && expandedOpen && expandedPanelMode == PlayerPanel.Lyrics) StartLyricsLoad();
-        }
-        if (before.LyricsAutoScroll != preferences.LyricsAutoScroll || before.LyricsEnabled != preferences.LyricsEnabled)
-        {
-            lyricsFollowTimer.Stop();
-            if (preferences.LyricsEnabled && preferences.LyricsAutoScroll) ResumeLyricsFollowing();
-            else { lyricsFollow = false; smoothScrolls[lyricsScroll].Stop(); }
-        }
+        lyricPanel.ApplyPreferences(before);
         // Turning history off also seals this occurrence. Re-enabling starts
         // writing with the next track, never retroactively submits a hidden play.
-        if (!preferences.SendPlaybackHistory) playbackHistorySubmitted = true;
+        if (!preferences.SendPlaybackHistory) playbackHistory.Disable();
         if (before.SystemMediaEnabled != preferences.SystemMediaEnabled)
         {
             if (preferences.SystemMediaEnabled) Run(InitializeSystemMediaAsync);

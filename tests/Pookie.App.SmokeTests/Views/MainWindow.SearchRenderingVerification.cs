@@ -42,10 +42,10 @@ internal sealed partial class MainWindow
                     User = new() { Id = 42, Username = "Test" }
                 }).ToArray();
                 var art = ImageSource.FromBytes(ArtworkFixtureBitmap(184));
-                foreach (var track in tracks) libraryCoverCache[track.Id] = art;
+                foreach (var track in tracks) artworkLoader.LibraryCoverCache[track.Id] = art;
                 current = tracks[0];
                 var items = tracks.Select(LibraryItem.FromTrack).Append(UserItem(new() { Id = 77, Username = "Test" })).ToArray();
-                await NavigateRouteAsync(new(Page.Search, Search: $"test{pass}", Section: SearchSection.All), async _ =>
+                await pageCoordinator.LoadAsync(new(Page.Search, Search: $"test{pass}", Section: SearchSection.All), async _ =>
                 {
                     searchSection.Value = SearchSection.All;
                     searchHeading.Value = $"Search results for test{pass}";

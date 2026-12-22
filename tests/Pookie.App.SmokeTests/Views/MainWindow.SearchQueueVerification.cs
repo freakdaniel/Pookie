@@ -22,7 +22,7 @@ internal sealed partial class MainWindow
             var data = Enumerable.Range(1, 9).Select(id => new SoundCloudTrack
             { Id = id, Title = "Search recording " + id, Duration = 12000, User = new() { Id = 77, Username = id == 4 ? "Lyric match" : "nyan.mp3" } }).ToArray();
             var art = ImageSource.FromBytes(ArtworkFixtureBitmap(184));
-            foreach (var track in data) libraryCoverCache[track.Id] = art;
+            foreach (var track in data) artworkLoader.LibraryCoverCache[track.Id] = art;
             var user = new SoundCloudUser { Id = 77, Username = "nyan.mp3" };
             LibraryItem[] items = [LibraryItem.FromTrack(data[0]), UserItem(user), LibraryItem.FromTrack(data[1]),
                 LibraryItem.FromTrack(data[2]), LibraryItem.FromTrack(data[3]) with { MatchedByLyrics = true }, LibraryItem.FromTrack(data[4])];
@@ -44,7 +44,7 @@ internal sealed partial class MainWindow
             // Visible pagination and another search must not mutate the captured source.
             SetSearchResults(new([.. items, LibraryItem.FromTrack(data[8])], null));
             await Show(SearchSection.Tracks, "different query", [LibraryItem.FromTrack(data[8])], null);
-            BeginNavigation(new(Page.Home));
+            pageCoordinator.Begin(new(Page.Home));
             if (playbackQueue.SourceVersion != version || playbackQueue.Context?.Title != "Поиск «nyan.mp3»")
                 throw new InvalidOperationException("Navigation/new search replaced the active search queue.");
             foreach (var expected in new long[] { 3, 4, 5, 6, 7 })
@@ -113,7 +113,7 @@ internal sealed partial class MainWindow
 
         async Task Show(SearchSection section, string text, LibraryItem[] results, string? cursor)
         {
-            await NavigateRouteAsync(new(Page.Search, Search: text, Section: section), _ =>
+            await pageCoordinator.LoadAsync(new(Page.Search, Search: text, Section: section), _ =>
             {
                 query.Value = text; searchSection.Value = section; searchHeading.Value = $"Результаты для «{text}»";
                 SetSearchResults(new(results, cursor)); return Task.CompletedTask;

@@ -8,12 +8,10 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    private enum Page { Home, Feed, Search, Track, Chats, Library, LibraryTracks, LibraryPlaylists, LibraryAlbums, LibraryStations, LibraryFollowing, LibraryHistory, LibraryCollection, Settings, UserProfile, LibraryMixes }
     private readonly ObservableValue<Page> page = new(Page.Home);
     private readonly ObservableValue<string> eyebrow = new(UiText.Get("home.discover.eyebrow"));
     private readonly ObservableValue<bool> profileOpen = new(false);
     private readonly ObservableValue<bool> searching = new(false);
-    private readonly ObservableValue<bool> hasLibraryTracks = new(false);
     private readonly ObservableValue<bool> queueOpen = new(false);
     private readonly ObservableValue<bool> playerVisible = new(false);
     private readonly ObservableValue<bool> shuffle = new(false);
@@ -24,9 +22,6 @@ internal sealed partial class MainWindow
     private readonly ObservableValue<double> volume = new(70);
     private readonly ObservableValue<string> queueStatus = new(UiText.Get("queue.empty.prompt"));
     private readonly HashSet<long> likedIds = [];
-    private readonly Storage.ResourceCache<long, ImageSource> coverCache = new(256, ArtworkCacheBudget, ArtworkBytes);
-    private readonly Storage.ResourceCache<long, ImageSource> libraryCoverCache = new(256, ArtworkCacheBudget, ArtworkBytes);
-    private readonly SemaphoreSlim coverGate = new(4);
     private CancellationTokenSource? likedLoading;
     private Task? likedTask;
     private bool likedIdsReady, advancing;
@@ -39,19 +34,6 @@ internal sealed partial class MainWindow
     private bool CanLikeTrack(SoundCloudTrack track) => me != null && !demo &&
         (api.Session == null || !pendingLikes.ContainsKey((api.Session, track.Id)));
     private double previousVolume = 70;
-
-    private Task NavigateAsync(Page target)
-    {
-        if (!CanUseWorkspace) return Task.CompletedTask;
-        if (target == Page.Home) return NavigateHomeAsync();
-        if (target == Page.Feed) return OpenFeedAsync();
-        if (target == Page.Chats) return OpenChatsAsync();
-        if (target == Page.Settings) return ShowSettingsAsync(settingsSection.Value);
-        if (target == Page.Library) return LikesAsync();
-        if (target == Page.LibraryTracks) { ShowLibraryTracks(); return Task.CompletedTask; }
-        if (IsCollectionPage(target)) return ShowLibrarySectionAsync(target);
-        return Task.CompletedTask;
-    }
 
     private void ToggleMute()
     {
@@ -99,7 +81,7 @@ internal sealed partial class MainWindow
         // Keep it separate from confirmed IDs so background reads cannot erase it.
         var liked = !IsTrackLiked(track);
         if (!pendingLikes.TryAdd((session, track.Id), liked)) return;
-        likedActionError.Value = "";
+        libraryState.LikesError.Value = "";
         UpdateLikeState();
         try
         {
@@ -112,7 +94,7 @@ internal sealed partial class MainWindow
             if (api.Session != session || disposed) return;
             if (liked) likedIds.Add(track.Id); else likedIds.Remove(track.Id);
             ++confirmedLikeRevision;
-            UpdateTrackSocialDetails(track.Id, liked, repost: false);
+            trackDetails.UpdateTrackSocialDetails(track.Id, liked, repost: false);
             UpdateProfileMembership(user.Id, UserSection.Likes, LibraryItem.FromTrack(track), liked);
             UpdateLikeState();
             status.Value = liked ? UiText.Get("likes.status.trackAdded") : UiText.Get("likes.status.trackRemoved");

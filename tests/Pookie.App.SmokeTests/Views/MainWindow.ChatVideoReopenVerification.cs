@@ -36,8 +36,8 @@ internal sealed partial class MainWindow
                 await WaitForLikedLayoutAsync(() => Window.ClientSize.Width > 3000);
             }
             await WaitForLoginFrameAsync(); await Task.Delay(100); RememberNativeChatVideoBackdrop();
-            await OpenChatVideoAsync(file, "local-playback-verification", 0);
-            await WaitForLikedLayoutAsync(() => chatVideoVersion > 0 && chatVideoSurface.Reveal > .999);
+            await chats.Viewer.OpenVideoAsync(file, "local-playback-verification", 0);
+            await WaitForLikedLayoutAsync(() => chats.Viewer.Version > 0 && chats.Viewer.Surface.Reveal > .999);
             var display = OperatingSystem.IsLinux() ? XOpenDisplay(0) : 0;
             var frames = 0; string? failure = null;
             void Sample()
@@ -61,7 +61,7 @@ internal sealed partial class MainWindow
                     for (var shift = 0; shift <= 16; shift += 8)
                         darkened &= (double)((pixel >> shift) & 255) < Math.Floor(((currentUnderlay >> shift) & 255) * (255 - ChatVideoSurface.NormalBackdropAlpha) / 255d) - 2;
                     if (darkened)
-                        failure ??= $"Playback backdrop flashed black: pass={pass}, frame={frames}, time={chatVideoSession?.Snapshot().Time}, reveal={chatVideoSurface.Reveal}, expansion={chatVideoExpansion}, point={point}, pixel=#{pixel:x6}, underlay=#{currentUnderlay:x6}.";
+                        failure ??= $"Playback backdrop flashed black: pass={pass}, frame={frames}, time={chats.Viewer.Session?.Snapshot().Time}, reveal={chats.Viewer.Surface.Reveal}, expansion={chats.Viewer.Expansion}, point={point}, pixel=#{pixel:x6}, underlay=#{currentUnderlay:x6}.";
                 }
             }
             Window.FrameRendered += Sample;
@@ -69,26 +69,26 @@ internal sealed partial class MainWindow
             {
                 var deadline = DateTimeOffset.UtcNow.AddSeconds(25);
                 var interaction = 0; var nextInteraction = DateTimeOffset.UtcNow;
-                while (chatVideoSession?.Snapshot().Ended != true && DateTimeOffset.UtcNow < deadline && failure == null)
+                while (chats.Viewer.Session?.Snapshot().Ended != true && DateTimeOffset.UtcNow < deadline && failure == null)
                 {
                     if (pass > 0 && DateTimeOffset.UtcNow >= nextInteraction)
                     {
-                        var element = interaction++ % 3 == 0 ? chatVideoGear.Bounds : interaction % 3 == 1 ? chatVideoVolume.Bounds : chatVideoImage.Bounds;
+                        var element = interaction++ % 3 == 0 ? chats.Viewer.Gear.Bounds : interaction % 3 == 1 ? chats.Viewer.Volume.Bounds : chats.Viewer.Image.Bounds;
                         MoveActionPointer(new Point(element.X + element.Width / 2, element.Y + element.Height / 2));
-                        if (pass == 2 && browser == null && interaction % 4 == 0) await RefreshChatsAsync();
+                        if (pass == 2 && browser == null && interaction % 4 == 0) await chats.Data.RefreshAsync();
                         nextInteraction = DateTimeOffset.UtcNow.AddMilliseconds(420);
                     }
                     await Task.Delay(25, lifetime.Token);
                 }
                 if (failure != null) { CaptureUiPreview("chats-video-black-flash"); throw new InvalidOperationException(failure); }
-                if (chatVideoSession?.Snapshot().Ended != true || frames < 100)
-                    throw new InvalidOperationException($"Playback backdrop verification did not exercise a full video: frames={frames}, state={chatVideoSession?.Snapshot()}.");
-                Console.WriteLine($"VIDEO_BACKDROP_OK: pass={pass}, frames={frames}, duration={chatVideoSession.Snapshot().Length}");
+                if (chats.Viewer.Session?.Snapshot().Ended != true || frames < 100)
+                    throw new InvalidOperationException($"Playback backdrop verification did not exercise a full video: frames={frames}, state={chats.Viewer.Session?.Snapshot()}.");
+                Console.WriteLine($"VIDEO_BACKDROP_OK: pass={pass}, frames={frames}, duration={chats.Viewer.Session.Snapshot().Length}");
             }
             finally
             {
                 Window.FrameRendered -= Sample; if (display != 0) XCloseDisplay(display);
-                CloseChatVideo(); await chatVideoClosing;
+                chats.Viewer.Close(); await chats.Viewer.Closing;
                 Window.WindowSize = originalSize;
             }
         }
@@ -101,7 +101,7 @@ internal sealed partial class MainWindow
         context.BeginFrame(surface); context.Translate(-point.X, -point.Y);
         context.FillRectangle(new Rect(0, 0, Window.ClientSize.Width, Window.ClientSize.Height), Window.Background);
         foreach (var child in ((Aprillz.MewUI.Controls.Grid)Window.Content!).Children)
-            if (!ReferenceEquals(child, chatVideoSurface)) child.Render(context);
+            if (!ReferenceEquals(child, chats.Viewer.Surface)) child.Render(context);
         context.EndFrame();
         var pixels = ((Aprillz.MewUI.Rendering.ICpuPixelSurface)surface).GetReadOnlyPixelSpan();
         return (nuint)(pixels[2] << 16 | pixels[1] << 8 | pixels[0]);
@@ -115,13 +115,13 @@ internal sealed partial class MainWindow
         void Sample()
         {
             foreach (var point in ChatVideoBackdropPoints())
-                frames.Add((chatVideoSurface.Reveal, point, ReadNativeChatVideoPixel(display, point)));
+                frames.Add((chats.Viewer.Surface.Reveal, point, ReadNativeChatVideoPixel(display, point)));
         }
         Window.FrameRendered += Sample;
         try
         {
             await open();
-            await WaitForLikedLayoutAsync(() => chatVideoSurface.Reveal > .999);
+            await WaitForLikedLayoutAsync(() => chats.Viewer.Surface.Reveal > .999);
             await WaitForLoginFrameAsync();
         }
         finally { Window.FrameRendered -= Sample; XCloseDisplay(display); }

@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => !playlistPickerLoading.Skeleton.IsVisible && !playlistDialogContent.Resizing && playlistPickerPreview.Palette != PlayerPalette.Neutral);
             var compactHeight = playlistDialogContent.BodyBounds.Height;
             if (compactHeight >= loadingBounds.Height || heights.Count < 3 || playlistPickerTrack.Text != track.Title || playlistPickerArtist.Text != track.Author ||
-                playlistPickerDuration.Text != FormatTime(track.DurationSeconds) || playlistPickerPlays.Text != (track.PlaybackCount is { } plays ? LikedTrackRow.ShortCount(plays) : "—"))
+                playlistPickerDuration.Text != TrackText.FormatTime(track.DurationSeconds) || playlistPickerPlays.Text != (track.PlaybackCount is { } plays ? TrackText.ShortCount(plays) : "—"))
                 throw new InvalidOperationException("The loaded playlist dialog did not shrink smoothly or lost the track preview.");
             if (playlistDialogContent.Children.OfType<GlassCard>().Single().BorderThickness != 0)
                 throw new InvalidOperationException("The main dialog retained its outline.");
@@ -159,8 +159,8 @@ internal sealed partial class MainWindow
         var bounds = playlistDialog.Bounds;
         var expectedClose = LayoutRounding.SnapRectEdgesToPixels(new Rect(bounds.Right - 64, bounds.Y + 12, 40, 40), Window.DpiScale);
         if (playlistPickerClose.Bounds != expectedClose ||
-            playlistDialogContent.Bounds.Contains(playlistPickerClose.Bounds.Center) || chatVideoClose.StyleName != TrackButtons.Glass)
-            throw new InvalidOperationException($"Dialog/media close button is not glass or aligned to the overlay corner: actual={playlistPickerClose.Bounds}, expected={expectedClose}, overlaps={playlistDialogContent.Bounds.Contains(playlistPickerClose.Bounds.Center)}, mediaStyle={chatVideoClose.StyleName}.");
+            playlistDialogContent.Bounds.Contains(playlistPickerClose.Bounds.Center) || chats.Viewer.CloseButton.StyleName != TrackButtons.Glass)
+            throw new InvalidOperationException($"Dialog/media close button is not glass or aligned to the overlay corner: actual={playlistPickerClose.Bounds}, expected={expectedClose}, overlaps={playlistDialogContent.Bounds.Contains(playlistPickerClose.Bounds.Center)}, mediaStyle={chats.Viewer.CloseButton.StyleName}.");
         RouteWaveformClick(SettingsCenter(playlistPickerCreate));
         if (!playlistCreateName.IsFocused || !playlistDialogPages.Creating || playlistCreateSave.IsEnabled || playlistCreateAction.IsVisible)
             throw new InvalidOperationException("Creation did not focus its empty title or allowed a blank write.");

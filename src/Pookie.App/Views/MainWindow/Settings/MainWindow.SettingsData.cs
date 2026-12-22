@@ -50,7 +50,7 @@ internal sealed partial class MainWindow
             detail: drafts ? UiText.Get("settings.chats.deleteDraftsConfirmation") :
                 UiText.Get("settings.chats.clearTemporaryConfirmation"), owner: Window)) return "";
         if (me?.Id != account) return UiText.Get("account.retryAfterChange");
-        if (drafts) await ClearChatDraftsAsync(); else ClearChatMemoryCache();
+        if (drafts) await chats.Composer.ClearDraftsAsync(); else chats.ClearChatMemoryCache();
         return drafts ? UiText.Get("settings.chats.draftsDeleted") : UiText.Get("chats.cache.cleared");
     });
 
@@ -59,7 +59,7 @@ internal sealed partial class MainWindow
         if (!await ConfirmAsync(UiText.Get("settings.reset.confirmation"), detail: UiText.Get("settings.reset.description"), owner: Window)) return "";
         UpdatePreferences(_ => new AppConfiguration());
         discordEnabled.Value = true; if (presence != null) presence.Enabled = true;
-        likesMode.Value = TrackViewMode.Cards; collectionMode.Value = TrackViewMode.List;
+        libraryState.LikesMode.Value = TrackViewMode.Cards; libraryState.CollectionMode.Value = TrackViewMode.List;
         shuffle.Value = false; volume.Value = previousVolume = 70;
         playbackQueue.SetRepeat(Pookie.App.Playback.RepeatMode.Off); RefreshRepeatState(); RefreshQueue();
         SaveConfiguration(); RefreshSettingsControls();

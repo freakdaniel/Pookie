@@ -91,10 +91,10 @@ internal sealed partial class MainWindow
             await ToggleAsync();
             queueOpen.Value = true;
             var ids = playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).ToArray();
-            await NavigateAsync(Page.Feed);
+            await pageCoordinator.OpenAsync(Page.Feed);
             if (!ids.SequenceEqual(playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id))) throw new InvalidOperationException("Navigation changed playback queue");
-            await NavigateAsync(Page.Library);
-            await NavigateAsync(Page.Home);
+            await pageCoordinator.OpenAsync(Page.Library);
+            await pageCoordinator.OpenAsync(Page.Home);
             volume.Value = 0;
             ToggleMute();
             if (volume.Value == 0) throw new InvalidOperationException("Unmute failed");
@@ -137,8 +137,8 @@ internal sealed partial class MainWindow
         void CheckSelected(SoundCloudTrack track)
         {
             if (current?.Id != track.Id || title.Value != track.Title || artist.Value != track.Author ||
-                !playerVisible.Value || !isPlaying.Value || !playbackLoading.Value || !loadingTrack.Running ||
-                currentTime.Value != "0:00" || totalTime.Value != FormatTime(track.DurationSeconds) || progress.Value != 0 ||
+                !playerVisible.Value || !isPlaying.Value || !playbackLoading.Value || !timeline.Loading.Running ||
+                currentTime.Value != "0:00" || totalTime.Value != TrackText.FormatTime(track.DurationSeconds) || progress.Value != 0 ||
                 !likedTiles.Values.Any(tile => tile.Track?.Id == track.Id && tile.ShowsPause))
                 throw new InvalidOperationException("Player or card waited for audio readiness before selecting the track");
         }
@@ -149,7 +149,7 @@ internal sealed partial class MainWindow
             var first = PlayAsync(tracks[0]);
             CheckSelected(tracks[0]);
             await Task.Delay(300, lifetime.Token);
-            var phase = loadingTrack.Phase;
+            var phase = timeline.Loading.Phase;
             await Task.Delay(1350, lifetime.Token);
             CheckSelected(tracks[0]);
             if (playerLayoutFailure != null) throw new InvalidOperationException(playerLayoutFailure);
@@ -157,14 +157,14 @@ internal sealed partial class MainWindow
             CheckPlayerRegion();
             await VerifyPlayerTimelineAsync();
             CaptureUiPreview("player-loading");
-            if (Math.Abs(phase - loadingTrack.Phase) < 0.01 || loadingTrack.ActualWidth < 100 || progress.IsVisible)
+            if (Math.Abs(phase - timeline.Loading.Phase) < 0.01 || timeline.Loading.ActualWidth < 100 || progress.IsVisible)
                 throw new InvalidOperationException("Loading rail did not animate across a complete loop");
             await ToggleAsync();
             if (isPlaying.Value || likedTiles.Values.Any(tile => tile.Track?.Id == tracks[0].Id && tile.ShowsPause))
                 throw new InvalidOperationException("Pause during loading did not update the card");
             controlled.Release();
             await first;
-            if (playbackLoading.Value || loadingTrack.Running || !progress.IsVisible || isPlaying.Value || audio.Poll().Playing)
+            if (playbackLoading.Value || timeline.Loading.Running || !progress.IsVisible || isPlaying.Value || audio.Poll().Playing)
                 throw new InvalidOperationException("Audio readiness failed to stop loading or preserve pause");
 
             var second = PlayAsync(tracks[1]);
@@ -176,14 +176,14 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Previous card kept the pause icon after switching tracks");
             controlled.Release();
             await third;
-            if (!audioReady || playbackLoading.Value || loadingTrack.Running || current?.Id != tracks[2].Id)
+            if (!audioReady || playbackLoading.Value || timeline.Loading.Running || current?.Id != tracks[2].Id)
                 throw new InvalidOperationException("Superseded load changed playback state");
 
             var failed = PlayAsync(tracks[0]);
             controlled.Fail();
             try { await failed; throw new InvalidOperationException("Expected controlled audio failure"); }
             catch (IOException) { }
-            if (playbackLoading.Value || loadingTrack.Running || isPlaying.Value || audioReady)
+            if (playbackLoading.Value || timeline.Loading.Running || isPlaying.Value || audioReady)
                 throw new InvalidOperationException("Failed loading left playback or animation active");
             var retry = ToggleAsync();
             CheckSelected(tracks[0]);
@@ -192,7 +192,7 @@ internal sealed partial class MainWindow
             Console.WriteLine("UI_LOADING_OK: immediate first player/card selection, looping gradient, pause during loading, rapid switching, failure and retry");
         }
         finally { Window.FrameRendered -= SamplePlayerReveal; controlled.Release(); player = audio; }
-        await NavigateAsync(Page.Home);
+        await pageCoordinator.OpenAsync(Page.Home);
     }
 
     private sealed class ControlledAudioPlayer(IAudioPlayer inner) : IAudioPlayer
@@ -240,7 +240,7 @@ internal sealed partial class MainWindow
             }
             var target = progress.Value;
             Poll();
-            if (recording.Seeks.Count != 0 || progress.Value != target || currentTime.Value != FormatTime(target))
+            if (recording.Seeks.Count != 0 || progress.Value != target || currentTime.Value != TrackText.FormatTime(target))
                 throw new InvalidOperationException("Drag reopened audio or polling overwrote the seek preview");
             EndSeekDrag();
             if (recording.Seeks.Count != 1 || Math.Abs(recording.Seeks[0] - target) > .001)
@@ -305,7 +305,7 @@ internal sealed partial class MainWindow
             Title = index == 19 ? "needle / длинное название для проверки фильтра" : $"Трек {index + 1}",
             User = new SoundCloudUser { Username = index % 3 == 2 ? "Север" : $"Исполнитель {index % 3}" }
         }).ToArray();
-        localRecent.Clear();
+        library.ClearRecent();
         ReplaceTracks(new TrackPage(fixtures, null));
         ShowLibraryTracks();
         await WaitForLikedLayoutAsync(() => likedTiles.Values.Count(tile => tile.Track != null && tile.Root.ActualWidth > 100) >= 12);
@@ -320,7 +320,7 @@ internal sealed partial class MainWindow
         await PlayAsync(fixtures[0]);
         await Task.Delay(220, lifetime.Token);
         var expectedSize = visible[0].Cover.ActualWidth;
-        await NavigateAsync(Page.Library);
+        await pageCoordinator.OpenAsync(Page.Library);
         await WaitForLikedLayoutAsync(() => libraryTiles.Values.Count(tile => tile.Track != null && tile.Cover.ActualWidth > 100) == 6);
         if (libraryTiles.Values.Any(tile => tile.Track != null && (Math.Abs(tile.Cover.ActualWidth - expectedSize) > 1 ||
             tile.Title.FontSize != visible[0].Title.FontSize || tile.Author.FontWeight != visible[0].Author.FontWeight)))
@@ -357,20 +357,20 @@ internal sealed partial class MainWindow
             if (!likedActive.ShowsPause) throw new InvalidOperationException("Likes lost the globally active recording while preparing artwork glass");
             await WaitForLikedLayoutAsync(() => likedActive.OverlayOpacity > .999);
         }
-        libraryPages["collections"] = new([
+        library.Store("collections", new([
             new("playlist:one", "Плейлист", "Исполнитель", null, Playlist: new() { Id = 91, Title = "Плейлист", Tracks = [] }),
-            new("playlist:two", "Альбом", "Исполнитель", null, Playlist: new() { Id = 92, Title = "Альбом", IsAlbum = true, Tracks = [] })], null);
-        libraryPages["stations"] = new([new("station:one", "Станция", "Artist station", null,
-            Playlist: new() { Urn = "soundcloud:system-playlists:artist-stations:1:2", Title = "Станция" })], null);
-        libraryPages["following"] = new([new("user:one", "Исполнитель", "123 подписчика", null,
-            User: new() { Id = 77, Username = "Исполнитель" })], null);
-        libraryPages["history"] = new(fixtures.Take(6).Select(LibraryItem.FromTrack).ToArray(), null);
+            new("playlist:two", "Альбом", "Исполнитель", null, Playlist: new() { Id = 92, Title = "Альбом", IsAlbum = true, Tracks = [] })], null));
+        library.Store("stations", new([new("station:one", "Станция", "Artist station", null,
+            Playlist: new() { Urn = "soundcloud:system-playlists:artist-stations:1:2", Title = "Станция" })], null));
+        library.Store("following", new([new("user:one", "Исполнитель", "123 подписчика", null,
+            User: new() { Id = 77, Username = "Исполнитель" })], null));
+        library.Store("history", new(fixtures.Take(6).Select(LibraryItem.FromTrack).ToArray(), null));
         foreach (var target in new[] { Page.LibraryPlaylists, Page.LibraryAlbums, Page.LibraryStations, Page.LibraryFollowing, Page.LibraryHistory })
         {
             await ShowLibrarySectionAsync(target);
             await WaitForLikedLayoutAsync(() => collectionGrid.ActualWidth > 100);
             var expected = target == Page.LibraryHistory ? 6 : 1;
-            if (collectionGrid.ItemsSource.Count != expected || librarySectionTitle.Value != SectionTitle(target))
+            if (collectionGrid.ItemsSource.Count != expected || libraryState.Title.Value != LibraryPageState.SectionTitle(target))
                 throw new InvalidOperationException("Library section loaded the wrong resource type or title");
         }
         await VerifyHistoryTrackCardsAsync(fixtures);
@@ -384,7 +384,7 @@ internal sealed partial class MainWindow
         await WaitForLikedLayoutAsync(() => likedTiles.Values.Any(tile => tile.Track?.Id == 1019 && tile.Root.ActualWidth > 0));
         if (likedGrid.ItemsSource.Count != 1 || likedList.ItemsSource.Count != 1)
             throw new InvalidOperationException("Likes filter did not find an offscreen track in both views");
-        likesMode.Value = TrackViewMode.Waveform;
+        libraryState.LikesMode.Value = TrackViewMode.Waveform;
         await WaitForLikedLayoutAsync(() => likedList.ActualWidth > 100);
         await WaitForLikedLayoutAsync(() => likedRows.Values.Any(row => row.Track?.Id == 1019 && row.Waveform.ActualWidth > 100));
         var filteredRow = likedRows.Values.Single(row => row.Track?.Id == 1019);
@@ -399,7 +399,7 @@ internal sealed partial class MainWindow
                 $"rowRight={filteredRow.Root.Bounds.Right:F2}, listRight={likedList.Bounds.Right:F2}, playHeight={filteredRow.PlayButton.ActualHeight:F2}");
         likedFilter.Text = "нет такого трека";
         await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
-        if (!likedEmpty.Value || likedGrid.ItemsSource.Count != 0 || likedList.ItemsSource.Count != 0)
+        if (!libraryState.LikesEmpty.Value || likedGrid.ItemsSource.Count != 0 || likedList.ItemsSource.Count != 0)
             throw new InvalidOperationException("Likes empty filter state failed");
         likedFilter.Text = "север";
         await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
@@ -423,13 +423,13 @@ internal sealed partial class MainWindow
         await VerifyPlayerHoverAsync();
         CaptureUiPreview("list");
         Console.WriteLine("UI_LIKES_LIST_OK: shared overview/grid cards, padded 184px artwork rows, artist above title, waveform bounds, play/pause synchronization and waveform seeking");
-        likesMode.Value = TrackViewMode.Cards;
+        libraryState.LikesMode.Value = TrackViewMode.Cards;
         Window.WindowSize = WindowSize.Resizable(1000, 840, minWidth: 1000, minHeight: 680);
         
         await WaitForLikedLayoutAsync(() => Window.ClientSize.Width < DefaultWindowWidth - 100 && likedTiles.Values
             .Where(tile => tile.Track != null).GroupBy(tile => Math.Round(tile.Root.Bounds.Y)).OrderBy(group => group.Key).FirstOrDefault()?.Count() == 4);
         if (likedGrid.ItemsSource.Count != 30) throw new InvalidOperationException("Resize lost liked tracks");
-        likesMode.Value = TrackViewMode.Waveform;
+        libraryState.LikesMode.Value = TrackViewMode.Waveform;
         await WaitForLikedLayoutAsync(() => Math.Abs(likedList.ActualWidth - likedGrid.ActualWidth) <= 1 && likedRows.Values.Any(row =>
             row.Track != null && row.Waveform.ActualWidth > 100 && row.Root.Bounds.Right <= likedList.Bounds.Right));
         CheckLikedRowsGeometry();
@@ -462,7 +462,7 @@ internal sealed partial class MainWindow
 
     private async Task VerifyPlayerTimelineAsync()
     {
-        var rail = (Grid)playerTimeline.Children[1];
+        var rail = (Grid)timeline.Root.Children[1];
         var expected = rail.Bounds;
         var savedPosition = currentTime.Value;
         var savedDuration = totalTime.Value;
@@ -477,10 +477,10 @@ internal sealed partial class MainWindow
                 currentTime.Value = position; totalTime.Value = duration;
                 await WaitForLoginFrameAsync();
                 if (Math.Abs(rail.Bounds.X - expected.X) > .01 || Math.Abs(rail.Bounds.Width - expected.Width) > .01 ||
-                    Math.Abs(loadingTrack.Bounds.X - expected.X) > 1 || Math.Abs(loadingTrack.ActualWidth - expected.Width) > 1)
+                    Math.Abs(timeline.Loading.Bounds.X - expected.X) > 1 || Math.Abs(timeline.Loading.ActualWidth - expected.Width) > 1)
                     throw new InvalidOperationException("Playback timeline moved or changed width when time digits changed");
-                foreach (var text in playerTimeline.Children.OfType<TextBlock>())
-                    if (text.Bounds.Left < playerTimeline.Bounds.Left - 1 || text.Bounds.Right > playerTimeline.Bounds.Right + 1)
+                foreach (var text in timeline.Root.Children.OfType<TextBlock>())
+                    if (text.Bounds.Left < timeline.Root.Bounds.Left - 1 || text.Bounds.Right > timeline.Root.Bounds.Right + 1)
                         throw new InvalidOperationException("Playback time escaped its fixed container");
             }
         }
@@ -545,6 +545,6 @@ internal sealed partial class MainWindow
         }
         var rows = string.Join(",", likedTiles.Values.Where(tile => tile.Track != null)
             .GroupBy(tile => Math.Round(tile.Root.Bounds.Y)).Select(group => $"{group.Key}:{group.Count()}"));
-        throw new InvalidOperationException($"Likes layout did not settle: grid={likedGrid.ActualWidth}x{likedGrid.ActualHeight}, items={likedGrid.ItemsSource.Count}, tiles={likedTiles.Count}, rows={rows}, window={Window.ClientSize.Width}, tile width={likedTiles.Values.FirstOrDefault()?.Root.ActualWidth}, active={Window.IsActive}, state={Window.WindowState}, page={page.Value}, mixHit={homeMixCarousel?.IsMouseOver}, mixFront={homeMixCarousel?.FrontIndex}, mixMotion={homeMixCarousel?.MotionActive}, {homeMixCarousel?.MotionState}");
+        throw new InvalidOperationException($"Likes layout did not settle: grid={likedGrid.ActualWidth}x{likedGrid.ActualHeight}, items={likedGrid.ItemsSource.Count}, tiles={likedTiles.Count}, rows={rows}, window={Window.ClientSize.Width}, tile width={likedTiles.Values.FirstOrDefault()?.Root.ActualWidth}, active={Window.IsActive}, state={Window.WindowState}, page={page.Value}, mixHit={homeMix.Carousel?.IsMouseOver}, mixFront={homeMix.Carousel?.FrontIndex}, mixMotion={homeMix.Carousel?.MotionActive}, {homeMix.Carousel?.MotionState}");
     }
 }

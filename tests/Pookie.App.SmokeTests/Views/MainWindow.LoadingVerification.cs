@@ -9,12 +9,12 @@ internal sealed partial class MainWindow
     {
         foreach (var listView in new[] { false, true })
         {
-            likesMode.Value = listView ? TrackViewMode.Waveform : TrackViewMode.Cards;
+            libraryState.LikesMode.Value = listView ? TrackViewMode.Waveform : TrackViewMode.Cards;
             await WaitForLikedLayoutAsync(() => (listView ? likedList : likedGrid).ActualWidth > 100);
             var bounds = likesLoadingView.Root.Bounds;
             SetLikesLoading(true);
             await WaitForLikedLayoutAsync(() => likesLoadingView.Skeleton.ActualWidth > 100);
-            if (likedEmpty.Value || likesLoadingView.Root.Bounds != bounds || ((FrameworkElement)likesLoadingView.Root.Children[0]).IsHitTestVisible)
+            if (libraryState.LikesEmpty.Value || likesLoadingView.Root.Bounds != bounds || ((FrameworkElement)likesLoadingView.Root.Children[0]).IsHitTestVisible)
                 throw new InvalidOperationException("Library loading moved its viewport or exposed empty content.");
             CaptureUiPreview(listView ? "skeleton-list" : "skeleton-grid");
             SetLikesLoading(false);
@@ -24,7 +24,7 @@ internal sealed partial class MainWindow
             if (likesLoadingView.Root.Bounds != bounds || ((FrameworkElement)likesLoadingView.Root.Children[0]).Opacity != 1)
                 throw new InvalidOperationException("Skeleton reveal changed the viewport or left content faded.");
         }
-        likesMode.Value = TrackViewMode.Cards;
+        libraryState.LikesMode.Value = TrackViewMode.Cards;
         await WaitForLikedLayoutAsync(() => likedTiles.Values.Count(tile => tile.Track != null && tile.Root.ActualWidth > 100) >= 12);
         Console.WriteLine("UI_LIBRARY_LOADING_OK: shimmer and crossfade in grid/list views, stable viewport, no empty label or invisible input targets");
     }
@@ -44,21 +44,21 @@ internal sealed partial class MainWindow
                 MoveLikedActionCursor(center); SendLikedActionMouse(0x200, 0, center);
                 // The thumb can round to 255 before the label's last opacity tick.
                 await WaitForLikedLayoutAsync(() => slider.IsMouseOver && slider.ThumbBrush.A == 255 &&
-                    (slider != progress || positionLabel.Opacity == 1 && durationLabel.Opacity == 1));
+                    (slider != progress || timeline.Position.Opacity == 1 && timeline.Duration.Opacity == 1));
                 var outside = new Point(1, 1);
                 MoveLikedActionCursor(outside); SendLikedActionMouse(0x200, 0, outside);
                 await WaitForLikedLayoutAsync(() => !slider.IsMouseOver);
-                if (slider.ThumbBrush.A != 255 || slider == progress && positionLabel.Opacity != 1)
+                if (slider.ThumbBrush.A != 255 || slider == progress && timeline.Position.Opacity != 1)
                     throw new InvalidOperationException($"Slider details disappeared before the hover debounce elapsed, " +
-                        $"progress={slider == progress}, alpha={slider.ThumbBrush.A}, position={positionLabel.Opacity}.");
+                        $"progress={slider == progress}, alpha={slider.ThumbBrush.A}, position={timeline.Position.Opacity}.");
                 // A quick return cancels the pending hide rather than flashing the thumb off.
                 MoveLikedActionCursor(center); SendLikedActionMouse(0x200, 0, center);
                 await WaitForLikedLayoutAsync(() => slider.IsMouseOver && slider.ThumbBrush.A == 255);
                 var savedValue = slider.Value;
-                var savedUpdating = updatingProgress;
+                var savedUpdating = timeline.Updating;
                 try
                 {
-                    updatingProgress = true;
+                    timeline.Updating = true;
                     SendLikedActionMouse(0x201, 1, center);
                     await WaitForLikedLayoutAsync(() => slider.IsMouseCaptured);
                     MoveLikedActionCursor(outside); SendLikedActionMouse(0x200, 1, outside);
@@ -67,17 +67,17 @@ internal sealed partial class MainWindow
                     while (held.ElapsedMilliseconds < 520)
                     {
                         await WaitForLoginFrameAsync();
-                        if (slider.ThumbBrush.A != 255 || slider == progress && positionLabel.Opacity != 1)
+                        if (slider.ThumbBrush.A != 255 || slider == progress && timeline.Position.Opacity != 1)
                             throw new InvalidOperationException("Hover details faded during an active slider drag.");
                     }
                     SendLikedActionMouse(0x202, 0, outside);
                     await WaitForLikedLayoutAsync(() => !slider.IsMouseCaptured);
                 }
-                finally { slider.Value = savedValue; updatingProgress = savedUpdating; Window.ReleaseMouseCapture(); }
+                finally { slider.Value = savedValue; timeline.Updating = savedUpdating; Window.ReleaseMouseCapture(); }
                 await WaitForLikedLayoutAsync(() => slider.ThumbBrush.A is > 0 and < 255);
                 await WaitForLikedLayoutAsync(() => slider.ThumbBrush.A == 0);
                 if (slider == progress)
-                    await WaitForLikedLayoutAsync(() => positionLabel.Opacity == 0 && durationLabel.Opacity == 0);
+                    await WaitForLikedLayoutAsync(() => timeline.Position.Opacity == 0 && timeline.Duration.Opacity == 0);
             }
             Console.WriteLine("UI_PLAYER_HOVER_OK: native pointer hover, fade in/out, delayed hide, canceled hide on reentry, drag outside bounds and matching time-label behavior");
         }

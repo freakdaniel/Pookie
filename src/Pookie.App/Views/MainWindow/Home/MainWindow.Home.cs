@@ -14,20 +14,21 @@ internal sealed partial class MainWindow
         internal LibraryItem[] BoundItems { get; set; } = [];
     }
     private readonly List<HomeSection> homeSections = [];
-    private readonly HashSet<string> homePending = [], homeErrors = [];
+    private readonly HomeController homeController;
+    private IReadOnlySet<string> homePending => homeController.Pending;
+    private IReadOnlySet<string> homeErrors => homeController.Errors;
+    private HomeContent? homeContent => homeController.Content;
+    private WebSession? homeSession => homeController.Session;
     private ScrollViewer homeScroll = null!;
     private FrameworkElement homeShortcuts = null!;
     private StackPanel homeGenres = null!;
     private Button homeBuzzingRetry = null!;
-    private HomeContent? homeContent;
-    private WebSession? homeSession;
-    private DateTimeOffset homeLoadedAt;
 
     private FrameworkElement HomePageView()
     {
         HomeSection Section(string key, string title, string? caption = null, Action? open = null)
         {
-            var shelf = caption == null ? new HomeShelf(this) : null;
+            var shelf = caption == null ? new HomeShelf(item => CreateHomeShelfCard(item), covers.StopCardArtwork) : null;
             var cards = shelf == null ? CreateCollectionGrid(preview: true, compactRows: true) : null;
             var loading = CreateLibraryLoadingView(shelf?.Root ?? (FrameworkElement)cards!, preview: true);
             loading.Skeleton.PreviewItems = shelf != null ? 4 : 6;
@@ -48,7 +49,7 @@ internal sealed partial class MainWindow
         }
         var recommendations = Section("recommendations", UiText.Get("home.discoveries"), UiText.Get("mixes.personalized.description"));
         var madeForYou = Section("made-for-you", UiText.Get("home.madeForYou"));
-        var releases = Section("releases", UiText.Get("feed.newFromFollowing"), UiText.Get("home.releases.description"), () => Run(() => NavigateAsync(Page.Feed)));
+        var releases = Section("releases", UiText.Get("feed.newFromFollowing"), UiText.Get("home.releases.description"), () => Run(() => pageCoordinator.OpenAsync(Page.Feed)));
         var buzzing = Section("buzzing", UiText.Get("home.trending.heading"));
         buzzing.Error.Text = UiText.Get("library.playlists.loadFailed");
         homeBuzzingRetry = TrackButtons.Action(new TextBlock().Text(UiText.Get("home.collections.reload")),
@@ -71,13 +72,7 @@ internal sealed partial class MainWindow
         RenderHome(); return homeScroll;
     }
 
-    private LibraryItem[] HomeItems(string key) => homeContent == null ? [] : key switch
-    {
-        "recent" => homeContent.Recent, "recommendations" => homeContent.Recommendations,
-        "releases" => homeContent.Releases, "mixes" => homeContent.Discover?.Mixes ?? [],
-        "made-for-you" => homeContent.Discover?.MadeForYou ?? [], "trends" => homeContent.Discover?.Trending ?? [],
-        "buzzing" => homeContent.Buzzing ?? [], _ => []
-    };
+    private LibraryItem[] HomeItems(string key) => homeController.Items(key);
 
     private void BindHomeSectionItems(HomeSection section)
     {
@@ -120,23 +115,23 @@ internal sealed partial class MainWindow
 
     private void RefreshCachedHome()
     {
-        if (homeContent != null) homeContent = HomeRecommendations.RefreshRecent(homeContent, localRecent);
+        homeController.RefreshRecent();
         RenderHome();
     }
 
     private void ResetHomeLoading()
     {
-        homePending.Clear();
+        homeController.Leave();
         foreach (var section in homeSections) section.Loading.SetLoading(false);
         RenderHome();
     }
 
     private void ClearHome()
     {
-        homeLikesCount = null; homeLikesPreview = []; ++homeAccountGeneration;
-        homeContent = null; homeSession = null; homeLoadedAt = default;
+        ++homeAccountGeneration;
+        homeController.Clear();
         ResetHomeChartCache();
-        homePending.Clear(); homeErrors.Clear(); RenderHome();
+        RenderHome();
     }
 
     private async Task PlayHomeTrackAsync(SoundCloudTrack track, Button card)

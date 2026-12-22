@@ -24,8 +24,8 @@ internal sealed partial class MainWindow
             }).ToArray();
             likedIds.UnionWith(fixtures.Select(track => track.Id));
             await LoadRepostedIdsAsync();
-            libraryLikes = new(fixtures, "https://api-v2.soundcloud.com/fixture-next");
-            ShowLibraryTracks(); likesMode.Value = TrackViewMode.Waveform;
+            libraryState.Likes = new(fixtures, "https://api-v2.soundcloud.com/fixture-next");
+            ShowLibraryTracks(); libraryState.LikesMode.Value = TrackViewMode.Waveform;
             await WaitForLikedLayoutAsync(() => likedRows.Values.Any(row => row.Track?.Id == fixtures[1].Id && row.Root.ActualHeight > 100));
             var generation = navigationGeneration;
             var cursor = nextHref;
@@ -63,7 +63,7 @@ internal sealed partial class MainWindow
                 await WaitForLikedLayoutAsync(() => !likedItemMotions.Keys.Any(motion => motion.Moving));
                 if (fade.Count(value => value is > .02 and < .98) < 3 || shift.Select(y => Math.Round(y, 1)).Distinct().Count() < 4)
                     throw new InvalidOperationException($"Missing removal frames: fade={string.Join(',', fade)}, shift={string.Join(',', shift)}");
-                if (tracks.Any(track => track.Id == fixtures[0].Id) || libraryLikes.Tracks.Length != 29 ||
+                if (tracks.Any(track => track.Id == fixtures[0].Id) || libraryState.Likes.Tracks.Length != 29 ||
                     navigationGeneration != generation || nextHref != cursor || Math.Abs(viewer.VerticalOffset - scroll) > 1)
                     throw new InvalidOperationException("Like removal reloaded navigation, lost loaded tracks/cursor or moved the viewport.");
                 foreach (var row in likedRows.Values.Where(row => row.Track != null))
@@ -108,9 +108,9 @@ internal sealed partial class MainWindow
             var pending = ToggleTrackLikeAsync(fixtures[1]);
             page.Value = Page.Home; ReplaceTracks(new([fixtures[20]], null));
             transport.Complete(fixtures[1].Id); await pending;
-            if (tracks.Count != 1 || tracks[0].Id != fixtures[20].Id || libraryLikes!.Tracks.Any(track => track.Id == fixtures[1].Id))
+            if (tracks.Count != 1 || tracks[0].Id != fixtures[20].Id || libraryState.Likes!.Tracks.Any(track => track.Id == fixtures[1].Id))
                 throw new InvalidOperationException("Late like reply overwrote another page or failed to update cached likes.");
-            ShowLibraryTracks(); likesMode.Value = TrackViewMode.Cards;
+            ShowLibraryTracks(); libraryState.LikesMode.Value = TrackViewMode.Cards;
             await WaitForLikedLayoutAsync(() => likedTiles.Values.Any(tile => tile.Track?.Id == fixtures[0].Id && tile.Root.ActualWidth > 100));
             var gridFade = new List<double>();
             void SampleGrid()
@@ -128,7 +128,7 @@ internal sealed partial class MainWindow
             }
             finally { Window.FrameRendered -= SampleGrid; }
 
-            likesMode.Value = TrackViewMode.Waveform;
+            libraryState.LikesMode.Value = TrackViewMode.Waveform;
             await WaitForLikedLayoutAsync(() => likedList.IsVisible && shellPageScroll.IsReady && !likedList.IsArrangeDirty);
             viewer.SetScrollOffsets(0, TrackRowLayout.Stride * 6);
             await WaitForLikedLayoutAsync(() => likedRows.Values.Any(row => row.Track?.Id == fixtures[8].Id));

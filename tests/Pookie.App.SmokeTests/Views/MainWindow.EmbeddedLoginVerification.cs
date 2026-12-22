@@ -68,7 +68,7 @@ internal sealed partial class MainWindow
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(previewReleased == null ? 35 : 90));
                 Window.Activate();
-                while (startupSplash.IsVisible || !loginScreen.IsVisible) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
+                while (startupSplash.IsVisible || !loginView.Root.IsVisible) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
                 var signingIn = AuthorizeEmbeddedAsync(timeout.Token, root + "/authorize", profile);
                 await authorizationRequested.WaitAsync(timeout.Token);
                 while (embeddedLoginDialog.Running || embeddedLoginSurface?.IntroProgress != 1) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
@@ -86,7 +86,7 @@ internal sealed partial class MainWindow
                     await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
                 }
                 if (previewReleased != null) { Console.WriteLine("EMBEDDED_PREVIEW_READY"); await previewReleased.WaitAsync(timeout.Token); }
-                if (!embeddedLoginDialog.IsOpen || !loginContent.IsVisible || workspace.IsVisible || embeddedLogin == null)
+                if (!embeddedLoginDialog.IsOpen || !loginView.Content.IsVisible || workspace.IsVisible || embeddedLogin == null)
                     throw new InvalidOperationException("Login browser was not shown inside the main login screen.");
                 await Task.Delay(250, timeout.Token);
                 VerifyEmbeddedNativePixels();
@@ -130,7 +130,7 @@ internal sealed partial class MainWindow
                 VerifyEmbeddedNativePixels();
                 continueProvider();
                 var result = (WebSession)await signingIn;
-                if (result.AccessToken != "embedded-token" || result.DataDomeClientId != "embedded-cookie" || embeddedLoginDialog.IsOpen || !loginContent.IsVisible)
+                if (result.AccessToken != "embedded-token" || result.DataDomeClientId != "embedded-cookie" || embeddedLoginDialog.IsOpen || !loginView.Content.IsVisible)
                     throw new InvalidOperationException("Embedded OAuth lost its callback or did not restore the login screen.");
                 if (closingFrames < 3 || lostClosingSurface || embeddedLoginDialog.IsVisible)
                     throw new InvalidOperationException("The browser surface was cleared before its modal exit animation completed.");
@@ -156,7 +156,7 @@ internal sealed partial class MainWindow
                     try { await pending; throw new InvalidOperationException("Embedded login ignored cancellation."); }
                     catch (OperationCanceledException) when (cancel.IsCancellationRequested)
                     {
-                        if (loginBusy.Value || !loginButton.IsEnabled || loginButtonState != LoginButtonState.Idle || loginSpinner.IsActive)
+                        if (loginView.Busy.Value || !loginView.Button.IsEnabled || loginView.State != LoginButtonState.Idle || loginView.Spinner.IsActive)
                             throw new InvalidOperationException("Cancelling an entry point left the login button waiting or disabled.");
                     }
                     login = null;
@@ -170,8 +170,8 @@ internal sealed partial class MainWindow
                 }
                 catch (InvalidOperationException error) when (error.Message.Contains("не загрузилась вовремя", StringComparison.Ordinal))
                 {
-                    if (loginBusy.Value || !loginButton.IsEnabled || embeddedLoginDialog.IsOpen || !loginError.IsVisible ||
-                        !loginError.Text.Contains("не загрузилась вовремя", StringComparison.Ordinal))
+                    if (loginView.Busy.Value || !loginView.Button.IsEnabled || embeddedLoginDialog.IsOpen || !loginView.Error.IsVisible ||
+                        !loginView.Error.Text.Contains("не загрузилась вовремя", StringComparison.Ordinal))
                         throw new InvalidOperationException("Preparation timeout did not restore a retryable login with a visible error.");
                     using (BrowserProfile.Open(path: profile)) { }
                 }

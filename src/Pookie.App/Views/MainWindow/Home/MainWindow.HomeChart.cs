@@ -252,7 +252,6 @@ internal sealed partial class MainWindow
     // Chart metadata describes the listing's connection. Only playback resolves the actual stream.
     private static bool IsChartTrack(SoundCloudTrack track) => track.Id > 0 && !string.IsNullOrWhiteSpace(track.Title);
 
-    private sealed record ChartOrigin(CollectionDetail Chart, string? Filter);
 
     private void SetChartQueue(CollectionDetail chart, SoundCloudTrack track, string? filter = null)
     {

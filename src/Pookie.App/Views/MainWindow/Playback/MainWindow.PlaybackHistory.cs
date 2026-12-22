@@ -1,18 +1,12 @@
 using Pookie.Localization;
-using System.Diagnostics;
 using Pookie.App.Playback;
-using Pookie.Logging;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    private bool playbackHistorySubmitted, historyAudible;
-    private double historySeconds, historyPosition;
-    private long historyTimestamp, playbackHistoryRevision;
-    private string? playbackHistoryContext;
-    private WebSession? playbackHistorySession;
+    private readonly PlaybackHistoryService playbackHistory;
 
     private static string? PlaybackHistoryContextUrn(LibraryItem? item)
     {
@@ -21,49 +15,24 @@ internal sealed partial class MainWindow
         return BrowserRequestCommand.IsHistoryContextUrn(urn) ? urn : null;
     }
 
-    private void BeginPlaybackHistory(PlaybackEntry entry)
-    {
-        playbackHistorySubmitted = demo || !preferences.SendPlaybackHistory;
-        playbackHistorySession = api.Session;
-        historySeconds = historyPosition = 0; historyAudible = false; historyTimestamp = Stopwatch.GetTimestamp();
-        playbackHistoryContext = entry.Origin == PlaybackEntryOrigin.Context ? playbackQueue.Context?.ResourceUrn : null;
-    }
+    private void BeginPlaybackHistory(PlaybackEntry entry) =>
+        playbackHistory.Begin(!demo && preferences.SendPlaybackHistory,
+            entry.Origin == PlaybackEntryOrigin.Context ? playbackQueue.Context?.ResourceUrn : null);
 
     private void PollPlaybackHistory(double position, bool audible)
     {
-        if (!preferences.SendPlaybackHistory || playbackHistorySubmitted || current is not { } track ||
-            api.Session is not { } session || session != playbackHistorySession) return;
-        var now = Stopwatch.GetTimestamp();
-        var elapsed = Stopwatch.GetElapsedTime(historyTimestamp, now).TotalSeconds;
-        var delta = position - historyPosition;
-        if (audible && historyAudible && elapsed is > 0 and < 3 && delta > 0 && delta <= elapsed * 1.5 + .3)
-            historySeconds += Math.Min(delta, elapsed);
-        historyTimestamp = now; historyPosition = position; historyAudible = audible;
-        if (historySeconds < 1) return;
-        playbackHistorySubmitted = true;
-        var context = playbackHistoryContext;
-        Run(() => RecordPlaybackHistoryAsync(track, context, session));
+        if (!preferences.SendPlaybackHistory || current == null) return;
+        if (playbackHistory.Poll(current.Id, position, audible, lifetime.Token) is { } submission)
+            Run(() => ApplyHistoryResultAsync(submission));
     }
 
-    private async Task RecordPlaybackHistoryAsync(SoundCloudTrack track, string? context, WebSession session)
+    private async Task ApplyHistoryResultAsync(Task<PlaybackHistoryService.Outcome> submission)
     {
-        try
-        {
-            if (!preferences.SendPlaybackHistory || disposed || api.Session != session) return;
-            await api.RecordPlaybackAsync(track.Id, context, lifetime.Token);
-            if (disposed || api.Session != session) return;
-            ++playbackHistoryRevision;
-            libraryLoadedAt.Remove("recent"); libraryLoadedAt.Remove("history");
-            homeLoadedAt = default;
-            AppLog.For("Pookie.History").Debug("Событие прослушивания отправлено в SoundCloud");
-        }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            AppLog.For("Pookie.History").Warning("Не удалось записать прослушивание ({ErrorType}, HTTP {StatusCode})",
-                error.GetType().Name, (error as SoundCloudException)?.StatusCode);
-            if (!disposed && api.Session == session)
-                status.Value = UiText.Get("history.sync.failed");
-        }
+        var result = await submission;
+        if (disposed) return;
+        if (result == PlaybackHistoryService.Outcome.Failed) status.Value = UiText.Get("history.sync.failed");
+        if (result != PlaybackHistoryService.Outcome.Recorded) return;
+        library.HistoryRecorded();
+        homeController.Invalidate();
     }
 }

@@ -13,7 +13,7 @@ internal sealed partial class MainWindow
     // on either side also catches changes to emoji textures or the backdrop.
     private async Task CheckPopupPixelsAsync()
     {
-        var popup = chatEmojiPopup;
+        var popup = chats.Emoji.Popup;
         var panel = popup.Surface;
         if (panel.Parent is not TransformDecorator presentation)
             throw new InvalidOperationException("The popup is missing its scale transform.");

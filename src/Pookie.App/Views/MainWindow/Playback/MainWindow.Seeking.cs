@@ -13,20 +13,20 @@ internal sealed partial class MainWindow
     private void BeginSeekDrag()
     {
         if (!audioReady || current == null) return;
-        progressAnimation.Stop();
+        timeline.Stop();
         seekDragging = true;
         seekTimer.Stop();
     }
 
     private void QueueSeek(double position)
     {
-        if (updatingProgress || !audioReady || current == null || !double.IsFinite(position)) return;
-        progressAnimation.Stop();
+        if (timeline.Updating || !audioReady || current == null || !double.IsFinite(position)) return;
+        timeline.Stop();
         pendingSeek = Math.Clamp(position, 0, progress.Maximum);
-        currentTime.Value = FormatTime(pendingSeek.Value);
+        currentTime.Value = TrackText.FormatTime(pendingSeek.Value);
         // A scrub updates the timeline without refreshing track actions or collection cards.
         RefreshPlaybackPosition(pendingSeek.Value);
-        TickLyrics(pendingSeek.Value);
+        lyricPanel.Tick(pendingSeek.Value);
         if (!seekDragging)
         {
             seekTimer.Stop();
@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
 
     private void CancelSeek()
     {
-        progressAnimation.Stop();
+        timeline.Stop();
         seekTimer.Stop();
         pendingSeek = null;
         seekDragging = false;

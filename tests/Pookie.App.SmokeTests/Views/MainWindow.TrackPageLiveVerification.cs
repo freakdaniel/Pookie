@@ -63,33 +63,33 @@ internal sealed partial class MainWindow
             var track = long.TryParse(seekTrack, out var trackId)
                 ? await api.GetTrackAsync(trackId, timeout.Token)
                 : await api.ResolveAsync(seekTrack ?? "https://soundcloud.com/kar-tonw/dipins-etazhi-speed-up", timeout.Token);
-            libraryLikes = new([track], null); ShowLibraryTracks(); likesMode.Value = TrackViewMode.Waveform;
+            libraryState.Likes = new([track], null); ShowLibraryTracks(); libraryState.LikesMode.Value = TrackViewMode.Waveform;
             await WaitForTrackPageLiveAsync(() => likedRows.Values.Any(row => row.Track?.Id == track.Id && row.Title.ActualWidth > 100));
             var title = likedRows.Values.First(row => row.Track?.Id == track.Id && row.Title.ActualWidth > 100).Title;
             ClickLiveTrackElement(title);
-            await WaitForTrackPageLiveAsync(() => page.Value == Page.Track && trackDetailState is { MetadataLoading: false } &&
-                trackDetailPlayIcon.ActualWidth > 0);
+            await WaitForTrackPageLiveAsync(() => page.Value == Page.Track && trackDetails.State is { MetadataLoading: false } &&
+                trackDetails.PlayIcon.ActualWidth > 0);
             if (seekTrack == null)
-                await WaitForTrackPageLiveAsync(() => trackDetailState is { CommentsLoading: false, RelatedLoading: false, SidebarLoading: false } &&
-                    !navigationHistory[navigationIndex].Pending && trackDetailWaveform.HasSamples && trackDetailCover.Source is ImageSource);
-            if (trackDetailState!.MetadataError.Length > 0 || current != null ||
-                seekTrack == null && (trackDetailState.CommentsError.Length > 0 || trackDetailState.RelatedError.Length > 0 ||
-                    trackDetailState.Comments.Comments.Length == 0 || trackDetailState.Related.Tracks.Length == 0))
+                await WaitForTrackPageLiveAsync(() => trackDetails.State is { CommentsLoading: false, RelatedLoading: false, SidebarLoading: false } &&
+                    !navigationHistory[navigationIndex].Pending && trackDetails.Waveform.HasSamples && trackDetails.Cover.Source is ImageSource);
+            if (trackDetails.State!.MetadataError.Length > 0 || current != null ||
+                seekTrack == null && (trackDetails.State.CommentsError.Length > 0 || trackDetails.State.RelatedError.Length > 0 ||
+                    trackDetails.State.Comments.Comments.Length == 0 || trackDetails.State.Related.Tracks.Length == 0))
                 throw new InvalidOperationException("Live track page did not load all sections, or title click started playback.");
             if (seekTrack == null)
-                await WaitForTrackPageLiveAsync(() => trackDetailRelatedRows.Any(row => row.Track != null && row.Root.IsVisible &&
+                await WaitForTrackPageLiveAsync(() => trackDetails.RelatedRows.Any(row => row.Track != null && row.Root.IsVisible &&
                     row.Root.ActualWidth > 100 && row.Root.ActualHeight > 30));
             await WaitForLoginFrameAsync();
             CaptureUiPreview("track-page-live");
-            var firstPageCount = trackDetailState.Comments.Comments.Length;
+            var firstPageCount = trackDetails.State.Comments.Comments.Length;
             if (seekTrack == null)
             {
-                await MoreTrackCommentsAsync();
-                if (trackDetailState.Comments.Comments.Length <= firstPageCount)
+                await trackDetails.Comments.MoreAsync();
+                if (trackDetails.State.Comments.Comments.Length <= firstPageCount)
                     throw new InvalidOperationException("Live comments pagination did not add rows.");
             }
             Button? playButton = null;
-            VisualTree.Visit(trackDetailScroll, element => { if (element is Button button && button.Content == trackDetailPlayIcon) playButton = button; });
+            VisualTree.Visit(trackDetails.Scroll, element => { if (element is Button button && button.Content == trackDetails.PlayIcon) playButton = button; });
             if (playButton == null) throw new InvalidOperationException("Track page play button was not found.");
             if (scrollLoadingProbe)
             {
@@ -113,56 +113,56 @@ internal sealed partial class MainWindow
             }
             if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_LIVE") == "1")
             {
-                for (var batch = 0; batch < 20 && trackDetailState.Comments.Comments.Length < 500 && trackDetailState.Comments.NextHref != null; batch++)
+                for (var batch = 0; batch < 20 && trackDetails.State.Comments.Comments.Length < 500 && trackDetails.State.Comments.NextHref != null; batch++)
                 {
-                    var count = trackDetailState.Comments.Comments.Length;
-                    await MoreTrackCommentsAsync();
-                    if (trackDetailState.Comments.Comments.Length <= count) break;
+                    var count = trackDetails.State.Comments.Comments.Length;
+                    await trackDetails.Comments.MoreAsync();
+                    if (trackDetails.State.Comments.Comments.Length <= count) break;
                 }
                 await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && audioReady);
-                Console.WriteLine($"LIVE_SCROLL_SETUP comments={trackDetailState.Comments.Comments.Length}; real audio, comments and avatars; muted");
+                Console.WriteLine($"LIVE_SCROLL_SETUP comments={trackDetails.State.Comments.Comments.Length}; real audio, comments and avatars; muted");
                 void Avatars(string phase)
                 {
                     var sources = new HashSet<ImageSource>();
-                    LogicalTree.Visit(trackDetailComments, element =>
+                    LogicalTree.Visit(trackDetails.Comments.Rows, element =>
                     { if (element is Image { Source: ImageSource image } && image.PixelWidth >= 48) sources.Add(image); });
-                    Console.WriteLine($"LIVE_AVATAR_PIXELS {phase} unique={sources.Count}; rgba_bytes={sources.Sum(ArtworkBytes)}; max_side={sources.Select(image=>Math.Max(image.PixelWidth,image.PixelHeight)).DefaultIfEmpty().Max()}");
+                    Console.WriteLine($"LIVE_AVATAR_PIXELS {phase} unique={sources.Count}; rgba_bytes={sources.Sum(ArtworkLoader.ArtworkBytes)}; max_side={sources.Select(image=>Math.Max(image.PixelWidth,image.PixelHeight)).DefaultIfEmpty().Max()}");
                 }
                 Avatars("before");
                 await MeasureCommentMotionAsync("live");
                 await ProbeWheelReactivationAsync();
                 if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_PRESENTATION") == "1")
-                    await ProbeNativeTouchpadScrollingAsync("live-wheel-" + trackDetailState.Comments.Comments.Length, wheelNotches: true);
-                await ProbeContinuousScrollAsync("live-track-" + trackDetailState.Comments.Comments.Length);
+                    await ProbeNativeTouchpadScrollingAsync("live-wheel-" + trackDetails.State.Comments.Comments.Length, wheelNotches: true);
+                await ProbeContinuousScrollAsync("live-track-" + trackDetails.State.Comments.Comments.Length);
                 Avatars("after");
                 Console.WriteLine("LIVE_SCROLL_OK");
                 return;
             }
-            var waveformPoint = new Point(trackDetailWaveform.Bounds.X + trackDetailWaveform.Bounds.Width * .25,
-                trackDetailWaveform.Bounds.Y + trackDetailWaveform.Bounds.Height / 2);
+            var waveformPoint = new Point(trackDetails.Waveform.Bounds.X + trackDetails.Waveform.Bounds.Width * .25,
+                trackDetails.Waveform.Bounds.Y + trackDetails.Waveform.Bounds.Height / 2);
             SendLikedActionMouse(0x201, 1, waveformPoint); SendLikedActionMouse(0x202, 0, waveformPoint);
             await WaitForTrackPageLiveAsync(() => progress.Value >= track.DurationSeconds * .25 - .5 && progress.Value < track.DurationSeconds * .25 + 3);
             ClickLiveTrackElement(playButton);
             await WaitForTrackPageLiveAsync(() => !isPlaying.Value);
-            var timed = trackDetailState.Comments.Comments.First(comment => comment.Timestamp > 1000 && comment.Timestamp < track.Duration);
-            var index = Array.FindIndex(trackDetailState.Comments.Comments, comment => comment.Id == timed.Id);
+            var timed = trackDetails.State.Comments.Comments.First(comment => comment.Timestamp > 1000 && comment.Timestamp < track.Duration);
+            var index = Array.FindIndex(trackDetails.State.Comments.Comments, comment => comment.Id == timed.Id);
             Button? timeButton = null;
-            VisualTree.Visit(trackDetailComments.Children[index], element =>
+            VisualTree.Visit(trackDetails.Comments.Rows.Children[index], element =>
             {
-                if (element is Button { Content: TextBlock label } button && label.Text == FormatTime(timed.Timestamp!.Value / 1000))
+                if (element is Button { Content: TextBlock label } button && label.Text == TrackText.FormatTime(timed.Timestamp!.Value / 1000))
                     timeButton ??= button;
             });
             if (timeButton == null) throw new InvalidOperationException("Live timed comment button was not rendered.");
-            trackDetailScroll.SetScrollOffsets(0, Math.Max(0, timeButton.Bounds.Y - Window.ClientSize.Height * .6));
+            trackDetails.Scroll.SetScrollOffsets(0, Math.Max(0, timeButton.Bounds.Y - Window.ClientSize.Height * .6));
             await WaitForLoginFrameAsync();
             ClickLiveTrackElement(timeButton);
             await WaitForTrackPageLiveAsync(() => Math.Abs(progress.Value - timed.Timestamp!.Value / 1000) < 1);
             Console.WriteLine("TRACK_PAGE_LIVE_SEEK_OK: native waveform and comment timestamp clicks, pause button");
-            await MoveNavigationAsync(-1);
-            if (page.Value != Page.LibraryTracks || likesMode.Value != TrackViewMode.Waveform || current?.Id != track.Id)
+            await pageCoordinator.MoveAsync(-1);
+            if (page.Value != Page.LibraryTracks || libraryState.LikesMode.Value != TrackViewMode.Waveform || current?.Id != track.Id)
                 throw new InvalidOperationException("Live back navigation lost the list or playback.");
-            await MoveNavigationAsync(1);
-            if (page.Value != Page.Track || trackDetailState?.Track.Id != track.Id || trackDetailState.Comments.Comments.Length <= firstPageCount)
+            await pageCoordinator.MoveAsync(1);
+            if (page.Value != Page.Track || trackDetails.State?.Track.Id != track.Id || trackDetails.State.Comments.Comments.Length <= firstPageCount)
                 throw new InvalidOperationException("Live forward navigation lost the page or comments.");
             Console.WriteLine("TRACK_PAGE_LIVE_UI_OK: preserved account, real track data/artwork/waveform/comments/related, native title/play/pause/seek and back/forward; no likes or clipboard writes");
         }
@@ -181,7 +181,7 @@ internal sealed partial class MainWindow
     {
         if (Environment.GetEnvironmentVariable("POOKIE_SEEK_IMMEDIATE") == "1")
         {
-            var first = trackDetailWaveform.Bounds;
+            var first = trackDetails.Waveform.Bounds;
             var clickPoint = new Point(first.X + first.Width * .75, first.Y + first.Height * .4);
             var at = Stopwatch.GetTimestamp();
             SendLikedActionMouse(0x201, 1, clickPoint); SendLikedActionMouse(0x202, 0, clickPoint);
@@ -191,7 +191,7 @@ internal sealed partial class MainWindow
         await ResizeTrackProbeWindowAsync(token);
         await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && progress.Bounds.Width > 50);
         var rail = progress.Bounds;
-        var wave = trackDetailWaveform.Bounds;
+        var wave = trackDetails.Waveform.Bounds;
         long lastFrame = 0;
         var frames = new List<double>();
         var handling = new List<double>();
@@ -289,7 +289,7 @@ internal sealed partial class MainWindow
         var screen = Window.ClientToScreen(local);
         var coordinates = (nint)(((int)Math.Round(screen.Y) << 16) | ((int)Math.Round(screen.X) & 0xffff));
         SendLikedActionMouse(0x200, 0, local);
-        Console.WriteLine($"TRACK_WHEEL_SETUP track={current?.Id} comments={trackDetailState!.Comments.Comments.Length} max={max:F0} viewport={Window.ClientSize}");
+        Console.WriteLine($"TRACK_WHEEL_SETUP track={current?.Id} comments={trackDetails.State!.Comments.Comments.Length} max={max:F0} viewport={Window.ClientSize}");
 
         var notch = Environment.GetEnvironmentVariable("POOKIE_SCROLL_NOTCH") == "1" ? 120 : 60;
         await Sweep(startLoading == null ? "hero-after-resize" : "hero-loading-after-resize", 0, notch, resize: true);
@@ -353,7 +353,7 @@ internal sealed partial class MainWindow
                     if (Math.Abs(previous - offset) > .01) movement.Add(gap);
                     if (gap >= 35)
                         slowFrames.Add((Window.LastFramePerformanceStats.FrameIndex, gap, DateTime.UtcNow,
-                            audioPreparing, trackDetailState?.CommentsLoading == true));
+                            audioPreparing, trackDetails.State?.CommentsLoading == true));
                 }
                 if (Math.Abs(offset - previous) > .01 && Volatile.Read(ref firstInput) is > 0 and var sent)
                 {
@@ -389,7 +389,7 @@ internal sealed partial class MainWindow
                     if (!ProbeSetWindowPos(handle, 0, 0, 0, (int)(1275 * dpi), (int)(850 * dpi), 0x16))
                         throw new InvalidOperationException("Could not resize before posting wheel input.");
                     resizeReturned = Stopwatch.GetTimestamp();
-                    resizeCoalescing = trackResizeCoalescer.IsEnabled;
+                    resizeCoalescing = trackDetails.IsResizeCoalescing;
                 }
                 await Task.Run(async () =>
                 {

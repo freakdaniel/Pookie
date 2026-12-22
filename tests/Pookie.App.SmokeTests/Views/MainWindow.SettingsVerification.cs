@@ -17,7 +17,7 @@ internal sealed partial class MainWindow
         var audio = new SettingsVerificationPlayer();
         try
         {
-            timer.Stop(); chatTimer.Stop();
+            timer.Stop(); chats.PollTimer.Stop();
             UpdatePreferences(p => p with { ChatBackgroundRefresh = false });
             player = audio;
             api.Session = new("settingsfixture", "fixture-token", "Settings fixture");
@@ -38,11 +38,11 @@ internal sealed partial class MainWindow
             var initialPage = page.Value;
             RouteWaveformPointer(SettingsCenter(settingsButton));
             await Task.Delay(350, lifetime.Token);
-            if (page.Value != initialPage || shellMenus.Any(menu => menu.Layer.IsOpen))
+            if (page.Value != initialPage || menus.Entries.Any(menu => menu.Layer.IsOpen))
                 throw new InvalidOperationException("Hovering the settings gear opened a page or popup.");
             RouteWaveformClick(SettingsCenter(settingsButton));
             await WaitForSettingsLayoutAsync(() => page.Value == Page.Settings && settingsSection.Value == SettingsSection.General);
-            if (shellMenus.Any(menu => menu.Layer.IsOpen))
+            if (menus.Entries.Any(menu => menu.Layer.IsOpen))
                 throw new InvalidOperationException("Settings opened with a shell popup covering its page.");
 
             var sections = Enum.GetValues<SettingsSection>();
@@ -79,22 +79,22 @@ internal sealed partial class MainWindow
             await SelectSettingsTabAsync(SettingsSection.About);
             RouteWaveformClick(SettingsCenter(backButton));
             await WaitForSettingsLayoutAsync(() => settingsSection.Value == SettingsSection.Chats &&
-                pendingNavigationScroll == null && Math.Abs(shellScroll.VerticalOffset - savedScroll) < 1);
+                pageScroll.PendingOffset == null && Math.Abs(shellScroll.VerticalOffset - savedScroll) < 1);
             RouteWaveformClick(SettingsCenter(forwardButton));
             await WaitForSettingsLayoutAsync(() => settingsSection.Value == SettingsSection.About && shellScroll.VerticalOffset < 1);
 
             await SelectSettingsTabAsync(SettingsSection.Interface);
             await SetSettingsChoiceAsync("likes", 1);
-            if (likesMode.Value != TrackViewMode.Waveform) throw new InvalidOperationException("The likes choice did not update the shared library preference.");
+            if (libraryState.LikesMode.Value != TrackViewMode.Waveform) throw new InvalidOperationException("The likes choice did not update the shared library preference.");
             RouteWaveformClick(SettingsCenter(backButton));
             await WaitForSettingsLayoutAsync(() => settingsSection.Value == SettingsSection.About);
-            if (likesMode.Value != TrackViewMode.Waveform) throw new InvalidOperationException("Back navigation restored a stale likes view preference.");
+            if (libraryState.LikesMode.Value != TrackViewMode.Waveform) throw new InvalidOperationException("Back navigation restored a stale likes view preference.");
             RouteWaveformClick(SettingsCenter(forwardButton));
             await WaitForSettingsLayoutAsync(() => settingsSection.Value == SettingsSection.Interface);
-            if (likesMode.Value != TrackViewMode.Waveform || settingsChoices["likes"].SelectedIndex != 1)
+            if (libraryState.LikesMode.Value != TrackViewMode.Waveform || settingsChoices["likes"].SelectedIndex != 1)
                 throw new InvalidOperationException("Forward navigation restored a stale likes view preference.");
             await SetSettingsChoiceAsync("likes", 2);
-            if (likesMode.Value != TrackViewMode.List) throw new InvalidOperationException("The third settings choice did not select compact library rows.");
+            if (libraryState.LikesMode.Value != TrackViewMode.List) throw new InvalidOperationException("The third settings choice did not select compact library rows.");
             SaveConfiguration(); await configuration.FlushAsync();
             if (configuration.Load().LikesView != TrackViewMode.List) throw new InvalidOperationException("The compact library preference did not persist.");
             await SetSettingsChoiceAsync("likes", 1);
@@ -119,7 +119,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Turning on restoration did not remember the currently playing track.");
             await SetSettingsChoiceAsync("maximum_volume", 2);
             volume.Value = 180;
-            if (volumeSlider.Maximum != 200 || expandedVolumeSlider.Maximum != 200 || Math.Abs(audio.LastVolume - 180) > .01)
+            if (volumeSlider.Maximum != 200 || fullPlayer.VolumeSlider.Maximum != 200 || Math.Abs(audio.LastVolume - 180) > .01)
                 throw new InvalidOperationException("The 200% cap did not reach both sliders and the audio backend.");
             ToggleMute();
             await SetSettingsChoiceAsync("maximum_volume", 1);
@@ -127,7 +127,7 @@ internal sealed partial class MainWindow
             if (volume.Value != 150 || Math.Abs(audio.LastVolume - 150) > .01)
                 throw new InvalidOperationException("Unmuting exceeded the reduced volume cap.");
             await SetSettingsChoiceAsync("maximum_volume", 0);
-            if (volume.Value != 100 || volumeSlider.Maximum != 100 || expandedVolumeSlider.Maximum != 100)
+            if (volume.Value != 100 || volumeSlider.Maximum != 100 || fullPlayer.VolumeSlider.Maximum != 100)
                 throw new InvalidOperationException("Lowering the cap did not clamp playback immediately.");
             volume.Value = 70;
             await SetSettingsToggleAsync("auto_continue", false);
@@ -140,24 +140,24 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Enabling automatic continuation did not resume recommendation prefetch.");
             CheckSettingsQueue();
             await SetSettingsToggleAsync("lyrics", false);
-            if (preferences.LyricsEnabled || lyricsRequest != null || lyricsResult.Status != LyricsStatus.NotFound)
+            if (preferences.LyricsEnabled || lyricPanel.Request != null || lyricPanel.Result.Status != LyricsStatus.NotFound)
                 throw new InvalidOperationException("Disabling lyrics did not cancel the actual lyrics request/state.");
             await SetSettingsToggleAsync("lyrics", true);
             await SetSettingsToggleAsync("lyrics_follow", false);
-            if (preferences.LyricsAutoScroll || lyricsFollow)
+            if (preferences.LyricsAutoScroll || lyricPanel.Follow)
                 throw new InvalidOperationException("Disabling lyrics following left automatic scroll enabled.");
             await SetSettingsToggleAsync("lyrics_follow", true);
-            if (!preferences.LyricsAutoScroll || !lyricsFollow)
+            if (!preferences.LyricsAutoScroll || !lyricPanel.Follow)
                 throw new InvalidOperationException("Enabling lyrics following did not resume its actual policy.");
 
             await SelectSettingsTabAsync(SettingsSection.Data);
             BeginPlaybackHistory(playbackQueue.Current!);
-            if (playbackHistorySubmitted) throw new InvalidOperationException("The fixture did not begin a fresh history occurrence.");
+            if (!playbackHistory.IsPending) throw new InvalidOperationException("The fixture did not begin a fresh history occurrence.");
             await SetSettingsToggleAsync("soundcloud_history", false);
-            if (preferences.SendPlaybackHistory || !playbackHistorySubmitted)
+            if (preferences.SendPlaybackHistory || playbackHistory.IsPending)
                 throw new InvalidOperationException("Disabling SoundCloud history did not seal the current occurrence.");
             await SetSettingsToggleAsync("soundcloud_history", true);
-            if (!preferences.SendPlaybackHistory || !playbackHistorySubmitted)
+            if (!preferences.SendPlaybackHistory || playbackHistory.IsPending)
                 throw new InvalidOperationException("Re-enabling history reopened an occurrence that had already been suppressed.");
             CheckSettingsQueue();
 
@@ -210,7 +210,7 @@ internal sealed partial class MainWindow
     {
         SaveConfiguration();
         await configuration.FlushAsync();
-        if (page.Value == Page.Chats || chatAccountId != 0 || configuration.Load().ChatBackgroundRefresh)
+        if (page.Value == Page.Chats || chats.Data.AccountId != 0 || configuration.Load().ChatBackgroundRefresh)
             throw new InvalidOperationException("Draft-cleanup fixture must start before opening Chats, with persisted background polling disabled.");
         var store = new ChatLocalStore(dataPaths, me!.Id);
         var created = DateTimeOffset.Parse("2026-10-21T12:00:00Z");
@@ -219,14 +219,14 @@ internal sealed partial class MainWindow
         var state = new ChatLocalState(new() { [90] = "Persisted draft before opening Chats" }, [pending], new() { [92] = unread });
 
         store.Save(state);
-        await ClearChatDraftsAsync();
+        await chats.Composer.ClearDraftsAsync();
         AssertPreserved("Clear drafts");
-        ResetChats(); // Recreate the uninitialized-account condition for the switch.
-        await FlushChatPersistenceAsync();
+        chats.ResetChats(); // Recreate the uninitialized-account condition for the switch.
+        await chats.Data.FlushAsync();
         store.Save(state);
         UpdatePreferences(p => p with { ChatSaveDrafts = false });
-        await WaitForSettingsLayoutAsync(() => chatAccountReady && chatPending.ContainsKey(91) && chatDrafts.Count == 0);
-        await FlushChatPersistenceAsync();
+        await WaitForSettingsLayoutAsync(() => chats.Data.Ready && chats.Data.Pending.ContainsKey(91) && chats.Data.Drafts.Count == 0);
+        await chats.Data.FlushAsync();
         AssertPreserved("Disable draft persistence");
         SaveConfiguration();
         await configuration.FlushAsync();
@@ -234,17 +234,17 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("Disabled draft persistence was not saved.");
 
         UpdatePreferences(p => p with { ChatSaveDrafts = true });
-        ResetChats(); await FlushChatPersistenceAsync(); store.Save(new([], []));
+        chats.ResetChats(); await chats.Data.FlushAsync(); store.Save(new([], []));
         Console.WriteLine("UI_SETTINGS_DRAFT_CLEANUP_OK: clear/disable before first Chats visit removes persisted drafts while preserving durable outbox/read positions with background polling disabled");
 
         void AssertPreserved(string action)
         {
             var saved = store.Load();
-            if (page.Value == Page.Chats || saved.Drafts.Count != 0 || chatDrafts.Count != 0 ||
+            if (page.Value == Page.Chats || saved.Drafts.Count != 0 || chats.Data.Drafts.Count != 0 ||
                 saved.Pending.Length != 1 || saved.Pending[0].Body != pending.Body || !saved.Pending[0].Uncertain ||
                 saved.Pending[0].BeforeIds?.SingleOrDefault() != "before-fixture" ||
-                saved.Unread?.GetValueOrDefault(92) != unread || !chatPending.ContainsKey(91) ||
-                !chatOutgoing.ContainsKey(91) || chatUnread.States.GetValueOrDefault(92) != unread)
+                saved.Unread?.GetValueOrDefault(92) != unread || !chats.Data.Pending.ContainsKey(91) ||
+                !chats.Data.Outgoing.ContainsKey(91) || chats.Data.Unread.States.GetValueOrDefault(92) != unread)
                 throw new InvalidOperationException(action + " before opening Chats erased outbox/read positions or left saved drafts behind.");
         }
     }
@@ -256,30 +256,30 @@ internal sealed partial class MainWindow
         var button = shortcutButtons[back];
         await RevealSettingsControlAsync(button);
         RouteWaveformClick(SettingsCenter(button));
-        await WaitForSettingsLayoutAsync(() => shortcutDialog.IsOpen && shortcutDialog.Pose == 1);
-        if (recordingShortcut != back || shortcutSave.IsEnabled || !shortcutCapture.IsFocused)
+        await WaitForSettingsLayoutAsync(() => shortcutRecorder.Dialog.IsOpen && shortcutRecorder.Dialog.Pose == 1);
+        if (shortcutRecorder.Binding != back || shortcutRecorder.SaveButton.IsEnabled || !shortcutRecorder.Capture.IsFocused)
             throw new InvalidOperationException("Shortcut recorder opened without a focused capture surface.");
         Stroke(Key.Right, ModifierKeys.Alt);
-        if (pendingShortcut != "Alt+Right" || !shortcutNotice.IsVisible || shortcutSaveLabel.Text != "Переназначить" ||
-            !shortcutDialog.IsOpen || Assigned(back) != "Mouse4")
+        if (shortcutRecorder.Pending != "Alt+Right" || !shortcutRecorder.Notice.IsVisible || shortcutRecorder.SaveLabel.Text != "Переназначить" ||
+            !shortcutRecorder.Dialog.IsOpen || Assigned(back) != "Mouse4")
             throw new InvalidOperationException("A conflicting shortcut was applied before confirmation.");
         Stroke(Key.Escape);
-        await WaitForSettingsLayoutAsync(() => !shortcutDialog.IsVisible);
-        if (recordingShortcut != null || Assigned(back) != "Mouse4" || !button.IsFocused)
+        await WaitForSettingsLayoutAsync(() => !shortcutRecorder.Dialog.IsVisible);
+        if (shortcutRecorder.Binding != null || Assigned(back) != "Mouse4" || !button.IsFocused)
             throw new InvalidOperationException("Cancelling did not restore the original binding and focus.");
 
         // Open the actual button through Space, capture multiple modifiers and replace the preview.
         RouteSettingsKey(Key.Space);
-        await WaitForSettingsLayoutAsync(() => shortcutDialog.IsOpen && shortcutDialog.Pose == 1);
+        await WaitForSettingsLayoutAsync(() => shortcutRecorder.Dialog.IsOpen && shortcutRecorder.Dialog.Pose == 1);
         Stroke(Key.K, ModifierKeys.Control | ModifierKeys.Shift);
         Window.PerformLayout();
-        CheckInputIcons(shortcutPreview.Child, "Ctrl", "Shift", "K");
+        CheckInputIcons(shortcutRecorder.Preview.Child, "Ctrl", "Shift", "K");
         CaptureUiPreview("settings-shortcut-recording");
         Stroke(Key.F8);
-        if (!shortcutDialog.IsOpen || !shortcutSave.IsEnabled || pendingShortcut != "F8" || Assigned(back) != "Mouse4")
+        if (!shortcutRecorder.Dialog.IsOpen || !shortcutRecorder.SaveButton.IsEnabled || shortcutRecorder.Pending != "F8" || Assigned(back) != "Mouse4")
             throw new InvalidOperationException("Shortcut preview failed to keep the original binding.");
-        RouteWaveformClick(SettingsCenter(shortcutSave));
-        await WaitForSettingsLayoutAsync(() => !shortcutDialog.IsVisible);
+        RouteWaveformClick(SettingsCenter(shortcutRecorder.SaveButton));
+        await WaitForSettingsLayoutAsync(() => !shortcutRecorder.Dialog.IsVisible);
         SaveConfiguration(); await configuration.FlushAsync();
         if (configuration.Load().ShortcutOverrides.GetValueOrDefault(back.Id) != "F8" ||
             TooltipHints.TextFor(backButton)?.Contains("F8") != true)
@@ -291,20 +291,20 @@ internal sealed partial class MainWindow
         RouteWaveformClick(SettingsCenter(button));
         Stroke(Key.Backspace);
         Stroke(Key.Enter);
-        await WaitForSettingsLayoutAsync(() => !shortcutDialog.IsVisible);
+        await WaitForSettingsLayoutAsync(() => !shortcutRecorder.Dialog.IsVisible);
         if (Assigned(back) != "") throw new InvalidOperationException("Clearing a shortcut fell back to its default.");
 
         if (OperatingSystem.IsLinux())
         {
             RouteWaveformClick(SettingsCenter(button));
-            SendX11Button(SettingsCenter(shortcutCapture), 8);
-            await WaitForSettingsLayoutAsync(() => pendingShortcut == "Mouse4" && shortcutDialog.Pose == 1);
+            SendX11Button(SettingsCenter(shortcutRecorder.Capture), 8);
+            await WaitForSettingsLayoutAsync(() => shortcutRecorder.Pending == "Mouse4" && shortcutRecorder.Dialog.Pose == 1);
             Window.PerformLayout();
-            CheckInputIcons(shortcutPreview.Child, "Mouse4");
+            CheckInputIcons(shortcutRecorder.Preview.Child, "Mouse4");
             CaptureUiPreview("settings-shortcut-mouse");
-            if (Assigned(back) != "" || !shortcutDialog.IsOpen) throw new InvalidOperationException("Mouse capture triggered navigation.");
+            if (Assigned(back) != "" || !shortcutRecorder.Dialog.IsOpen) throw new InvalidOperationException("Mouse capture triggered navigation.");
             Stroke(Key.Enter);
-            await WaitForSettingsLayoutAsync(() => !shortcutDialog.IsVisible && Assigned(back) == "Mouse4");
+            await WaitForSettingsLayoutAsync(() => !shortcutRecorder.Dialog.IsVisible && Assigned(back) == "Mouse4");
             await SelectSettingsTabAsync(SettingsSection.About);
             var point = SettingsCenter(settingsTabs[SettingsSection.Interface]);
             SendX11Button(point, 8);
@@ -382,7 +382,7 @@ internal sealed partial class MainWindow
 
     private async Task VerifyQueueShortcutTooltipsAsync()
     {
-        await WaitForSettingsLayoutAsync(() => playerVisible.Value && queueButton.ActualWidth > 0 && !ShortcutOverlayActive);
+        await WaitForSettingsLayoutAsync(() => playerVisible.Value && queueButton.ActualWidth > 0 && !windowEvents.Input.OverlayActive);
         Window.FocusManager.ClearFocus();
         MoveActionPointer(new Point(2, 2));
         MoveActionPointer(SettingsCenter(settingsButton));

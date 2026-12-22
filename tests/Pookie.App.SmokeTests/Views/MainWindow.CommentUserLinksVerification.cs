@@ -8,12 +8,12 @@ internal sealed partial class MainWindow
     private async Task VerifyCommentUserLinksAsync()
     {
         var names = new List<TextBlock>();
-        LogicalTree.Visit(trackDetailComments, element =>
+        LogicalTree.Visit(trackDetails.Comments.Rows, element =>
         {
             if (element is TextBlock { Text: "Слушатель" or "Другой слушатель" } text) names.Add(text);
         });
         if (names.Count != 2) throw new InvalidOperationException("Comment/reply author fixtures are missing.");
-        var offset = trackDetailScroll.VerticalOffset;
+        var offset = trackDetails.Scroll.VerticalOffset;
         MoveActionPointer(new Point(1, 1));
         try
         {
@@ -21,13 +21,13 @@ internal sealed partial class MainWindow
             {
                 // Parked descendants retain their last painted coordinates. Realize the
                 // owning logical row before using the author's current window position.
-                if (trackDetailComments is ViewportStackPanel rows && rows.TryGetLayoutBounds(name, out var row))
+                if (trackDetails.Comments.Rows is ViewportStackPanel rows && rows.TryGetLayoutBounds(name, out var row))
                 {
-                    trackDetailScroll.SetScrollOffsets(0, trackDetailScroll.VerticalOffset + row.Y - 280);
+                    trackDetails.Scroll.SetScrollOffsets(0, trackDetails.Scroll.VerticalOffset + row.Y - 280);
                     await WaitForLoginFrameAsync();
                 }
-                trackDetailScroll.SetScrollOffsets(0, trackDetailScroll.VerticalOffset + name.Bounds.Y - 400);
-                await WaitForLikedLayoutAsync(() => name.Bounds.Y is > 200 and < 600 && !trackDetailScroll.IsArrangeDirty);
+                trackDetails.Scroll.SetScrollOffsets(0, trackDetails.Scroll.VerticalOffset + name.Bounds.Y - 400);
+                await WaitForLikedLayoutAsync(() => name.Bounds.Y is > 200 and < 600 && !trackDetails.Scroll.IsArrangeDirty);
                 var resting = name.Foreground;
                 var hovered = resting.Lerp(Color.White, .4);
                 if (resting == Color.Black || resting == hovered)
@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            MoveActionPointer(new Point(1, 1)); trackDetailScroll.SetScrollOffsets(0, offset);
+            MoveActionPointer(new Point(1, 1)); trackDetails.Scroll.SetScrollOffsets(0, offset);
             await WaitForLoginFrameAsync();
         }
     }

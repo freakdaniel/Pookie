@@ -43,8 +43,8 @@ internal sealed partial class MainWindow
         playlistPickerCover = new Image().Width(56).Height(56).StretchMode(Stretch.UniformToFill);
         playlistPickerDuration = new TextBlock().FontSize(13).Foreground(Muted).Right();
         playlistPickerPlays = new TextBlock().FontSize(12).Foreground(Muted).Right();
-        playlistPickerPreview = TrackDialogChrome.Preview(ArtworkLayer(playlistPickerCover), playlistPickerTrack, playlistPickerArtist,
-            new StackPanel().Vertical().Spacing(5).Children(playlistPickerDuration, PlayCountLine(playlistPickerPlays, 12, MutedIcon)));
+        playlistPickerPreview = TrackDialogChrome.Preview(covers.ArtworkLayer(playlistPickerCover), playlistPickerTrack, playlistPickerArtist,
+            new StackPanel().Vertical().Spacing(5).Children(playlistPickerDuration, CompactTrackRow.CreatePlayCountLine(playlistPickerPlays, 12, MutedIcon)));
         playlistPickerMessage = new TextBlock().FontSize(13).Foreground(Muted).TextWrapping(TextWrapping.Wrap).MaxHeight(40).Margin(24, 0, 24, 0).IsVisible(false);
         var scroll = new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(0)
             .Content(playlistChoices);
@@ -54,8 +54,8 @@ internal sealed partial class MainWindow
         playlistPickerLoading.Root.Margin = new Thickness(16, 0, 8, 20);
         playlistPickerClose = TrackButtons.Icon(Icons.View("x", 20), ClosePlaylistPicker, TrackButtons.Glass).Top();
         ((MaterialTrackButton)playlistPickerClose).UseLightGlassFinish();
-        playlistPickerAdd = SectionTab(UiText.Get("common.add"), playlistPickerSection, false, () => ShowPlaylistCreation(false), animateSelection: false);
-        playlistPickerCreate = SectionTab(UiText.Get("common.create"), playlistPickerSection, true, () => ShowPlaylistCreation(true), animateSelection: false);
+        playlistPickerAdd = SectionTabs.Create(UiText.Get("common.add"), playlistPickerSection, false, () => ShowPlaylistCreation(false), animateSelection: false);
+        playlistPickerCreate = SectionTabs.Create(UiText.Get("common.create"), playlistPickerSection, true, () => ShowPlaylistCreation(true), animateSelection: false);
         playlistPickerFocus = new Border { Focusable = true, IsTabStop = false }.Height(32).Margin(24, 24, 24, 0)
             .Background(Color.Transparent).BorderThickness(0).Child(new StackPanel().Horizontal().Spacing(24).Children(playlistPickerAdd, playlistPickerCreate));
         var list = new DockPanel().LastChildFill().Spacing(12).Children(
@@ -79,7 +79,7 @@ internal sealed partial class MainWindow
             playlistPickerClosing = false;
             playlistDialogContent.FreezeSize();
             playlistDialogContent.ResetTrack(); playlistPickerPreview.ResetPalette();
-            StopCardArtwork(playlistPickerCover); playlistPickerCover.Source = null;
+            covers.StopCardArtwork(playlistPickerCover); playlistPickerCover.Source = null;
         };
         return playlistDialog;
     }
@@ -151,11 +151,11 @@ internal sealed partial class MainWindow
         ResetPlaylistCreation();
         playlistPickerTarget = track; playlistPickerOpen.Value = true;
         playlistPickerTrack.Text = track.Title; playlistPickerArtist.Text = track.Author;
-        playlistPickerDuration.Text = FormatTime(track.DurationSeconds);
-        playlistPickerPlays.Text = track.PlaybackCount is { } plays ? LikedTrackRow.ShortCount(plays) : "—";
+        playlistPickerDuration.Text = TrackText.FormatTime(track.DurationSeconds);
+        playlistPickerPlays.Text = track.PlaybackCount is { } plays ? TrackText.ShortCount(plays) : "—";
         playlistChoices.Clear(); playlistPickerIds.Clear(); SetPlaylistPickerMessage("");
         var artwork = track.ArtworkUrl ?? track.User?.AvatarUrl;
-        SetCardArtwork(playlistPickerCover, null, artwork);
+        covers.SetCardArtwork(playlistPickerCover, null, artwork);
         playlistPickerRequest = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var token = playlistPickerRequest.Token;
         playlistDialog.InvalidateTransitionSnapshot();
@@ -208,14 +208,14 @@ internal sealed partial class MainWindow
     {
         var playlist = item.Playlist!;
         var cover = new Image().Width(44).Height(44).StretchMode(Stretch.UniformToFill);
-        SetCollectionArtwork(cover, item);
+        covers.SetCollectionArtwork(cover, item);
         Button button = null!;
         var title = new DockPanel().LastChildFill().Spacing(6).Children(
             Icons.View("lock-simple", 14, MutedIcon).DockRight().CenterVertical().IsVisible(playlist.Sharing == "private"),
             new TextBlock().Text(item.Title).FontSize(14).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis));
         title.HorizontalAlignment = HorizontalAlignment.Left;
         button = TrackButtons.Action(new Grid().Columns("44,*").Rows("Auto").Spacing(12).Children(
-            new Border().CornerRadius(6).ClipToBounds().Child(ArtworkLayer(cover)).Column(0),
+            new Border().CornerRadius(6).ClipToBounds().Child(covers.ArtworkLayer(cover)).Column(0),
             new StackPanel().Vertical().Spacing(4).Column(1).CenterVertical().Children(title,
                 new TextBlock().Text(UiText.TrackCount(playlist.TrackCount)).FontSize(12).Foreground(Muted))),
             () => Run(() => AddPickerTrackAsync(userId, playlist.Id, track, session, generation, button)), TrackButtons.Text, 64);
@@ -225,17 +225,17 @@ internal sealed partial class MainWindow
         if (confirmed || playlist.Tracks.Any(item => item.Id == track.Id)) TrackButtons.SetAvailability(button, false, false);
         Run(async () =>
         {
-            var source = await GetCollectionArtworkAsync(item);
-            if (!disposed && generation == playlistPickerGeneration) SetCollectionArtwork(cover, item, source, finished: true);
+            var source = await artworkLoader.GetCollectionArtworkAsync(item);
+            if (!disposed && generation == playlistPickerGeneration) covers.SetCollectionArtwork(cover, item, source, finished: true);
         });
         return button;
     }
 
     private async Task LoadPlaylistPickerArtworkAsync(string? url, long generation, CancellationToken token)
     {
-        var image = await FetchImageAsync(url, token, maximumSide: 256);
+        var image = await artworkLoader.FetchImageAsync(url, token, maximumSide: 256);
         if (disposed || generation != playlistPickerGeneration || !playlistDialog.IsOpen) return;
-        SetCardArtwork(playlistPickerCover, image, url, finished: true);
+        covers.SetCardArtwork(playlistPickerCover, image, url, finished: true);
         if (image == null) return;
         var palette = await playerPalettes.GetValue(image, source => Task.Run(() => PlayerPalette.FromArtwork(source), lifetime.Token));
         if (!disposed && generation == playlistPickerGeneration && playlistDialog.IsOpen) playlistPickerPreview.SetPalette(palette);

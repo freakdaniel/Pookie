@@ -8,23 +8,19 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    private readonly ObservableValue<TrackViewMode> likesMode = new(TrackViewMode.Cards);
-    private readonly ObservableValue<bool> likedEmpty = new(false);
-    private readonly ObservableValue<string> likedActionError = new("");
     private readonly Dictionary<Button, LikedTrackTile> likedTiles = [];
     private readonly Dictionary<Image, (long Id, string? Url)> likedArtworkTracks = [];
     private ItemsControl likedGrid = null!;
     private ItemsControl likedList = null!;
     private ItemsControl likedCompactList = null!;
-    private ItemsControl LikedTrackView => likesMode.Value switch { TrackViewMode.Waveform => likedList, TrackViewMode.List => likedCompactList, _ => likedGrid };
+    private ItemsControl LikedTrackView => libraryState.LikesMode.Value switch { TrackViewMode.Waveform => likedList, TrackViewMode.List => likedCompactList, _ => likedGrid };
     private TextBox likedFilter = null!;
     private StackPanel likedFilterNotice = null!;
     private TextBlock likedFilterStatus = null!;
     private Button likedFilterRetry = null!;
     private SearchActivityGlyph likedFilterGlyph = null!;
     private DebouncedAction likedFilterDebounce = null!;
-    private string likedFilterText = "";
-    private bool FilteringLikes => page.Value == Page.LibraryTracks && !string.IsNullOrWhiteSpace(likedFilterText);
+    private bool FilteringLikes => page.Value == Page.LibraryTracks && !string.IsNullOrWhiteSpace(libraryState.LikesFilter);
     private double likedArtworkSize = 176;
     private int libraryColumns = 6;
 
@@ -35,14 +31,14 @@ internal sealed partial class MainWindow
         .BindIsVisible(page, ShowsLibraryTabs).Children(
             LibraryTab(UiText.Get("library.overview"), Page.Library, () =>
             {
-                if (!demo && me != null && libraryLikes == null) { Run(() => LikesAsync()); return; }
-                BeginNavigation(new(Page.Library));
+                if (!demo && me != null && libraryState.Likes == null) { Run(() => LikesAsync()); return; }
+                pageCoordinator.Begin(new(Page.Library));
                 RefreshNavVisuals();
-                if (libraryLikes != null) ReplaceTracks(libraryLikes);
+                if (libraryState.Likes != null) ReplaceTracks(libraryState.Likes);
                 RefreshLibraryCards();
                 RefreshOverviewSections();
                 RestoreNavigationScroll(0);
-                Run(RefreshOverviewDataAsync);
+                Run(overview.RefreshAsync);
             }),
             LibraryTab(UiText.Get("library.likes"), Page.LibraryTracks, ShowLibraryTracks),
             LibraryTab(UiText.Get("library.mixes"), Page.LibraryMixes, () => Run(() => ShowLibrarySectionAsync(Page.LibraryMixes))),
@@ -53,7 +49,16 @@ internal sealed partial class MainWindow
             LibraryTab(UiText.Get("header.history"), Page.LibraryHistory, () => Run(() => ShowLibrarySectionAsync(Page.LibraryHistory))));
 
     private Button LibraryTab(string label, Page target, Action action) =>
-        SectionTab(label, page, target, action, showsTabs: ShowsLibraryTabs);
+        SectionTabs.Create(label, page, target, action, showsTabs: ShowsLibraryTabs);
+
+    private LikedTrackTile CreateTrackTile(Action<SoundCloudTrack> select, Action<SoundCloudTrack> open,
+        string marker = "heart-filled", Func<bool>? pauseHover = null)
+    {
+        var tile = new LikedTrackTile(covers.ArtworkLayer, (cover, play) => covers.CreateCoverPlayback(cover, play),
+            select, open, marker, pauseHover);
+        AttachUserLink(tile.Author, () => tile.Track?.User);
+        return tile;
+    }
 
     private ItemsControl CreateLikedGrid(Dictionary<Button, LikedTrackTile> tiles)
     {
@@ -62,10 +67,10 @@ internal sealed partial class MainWindow
             .ItemPadding(new Thickness(0, 0, 24, 0)).ItemsLayout(new WrapLayout { ItemWidth = likedArtworkSize + 24, ItemHeight = likedArtworkSize + 90 });
         grid.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
         {
-            var tile = new LikedTrackTile(this, SelectLibraryTrack, track => Run(() => OpenTrackPageAsync(track)),
+            var tile = CreateTrackTile(SelectLibraryTrack, track => Run(() => trackDetails.OpenAsync(track)),
                 pauseHover: () => LibraryPointerPaused && page.Value == Page.LibraryTracks);
             tile.SetSize(likedArtworkSize);
-            AttachTrackQueueMenu(tile.Root, () => tile.Track);
+            trackMenu.Attach(tile.Root, () => tile.Track);
             AttachTrackTitle(tile.Title, () => tile.Track);
             context.Register("tile", tile.Root);
             tiles.Add(tile.Root, tile);
@@ -79,7 +84,7 @@ internal sealed partial class MainWindow
             tile.Author.Text = track.Author;
             tile.SetSize(likedArtworkSize);
             tile.SetPlaying(LibraryTrackSelected(track), isPlaying.Value, animate: false);
-            SetCardArtwork(tile.Cover, libraryCoverCache.GetValueOrDefault(track.Id), track.ArtworkUrl ?? track.User?.AvatarUrl);
+            covers.SetCardArtwork(tile.Cover, artworkLoader.LibraryCoverCache.GetValueOrDefault(track.Id), track.ArtworkUrl ?? track.User?.AvatarUrl);
             likedArtworkTracks[tile.Cover] = (track.Id, track.ArtworkUrl ?? track.User?.AvatarUrl);
             Run(() => LoadLikedArtworkAsync(tile.Cover, track));
         }, (_, _, _, context) =>
@@ -88,7 +93,7 @@ internal sealed partial class MainWindow
             var tile = tiles[context.Get<Button>("tile")];
             tile.Track = null;
             tile.Reset();
-            ClearCardArtwork(tile.Cover);
+            covers.ClearCardArtwork(tile.Cover);
             likedArtworkTracks.Remove(tile.Cover);
         });
         grid.SizeChanged += e => UpdateLikedGridSize(e.NewSize.Width);
@@ -101,21 +106,21 @@ internal sealed partial class MainWindow
         likedList = CreateLikedList();
         likedCompactList = CreateLikedCompactList();
         likesLoadingView = CreateLibraryLoadingView(new Grid().Columns("*").Rows("*").Children(
-            likedGrid.BindIsVisible(likesMode, value => value == TrackViewMode.Cards),
-            likedList.BindIsVisible(likesMode, value => value == TrackViewMode.Waveform),
+            likedGrid.BindIsVisible(libraryState.LikesMode, value => value == TrackViewMode.Cards),
+            likedList.BindIsVisible(libraryState.LikesMode, value => value == TrackViewMode.Waveform),
             likedCompactList.IsVisible(false)));
-        likesLoadingView.Skeleton.CompactList = likesMode.Value == TrackViewMode.List;
-        likesLoadingView.Skeleton.SetGeometry(likedArtworkSize, libraryColumns, likesMode.Value != TrackViewMode.Cards);
-        likesMode.Changed += () =>
+        likesLoadingView.Skeleton.CompactList = libraryState.LikesMode.Value == TrackViewMode.List;
+        likesLoadingView.Skeleton.SetGeometry(likedArtworkSize, libraryColumns, libraryState.LikesMode.Value != TrackViewMode.Cards);
+        libraryState.LikesMode.Changed += () =>
         {
-            likesLoadingView.Skeleton.CompactList = likesMode.Value == TrackViewMode.List;
-            likesLoadingView.Skeleton.SetGeometry(likedArtworkSize, libraryColumns, likesMode.Value != TrackViewMode.Cards);
+            likesLoadingView.Skeleton.CompactList = libraryState.LikesMode.Value == TrackViewMode.List;
+            likesLoadingView.Skeleton.SetGeometry(likedArtworkSize, libraryColumns, libraryState.LikesMode.Value != TrackViewMode.Cards);
             RefreshLikedFilterState();
             if (paginationLoading.Value && page.Value == Page.LibraryTracks) RefreshPaginationSkeletons(true);
         };
         likedFilterDebounce = new(() =>
         {
-            likedFilterText = likedFilter.Text;
+            libraryState.LikesFilter = likedFilter.Text;
             if (page.Value == Page.LibraryTracks) { failedPageCursor = null; emptyPageStreak = 0; }
             RefreshLikedViews();
         });
@@ -142,7 +147,7 @@ internal sealed partial class MainWindow
             .Children(likedFilterStatus, likedFilterRetry);
         paginationLoading.Changed += RefreshLikedFilterState;
         likesLoadingView.ContentRevealed += RefreshLikedFilterState;
-        var tools = TrackViewSwitch(likesMode);
+        var tools = TrackViewSwitch(libraryState.LikesMode);
         var filterField = MaterialSearchField.CreateGlass(likedFilter, liveGlass: true, activity: likedFilterGlyph);
         return new DockPanel().LastChildFill().Spacing(22).Padding(0, 14, 0, 0).Children(
             new Grid().Columns("*,Auto,320").Rows("Auto").Spacing(16).DockTop().Children(
@@ -153,7 +158,7 @@ internal sealed partial class MainWindow
                 likesLoadingView.Root,
                 new TextBlock().Text(UiText.Get("collection.filter.empty"))
                     .Foreground(Muted).FontSize(14)
-                    .TextWrapping(TextWrapping.Wrap).Top().Margin(0, 24).BindIsVisible(likedEmpty)));
+                    .TextWrapping(TextWrapping.Wrap).Top().Margin(0, 24).BindIsVisible(libraryState.LikesEmpty)));
     }
 
     private FrameworkElement TrackViewSwitch(ObservableValue<TrackViewMode> mode) =>
@@ -178,8 +183,7 @@ internal sealed partial class MainWindow
     private void RefreshLikedViews()
     {
         if (page.Value != Page.LibraryTracks) return;
-        var filter = likedFilterText.Trim();
-        var visible = tracks.Where(TrackFilter.CreateMatcher(filter)).ToArray();
+        var visible = libraryState.FilteredLikes(tracks);
         SetPageItems(likedGrid, visible, LoadingRowStyle.Card);
         SetPageItems(likedList, visible, LoadingRowStyle.Waveform);
         SetPageItems(likedCompactList, visible, LoadingRowStyle.Compact);
@@ -191,17 +195,17 @@ internal sealed partial class MainWindow
     {
         if (page.Value != Page.LibraryTracks) return;
         // A fixed-height presenter can retain its last arranged empty row.
-        likedCompactList.IsVisible = likesMode.Value == TrackViewMode.List && pageItems.TryGetValue(likedCompactList, out var compact) && compact.DataCount > 0;
+        likedCompactList.IsVisible = libraryState.LikesMode.Value == TrackViewMode.List && pageItems.TryGetValue(likedCompactList, out var compact) && compact.DataCount > 0;
         var incomplete = FilteringLikes && nextHref != null;
         var failed = incomplete && !paginationLoading.Value &&
             (failedPageCursor == nextHref || loadedPageCursors.Contains(nextHref!));
         var pending = likedFilterDebounce.Pending;
-        likedFilterGlyph.SetLoading(likesLoading || pending || incomplete && !failed);
-        likedFilterNotice.IsVisible = !likesLoading && failed && !pending;
+        likedFilterGlyph.SetLoading(libraryState.LikesLoading || pending || incomplete && !failed);
+        likedFilterNotice.IsVisible = !libraryState.LikesLoading && failed && !pending;
         likedFilterStatus.IsVisible = failed && !pending;
         likedFilterStatus.Text = UiText.Get("likes.verifyFailed");
         likedFilterRetry.IsVisible = failed && !pending;
-        likedEmpty.Value = !pending && !likesLoading && !likesLoadingView.Skeleton.IsVisible && !paginationLoading.Value && !incomplete &&
+        libraryState.LikesEmpty.Value = !pending && !libraryState.LikesLoading && !likesLoadingView.Skeleton.IsVisible && !paginationLoading.Value && !incomplete &&
             pageItems.TryGetValue(likedList, out var source) && source.DataCount == 0;
     }
 
@@ -229,7 +233,7 @@ internal sealed partial class MainWindow
         if (columnsChanged && homeSections.FirstOrDefault(section => section.Key == "recommendations") is { } discovery)
             BindHomeSectionItems(discovery);
         foreach (var view in libraryLoadingViews)
-            view.Skeleton.SetGeometry(artworkSize, columns, view == homeLoadingView || (view == searchLoadingView ? searchSection.Value == SearchSection.Tracks : (view == likesLoadingView && likesMode.Value != TrackViewMode.Cards || view == collectionLoadingView && playlistCollectionVisible.Value && collectionMode.Value != TrackViewMode.Cards)));
+            view.Skeleton.SetGeometry(artworkSize, columns, view == homeLoadingView || (view == searchLoadingView ? searchSection.Value == SearchSection.Tracks : (view == likesLoadingView && libraryState.LikesMode.Value != TrackViewMode.Cards || view == collectionLoadingView && libraryState.PlaylistVisible.Value && libraryState.CollectionMode.Value != TrackViewMode.Cards)));
         foreach (var grid in new[] { libraryGrid, likedGrid })
             if (grid != null) { grid.ItemsLayout(new WrapLayout { ItemWidth = cellWidth, ItemHeight = artworkSize + 90 }); grid.InvalidateMeasure(); }
         foreach (var tile in likedTiles.Values.Concat(libraryTiles.Values)) tile.SetSize(artworkSize);
@@ -258,8 +262,8 @@ internal sealed partial class MainWindow
     private async Task LoadLikedArtworkAsync(Image image, SoundCloudTrack track)
     {
         var url = track.ArtworkUrl ?? track.User?.AvatarUrl;
-        var source = await GetLibraryArtworkAsync(track);
+        var source = await artworkLoader.GetLibraryArtworkAsync(track);
         if (!disposed && likedArtworkTracks.TryGetValue(image, out var binding) && binding == (track.Id, url))
-            SetCardArtwork(image, source, url, finished: true);
+            covers.SetCardArtwork(image, source, url, finished: true);
     }
 }

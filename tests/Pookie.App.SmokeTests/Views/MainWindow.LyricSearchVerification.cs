@@ -52,10 +52,10 @@ internal sealed partial class MainWindow
                 var ordinary = new TaskCompletionSource<LibraryPage>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var lyrics = new TaskCompletionSource<LyricSearchMatch[]>(TaskCreationOptions.RunContinuationsAsynchronously);
                 if (lyricsFirst) lyrics.SetResult(matched); else ordinary.SetResult(page);
-                var searchLoad = NavigateRouteAsync(new(Page.Search, Search: phrase, Section: SearchSection.Tracks), generation =>
+                var searchLoad = pageCoordinator.LoadAsync(new(Page.Search, Search: phrase, Section: SearchSection.Tracks), generation =>
                 {
                     searchSection.Value = SearchSection.Tracks;
-                    return ShowSearchResultsAsync(ordinary.Task, lyrics.Task, phrase, SearchSection.Tracks, generation, loading!.Token);
+                    return ShowSearchResultsAsync(ordinary.Task, lyrics.Task, phrase, SearchSection.Tracks, generation, navigation.Token);
                 });
                 if (searchLoad.IsCompleted || !searchLoadingView.Loading || !searchLoadingView.Skeleton.IsVisible ||
                     searchLyricsCredit.Value || searchResults is not { Items.Length: 0 })

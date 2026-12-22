@@ -44,8 +44,8 @@ internal sealed partial class MainWindow
         feedMore = TrackButtons.Action(new TextBlock().Text(UiText.Get("common.loadMore")).FontSize(13).SemiBold(),
             () => { failedPageCursor = null; emptyPageStreak = 0; Run(LoadNextVisiblePageAsync); }, TrackButtons.Glass, 36).Left();
         feedFilters = new StackPanel().Horizontal().Spacing(24).Children(
-            SectionTab(UiText.Get("feed.filter.allPosts"), feedReposts, true, () => SetFeedReposts(true)),
-            SectionTab(UiText.Get("feed.hideReposts"), feedReposts, false, () => SetFeedReposts(false)));
+            SectionTabs.Create(UiText.Get("feed.filter.allPosts"), feedReposts, true, () => SetFeedReposts(true)),
+            SectionTabs.Create(UiText.Get("feed.hideReposts"), feedReposts, false, () => SetFeedReposts(false)));
         var main = new Grid().Columns("*").Rows("*").Children(feedList, feedSkeleton.Top(),
             new StackPanel().Vertical().Spacing(16).Top().Children(feedEmpty, feedMore));
         feedColumns = new FeedColumns(main, feedSidebar, () => shellScroll.Bounds.Y + ShellHeader.HeaderHeight + 16).Initialize();
@@ -53,19 +53,19 @@ internal sealed partial class MainWindow
             new StackPanel().Vertical().Spacing(10).Children(feedNotice, feedRetry).DockTop(), feedColumns);
     }
 
-    private Task OpenFeedAsync(bool force = false) => NavigateRouteAsync(new(Page.Feed), async _ =>
+    private Task OpenFeedAsync(bool force = false) => pageCoordinator.LoadAsync(new(Page.Feed), async _ =>
     {
         if (feedState?.Session != api.Session) feedState = null;
         feedError = "";
         RenderFeed();
-        if (force || feedState?.Loaded != true || DateTimeOffset.UtcNow - feedState.Checked >= PageFreshness) await LoadFeedAsync();
+        if (force || feedState?.Loaded != true || DateTimeOffset.UtcNow - feedState.Checked >= PageCoordinator.Freshness) await LoadFeedAsync();
     });
 
     private async Task LoadFeedAsync(bool append = false)
     {
         if (page.Value != Page.Feed || feedLoading || append && feedState?.Cursor == null) return;
         if (!demo && (api.Session == null || me == null)) { RenderFeed(); return; }
-        var generation = navigationGeneration; var session = api.Session; var token = loading!.Token;
+        var generation = navigationGeneration; var session = api.Session; var token = navigation.Token;
         var followingRevision = feedFollowingRevision;
         var cursor = append ? feedState?.Cursor : null;
         feedLoading = true; feedError = ""; RenderFeed();

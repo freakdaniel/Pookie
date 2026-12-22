@@ -16,10 +16,10 @@ internal sealed partial class MainWindow
     {
         var playlist = item.Playlist!;
         var cover = new Image().Width(CompactCoverSize).Height(CompactCoverSize).StretchMode(Stretch.UniformToFill);
-        var overlay = CreateCoverPlayback(cover, () => Run(() => PlayLibraryCollectionAsync(item)),
+        var overlay = covers.CreateCoverPlayback(cover, () => Run(() => PlayLibraryCollectionAsync(item)),
             30, 18, Color.FromArgb(170, 0, 0, 0)).Width(CompactCoverSize).Height(CompactCoverSize);
         var frame = new Border().Width(CompactCoverSize).Height(CompactCoverSize).CornerRadius(5).ClipToBounds()
-            .Child(ArtworkLayer(cover).Children(overlay));
+            .Child(covers.ArtworkLayer(cover).Children(overlay));
         var title = new TextBlock().Text(item.Title).FontSize(14).SemiBold().Left().Height(21).TextTrimming(TextTrimming.CharacterEllipsis);
         var author = new TextBlock().Text(playlist.User?.Username ?? item.Subtitle).FontSize(12).Foreground(Muted)
             .Left().Height(19).TextTrimming(TextTrimming.CharacterEllipsis);
@@ -58,13 +58,13 @@ internal sealed partial class MainWindow
             button.LostFocus += () => RefreshUserSidebarPlaylist(row);
         }
         RefreshUserSidebarPlaylist(row);
-        SetCardArtwork(cover, null, item.ArtworkUrl, "music-notes");
+        covers.SetCardArtwork(cover, null, item.ArtworkUrl, "music-notes");
         var generation = navigationGeneration;
         Run(async () =>
         {
-            var source = await CompactArtworkAsync(item.ArtworkUrl, CompactArtworkSide(CompactCoverSize));
+            var source = await artworkLoader.CompactArtworkAsync(item.ArtworkUrl, artworkLoader.CompactArtworkSide(CompactCoverSize));
             if (IsUserProfileCurrent(profileId, generation) && userSidebarPlaylists.Contains(row))
-                SetCardArtwork(cover, source, item.ArtworkUrl, "music-notes", finished: true);
+                covers.SetCardArtwork(cover, source, item.ArtworkUrl, "music-notes", finished: true);
         });
         return root;
     }
@@ -81,7 +81,7 @@ internal sealed partial class MainWindow
 
     private void ClearUserSidebarPlaylists()
     {
-        foreach (var row in userSidebarPlaylists) { row.Overlay.Reset(); ClearCardArtwork(row.Cover); }
+        foreach (var row in userSidebarPlaylists) { row.Overlay.Reset(); covers.ClearCardArtwork(row.Cover); }
         userSidebarPlaylists.Clear();
     }
 }

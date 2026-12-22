@@ -13,7 +13,7 @@ internal sealed partial class MainWindow
     private readonly ObservableValue<bool> searchLoading = new(false), searchEmpty = new(false);
     private readonly ObservableValue<bool> searchLyricsCredit = new(false);
     private LibraryPage? searchResults;
-    private string SearchPlaybackKey => $"search:{(int)navigationHistory[navigationIndex].Route.Section}:{navigationHistory[navigationIndex].Route.Search ?? query.Value}";
+    private string SearchPlaybackKey => $"search:{(int)navigation.Current.Route.Section}:{navigation.Current.Route.Search ?? query.Value}";
     private ItemsControl searchList = null!;
     private const double SearchShadowGutter = 14;
     private LibraryLoadingView searchLoadingView = null!;
@@ -67,7 +67,7 @@ internal sealed partial class MainWindow
             new StackPanel().Vertical().Spacing(18).DockTop().Children(
                 new Grid().Columns("*,Auto").Rows("Auto").Spacing(12).Children(
                     new TextBlock().BindText(searchHeading).FontSize(22).Bold().TextTrimming(TextTrimming.CharacterEllipsis).Column(0),
-                    LyricsProviderCredit(UiText.Get("search.lyrics.credit"), LrcRedSearch.Name, LrcRedProviderMark(),
+                    LyricsPanelController.LyricsProviderCredit(UiText.Get("search.lyrics.credit"), LrcRedSearch.Name, LyricsPanelController.LrcRedProviderMark(),
                         () => OpenSettingsUrl(LrcRedSearch.Source))
                         .BindIsVisible(searchLyricsCredit).Column(1)),
                 new StackPanel().Horizontal().Spacing(24).Children(
@@ -80,12 +80,12 @@ internal sealed partial class MainWindow
     }
 
     private Button SearchTab(string title, SearchSection section) =>
-        SectionTab(title, searchSection, section, () => SelectSearchSection(section));
+        SectionTabs.Create(title, searchSection, section, () => SelectSearchSection(section));
 
     private void SelectSearchSection(SearchSection section)
     {
         if (searchSection.Value == section) return;
-        query.Value = navigationHistory[navigationIndex].Route.Search ?? query.Value;
+        query.Value = navigation.Current.Route.Search ?? query.Value;
         Run(() => SearchAsync(section));
     }
 
@@ -221,7 +221,7 @@ internal sealed partial class MainWindow
     {
         if (searchResults is not { NextHref: { } cursor } previous) return;
         var generation = navigationGeneration; var session = api.Session;
-        var token = loading?.Token ?? lifetime.Token;
+        var token = navigation.Token;
         var result = await api.GetSearchNextAsync(cursor, token);
         token.ThrowIfCancellationRequested();
         if (disposed || generation != navigationGeneration || api.Session != session || searchResults != previous) return;

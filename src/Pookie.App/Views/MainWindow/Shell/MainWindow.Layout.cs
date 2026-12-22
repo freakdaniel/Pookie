@@ -18,10 +18,7 @@ internal sealed partial class MainWindow
     private Border contentSurface = null!;
     private Border startupBackdrop = null!;
     private Border contentFrame = null!;
-    private long firstTrackWheelAfterResize;
-    private bool trackResizePaintPending;
-    private TaskCompletionSource? trackResizePaint;
-    private readonly DispatcherTimer trackResizeCoalescer = new(TimeSpan.FromMilliseconds(1));
+
     private ShellHeader startupHeader = null!;
     private FrameworkElement startupContent = null!;
     private ScrollViewer shellScroll = null!;
@@ -46,10 +43,10 @@ internal sealed partial class MainWindow
     private readonly List<Action> navVisualRefreshers = [];
 
     private static readonly Color Muted = TextAppearance.Secondary;
-    private static readonly Color MutedIcon = Color.FromRgb(151, 151, 151);
+    private static readonly Color MutedIcon = TextAppearance.MutedIcon;
     private static readonly Color Surface = PopupAppearance.AppBackground;
     private static readonly Color HeaderSurface = Surface;
-    private static readonly Color Raised = Color.FromRgb(43, 43, 43);
+    private static readonly Color Raised = PopupAppearance.Raised;
     private static readonly Color Edge = Color.FromRgb(61, 61, 61);
     private static readonly Color NavInk = Color.FromRgb(200, 200, 204);
     private static readonly Color NavHover = Color.FromRgb(230, 230, 234);
@@ -83,7 +80,7 @@ internal sealed partial class MainWindow
         shellScroll.Content = shellPageScroll;
         page.Changed += () =>
         {
-            EndTrackResizeCoalescing();
+            trackDetails.EndTrackResizeCoalescing();
             startupHeader.InvalidateBackdrop();
             UpdatePageInsets();
             UpdateLibraryCardSize(Window?.ClientSize.Width ?? contentSurface.ActualWidth);
@@ -112,7 +109,7 @@ internal sealed partial class MainWindow
         {
             if (playerVisible.Value) return;
             queueOpen.Value = false;
-            foreach (var menu in shellMenus)
+            foreach (var menu in menus.Entries)
                 if (ReferenceEquals(menu.State, queueOpen)) menu.Layer.Close(true);
             playerBackdrop.Height = 0;
         };
@@ -133,15 +130,12 @@ internal sealed partial class MainWindow
         // Keep the backdrop and splash in a single-cell root so they always cover
         // the client area from the very first layout pass.
         return new PresentationRoot().Columns("*").Rows("*").Children(
-            startupBackdrop.Row(0), workspace.Row(0), LoginScreen().Row(0), StartupSplash().Row(0), ExpandedPlayer().Row(0), PlaylistPickerView().Row(0), PlaylistEditorView().Row(0), ShareView().Row(0), ChatAttachMenuView().Row(0), ChatMessageMenuView().Row(0), ChatGifsView().Row(0), ChatMusicPickerView().Row(0), ShortcutRecorderView().Row(0), ChatVideoView().Row(0), EmbeddedLoginPanel().Row(0), WidevineSetupView().Row(0));
+            startupBackdrop.Row(0), workspace.Row(0), LoginScreen().Row(0), StartupSplash().Row(0), ExpandedPlayer().Row(0), PlaylistPickerView().Row(0), playlistEditor.CreateView().Row(0), sharing.CreateView().Row(0), chats.Composer.BuildAttachMenu().Row(0), chats.MessageMenu.CreateView().Row(0), chats.Emoji.Build().Row(0), chats.Music.BuildPicker().Row(0), ShortcutRecorderView().Row(0), chats.Viewer.CreateView().Row(0), EmbeddedLoginPanel().Row(0), WidevineSetupView().Row(0));
     }
 
     private bool ScrollShellWheel(MouseWheelEventArgs args)
     {
-        var immediate = page.Value == Page.Track && firstTrackWheelAfterResize != 0 &&
-            System.Diagnostics.Stopwatch.GetElapsedTime(firstTrackWheelAfterResize).TotalMilliseconds < 120;
-        firstTrackWheelAfterResize = 0;
-        var released = ReleaseTrackResizeCoalescing(invalidate: false);
+        var (immediate, released) = trackDetails.BeginWheel();
         bool moved;
         if (smoothScrolls.TryGetValue(shellScroll, out var motion))
             moved = motion.ScrollWheel(args.Delta.Y, startImmediately: immediate);
@@ -151,8 +145,7 @@ internal sealed partial class MainWindow
             shellScroll.SetScrollOffsets(0, before - args.Delta.Y * ThemeManager.DefaultMetrics.ScrollWheelStep);
             moved = Math.Abs(shellScroll.VerticalOffset - before) > .01;
         }
-        if (moved && immediate && trackResizePaintPending) PaintResizedTrackWindow();
-        else if (released) Window.InvalidateVisual();
+        trackDetails.EndWheel(moved, immediate, released);
         return moved;
     }
 
@@ -218,11 +211,11 @@ internal sealed partial class MainWindow
                 Icons.LogoView(26, 25).CenterVertical(),
                 NavigationPill()),
             new ShellHeader.NavigationContent(topNavigationMotion, topSearchBar).CenterVertical().ClipToBounds(),
-            new StackPanel().Horizontal().Spacing(5).CenterVertical().Children(ChatHeaderButton(), settingsButton, profileButton),
+            new StackPanel().Horizontal().Spacing(5).CenterVertical().Children(chats.ChatHeaderButton(), settingsButton, profileButton),
             () => OperatingSystem.IsWindows() && page.Value == Page.Track,
             // Sample changed content on the frame that moves it. An independent
             // 16 ms timer alternated cheap and expensive frames on fast displays.
-            () => OperatingSystem.IsWindows() || !TrackScrollInMotion() && (expandedAnimation.IsRunning || contentSurface.CacheMode is BitmapCache)
+            () => OperatingSystem.IsWindows() || !TrackScrollInMotion() && (fullPlayer.Animation.IsRunning || contentSurface.CacheMode is BitmapCache)
                 ? WindowPresentation.SubtreeContentVersion(contentSurface) : null);
     }
 
@@ -265,7 +258,7 @@ internal sealed partial class MainWindow
         void Refresh() => button.SetSelected(Active(page.Value));
         Refresh();
         navVisualRefreshers.Add(Refresh);
-        return button.OnClick(action ?? (() => { if (page.Value != target) Run(() => NavigateAsync(target)); }));
+        return button.OnClick(action ?? (() => { if (page.Value != target) Run(() => pageCoordinator.OpenAsync(target)); }));
     }
 
     private void RefreshNavVisuals()
@@ -340,12 +333,12 @@ internal sealed partial class MainWindow
             CreateHomeLoadingView().IsVisible(false),
             FeedPageView().BindIsVisible(page, value => value == Page.Feed),
             SearchPage().BindIsVisible(page, value => value == Page.Search),
-            ChatsPage().BindIsVisible(page, value => value == Page.Chats),
-            TrackDetailPageView().BindIsVisible(page, value => value == Page.Track),
+            chats.Build().BindIsVisible(page, value => value == Page.Chats),
+            trackDetails.Build().BindIsVisible(page, value => value == Page.Track),
             UserProfilePageView().BindIsVisible(page, value => value == Page.UserProfile),
             LibraryOverview().BindIsVisible(page, value => value == Page.Library),
             LikedTracksPage().BindIsVisible(page, value => value == Page.LibraryTracks),
-            CollectionPage().BindIsVisible(page, IsCollectionPage),
+            CollectionPage().BindIsVisible(page, NavigationRoute.IsCollectionPage),
             SettingsPageView().BindIsVisible(page, value => value == Page.Settings));
         return new DockPanel().LastChildFill().Spacing(18).Children(
             LibraryTabs().DockTop(),
@@ -365,7 +358,7 @@ internal sealed partial class MainWindow
             new StackPanel().Vertical().Spacing(18).Children(
                 SectionHeader(UiText.Get("library.likedTracks"), ShowLibraryTracks), overviewLikesLoadingView.Root,
                 overviewLikesEmpty = new TextBlock().Text(UiText.Get("library.empty"))
-                    .Foreground(Muted).FontSize(13).TextWrapping(TextWrapping.Wrap).BindIsVisible(hasLibraryTracks, value => !value && !likesLoading)),
+                    .Foreground(Muted).FontSize(13).TextWrapping(TextWrapping.Wrap).BindIsVisible(libraryState.HasTracks, value => !value && !libraryState.LikesLoading)),
             OverviewSection(UiText.Get("library.playlists"), "playlists", Page.LibraryPlaylists),
             OverviewSection(UiText.Get("library.albums"), "albums", Page.LibraryAlbums),
             OverviewSection(UiText.Get("library.likedStations"), "stations", Page.LibraryStations),
@@ -375,10 +368,10 @@ internal sealed partial class MainWindow
 
     private void ShowLibraryTracks()
     {
-        if (!demo && me != null && libraryLikes == null) { Run(() => LikesAsync(true)); return; }
-        likedActionError.Value = "";
-        BeginNavigation(new(Page.LibraryTracks));
-        if (libraryLikes != null) ReplaceTracks(libraryLikes);
+        if (!demo && me != null && libraryState.Likes == null) { Run(() => LikesAsync(true)); return; }
+        libraryState.LikesError.Value = "";
+        pageCoordinator.Begin(new(Page.LibraryTracks));
+        if (libraryState.Likes != null) ReplaceTracks(libraryState.Likes);
         RefreshNavVisuals();
         eyebrow.Value = UiText.Get("library.collection.eyebrow");
         heading.Value = UiText.Get("library.likedTracks");
@@ -388,20 +381,9 @@ internal sealed partial class MainWindow
 
     private void RefreshLibraryCards()
     {
-        hasLibraryTracks.Value = tracks.Count > 0;
+        libraryState.HasTracks.Value = tracks.Count > 0;
         SetPageItems(libraryGrid, tracks.Take(6), LoadingRowStyle.Card);
         libraryGrid.Height = Math.Max(1, Math.Ceiling(Math.Min(6, tracks.Count) / (double)libraryColumns)) * (likedArtworkSize + 90);
-    }
-
-    private async Task<ImageSource?> GetLibraryArtworkAsync(SoundCloudTrack track)
-    {
-        if (!libraryCoverCache.TryGetValue(track.Id, out var source))
-        {
-            source = await SharedArtworkAsync(track.ArtworkUrl ?? track.User?.AvatarUrl);
-            if (source == null || disposed) return null;
-            libraryCoverCache[track.Id] = source;
-        }
-        return source;
     }
 
     private void UpdateLibraryCardSize(double clientWidth)
@@ -413,13 +395,13 @@ internal sealed partial class MainWindow
 
     private void SelectLibraryTrack(SoundCloudTrack track)
     {
-        likedActionError.Value = "";
+        libraryState.LikesError.Value = "";
         if (IsCurrentTrack(track)) { Run(ToggleAsync); return; }
         SetQueue(track);
         Run(() => PlayAsync(track));
     }
 
-    private FrameworkElement ProfilePanel() => ShellMenu(profileButton,
+    private FrameworkElement ProfilePanel() => menus.Create(profileButton,
         FloatingMenuLayer.CreateCard(new StackPanel().Vertical().Spacing(6).Children(
             new Grid().Columns("Auto,*").Rows("Auto").Spacing(12).Margin(12, 10, 12, 12).Children(
                 new Border().Width(44).Height(44).CornerRadius(22).ClipToBounds().CenterVertical().BindIsVisible(signedIn)
@@ -430,9 +412,9 @@ internal sealed partial class MainWindow
                     new TextBlock().BindText(profile).TextTrimming(TextTrimming.CharacterEllipsis).SemiBold().FontSize(14),
                     new TextBlock().BindText(signedIn, value => value ? UiText.Get("account.soundcloud") : UiText.Get("auth.prompt.libraryFeed"))
                         .Foreground(Muted).FontSize(12).TextWrapping(TextWrapping.Wrap))),
-            MenuChoice("user-circle", UiText.Get("profile.myProfile"), () => { profileOpen.Value = false; if (me != null) Run(() => OpenUserProfileAsync(me)); }).BindIsVisible(signedIn),
-            MenuChoice("user-circle", UiText.Get("auth.signIn"), () => { profileOpen.Value = false; Run(LoginAsync); }).BindIsVisible(signedIn, value => !value),
-            MenuChoice("sign-out", UiText.Get("account.signOut.action"), () => { profileOpen.Value = false; Run(LogoutAsync); }).BindIsVisible(signedIn)), 300),
+            ShellMenus.Choice("user-circle", UiText.Get("profile.myProfile"), () => { profileOpen.Value = false; if (me != null) Run(() => OpenUserProfileAsync(me)); }).BindIsVisible(signedIn),
+            ShellMenus.Choice("user-circle", UiText.Get("auth.signIn"), () => { profileOpen.Value = false; Run(LoginAsync); }).BindIsVisible(signedIn, value => !value),
+            ShellMenus.Choice("sign-out", UiText.Get("account.signOut.action"), () => { profileOpen.Value = false; Run(LogoutAsync); }).BindIsVisible(signedIn)), 300),
         profileOpen, FloatingMenuPlacement.BelowRight);
 
     private void OpenIllustrationCredits() =>
@@ -450,7 +432,7 @@ internal sealed partial class MainWindow
             .Child(new DockPanel().LastChildFill().Spacing(4).Children(heading, queueList));
         var drawer = new PlayerQueueDrawer(queueButton, playerChrome, playerContentFrame, playerBackdrop, card);
         queueOpen.Changed += () => { if (queueOpen.Value && queuePresentationPending) RefreshQueue(); };
-        RegisterShellMenu(queueButton, drawer, queueOpen);
+        menus.Register(queueButton, drawer, queueOpen);
         return drawer;
     }
 

@@ -101,23 +101,23 @@ internal sealed partial class MainWindow
         Window.FocusManager.ClearFocus();
         CaptureUiPreview("track-row-statistics");
 
-        var likesView = likesMode.Value; var queueVersion = playbackQueue.SourceVersion; var filter = collectionFilter.Text;
-        collectionMode.Value = TrackViewMode.Cards;
+        var likesView = libraryState.LikesMode.Value; var queueVersion = playbackQueue.SourceVersion; var filter = collectionFilter.Text;
+        libraryState.CollectionMode.Value = TrackViewMode.Cards;
         await WaitForLikedLayoutAsync(() => collectionTrackCards.IsVisible && collectionTrackTiles.Values.Any(entry => entry.Tile.Track != null && entry.Tile.Root.ActualWidth > 80));
-        if (collectionTrackList.IsVisible || likesMode.Value != likesView || pageItems[collectionTrackCards].DataCount != 12 ||
+        if (collectionTrackList.IsVisible || libraryState.LikesMode.Value != likesView || pageItems[collectionTrackCards].DataCount != 12 ||
             !ReferenceEquals(PageContentScroll(), CollectionScroll))
             throw new InvalidOperationException("Playlist card mode changed the likes preference or kept scrolling the hidden list.");
         CaptureUiPreview("playlist-track-cards");
         collectionFilter.Text = "Трек 10";
         await WaitForLikedLayoutAsync(() => pageItems[collectionTrackCards].DataCount == 1 && collectionTrackTiles.Values.Any(entry => entry.Position == 9 && entry.Tile.Track?.Id == 9009));
-        collectionMode.Value = TrackViewMode.Waveform;
+        libraryState.CollectionMode.Value = TrackViewMode.Waveform;
         await WaitForLikedLayoutAsync(() => collectionTrackWaves.IsVisible && collectionWaveRows.Values.Any(entry => entry.Position == 9 && entry.Row.Track?.Id == 9009 && entry.Row.Root.ActualHeight > 180));
         if (pageItems[collectionTrackWaves].DataCount != 1 || collectionTrackCards.IsVisible || collectionTrackList.IsVisible)
             throw new InvalidOperationException("Playlist waveform mode lost filtering or overlaps another view.");
         CaptureUiPreview("playlist-track-waveforms");
-        collectionMode.Value = TrackViewMode.List;
+        libraryState.CollectionMode.Value = TrackViewMode.List;
         await WaitForLikedLayoutAsync(() => collectionTrackList.IsVisible && !collectionTrackCards.IsVisible && pageItems[collectionTrackList].DataCount == 1);
-        if (collectionFilter.Text != "Трек 10" || playbackQueue.SourceVersion != queueVersion || activeCollection?.Items.Length != 12)
+        if (collectionFilter.Text != "Трек 10" || playbackQueue.SourceVersion != queueVersion || libraryState.Collection?.Items.Length != 12)
             throw new InvalidOperationException("Playlist view switching lost the filter, original source positions or playback queue.");
         collectionFilter.Text = filter;
         await WaitForLikedLayoutAsync(() => pageItems[collectionTrackList].DataCount == 12);

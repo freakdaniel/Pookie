@@ -35,24 +35,24 @@ internal sealed partial class MainWindow
                 {
                     if (name == "search")
                     {
-                        BeginNavigation(new(Page.Search, Search: "pool", Section: SearchSection.Tracks));
+                        pageCoordinator.Begin(new(Page.Search, Search: "pool", Section: SearchSection.Tracks));
                         searchSection.Value = SearchSection.Tracks; SetSearchResults(new(trackItems, null));
                     }
                     else if (name.StartsWith("profile", StringComparison.Ordinal))
                     {
                         var section = name == "profile-tracks" ? UserSection.Tracks : UserSection.Overview;
-                        BeginNavigation(new(Page.UserProfile, Item: UserItem(user), UserSection: section));
+                        pageCoordinator.Begin(new(Page.UserProfile, Item: UserItem(user), UserSection: section));
                         userSection.Value = section;
                         userProfileState = new(user, new() { [section] = new(section == UserSection.Tracks ? trackItems : publications, null) }, [], [], [], false);
                         RenderUserProfile();
                     }
                     else
                     {
-                        BeginNavigation(new(Page.Track, Item: trackItems[0]));
-                        trackDetailState = new(tracks[0], new([], null), new([], null), false, false)
+                        pageCoordinator.Begin(new(Page.Track, Item: trackItems[0]));
+                        trackDetails.State = new(tracks[0], new([], null), new([], null), false, false)
                         { MetadataLoading = false, SidebarLoading = false, Sections = new Dictionary<TrackSection, LibraryPage>
                             { [TrackSection.Related] = new(trackItems, null) } };
-                        trackDetailSection.Value = TrackSection.Related; RenderTrackSection();
+                        trackDetails.Section.Value = TrackSection.Related; trackDetails.RenderTrackSection();
                     }
                     shellScroll.SetScrollOffsets(0, 0);
                     await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 20000);
@@ -71,10 +71,10 @@ internal sealed partial class MainWindow
                     layout95Ms = Percentile(layouts, .95), render95Ms = Percentile(renders, .95)
                 }));
             }
-            var rows = likedRows.Values.Concat(userPublicationRows).Concat(trackSectionRows)
+            var rows = likedRows.Values.Concat(userPublicationRows).Concat(trackDetails.SectionRows)
                 .Concat(searchViews.Values.Select(view => view.LibraryTrack).OfType<LikedTrackRow>()).Distinct().ToArray();
             var buffers = rows.Select(row => raster.GetValue(row.Waveform)).OfType<WriteableBitmap>().Distinct().ToArray();
-            if (userPublicationViews.Count > 30 || trackSectionRowPool.Count > 20 || searchViews.Count > 100 || rows.Length > 128)
+            if (userPublicationViews.Count > 30 || trackDetails.SectionRowPool.Count > 20 || searchViews.Count > 100 || rows.Length > 128)
                 throw new InvalidOperationException("Repeated pooled-page navigation exceeded its bounded control budget.");
             using var process = Process.GetCurrentProcess();
             Console.WriteLine("UI_POOL_PERF_CYCLE " + JsonSerializer.Serialize(new
@@ -84,7 +84,7 @@ internal sealed partial class MainWindow
                 managedBytes = GC.GetTotalMemory(false), workingSetBytes = process.WorkingSet64,
                 rows = rows.Length, buffers = buffers.Length,
                 rasterBytes = buffers.Sum(bitmap => (long)bitmap.PixelWidth * bitmap.PixelHeight * 4),
-                searchSlots = searchViews.Count, publicationSlots = userPublicationViews.Count, relatedSlots = trackSectionRowPool.Count
+                searchSlots = searchViews.Count, publicationSlots = userPublicationViews.Count, relatedSlots = trackDetails.SectionRowPool.Count
             }));
         }
         Console.WriteLine("UI_POOL_PERF_OK: 3 warmup and 20 measured navigation/rebind/scroll cycles; timing diagnostics and bounded resource snapshots");

@@ -29,7 +29,7 @@ internal sealed partial class MainWindow
         userFollowerCount.Text = UserMetricCount(user.FollowersCount);
         userFollowingCount.Text = UserMetricCount(user.FollowingsCount);
         userTrackCount.Text = UserMetricCount(user.TrackCount);
-        userCopy.IsEnabled = userOpen.IsEnabled = TrackLink(user.PermalinkUrl) != null;
+        userCopy.IsEnabled = userOpen.IsEnabled = ShareContent.TrackLink(user.PermalinkUrl) != null;
         var hasTracks = user.TrackCount is > 0 || user.TrackCount == null && state.Sections.GetValueOrDefault(UserSection.Tracks)?.Items.Any(item => item.Track != null) == true;
         if (userTracksCounter.IsVisible != hasTracks)
         {
@@ -177,7 +177,7 @@ internal sealed partial class MainWindow
     {
         foreach (var view in new[] { userOverviewLoading, userSectionLoading, userLikesLoading, userFollowersLoading, userFollowingLoading, userCommentsLoading })
             view.SetLoading(false);
-        if (!userArtworkReady) StopCardArtwork(userAvatar);
+        if (!userArtworkReady) covers.StopCardArtwork(userAvatar);
     }
 
     private static void SetUserLoading(LibraryLoadingView view, bool loading, LoadingRowStyle style, double height)
@@ -189,11 +189,11 @@ internal sealed partial class MainWindow
     }
 
     // Keep decoded hero images across navigation; the disk cache also survives restarts.
-    private readonly Storage.AsyncResourceCache<string, ImageSource> userHeroImages = new(64, ArtworkCacheBudget, ArtworkBytes);
+    private readonly Storage.AsyncResourceCache<string, ImageSource> userHeroImages = new(64, ArtworkLoader.ArtworkCacheBudget, ArtworkLoader.ArtworkBytes);
     private Task<ImageSource?> UserHeroImageAsync(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return Task.FromResult<ImageSource?>(null);
-        return userHeroImages.GetAsync(url, () => FetchImageAsync(url, lifetime.Token, maximumSide: 2048), lifetime.Token);
+        return userHeroImages.GetAsync(url, () => artworkLoader.FetchImageAsync(url, lifetime.Token, maximumSide: 2048), lifetime.Token);
     }
 
     private void LoadUserArtwork(SoundCloudUser user)
@@ -201,7 +201,7 @@ internal sealed partial class MainWindow
         var key = (user.Id, user.AvatarUrl, user.BannerUrl);
         if (userArtworkKey == key && userArtworkGeneration == navigationGeneration) return;
         if (userArtworkKey.Id != user.Id || userArtworkKey.Avatar != user.AvatarUrl)
-        { userAvatar.Opacity = 0; SetCardArtwork(userAvatar, null, user.AvatarUrl, "user-circle"); userHeader.Reset(); }
+        { userAvatar.Opacity = 0; covers.SetCardArtwork(userAvatar, null, user.AvatarUrl, "user-circle"); userHeader.Reset(); }
         else if (userArtworkKey.Banner != user.BannerUrl) userHeader.SetBanner(null);
         userArtworkKey = key; userArtworkReady = false;
         var generation = userArtworkGeneration = navigationGeneration;
@@ -216,7 +216,7 @@ internal sealed partial class MainWindow
             {
                 var avatar = await avatarTask;
                 if (!IsUserProfileCurrent(user.Id, generation) || userArtworkKey != key) return;
-                SetCardArtwork(userAvatar, avatar, user.AvatarUrl, "user-circle", finished: true); userAvatar.Opacity = 1;
+                covers.SetCardArtwork(userAvatar, avatar, user.AvatarUrl, "user-circle", finished: true); userAvatar.Opacity = 1;
                 if (avatar == null) return;
                 var palette = await playerPalettes.GetValue(avatar, image => Task.Run(() => PlayerPalette.FromArtwork(image), lifetime.Token));
                 if (IsUserProfileCurrent(user.Id, generation) && userArtworkKey == key) userHeader.SetPalette(palette);

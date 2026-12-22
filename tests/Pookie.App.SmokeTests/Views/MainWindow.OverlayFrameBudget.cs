@@ -20,44 +20,44 @@ internal sealed partial class MainWindow
 
         if (livePlayback)
         {
-            await OpenTrackPageAsync(track);
-            await WaitForLikedLayoutAsync(() => trackDetailState?.Track.Id == track.Id && shellPageScroll.IsReady);
-            await MeasureShareAsync("track", () => ShareTrack(track));
+            await trackDetails.OpenAsync(track);
+            await WaitForLikedLayoutAsync(() => trackDetails.State?.Track.Id == track.Id && shellPageScroll.IsReady);
+            await MeasureShareAsync("track", () => sharing.OpenTrack(track));
             await MeasurePickerDialogAsync("track", () => Run(() => OpenPlaylistPickerAsync(track)));
         }
         else
         {
             SetQueue(track);
-            PresentPlayerTrack(track, ++playGeneration, prepareAudio: false);
+            PresentPlayerTrack(track, playbackController.Stop(), prepareAudio: false);
         }
-        SetExpandedPlayer(true);
-        await WaitForLikedLayoutAsync(() => expandedHost.IsVisible && !expandedAnimation.IsRunning);
-        var transport = (UIElement)((Grid)expandedCover.Child!).Children[1];
-        MoveActionPointer(SettingsCenter(expandedCover));
+        fullPlayer.SetOpen(true);
+        await WaitForLikedLayoutAsync(() => fullPlayer.Host.IsVisible && !fullPlayer.Animation.IsRunning);
+        var transport = (UIElement)((Grid)fullPlayer.Cover.Child!).Children[1];
+        MoveActionPointer(SettingsCenter(fullPlayer.Cover));
         await WaitForLikedLayoutAsync(() => transport.Opacity > .99);
         await MeasureShareAsync("expanded-player", () => RouteWaveformClick(SettingsCenter(expandedShareButton)));
 
-        ToggleExpandedPanel(PlayerPanel.Queue);
-        await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning && expandedQueueRows.Values.Any(VisibleCurrentRow));
-        await MeasurePickerAsync("expanded-queue", expandedQueueRows.Values.First(VisibleCurrentRow));
-        if (!expandedHost.IsVisible || current?.Id != track.Id)
+        fullPlayer.TogglePanel(PlayerPanel.Queue);
+        await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning && fullPlayer.Queue.Rows.Values.Any(VisibleCurrentRow));
+        await MeasurePickerAsync("expanded-queue", fullPlayer.Queue.Rows.Values.First(VisibleCurrentRow));
+        if (!fullPlayer.Host.IsVisible || current?.Id != track.Id)
             throw new InvalidOperationException("A dialog dismissed the expanded player or replaced its track.");
         if (livePlayback && progress.Value <= startPosition)
             throw new InvalidOperationException("Playback did not advance across overlays.");
         Console.WriteLine("OVERLAY_CONTEXTS_OK: both shared overlays, playlist and expanded player entry points");
 
         bool VisibleCurrentRow(CompactTrackRow row) => row.Track?.Id == track.Id && row.Root.IsVisible &&
-            row.Root.FindVisualRoot() == Window && expandedQueueScroll.Bounds.Contains(row.Cover.Bounds.Center);
+            row.Root.FindVisualRoot() == Window && fullPlayer.Queue.Scroll.Bounds.Contains(row.Cover.Bounds.Center);
 
         async Task MeasureShareAsync(string source, Action open, bool trackExpected = true)
         {
             await MeasureAsync($"{source}/share-open", open,
-                () => shareDialog.IsOpen && !shareDialog.Running && !shareContent.Animating);
-            if (trackExpected ? shareTarget?.Track?.Id != track.Id : shareTarget?.Playlist?.Id != playlist.Playlist?.Id)
+                () => sharing.Dialog.IsOpen && !sharing.Dialog.Running && !sharing.Content.Animating);
+            if (trackExpected ? sharing.Target?.Track?.Id != track.Id : sharing.Target?.Playlist?.Id != playlist.Playlist?.Id)
                 throw new InvalidOperationException("Share opened for the wrong item.");
-            await MeasureAsync($"{source}/share-message", () => SelectShareTab(1),
-                () => !shareContent.Resizing && !sharePages.Animating);
-            await MeasureAsync($"{source}/share-close", () => CloseShare(), () => !shareDialog.IsVisible);
+            await MeasureAsync($"{source}/share-message", () => sharing.SelectTab(1),
+                () => !sharing.Content.Resizing && !sharing.Pages.Animating);
+            await MeasureAsync($"{source}/share-close", () => sharing.Close(), () => !sharing.Dialog.IsVisible);
         }
 
         async Task MeasurePickerAsync(string source, CompactTrackRow row)

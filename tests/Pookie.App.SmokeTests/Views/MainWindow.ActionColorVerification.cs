@@ -8,16 +8,16 @@ internal sealed partial class MainWindow
     private async Task VerifyActionColorTransitionsAsync()
     {
         timer.Stop(); MoveActionPointer(new Point(1, 1)); Window.FocusManager.ClearFocus();
-        var likeEnabled = trackDetailLike.IsEnabled; var repostEnabled = trackDetailRepost.IsEnabled;
+        var likeEnabled = trackDetails.LikeButton.IsEnabled; var repostEnabled = trackDetails.RepostButton.IsEnabled;
         try
         {
             foreach (var repost in new[] { false, true })
             {
-                var button = repost ? trackDetailRepost : trackDetailLike;
+                var button = repost ? trackDetails.RepostButton : trackDetails.LikeButton;
                 var material = (MaterialTrackButton)button;
                 double InnerCorner() => repost ? material.ConnectedCorners.TopLeft : material.ConnectedCorners.TopRight;
-                var glyph = repost ? trackDetailRepostIcon : trackDetailHeart;
-                var countLabel = repost ? trackDetailRepostCount : trackDetailLikeCount;
+                var glyph = repost ? trackDetails.RepostIcon : trackDetails.Heart;
+                var countLabel = repost ? trackDetails.RepostCount : trackDetails.LikeCount;
                 var active = repost ? TrackButtons.RepostedSurface : TrackButtons.SelectedSurface;
                 var foreground = repost ? TrackButtons.OnReposted : TrackButtons.OnSelected;
                 void Set(bool selected)
@@ -30,7 +30,7 @@ internal sealed partial class MainWindow
                 }
                 TrackButtons.SetAvailability(button, true, false); Set(false);
                 await WaitForLikedLayoutAsync(() => button.Background == TrackButtons.GlassSurface);
-                if (!material.IsConnected || InnerCorner() != 8 || Math.Abs(trackDetailRepost.Bounds.X - trackDetailLike.Bounds.Right - 2) > 1)
+                if (!material.IsConnected || InnerCorner() != 8 || Math.Abs(trackDetails.RepostButton.Bounds.X - trackDetails.LikeButton.Bounds.Right - 2) > 1)
                     throw new InvalidOperationException("Track actions lost their connected geometry.");
                 var colors = new List<Color>(); var iconFrames = new HashSet<object>();
                 var shapeFrames = new HashSet<double>();
@@ -92,9 +92,9 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            TrackButtons.SetAvailability(trackDetailLike, likeEnabled, false);
-            TrackButtons.SetAvailability(trackDetailRepost, repostEnabled, false);
-            RefreshTrackDetailPlayback(); timer.Start();
+            TrackButtons.SetAvailability(trackDetails.LikeButton, likeEnabled, false);
+            TrackButtons.SetAvailability(trackDetails.RepostButton, repostEnabled, false);
+            trackDetails.RefreshPlayback(); timer.Start();
         }
 
         static void Validate(List<Color> frames, Color from, Color to)

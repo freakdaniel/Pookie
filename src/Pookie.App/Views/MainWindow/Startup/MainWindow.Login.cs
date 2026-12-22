@@ -1,4 +1,3 @@
-using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
 using Aprillz.MewUI.Controls;
@@ -7,91 +6,15 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    private enum LoginButtonState { Idle, Waiting, Connecting }
     private readonly string brandFontFamily;
-    private readonly ObservableValue<bool> loginBusy = new(false);
     private PlayerWorkspace workspace = null!;
-    private Border loginScreen = null!;
-    private StackPanel loginContent = null!;
-    private Button loginButton = null!;
-    private FrameworkElement loginBrand = null!;
-    private TransitionContentControl loginLabelHost = null!;
-    private TextBlock loginButtonLabel = null!;
-    private LoadingSpinner loginSpinner = null!;
-    private PathShape loginButtonGlyph = null!;
-    private TextBlock loginError = null!;
-    private LoginButtonState loginButtonState;
-    private static readonly Color LoginPaper = Color.FromRgb(239, 239, 239);
-
+    private LoginView loginView = null!;
     private bool CanUseWorkspace => signedIn.Value || (demo && !requireSignIn);
 
     private FrameworkElement LoginScreen()
     {
-        loginButtonGlyph = new PathShape().Width(18).Height(18).Stroke(LoginPaper, 2)
-            .CenterHorizontal().CenterVertical();
-        loginButtonGlyph.Transitions = [Transition.Create(UIElement.OpacityProperty, 180, Easing.CubicBezier(0.2, 0, 0, 1))];
-        loginSpinner = new LoadingSpinner().Width(22).Height(22).IsActive(false).CenterHorizontal().CenterVertical();
-        loginSpinner.Opacity = 0;
-        loginSpinner.Transitions = [Transition.Create(UIElement.OpacityProperty, 180, Easing.CubicBezier(0.2, 0, 0, 1))];
-        loginLabelHost = new TransitionContentControl
-        {
-            Transition = ContentTransition.CreateSlide(SlideDirection.Up, durationMs: 220)
-        };
-        var labelViewport = new Border().Height(22).CenterVertical().ClipToBounds().Child(loginLabelHost);
-        loginButton = TrackButtons.Action(new Grid().Columns("36,*,36").Rows("*").Spacing(6).Children(
-                Icons.SoundCloudMark(36).CenterVertical().Column(0),
-                labelViewport.Column(1),
-                new Grid().Columns("*").Rows("*").Column(2).Children(loginButtonGlyph, loginSpinner)),
-                () => Run(LoginAsync), TrackButtons.Glass, 58)
-            .Width(352).Padding(16, 10).BindIsEnabled(loginBusy, busy => !busy);
-        SetLoginButtonState(LoginButtonState.Idle);
-        loginBusy.Changed += RefreshLoginButtonActivity;
-
-        loginBrand = new StackPanel().Horizontal().Spacing(16).CenterHorizontal().Children(
-            Icons.LogoMark(58, 56).Fill(LoginPaper).CenterVertical(),
-            new TextBlock().Text("Pookie").FontFamily(brandFontFamily).FontSize(44).Foreground(LoginPaper).CenterVertical());
-        loginError = new TextBlock().FontSize(13).Foreground(Color.FromRgb(255, 177, 193))
-            .TextAlignment(TextAlignment.Center).TextWrapping(TextWrapping.Wrap).IsVisible(false);
-        loginContent = new StackPanel().Vertical().Spacing(36).Width(400).CenterHorizontal().CenterVertical().Children(
-            loginBrand,
-            new StackPanel().Vertical().Spacing(14).Children(
-                new TextBlock().Text(UiText.Get("auth.welcome")).FontSize(34).Bold().Foreground(LoginPaper)
-                    .TextAlignment(TextAlignment.Center).TextWrapping(TextWrapping.Wrap),
-                new TextBlock().Text(UiText.Get("auth.welcome.description"))
-                    .FontSize(15).Foreground(Color.FromArgb(191, 255, 255, 255))
-                    .TextAlignment(TextAlignment.Center).TextWrapping(TextWrapping.Wrap)),
-            new StackPanel().Vertical().Spacing(14).Children(loginButton.CenterHorizontal(), loginError));
-        var composition = new Grid().Columns("*").Rows("*").Children(loginContent);
-        loginScreen = new Border().Background(Surface).ClipToBounds().Child(composition);
-        loginScreen.IsVisible = false;
-        loginScreen.IsHitTestVisible = false;
-        loginScreen.Opacity = 0;
-        return loginScreen;
-    }
-
-    private void SetLoginButtonState(LoginButtonState state)
-    {
-        if (loginButtonLabel != null && loginButtonState == state) return;
-        loginButtonState = state;
-        var label = state switch
-        {
-            LoginButtonState.Waiting => UiText.Get("auth.status.waiting"),
-            LoginButtonState.Connecting => UiText.Get("auth.status.signingIn"),
-            _ => UiText.Get("auth.signIn")
-        };
-        loginButtonLabel = new TextBlock().Text(label).FontSize(15).SemiBold().Foreground(LoginPaper)
-            .CenterHorizontal().CenterVertical();
-        loginLabelHost.Content = loginButtonLabel;
-        loginButtonGlyph.Data("M 2 16 L 16 2 M 4 2 L 16 2 L 16 14");
-        RefreshLoginButtonActivity();
-    }
-
-    private void RefreshLoginButtonActivity()
-    {
-        var waiting = loginButtonState != LoginButtonState.Idle;
-        loginSpinner.Opacity = waiting ? 1 : 0;
-        loginSpinner.IsActive = waiting && loginBusy.Value;
-        loginButtonGlyph.Opacity = waiting ? 0 : 1;
+        loginView = new(brandFontFamily, Surface, () => Run(LoginAsync));
+        return loginView.Root;
     }
 
     private async Task ShowLoginScreenAsync()
@@ -99,15 +22,10 @@ internal sealed partial class MainWindow
         if (disposed) return;
         workspace.IsEnabled = false;
         workspace.IsHitTestVisible = false;
-        if (loginScreen.IsVisible && loginScreen.Opacity >= 1 && !startupSplash.IsVisible && !workspace.IsVisible) return;
+        if (loginView.Root.IsVisible && loginView.Root.Opacity >= 1 && !startupSplash.IsVisible && !workspace.IsVisible) return;
         var fromStartup = startupSplash.IsVisible;
         if (fromStartup) await startupMinimumDisplay;
-        SetLoginButtonState(LoginButtonState.Idle);
-        loginScreen.IsVisible = true;
-        loginScreen.IsHitTestVisible = false;
-        loginContent.Opacity = loginBrand.Opacity = 0;
-        // Fade only the upper screen; the lower background must stay opaque throughout the handoff.
-        loginScreen.Opacity = fromStartup ? 1 : 0;
+        loginView.BeginReveal(fromStartup);
         if (fromStartup)
         {
             await AnimateStartupAsync(StartupBrandFadeDurationMs, Easing.CubicBezier(0.2, 0, 0, 1),
@@ -117,18 +35,14 @@ internal sealed partial class MainWindow
         }
         await AnimateStartupAsync(720, Easing.CubicBezier(0.16, 1, 0.3, 1), progress =>
         {
-            if (!fromStartup) loginScreen.Opacity = progress;
-            loginBrand.Opacity = Math.Clamp(progress * 1.5, 0, 1);
-            var contentProgress = Math.Clamp((progress - 0.18) / 0.82, 0, 1);
-            loginContent.Opacity = contentProgress;
-            loginContent.Margin = new Thickness(0, 30 * (1 - contentProgress), 0, 0);
+            loginView.Reveal(progress, fromStartup);
             if (fromStartup) startupSplash.Opacity = 1 - progress;
         });
         startupSplash.IsVisible = false;
         workspace.IsVisible = false;
         workspace.Opacity = 1;
-        loginScreen.IsHitTestVisible = true;
-        loginButton.Focus();
+        loginView.Root.IsHitTestVisible = true;
+        loginView.Button.Focus();
     }
 
     private async Task ShowWorkspaceAsync()
@@ -139,13 +53,13 @@ internal sealed partial class MainWindow
         startupHeader.Opacity = startupContent.Opacity = 1;
         startupHeader.IsHitTestVisible = startupContent.IsHitTestVisible = true;
         startupBackdrop.Background = HeaderSurface;
-        loginScreen.IsHitTestVisible = false;
+        loginView.Root.IsHitTestVisible = false;
         await AnimateStartupAsync(420, Easing.CubicBezier(0.2, 0, 0, 1), progress =>
         {
-            loginScreen.Opacity = 1 - progress;
+            loginView.Root.Opacity = 1 - progress;
         });
-        loginScreen.IsVisible = false;
-        loginSpinner.IsActive = false;
+        loginView.Root.IsVisible = false;
+        loginView.Spinner.IsActive = false;
         workspace.IsEnabled = true;
         workspace.IsHitTestVisible = true;
     }
@@ -154,24 +68,24 @@ internal sealed partial class MainWindow
 
     private async Task RunLoginAttemptAsync(Func<Task> connect)
     {
-        if (disposed || loginBusy.Value || signedIn.Value) return;
-        loginBusy.Value = true;
-        loginError.Text = ""; loginError.IsVisible = false;
-        SetLoginButtonState(LoginButtonState.Waiting);
+        if (disposed || loginView.Busy.Value || signedIn.Value) return;
+        loginView.Busy.Value = true;
+        loginView.SetError(null);
+        loginView.SetState(LoginButtonState.Waiting);
         try { await connect(); }
         catch (Exception error)
         {
             if (!disposed && !signedIn.Value && error is not OperationCanceledException)
-            { loginError.Text = FriendlyError(error); loginError.IsVisible = true; }
+                loginView.SetError(FriendlyError(error));
             throw;
         }
         finally
         {
-            if (!disposed && !signedIn.Value) SetLoginButtonState(LoginButtonState.Idle);
-            loginBusy.Value = false;
-            if (!disposed && loginScreen.IsVisible)
+            if (!disposed && !signedIn.Value) loginView.SetState(LoginButtonState.Idle);
+            loginView.Busy.Value = false;
+            if (!disposed && loginView.Root.IsVisible)
             {
-                loginButton.Focus();
+                loginView.Button.Focus();
             }
         }
     }

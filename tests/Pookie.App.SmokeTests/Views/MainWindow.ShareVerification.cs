@@ -15,227 +15,227 @@ internal sealed partial class MainWindow
         // This helper also runs from the full collections suite, independently
         // of the Share benchmark. Always install its local browser fixture.
         PrepareShareWidgetFixture();
-        var previous = shareClipboard;
-        var clipboard = new ShareClipboard(); shareClipboard = clipboard;
+        var previous = sharing.Clipboard;
+        var clipboard = new ShareClipboard(); sharing.Clipboard = clipboard;
         try
         {
             MoveActionPointer(new(2, 2)); collectionFilter.Focus();
             var trigger = Window.FocusManager.FocusedElement;
             track = track with { PermalinkUrl = "https://soundcloud.com/fixture/shared-track/s-secret?secret_token=s-private", Duration = 180000, PlaybackCount = 65400 };
-            ShareTrack(track);
-            await WaitForLikedLayoutAsync(() => shareDialog.IsOpen && !shareDialog.Running && !shareContent.Resizing && sharePreview.Opacity == 1 && shareCopy.ActualWidth > 0);
-            if (shareLink.Focusable || !shareFocusAnchor.IsFocused || !shareTimeAction.IsVisible || shareLink.Text != track.PermalinkUrl)
+            sharing.OpenTrack(track);
+            await WaitForLikedLayoutAsync(() => sharing.Dialog.IsOpen && !sharing.Dialog.Running && !sharing.Content.Resizing && sharing.Preview.Opacity == 1 && sharing.Copy.ActualWidth > 0);
+            if (sharing.Link.Focusable || !sharing.FocusAnchor.IsFocused || !sharing.TimeAction.IsVisible || sharing.Link.Text != track.PermalinkUrl)
                 throw new InvalidOperationException("Share panel lost its target, private link, initial focus or read-only URL.");
             VerifyShareChrome();
-            await VerifyTabHoverFadeAsync(shareSectionTabs[1]);
+            await VerifyTabHoverFadeAsync(sharing.Tabs[1]);
             await VerifySharePageTransitionsAsync();
-            if (shareStartSeconds != null || shareTimeAction.Width != 48 || shareTab.Value != 0 || shareDestinations.Count != 5)
+            if (sharing.StartSeconds != null || sharing.TimeAction.Width != 48 || sharing.Tab.Value != 0 || sharing.Destinations.Count != 5)
                 throw new InvalidOperationException("Share retained playback position, another tab or missing destinations.");
-            if (shareDestinations.Any(button => TooltipHints.TextFor(button) != null || button.ToolTip != null))
+            if (sharing.Destinations.Any(button => TooltipHints.TextFor(button) != null || button.ToolTip != null))
                 throw new InvalidOperationException("Share destinations retained redundant tooltips above their visible captions.");
-            RouteWaveformClick(SettingsCenter(shareTimeAction));
-            await WaitForLikedLayoutAsync(() => shareTimePopup?.Reveal == 1 && shareMinutes.IsFocused);
+            RouteWaveformClick(SettingsCenter(sharing.TimeAction));
+            await WaitForLikedLayoutAsync(() => sharing.TimePopup?.Reveal == 1 && sharing.Minutes.IsFocused);
             await WaitForLoginFrameAsync();
-            if (!shareMinutes.IsFocused || shareMinutes.SelectionLength != shareMinutes.Text.Length)
+            if (!sharing.Minutes.IsFocused || sharing.Minutes.SelectionLength != sharing.Minutes.Text.Length)
                 throw new InvalidOperationException("Time popup lost initial focus or select-all.");
-            var popupLayer = (ChatPopupLayer)VisualTree.Find(shareTimePopup!, element => element is ChatPopupLayer)!;
+            var popupLayer = (ChatPopupLayer)VisualTree.Find(sharing.TimePopup!, element => element is ChatPopupLayer)!;
             await WaitForLikedLayoutAsync(() => popupLayer.HasGlassBackdrop);
-            var popupCard = (GlassCard)VisualTree.Find(shareTimePopup!, element => element is GlassCard)!;
+            var popupCard = (GlassCard)VisualTree.Find(sharing.TimePopup!, element => element is GlassCard)!;
             RouteWaveformClick(new(popupCard.Bounds.X + 12, popupCard.Bounds.Y + 12));
             await WaitForLoginFrameAsync();
-            if (!shareTimePopup!.IsOpen || !shareDialog.IsOpen || shareMinutes.IsFocusWithin || shareSeconds.IsFocusWithin || !popupCard.IsFocused ||
-                new[] { shareHours, shareMinutes, shareSeconds }.Any(field => field.SelectionLength != 0))
+            if (!sharing.TimePopup!.IsOpen || !sharing.Dialog.IsOpen || sharing.Minutes.IsFocusWithin || sharing.Seconds.IsFocusWithin || !popupCard.IsFocused ||
+                new[] { sharing.Hours, sharing.Minutes, sharing.Seconds }.Any(field => field.SelectionLength != 0))
                 throw new InvalidOperationException("Blank popup click closed it or retained an input caret/selection.");
-            RouteWaveformClick(SettingsCenter(shareMinutes));
-            if (!shareMinutes.IsFocused) throw new InvalidOperationException("Time input did not resume after a blank click.");
+            RouteWaveformClick(SettingsCenter(sharing.Minutes));
+            if (!sharing.Minutes.IsFocused) throw new InvalidOperationException("Time input did not resume after a blank click.");
             await VerifyPopupGlassSourceAsync(popupLayer);
             CaptureUiPreview("share-time-popup");
             RouteShareKey(Key.Tab);
-            if (!shareSeconds.IsFocused) throw new InvalidOperationException("Time popup Tab escaped the editor.");
-            shareMinutes.Text = "01"; shareSeconds.Text = "23";
-            if (shareLink.Text != track.PermalinkUrl) throw new InvalidOperationException("Time draft changed the link before applying.");
+            if (!sharing.Seconds.IsFocused) throw new InvalidOperationException("Time popup Tab escaped the editor.");
+            sharing.Minutes.Text = "01"; sharing.Seconds.Text = "23";
+            if (sharing.Link.Text != track.PermalinkUrl) throw new InvalidOperationException("Time draft changed the link before applying.");
             RouteShareKey(Key.Enter);
-            if (shareTimePopup!.IsOpen || shareTimeAction.Width != 48)
+            if (sharing.TimePopup!.IsOpen || sharing.TimeAction.Width != 48)
                 throw new InvalidOperationException("Applying time did not close the popup or snapped the width.");
             await Task.Delay(60, lifetime.Token); await WaitForLoginFrameAsync();
-            if (shareTimeAction.Width <= 48 || shareTimePrefix.Opacity <= 0)
+            if (sharing.TimeAction.Width <= 48 || sharing.TimePrefix.Opacity <= 0)
                 throw new InvalidOperationException("Selected time failed to animate into the icon button.");
-            await WaitForLikedLayoutAsync(() => !shareTimeMotion.IsRunning);
-            if (shareTimeLabel.Text != "1:23" || shareTimePrefix.Opacity != 1 || shareTimeLabel.Bounds.X >= shareTimeAction.Bounds.Right - 20)
+            await WaitForLikedLayoutAsync(() => !sharing.TimeMotion.IsRunning);
+            if (sharing.TimeLabel.Text != "1:23" || sharing.TimePrefix.Opacity != 1 || sharing.TimeLabel.Bounds.X >= sharing.TimeAction.Bounds.Right - 20)
                 throw new InvalidOperationException("Time label did not settle left of the icon.");
-            if (!shareLink.Text.EndsWith("#t=1:23", StringComparison.Ordinal) || !shareLink.Text.Contains("secret_token=s-private"))
+            if (!sharing.Link.Text.EndsWith("#t=1:23", StringComparison.Ordinal) || !sharing.Link.Text.Contains("secret_token=s-private"))
                 throw new InvalidOperationException("Timed sharing removed the private access token or failed to add the timestamp.");
-            RouteWaveformClick(SettingsCenter(shareCopy));
-            if (clipboard.Text != shareLink.Text || TooltipHints.TextFor(shareCopy) != "Скопировано" ||
-                !shareCopyIcon.Confirmed || !shareCopyIcon.Animating)
+            RouteWaveformClick(SettingsCenter(sharing.Copy));
+            if (clipboard.Text != sharing.Link.Text || TooltipHints.TextFor(sharing.Copy) != "Скопировано" ||
+                !sharing.CopyIcon.Confirmed || !sharing.CopyIcon.Animating)
                 throw new InvalidOperationException("Share copy button did not write the displayed link.");
             await Task.Delay(250, lifetime.Token); await WaitForLoginFrameAsync();
             CaptureUiPreview("share-track");
             await VerifyShareCopyFeedbackAsync(clipboard);
-            ToggleShareTime();
-            await WaitForLikedLayoutAsync(() => shareTimePopup!.Reveal == 1 && shareMinutes.IsFocused);
-            var appliedLink = shareLink.Text;
-            if (shareHours.IsVisible || !shareMinutes.IsVisible || TooltipHints.TextFor(shareMinutes) != null || TooltipHints.TextFor(shareSeconds) != null)
+            sharing.ToggleTime();
+            await WaitForLikedLayoutAsync(() => sharing.TimePopup!.Reveal == 1 && sharing.Minutes.IsFocused);
+            var appliedLink = sharing.Link.Text;
+            if (sharing.Hours.IsVisible || !sharing.Minutes.IsVisible || TooltipHints.TextFor(sharing.Minutes) != null || TooltipHints.TextFor(sharing.Seconds) != null)
                 throw new InvalidOperationException("Sub-hour timecode retained hours or redundant field tooltips.");
-            var restingBackground = shareMinutes.Background;
-            shareSeconds.Text = "99";
-            if (!shareTimeFields.Invalid || !shareTimeFields.Animating || shareMinutes.Background != restingBackground)
+            var restingBackground = sharing.Minutes.Background;
+            sharing.Seconds.Text = "99";
+            if (!sharing.TimeFields.Invalid || !sharing.TimeFields.Animating || sharing.Minutes.Background != restingBackground)
                 throw new InvalidOperationException("Invalid timecode did not start smooth field feedback.");
             await Task.Delay(65, lifetime.Token); await WaitForLoginFrameAsync();
-            if (shareMinutes.Background == restingBackground || shareTimeFields.Offset == 0)
+            if (sharing.Minutes.Background == restingBackground || sharing.TimeFields.Offset == 0)
                 throw new InvalidOperationException("Invalid timecode did not animate red and shake.");
-            await WaitForLikedLayoutAsync(() => !shareTimeFields.Animating);
-            if (shareMinutes.Background != ShareTimeFields.ErrorSurface || shareMinutes.Foreground != ShareTimeFields.ErrorText)
+            await WaitForLikedLayoutAsync(() => !sharing.TimeFields.Animating);
+            if (sharing.Minutes.Background != ShareTimeFields.ErrorSurface || sharing.Minutes.Foreground != ShareTimeFields.ErrorText)
                 throw new InvalidOperationException("Invalid timecode did not settle on red inputs and digits.");
             CaptureUiPreview("share-time-error");
-            shareSeconds.Text = "23";
-            await WaitForLikedLayoutAsync(() => !shareTimeFields.Animating);
-            if (shareTimeFields.Invalid || shareMinutes.Background != TrackButtons.TonalSurface || shareMinutes.Foreground != TrackButtons.OnSurface)
+            sharing.Seconds.Text = "23";
+            await WaitForLikedLayoutAsync(() => !sharing.TimeFields.Animating);
+            if (sharing.TimeFields.Invalid || sharing.Minutes.Background != TrackButtons.TonalSurface || sharing.Minutes.Foreground != TrackButtons.OnSurface)
                 throw new InvalidOperationException("Correcting timecode did not restore normal field colors.");
             foreach (var (hours, minutes, seconds) in new[] { ("00", "00", "99"), ("00", "60", "00"), ("00", "03", "01"), ("00", "-1", "00"), ("00", "aa", "00"), ("00", "", "00") })
             {
-                shareHours.Text = hours; shareMinutes.Text = minutes; shareSeconds.Text = seconds;
-                if (shareTimeApply.IsEnabled || !shareCopy.IsEnabled || shareLink.Text != appliedLink)
+                sharing.Hours.Text = hours; sharing.Minutes.Text = minutes; sharing.Seconds.Text = seconds;
+                if (sharing.TimeApply.IsEnabled || !sharing.Copy.IsEnabled || sharing.Link.Text != appliedLink)
                     throw new InvalidOperationException("Invalid time draft changed the applied link or enabled confirmation.");
             }
             RouteShareKey(Key.Escape);
-            if (shareTimePopup!.IsOpen || !shareDialog.IsOpen || shareLink.Text != appliedLink)
+            if (sharing.TimePopup!.IsOpen || !sharing.Dialog.IsOpen || sharing.Link.Text != appliedLink)
                 throw new InvalidOperationException("Escape did not cancel only the time draft.");
-            ToggleShareTime();
-            if (shareMinutes.Text != "01" || shareSeconds.Text != "23")
+            sharing.ToggleTime();
+            if (sharing.Minutes.Text != "01" || sharing.Seconds.Text != "23")
                 throw new InvalidOperationException("Cancelled draft replaced the committed time.");
-            shareHours.Text = "00"; shareMinutes.Text = "00"; shareSeconds.Text = "00"; CommitShareTime();
-            if (!shareCopy.IsEnabled || !shareLink.Text.EndsWith("#t=0:00", StringComparison.Ordinal))
+            sharing.Hours.Text = "00"; sharing.Minutes.Text = "00"; sharing.Seconds.Text = "00"; sharing.CommitTime();
+            if (!sharing.Copy.IsEnabled || !sharing.Link.Text.EndsWith("#t=0:00", StringComparison.Ordinal))
                 throw new InvalidOperationException("Zero timestamp cannot be shared.");
-            await WaitForLikedLayoutAsync(() => !shareTimeMotion.IsRunning);
-            var expandedWidth = shareTimeAction.Width;
-            ToggleShareTime(); ApplyShareTime(null);
-            if (shareTimeAction.Width != expandedWidth || shareLink.Text != track.PermalinkUrl)
+            await WaitForLikedLayoutAsync(() => !sharing.TimeMotion.IsRunning);
+            var expandedWidth = sharing.TimeAction.Width;
+            sharing.ToggleTime(); sharing.ApplyTime(null);
+            if (sharing.TimeAction.Width != expandedWidth || sharing.Link.Text != track.PermalinkUrl)
                 throw new InvalidOperationException("Reset snapped button width or retained the timestamp.");
-            await WaitForLikedLayoutAsync(() => !shareTimeMotion.IsRunning);
-            if (shareTimeAction.Width != 48 || shareTimePrefix.Opacity != 0)
+            await WaitForLikedLayoutAsync(() => !sharing.TimeMotion.IsRunning);
+            if (sharing.TimeAction.Width != 48 || sharing.TimePrefix.Opacity != 0)
                 throw new InvalidOperationException("Reset failed to collapse the time button.");
-            SelectShareTab(2);
-            await WaitForLikedLayoutAsync(() => !shareContent.Resizing && shareEmbedCopy.ActualHeight > 0);
-            var iframe = XElement.Parse(shareEmbedCode.Text);
+            sharing.SelectTab(2);
+            await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && sharing.EmbedCopy.ActualHeight > 0);
+            var iframe = XElement.Parse(sharing.EmbedCode.Text);
             var source = new Uri(iframe.Attribute("src")!.Value);
             var decoded = WebUtility.UrlDecode(source.Query);
             if (source.Host != "w.soundcloud.com" || !decoded.Contains(track.PermalinkUrl) ||
                 !decoded.Contains("auto_play=false") || iframe.Attribute("height")!.Value != "166")
                 throw new InvalidOperationException("Embed lost private access or produced an invalid/default-autoplay iframe.");
-            CopyShareEmbed();
-            if (clipboard.Text != shareEmbedCode.Text || !shareEmbedCopyGlyph.Confirmed)
+            sharing.CopyEmbed();
+            if (clipboard.Text != sharing.EmbedCode.Text || !sharing.EmbedCopyGlyph.Confirmed)
                 throw new InvalidOperationException("Embed did not copy its actual displayed HTML.");
-            shareEmbedColor.Text = "\"bad";
-            if (shareEmbedCopy.IsEnabled || shareEmbedCode.Text != "" || !shareMessage.IsVisible)
+            sharing.EmbedColor.Text = "\"bad";
+            if (sharing.EmbedCopy.IsEnabled || sharing.EmbedCode.Text != "" || !sharing.Message.IsVisible)
                 throw new InvalidOperationException("Invalid embed color remained copyable.");
-            shareEmbedColor.Text = "#14ABCD"; SetShareEmbedLayout(true);
-            if (!shareEmbedCode.Text.Contains("height=\"450\"") || !shareEmbedCode.Text.Contains("%2314abcd"))
+            sharing.EmbedColor.Text = "#14ABCD"; sharing.SetEmbedLayout(true);
+            if (!sharing.EmbedCode.Text.Contains("height=\"450\"") || !sharing.EmbedCode.Text.Contains("%2314abcd"))
                 throw new InvalidOperationException("Embed layout/color selection did not change the generated iframe.");
             await Task.Delay(250, lifetime.Token); await WaitForLoginFrameAsync();
             CaptureUiPreview("share-embed");
             await VerifyShareWidgetAsync(track);
-            var users = chatConversations.ToArray();
+            var users = chats.Data.Conversations.ToArray();
             try
             {
                 var recipient = new SoundCloudUser { Id = 77, Username = "Получатель", FullName = "Александр Соколов", AvatarUrl = "https://i1.sndcdn.com/share-avatar-fixture.jpg" };
                 var avatarPixels = new byte[40 * 40 * 4];
                 for (var y = 0; y < 40; y++) for (var x = 0; x < 40; x++)
                 { var index = (y * 40 + x) * 4; avatarPixels[index] = 220; avatarPixels[index + 1] = (byte)(110 + y * 2); avatarPixels[index + 2] = (byte)(70 + x * 2); avatarPixels[index + 3] = 255; }
-                artworkRequests[recipient.AvatarUrl] = Task.FromResult<ImageSource?>(ImageSource.FromBgraPixels(40, 40, avatarPixels));
-                chatConversations.Clear(); chatConversations.Add(new("fixture-share", recipient, null, true));
-                chatConversations.Add(new("fixture-share-two", new() { Id = 78, Username = "тихий берег", FullName = "Ночной плейлист" }, null, true));
-                chatConversations.Add(new("fixture-share-three", new() { Id = 79, Username = "Lena", FullName = "Елена" }, null, true));
-                SelectShareTab(1); await SearchShareRecipientsAsync();
-                if (shareRecipientChoices.Children.Count != 3) throw new InvalidOperationException("Recent share recipients were not shown.");
-                await WaitForLikedLayoutAsync(() => !shareContent.Resizing && shareRecipientChoices.ActualHeight > 100);
-                var row = (Button)shareRecipientChoices.Children[0];
+                artworkLoader.ArtworkRequests[recipient.AvatarUrl] = Task.FromResult<ImageSource?>(ImageSource.FromBgraPixels(40, 40, avatarPixels));
+                chats.Data.Inbox.ReplaceDialogs([]); chats.Data.Inbox.AddMissing(new("fixture-share", recipient, null, true));
+                chats.Data.Inbox.AddMissing(new("fixture-share-two", new() { Id = 78, Username = "тихий берег", FullName = "Ночной плейлист" }, null, true));
+                chats.Data.Inbox.AddMissing(new("fixture-share-three", new() { Id = 79, Username = "Lena", FullName = "Елена" }, null, true));
+                sharing.SelectTab(1); await sharing.SearchRecipientsAsync();
+                if (sharing.RecipientChoices.Children.Count != 3) throw new InvalidOperationException("Recent share recipients were not shown.");
+                await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && sharing.RecipientChoices.ActualHeight > 100);
+                var row = (Button)sharing.RecipientChoices.Children[0];
                 var avatar = (Image)VisualTree.Find(row, element => element is Image { Width: 40 })!;
                 var name = (TextBlock)VisualTree.Find(row, element => element is TextBlock { Text: "Получатель" })!;
                 if (name.Bounds.X <= avatar.Bounds.Right || name.HorizontalAlignment != HorizontalAlignment.Left || avatar.Source == null)
                     throw new InvalidOperationException("Share recipients lost avatars or left-aligned names.");
                 var captions = new List<string>();
-                VisualTree.Visit(shareRecipientPicker, element => { if (element is TextBlock text) captions.Add(text.Text); });
+                VisualTree.Visit(sharing.RecipientPicker, element => { if (element is TextBlock text) captions.Add(text.Text); });
                 if (captions.Contains("Недавние диалоги") || captions.Contains("Результаты поиска")) throw new InvalidOperationException("Recipient list retained its redundant headings.");
                 CaptureUiPreview("share-recipients");
-                shareRecipientSearch.Text = "несуществующий получатель"; await SearchShareRecipientsAsync();
-                await WaitForLikedLayoutAsync(() => !shareContent.Resizing && shareRecipientEmpty.IsVisible);
-                if (shareRecipientResults.IsVisible || !shareRecipientEmptyArt.IsVisible || shareRecipientEmptyArt.Source == null ||
-                    shareRecipientEmptyTitle.Text != "А тут тупик" || shareRecipientEmptyText.Text != "Я искал вдоль и поперек, но никого не нашел...")
+                sharing.RecipientSearch.Text = "несуществующий получатель"; await sharing.SearchRecipientsAsync();
+                await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && sharing.RecipientEmpty.IsVisible);
+                if (sharing.RecipientResults.IsVisible || !sharing.RecipientEmptyArt.IsVisible || sharing.RecipientEmptyArt.Source == null ||
+                    sharing.RecipientEmptyTitle.Text != "А тут тупик" || sharing.RecipientEmptyText.Text != "Я искал вдоль и поперек, но никого не нашел...")
                     throw new InvalidOperationException("Empty recipient search lost the route illustration or its requested copy.");
                 CaptureUiPreview("share-recipients-empty");
-                shareRecipientSearch.Text = "?"; await SearchShareRecipientsAsync();
-                if (!shareSearchGlass.ClearButton.IsVisible || shareSearchGlass.Glyph.Loading) throw new InvalidOperationException("Recipient search did not expose clear/settle its loading state.");
-                await WaitForLikedLayoutAsync(() => !shareContent.Resizing && shareSearchGlass.ClearButton.ActualWidth > 0);
-                RouteWaveformClick(SettingsCenter(shareSearchGlass.ClearButton)); await SearchShareRecipientsAsync();
-                await WaitForLikedLayoutAsync(() => !shareContent.Resizing && shareRecipientSearch.Text.Length == 0 && !shareSearchGlass.ClearButton.IsVisible && shareRecipientChoices.Children.Count == 3);
-                row = (Button)shareRecipientChoices.Children[0]; RouteWaveformClick(SettingsCenter(row));
-                if (shareRecipient?.Id != 77 || shareRecipientDetails.Text != recipient.FullName) throw new InvalidOperationException("Recipient row click did not select its actual profile.");
-                shareComposeText.Text = "Послушай";
-                await WaitForLikedLayoutAsync(() => !shareContent.Resizing && shareSend.ActualHeight > 0);
-                if (!shareSend.IsEnabled || shareRecipientPicker.IsVisible || !shareComposeFields.IsVisible)
+                sharing.RecipientSearch.Text = "?"; await sharing.SearchRecipientsAsync();
+                if (!sharing.SearchGlass.ClearButton.IsVisible || sharing.SearchGlass.Glyph.Loading) throw new InvalidOperationException("Recipient search did not expose clear/settle its loading state.");
+                await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && sharing.SearchGlass.ClearButton.ActualWidth > 0);
+                RouteWaveformClick(SettingsCenter(sharing.SearchGlass.ClearButton)); await sharing.SearchRecipientsAsync();
+                await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && sharing.RecipientSearch.Text.Length == 0 && !sharing.SearchGlass.ClearButton.IsVisible && sharing.RecipientChoices.Children.Count == 3);
+                row = (Button)sharing.RecipientChoices.Children[0]; RouteWaveformClick(SettingsCenter(row));
+                if (sharing.Recipient?.Id != 77 || sharing.RecipientDetails.Text != recipient.FullName) throw new InvalidOperationException("Recipient row click did not select its actual profile.");
+                sharing.ComposeText.Text = "Послушай";
+                await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && sharing.Send.ActualHeight > 0);
+                if (!sharing.Send.IsEnabled || sharing.RecipientPicker.IsVisible || !sharing.ComposeFields.IsVisible)
                     throw new InvalidOperationException("Selecting a recipient did not reveal a usable draft composer.");
-                var draft = SharedMessageDraft("Старый черновик", shareComposeText.Text, shareLink.Text);
-                if (draft != "Старый черновик\nПослушай\n" + shareLink.Text || SharedMessageDraft(draft, "", "") != draft)
+                var draft = ShareContent.SharedMessageDraft("Старый черновик", sharing.ComposeText.Text, sharing.Link.Text);
+                if (draft != "Старый черновик\nПослушай\n" + sharing.Link.Text || ShareContent.SharedMessageDraft(draft, "", "") != draft)
                     throw new InvalidOperationException("Preparing Share would replace an existing draft.");
                 await Task.Delay(250, lifetime.Token); await WaitForLoginFrameAsync();
                 CaptureUiPreview("share-message");
             }
-            finally { artworkRequests["https://i1.sndcdn.com/share-avatar-fixture.jpg"] = Task.FromResult<ImageSource?>(null); chatConversations.Clear(); chatConversations.AddRange(users); }
+            finally { artworkLoader.ArtworkRequests["https://i1.sndcdn.com/share-avatar-fixture.jpg"] = Task.FromResult<ImageSource?>(null); chats.Data.Inbox.ReplaceDialogs(users); }
             Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
-            SelectShareTab(0);
-            var escape = new KeyEventArgs(Key.Escape, 0); shareDialog.HandleKey(escape);
-            await WaitForLikedLayoutAsync(() => !shareDialog.IsVisible);
+            sharing.SelectTab(0);
+            var escape = new KeyEventArgs(Key.Escape, 0); sharing.Dialog.HandleKey(escape);
+            await WaitForLikedLayoutAsync(() => !sharing.Dialog.IsVisible);
             if (!escape.Handled || Window.FocusManager.FocusedElement != trigger)
                 throw new InvalidOperationException("Dismissing Share failed to restore focus.");
-            OpenShare(playlist);
-            await WaitForLikedLayoutAsync(() => shareDialog.IsOpen && !shareDialog.Running);
-            if (shareTrackStats.IsVisible || shareTimeAction.IsVisible || ((MaterialTrackButton)shareCopy).IsConnected || shareLink.Text.Contains("#t=") || shareTarget?.Playlist?.Id != playlist.Playlist?.Id)
+            sharing.Open(playlist);
+            await WaitForLikedLayoutAsync(() => sharing.Dialog.IsOpen && !sharing.Dialog.Running);
+            if (sharing.TrackStats.IsVisible || sharing.TimeAction.IsVisible || ((MaterialTrackButton)sharing.Copy).IsConnected || sharing.Link.Text.Contains("#t=") || sharing.Target?.Playlist?.Id != playlist.Playlist?.Id)
                 throw new InvalidOperationException("Playlist sharing retained the previous track's time or target.");
             CaptureUiPreview("share-playlist");
-            CloseShare(); ShareTrack(track);
-            await WaitForLikedLayoutAsync(() => shareDialog.IsOpen && !shareDialog.Running);
-            if (shareTarget?.Track?.Id != track.Id || !shareContent.IsHitTestVisible)
+            sharing.Close(); sharing.OpenTrack(track);
+            await WaitForLikedLayoutAsync(() => sharing.Dialog.IsOpen && !sharing.Dialog.Running);
+            if (sharing.Target?.Track?.Id != track.Id || !sharing.Content.IsHitTestVisible)
                 throw new InvalidOperationException("Reopening Share during dismissal left the old close callback active.");
-            ShareTrack(track with { Duration = 7200000 });
-            await WaitForLikedLayoutAsync(() => shareDialog.IsOpen && !shareDialog.Running);
-            ToggleShareTime();
-            shareHours.Text = "01"; shareMinutes.Text = "02"; shareSeconds.Text = "03"; CommitShareTime();
-            await WaitForLikedLayoutAsync(() => !shareTimeMotion.IsRunning);
-            if (!shareLink.Text.EndsWith("#t=1:02:03", StringComparison.Ordinal) || shareTimeLabel.Text != "1:02:03")
+            sharing.OpenTrack(track with { Duration = 7200000 });
+            await WaitForLikedLayoutAsync(() => sharing.Dialog.IsOpen && !sharing.Dialog.Running);
+            sharing.ToggleTime();
+            sharing.Hours.Text = "01"; sharing.Minutes.Text = "02"; sharing.Seconds.Text = "03"; sharing.CommitTime();
+            await WaitForLikedLayoutAsync(() => !sharing.TimeMotion.IsRunning);
+            if (!sharing.Link.Text.EndsWith("#t=1:02:03", StringComparison.Ordinal) || sharing.TimeLabel.Text != "1:02:03")
                 throw new InvalidOperationException("Hour timestamp was not preserved in the link and time button.");
-            ToggleShareTime();
-            if (!shareHours.IsVisible || !shareHours.IsFocused || TooltipHints.TextFor(shareHours) != null)
+            sharing.ToggleTime();
+            if (!sharing.Hours.IsVisible || !sharing.Hours.IsFocused || TooltipHints.TextFor(sharing.Hours) != null)
                 throw new InvalidOperationException("Long track did not expose/focus hours without a tooltip.");
-            shareHours.Text = "999999";
-            if (shareTimeApply.IsEnabled) throw new InvalidOperationException("Overflow timecode remained applicable.");
-            CloseShare(true);
-            if (shareTimePopup!.IsOpen) throw new InvalidOperationException("Closing Share left its time popup open.");
+            sharing.Hours.Text = "999999";
+            if (sharing.TimeApply.IsEnabled) throw new InvalidOperationException("Overflow timecode remained applicable.");
+            sharing.Close(true);
+            if (sharing.TimePopup!.IsOpen) throw new InvalidOperationException("Closing Share left its time popup open.");
             foreach (var (duration, hours, minutes) in new[] { (59999d, false, true), (60000d, false, true), (3599999d, false, true), (3600000d, true, true) })
             {
-                ShareTrack(track with { Duration = duration, PlaybackCount = null });
-                await WaitForLikedLayoutAsync(() => shareDialog.IsOpen && !shareDialog.Running);
-                ToggleShareTime();
-                await WaitForLikedLayoutAsync(() => shareTimePopup!.Reveal == 1);
-                if (shareHours.IsVisible != hours || shareMinutes.IsVisible != minutes ||
-                    !(hours ? shareHours : minutes ? shareMinutes : shareSeconds).IsFocused || shareTrackPlays.Text != "—")
+                sharing.OpenTrack(track with { Duration = duration, PlaybackCount = null });
+                await WaitForLikedLayoutAsync(() => sharing.Dialog.IsOpen && !sharing.Dialog.Running);
+                sharing.ToggleTime();
+                await WaitForLikedLayoutAsync(() => sharing.TimePopup!.Reveal == 1);
+                if (sharing.Hours.IsVisible != hours || sharing.Minutes.IsVisible != minutes ||
+                    !(hours ? sharing.Hours : minutes ? sharing.Minutes : sharing.Seconds).IsFocused || sharing.TrackPlays.Text != "—")
                     throw new InvalidOperationException("Timecode unit visibility/focus or missing count failed at duration " + duration);
                 if (duration < 60000)
                 {
-                    shareHours.Text = "999999"; shareMinutes.Text = "00"; shareSeconds.Text = "59";
-                    if (!shareTimeApply.IsEnabled) throw new InvalidOperationException("Hidden hours affected minute/second validation.");
+                    sharing.Hours.Text = "999999"; sharing.Minutes.Text = "00"; sharing.Seconds.Text = "59";
+                    if (!sharing.TimeApply.IsEnabled) throw new InvalidOperationException("Hidden hours affected minute/second validation.");
                     CaptureUiPreview("share-time-seconds");
-                    CommitShareTime();
-                    if (!shareLink.Text.EndsWith("#t=0:59", StringComparison.Ordinal)) throw new InvalidOperationException("Sub-minute link was not formatted correctly.");
+                    sharing.CommitTime();
+                    if (!sharing.Link.Text.EndsWith("#t=0:59", StringComparison.Ordinal)) throw new InvalidOperationException("Sub-minute link was not formatted correctly.");
                 }
-                CloseShare(true);
+                sharing.Close(true);
             }
             await VerifyShareMessageSendingAsync(track);
             await VerifyShareTabResetAsync(track);
             if (Environment.GetEnvironmentVariable("POOKIE_WIDGET_NATIVE") == "1") await VerifyShareWidgetNativeAsync(track);
             Console.WriteLine("SHARE_UI_OK: compact dialog chrome and equal plaque padding, five destination icons including Snapchat, icon copy/tooltip, duration-aware timecode units, animated red/shaking fields without tooltips/error text, plaque duration/plays, draft validation, popup focus/keyboard, animated time width/reset, private widget HTML/color/layout/copy, background message sending, Escape/focus return and reopen");
         }
-        finally { CloseShare(true); shareClipboard = previous; }
+        finally { sharing.Close(true); sharing.Clipboard = previous; }
     }
 
     private void RouteShareKey(Key key)
@@ -248,14 +248,14 @@ internal sealed partial class MainWindow
 
     private async Task VerifySharePageTransitionsAsync()
     {
-        var samples = 0; var fading = 0; var y = shareFocusAnchor.Bounds.Y - shareContent.BodyBounds.Y;
+        var samples = 0; var fading = 0; var y = sharing.FocusAnchor.Bounds.Y - sharing.Content.BodyBounds.Y;
         void Frame()
         {
-            if (!sharePages.Animating) return;
+            if (!sharing.Pages.Animating) return;
             samples++;
-            if (sharePages.ContentOverlaps || Math.Abs(shareFocusAnchor.Bounds.Y - shareContent.BodyBounds.Y - y) > .5)
+            if (sharing.Pages.ContentOverlaps || Math.Abs(sharing.FocusAnchor.Bounds.Y - sharing.Content.BodyBounds.Y - y) > .5)
                 throw new InvalidOperationException("Share's shared header moved or its tab pages overlapped during transition.");
-            var page = sharePages.PageContent(shareTab.Value).Parent as UIElement;
+            var page = sharing.Pages.PageContent(sharing.Tab.Value).Parent as UIElement;
             if (page?.Opacity is > 0 and < 1) fading++;
         }
         Window.FrameRendered += Frame;
@@ -263,14 +263,14 @@ internal sealed partial class MainWindow
         {
             foreach (var tab in new[] { 1, 2, 0 })
             {
-                SelectShareTab(tab);
-                await WaitForLikedLayoutAsync(() => !sharePages.Animating && !shareContent.Resizing);
+                sharing.SelectTab(tab);
+                await WaitForLikedLayoutAsync(() => !sharing.Pages.Animating && !sharing.Content.Resizing);
             }
-            SelectShareTab(1); await Task.Delay(65, lifetime.Token);
-            SelectShareTab(2); await Task.Delay(65, lifetime.Token);
-            SelectShareTab(0);
-            await WaitForLikedLayoutAsync(() => !sharePages.Animating && !shareContent.Resizing);
-            if (samples < 6 || fading < 3 || !shareLinksPanel.IsVisible || shareComposePanel.IsVisible || shareEmbedPanel.IsVisible)
+            sharing.SelectTab(1); await Task.Delay(65, lifetime.Token);
+            sharing.SelectTab(2); await Task.Delay(65, lifetime.Token);
+            sharing.SelectTab(0);
+            await WaitForLikedLayoutAsync(() => !sharing.Pages.Animating && !sharing.Content.Resizing);
+            if (samples < 6 || fading < 3 || !sharing.LinksPanel.IsVisible || sharing.ComposePanel.IsVisible || sharing.EmbedPanel.IsVisible)
                 throw new InvalidOperationException("Share skipped fade-through frames or settled on an outdated page after rapid retargeting.");
             Console.WriteLine("SHARE_PAGE_TRANSITIONS_OK: same fade-through slide as playlists, stationary shared header, separate content, fixed page viewports and rapid retargeting");
         }
@@ -282,23 +282,23 @@ internal sealed partial class MainWindow
         MoveActionPointer(new(2, 2));
         foreach (var last in new[] { 2, 1, 2 })
         {
-            ShareTrack(track); SelectShareTab(last);
-            await WaitForLikedLayoutAsync(() => !shareDialog.Running && !shareContent.Resizing);
-            CloseShare(); await WaitForLikedLayoutAsync(() => !shareDialog.IsVisible);
-            ShareTrack(track);
+            sharing.OpenTrack(track); sharing.SelectTab(last);
+            await WaitForLikedLayoutAsync(() => !sharing.Dialog.Running && !sharing.Content.Resizing);
+            sharing.Close(); await WaitForLikedLayoutAsync(() => !sharing.Dialog.IsVisible);
+            sharing.OpenTrack(track);
             Check();
-            await WaitForLikedLayoutAsync(() => !shareDialog.Running); Check();
+            await WaitForLikedLayoutAsync(() => !sharing.Dialog.Running); Check();
             CaptureUiPreview("share-tabs-reopened-" + last);
-            CloseShare(true);
+            sharing.Close(true);
         }
         Console.WriteLine("SHARE_TAB_RESET_OK: Link alone is selected immediately and after opening, following Widget/Message/Widget dismissal cycles");
         void Check()
         {
-            if (shareTab.Value != 0 || !shareLinksPanel.IsVisible || shareEmbedPanel.IsVisible || shareComposePanel.IsVisible)
+            if (sharing.Tab.Value != 0 || !sharing.LinksPanel.IsVisible || sharing.EmbedPanel.IsVisible || sharing.ComposePanel.IsVisible)
                 throw new InvalidOperationException("Reopening Share did not reset its content to Link.");
-            for (var index = 0; index < shareSectionTabs.Length; index++)
+            for (var index = 0; index < sharing.Tabs.Length; index++)
             {
-                var line = (Border)VisualTree.Find(shareSectionTabs[index], element => element is Border { Height: 2 })!;
+                var line = (Border)VisualTree.Find(sharing.Tabs[index], element => element is Border { Height: 2 })!;
                 if (line.Opacity != (index == 0 ? 1 : 0)) throw new InvalidOperationException("Reopened Share retained an animated underline on tab " + index);
             }
         }
@@ -378,37 +378,37 @@ internal sealed partial class MainWindow
 
     private void VerifyShareChrome()
     {
-        var cover = shareCover.TranslateRect(new(0, 0, shareCover.ActualWidth, shareCover.ActualHeight), Window);
-        var plaque = sharePreview.TranslateRect(new(0, 0, sharePreview.ActualWidth, sharePreview.ActualHeight), Window);
+        var cover = sharing.Cover.TranslateRect(new(0, 0, sharing.Cover.ActualWidth, sharing.Cover.ActualHeight), Window);
+        var plaque = sharing.Preview.TranslateRect(new(0, 0, sharing.Preview.ActualWidth, sharing.Preview.ActualHeight), Window);
         if (Math.Abs(cover.X - plaque.X - 16) > .1 || Math.Abs(cover.Y - plaque.Y - 16) > .1 || Math.Abs(plaque.Bottom - cover.Bottom - 16) > .1)
             throw new InvalidOperationException($"Unequal share plaque insets: cover={cover}, plaque={plaque}.");
-        var controls = 0; VisualTree.Visit(sharePreview, element => { if (element is Button || element is TrackWaveform) controls++; });
-        if (controls != 0 || shareDialog.Children.OfType<MaterialTrackButton>().Count() != 1)
+        var controls = 0; VisualTree.Visit(sharing.Preview, element => { if (element is Button || element is TrackWaveform) controls++; });
+        if (controls != 0 || sharing.Dialog.Children.OfType<MaterialTrackButton>().Count() != 1)
             throw new InvalidOperationException("Share plaque gained player controls or lost the external close button.");
         var headings = new List<string>();
-        VisualTree.Visit(shareForm, element => { if (element is TextBlock text) headings.Add(text.Text); });
+        VisualTree.Visit(sharing.Form, element => { if (element is TextBlock text) headings.Add(text.Text); });
         if (!headings.Contains("Виджет") || headings.Contains("Встроить"))
             throw new InvalidOperationException("Share did not rename its embed tab to Widget.");
-        if (headings.Contains("Поделиться") || headings.Contains("Ссылка на трек") || shareCopy.Content is not CopyFeedbackGlyph ||
-            shareLinkGlass.Background.A == 255 || shareLinkGlass.CornerRadius != 24 || shareLink.Parent != shareTimeAction.Parent ||
-            ((MaterialTrackButton)shareCopy).IsConnected || ((MaterialTrackButton)shareTimeAction).IsConnected)
+        if (headings.Contains("Поделиться") || headings.Contains("Ссылка на трек") || sharing.Copy.Content is not CopyFeedbackGlyph ||
+            sharing.LinkGlass.Background.A == 255 || sharing.LinkGlass.CornerRadius != 24 || sharing.Link.Parent != sharing.TimeAction.Parent ||
+            ((MaterialTrackButton)sharing.Copy).IsConnected || ((MaterialTrackButton)sharing.TimeAction).IsConnected)
             throw new InvalidOperationException("Share lost its glass URL/timecode group or separate circular copy button.");
-        if (Math.Abs(shareDestinations[0].Bounds.X - shareLinkGlass.Bounds.X) > .1 ||
-            Math.Abs(shareDestinations[^1].Bounds.Right - shareCopy.Bounds.Right) > .1)
+        if (Math.Abs(sharing.Destinations[0].Bounds.X - sharing.LinkGlass.Bounds.X) > .1 ||
+            Math.Abs(sharing.Destinations[^1].Bounds.Right - sharing.Copy.Bounds.Right) > .1)
             throw new InvalidOperationException("Outer social buttons are not aligned with the URL and copy row.");
-        var step = SettingsCenter(shareDestinations[1]).X - SettingsCenter(shareDestinations[0]).X;
+        var step = SettingsCenter(sharing.Destinations[1]).X - SettingsCenter(sharing.Destinations[0]).X;
         // Natural caption widths can snap adjacent button centres to either
         // side of a physical pixel at fractional layout coordinates.
         var spacingTolerance = 1 / Window.DpiScale + .01;
-        for (var index = 2; index < shareDestinations.Count; index++)
-            if (Math.Abs(SettingsCenter(shareDestinations[index]).X - SettingsCenter(shareDestinations[index - 1]).X - step) > spacingTolerance)
-                throw new InvalidOperationException("Social button spacing is uneven: " + string.Join(", ", shareDestinations.Select(button => SettingsCenter(button).X)));
-        if (shareDestinations[2].Background != Color.Black)
+        for (var index = 2; index < sharing.Destinations.Count; index++)
+            if (Math.Abs(SettingsCenter(sharing.Destinations[index]).X - SettingsCenter(sharing.Destinations[index - 1]).X - step) > spacingTolerance)
+                throw new InvalidOperationException("Social button spacing is uneven: " + string.Join(", ", sharing.Destinations.Select(button => SettingsCenter(button).X)));
+        if (sharing.Destinations[2].Background != Color.Black)
             throw new InvalidOperationException("X lost its black background.");
-        if (shareTrackDuration.Text != "3:00" || shareTrackPlays.Text != $"{65.4:0.#}K" ||
-            Math.Abs(shareTrackDuration.Bounds.Right - plaque.Right + 16) > .1 ||
-            shareTrackPlays.Parent is not StackPanel line || line.Children[0] is not Image { Source: not null, ActualWidth: > 0 } glyph ||
-            glyph.Bounds.Right >= shareTrackPlays.Bounds.X || shareTrackPlays.Bounds.Y <= shareTrackDuration.Bounds.Y)
+        if (sharing.TrackDuration.Text != "3:00" || sharing.TrackPlays.Text != $"{65.4:0.#}K" ||
+            Math.Abs(sharing.TrackDuration.Bounds.Right - plaque.Right + 16) > .1 ||
+            sharing.TrackPlays.Parent is not StackPanel line || line.Children[0] is not Image { Source: not null, ActualWidth: > 0 } glyph ||
+            glyph.Bounds.Right >= sharing.TrackPlays.Bounds.X || sharing.TrackPlays.Bounds.Y <= sharing.TrackDuration.Bounds.Y)
             throw new InvalidOperationException("Share plaque lost right-aligned duration/play count or their order.");
         foreach (var name in new[] { "SimpleIcons.social-telegram", "SimpleIcons.social-vk", "SimpleIcons.social-x", "snapchat", "envelope" })
             if (Icons.Source(name).IntrinsicSize.Width <= 0) throw new InvalidOperationException("Share logo failed to load: " + name);
@@ -416,30 +416,30 @@ internal sealed partial class MainWindow
 
     private async Task VerifyShareCopyFeedbackAsync(ShareClipboard clipboard)
     {
-        var bounds = shareCopy.Bounds;
+        var bounds = sharing.Copy.Bounds;
         await Task.Delay(1000, lifetime.Token);
-        if (!shareCopyIcon.Confirmed || shareCopyIcon.Animating || shareCopyIcon.Progress != 1)
+        if (!sharing.CopyIcon.Confirmed || sharing.CopyIcon.Animating || sharing.CopyIcon.Progress != 1)
             throw new InvalidOperationException("Copy confirmation did not settle or returned too early.");
-        CopyShareLink();
+        sharing.CopyLink();
         await Task.Delay(1100, lifetime.Token);
-        if (!shareCopyIcon.Confirmed || TooltipHints.TextFor(shareCopy) != "Скопировано")
+        if (!sharing.CopyIcon.Confirmed || TooltipHints.TextFor(sharing.Copy) != "Скопировано")
             throw new InvalidOperationException("Repeated copying did not restart the confirmation delay.");
-        await WaitForLikedLayoutAsync(() => !shareCopyIcon.Confirmed && shareCopyIcon.Progress is > 0 and < 1);
+        await WaitForLikedLayoutAsync(() => !sharing.CopyIcon.Confirmed && sharing.CopyIcon.Progress is > 0 and < 1);
         CaptureUiPreview("share-copy-return");
-        await WaitForLikedLayoutAsync(() => !shareCopyIcon.Animating && shareCopyIcon.Progress == 0);
-        if (shareCopy.Bounds != bounds || TooltipHints.TextFor(shareCopy) != "Скопировать ссылку")
+        await WaitForLikedLayoutAsync(() => !sharing.CopyIcon.Animating && sharing.CopyIcon.Progress == 0);
+        if (sharing.Copy.Bounds != bounds || TooltipHints.TextFor(sharing.Copy) != "Скопировать ссылку")
             throw new InvalidOperationException("Copy reversal moved the button or retained its success hint.");
-        CopyShareLink();
-        await WaitForLikedLayoutAsync(() => shareCopyIcon.Progress is > 0 and < 1);
+        sharing.CopyLink();
+        await WaitForLikedLayoutAsync(() => sharing.CopyIcon.Progress is > 0 and < 1);
         CaptureUiPreview("share-copy-confirm");
-        RefreshShareLink();
-        await WaitForLikedLayoutAsync(() => !shareCopyIcon.Animating && shareCopyIcon.Progress == 0);
+        sharing.RefreshLink();
+        await WaitForLikedLayoutAsync(() => !sharing.CopyIcon.Animating && sharing.CopyIcon.Progress == 0);
         clipboard.AcceptWrites = false;
-        CopyShareLink();
-        if (shareCopyIcon.Confirmed || TooltipHints.TextFor(shareCopy) != "Не удалось скопировать. Повторить")
+        sharing.CopyLink();
+        if (sharing.CopyIcon.Confirmed || TooltipHints.TextFor(sharing.Copy) != "Не удалось скопировать. Повторить")
             throw new InvalidOperationException("Failed copying showed a success check.");
         clipboard.AcceptWrites = true;
-        RefreshShareLink();
+        sharing.RefreshLink();
         Console.WriteLine("SHARE_COPY_FEEDBACK_OK: animated confirmation and return after two seconds, repeat restarts the delay, stable geometry, link reset and failed-write feedback");
     }
 

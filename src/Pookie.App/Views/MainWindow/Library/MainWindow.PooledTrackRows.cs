@@ -15,12 +15,12 @@ internal sealed partial class MainWindow
         LikedTrackRow row = null!;
         row = new LikedTrackRow(select, track => Run(() => OpenTrackFromRowAsync(track, row.Root)),
             track => Run(() => ToggleTrackLikeAsync(track)), track => Run(() => ToggleTrackRepostAsync(track)),
-            track => Run(() => OpenPlaylistPickerAsync(track)), seek, ArtworkLayer,
+            track => Run(() => OpenPlaylistPickerAsync(track)), seek, covers.ArtworkLayer,
             glass: appearance != TrackRowAppearance.ProfileTrack, publication: publication,
-            byline: byline, share: ShareTrack, recycleBuffers: pooled);
+            byline: byline, share: sharing.OpenTrack, recycleBuffers: pooled);
         likedRows.Add(row.Root, row);
         if (publication) row.AddQueueAction(track => EnqueueTrack(track, false));
-        AttachTrackQueueMenu(row.Root, () => row.Track);
+        trackMenu.Attach(row.Root, () => row.Track);
         AttachTrackTitle(row.Title, () => row.Track);
         AttachUserLink(row.Author, () => row.Track?.User);
         return row;

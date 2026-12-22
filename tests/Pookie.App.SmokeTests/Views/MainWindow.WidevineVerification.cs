@@ -132,7 +132,7 @@ internal sealed partial class MainWindow
             RouteSettingsKey(Key.Escape);
             RouteWaveformClick(new Point(8, 8));
             await Task.Delay(150);
-            if (!widevineDialog.IsOpen || calls() != 0 || loginScreen.IsVisible || workspace.IsEnabled) throw new InvalidOperationException("Mandatory consent could be bypassed.");
+            if (!widevineDialog.IsOpen || calls() != 0 || loginView.Root.IsVisible || workspace.IsEnabled) throw new InvalidOperationException("Mandatory consent could be bypassed.");
             CaptureUiPreview("widevine-consent-1000");
             var opened = new List<Uri>();
             widevineLicenseLinks.OpenLink = opened.Add;
@@ -154,7 +154,7 @@ internal sealed partial class MainWindow
             continuePressed = true;
             RouteWaveformClick(SettingsCenter(widevineContinue));
             await WaitWidevineAsync(() => calls() == 1 && widevineStartupFailure.IsVisible && widevineStartupRetry.ActualWidth > 0);
-            if (!consent.IsAccepted(WidevineConsentUiSmokeTest.LicenseText) || widevineDialog.IsVisible || loginScreen.IsVisible || !startupBrandLayer.IsVisible || startupSpinner.IsActive)
+            if (!consent.IsAccepted(WidevineConsentUiSmokeTest.LicenseText) || widevineDialog.IsVisible || loginView.Root.IsVisible || !startupBrandLayer.IsVisible || startupSpinner.IsActive)
                 throw new InvalidOperationException("Failed download reopened the consent card or lost acceptance.");
             CaptureUiPreview("widevine-download-retry");
             Window.WindowSize = WindowSize.Resizable(1280, 840, minWidth: 1000, minHeight: 680);
@@ -164,12 +164,12 @@ internal sealed partial class MainWindow
             await WaitWidevineAsync(() => !preparationBusy());
             if (busySpinnerPhases.Count < 3)
                 throw new InvalidOperationException("Synchronous component initialization blocked the spinner.");
-            if (widevineDialog.IsVisible || !startupBrandLayer.IsVisible || startupBrand.Opacity != 1 || !startupSpinner.Running || loginScreen.IsVisible)
+            if (widevineDialog.IsVisible || !startupBrandLayer.IsVisible || startupBrand.Opacity != 1 || !startupSpinner.Running || loginView.Root.IsVisible)
                 throw new InvalidOperationException("Pending installation did not return to the standalone loader.");
             if (transitionFailure != null) throw new InvalidOperationException(transitionFailure);
             CaptureUiPreview("widevine-downloading-1280");
             ready.TrySetResult("fixture-installed-library");
-            await WaitWidevineAsync(() => loginScreen.IsVisible && !widevineDialog.IsOpen && !startupSpinner.IsActive);
+            await WaitWidevineAsync(() => loginView.Root.IsVisible && !widevineDialog.IsOpen && !startupSpinner.IsActive);
             if (!new WidevineConsent(Path.GetDirectoryName(consent.FilePath)!).IsAccepted(WidevineConsentUiSmokeTest.LicenseText)) throw new InvalidOperationException("Acceptance did not survive reopening the store.");
             if (perf)
             {

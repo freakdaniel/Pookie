@@ -14,25 +14,25 @@ internal sealed partial class MainWindow
         ResetNavigationHistory();
         ReplaceTracks(new(fixtures, null));
         if (backButton.IsEnabled || forwardButton.IsEnabled) throw new InvalidOperationException("Initial navigation arrows are enabled");
-        await NavigateAsync(Page.Library);
+        await pageCoordinator.OpenAsync(Page.Library);
         ShowLibraryTracks();
         likedFilter.Text = "needle";
-        likesMode.Value = TrackViewMode.Waveform;
+        libraryState.LikesMode.Value = TrackViewMode.Waveform;
         await ShowLibrarySectionAsync(Page.LibraryPlaylists);
         var first = libraryPages["collections"].Items[0];
         var second = libraryPages["collections"].Items[1];
         await OpenLibraryItemAsync(first);
         await OpenLibraryItemAsync(second);
-        await MoveNavigationAsync(-1);
-        if (page.Value != Page.LibraryCollection || librarySectionTitle.Value != first.Title)
+        await pageCoordinator.MoveAsync(-1);
+        if (page.Value != Page.LibraryCollection || libraryState.Title.Value != first.Title)
             throw new InvalidOperationException("History confused two collections with the same page type");
-        await MoveNavigationAsync(-1);
+        await pageCoordinator.MoveAsync(-1);
         if (page.Value != Page.LibraryPlaylists || collectionGrid.ItemsSource.Count != 1)
             throw new InvalidOperationException("Back failed to restore the playlist tab");
-        await MoveNavigationAsync(-1);
-        if (page.Value != Page.LibraryTracks || likedFilter.Text != "needle" || likesMode.Value != TrackViewMode.Waveform || likedList.ItemsSource.Count != 1)
+        await pageCoordinator.MoveAsync(-1);
+        if (page.Value != Page.LibraryTracks || likedFilter.Text != "needle" || libraryState.LikesMode.Value != TrackViewMode.Waveform || likedList.ItemsSource.Count != 1)
             throw new InvalidOperationException("Back lost the likes filter or view");
-        await MoveNavigationAsync(1);
+        await pageCoordinator.MoveAsync(1);
         if (page.Value != Page.LibraryPlaylists || !backButton.IsEnabled || !forwardButton.IsEnabled)
             throw new InvalidOperationException("Forward did not restore the previous page");
         await ShowLibrarySectionAsync(Page.LibraryFollowing);
@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
         if (album.Title.TextAlignment != TextAlignment.Left || ((StackPanel)((StackPanel)album.Title.Parent!).Children[2]).Children.OfType<Image>().Single().IsVisible)
             throw new InvalidOperationException("Recycled artist captions leaked into album cards");
 
-        ShowLibraryTracks(); likedFilter.Text = ""; likesMode.Value = TrackViewMode.Waveform;
+        ShowLibraryTracks(); likedFilter.Text = ""; libraryState.LikesMode.Value = TrackViewMode.Waveform;
         await WaitForLikedLayoutAsync(() => NavigationScroll() != null &&
             likedRows.Values.Count(row => row.Track != null && row.Root.ActualWidth > 100) > 2);
         var likesScroll = NavigationScroll()!;
@@ -65,14 +65,14 @@ internal sealed partial class MainWindow
         await Task.Delay(80, lifetime.Token);
         var savedOffset = likesScroll.VerticalOffset;
         if (savedOffset < 300) throw new InvalidOperationException("History scroll fixture did not scroll the likes list");
-        await NavigateAsync(Page.Feed);
-        await MoveNavigationAsync(-1);
+        await pageCoordinator.OpenAsync(Page.Feed);
+        await pageCoordinator.MoveAsync(-1);
         await Task.Delay(80, lifetime.Token);
         if (Math.Abs(NavigationScroll()!.VerticalOffset - savedOffset) > 1)
             throw new InvalidOperationException("Back lost the likes scroll position");
 
         // Search fixtures use the navigation boundary with distinct query/result pairs, without remote reads.
-        async Task SearchFixture(string search, SoundCloudTrack track) => await NavigateRouteAsync(new(Page.Home, Search: search), _ =>
+        async Task SearchFixture(string search, SoundCloudTrack track) => await pageCoordinator.LoadAsync(new(Page.Home, Search: search), _ =>
         {
             query.Value = search; eyebrow.Value = "ПОИСК"; heading.Value = "Результаты поиска";
             ReplaceTracks(new([track], null));
@@ -80,19 +80,19 @@ internal sealed partial class MainWindow
         });
         await SearchFixture("ambient", fixtures[0]);
         await SearchFixture("electronic", fixtures[1]);
-        await MoveNavigationAsync(-1);
+        await pageCoordinator.MoveAsync(-1);
         if (page.Value != Page.Home || query.Value != "ambient" || tracks.Single().Id != fixtures[0].Id)
             throw new InvalidOperationException("Search history restored a different query or result set");
-        await MoveNavigationAsync(1);
+        await pageCoordinator.MoveAsync(1);
         if (query.Value != "electronic" || tracks.Single().Id != fixtures[1].Id)
             throw new InvalidOperationException("Search forward history lost its query/results");
         var gate = new TaskCompletionSource();
-        var delayed = NavigateRouteAsync(new(Page.Feed), async _ => { BeginLoad(); await gate.Task; throw new IOException("Obsolete page error"); });
-        await MoveNavigationAsync(-1);
+        var delayed = pageCoordinator.LoadAsync(new(Page.Feed), async _ => { BeginLoad(); await gate.Task; throw new IOException("Obsolete page error"); });
+        await pageCoordinator.MoveAsync(-1);
         gate.SetResult(); await delayed;
         if (page.Value != Page.Home || query.Value != "electronic" || tracks.Single().Id != fixtures[1].Id)
             throw new InvalidOperationException("Late page response changed the restored route");
-        await MoveNavigationAsync(1);
+        await pageCoordinator.MoveAsync(1);
         if (page.Value != Page.Feed || navigationHistory[navigationIndex].Pending)
             throw new InvalidOperationException("Incomplete page could not be reopened from history");
         if (current?.Id != playing || !queue.SequenceEqual(playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id)))

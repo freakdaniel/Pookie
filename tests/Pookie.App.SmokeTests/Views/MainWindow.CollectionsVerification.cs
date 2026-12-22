@@ -16,7 +16,7 @@ internal sealed partial class MainWindow
             var transport = new CollectionFixtureTransport();
             api.Session = new("fixture", "fixture-token", "Test"); api.BrowserTransport = transport;
             me = new() { Id = 42, Username = "Collection fixture" }; signedIn.Value = true;
-            libraryLikes = new(transport.Playlist.Tracks, null); likedIdsReady = true;
+            libraryState.Likes = new(transport.Playlist.Tracks, null); likedIdsReady = true;
             await ShowWorkspaceAsync();
             await imageDiskCache.WriteAsync(transport.Playlist.ArtworkUrl!, ArtworkFixtureBitmap(500), lifetime.Token);
             var item = LibraryData.FromPlaylist(transport.Playlist with { Tracks = [], TrackCount = 0, Title = "Old title" });
@@ -63,8 +63,8 @@ internal sealed partial class MainWindow
             await OpenLibraryItemAsync(item);
             await WaitForLikedLayoutAsync(() => collectionCover.ActualWidth > 150 && collectionTrackList.ActualHeight > 100 &&
                 compactTrackRows.Any(row => row.CollectionRow && row.Track?.Id == 9000 && row.Root.ActualWidth > 200));
-            if (!playlistCollectionVisible.Value || collectionTitle.Text != transport.Playlist.Title || librarySectionTitle.Value != transport.Playlist.Title || collectionGrid.IsVisible && collectionGrid.ItemsSource.Count > 0 ||
-                activeCollection?.Items.Length != 12 || collectionCount.Text != "12" || collectionDuration.Text != "24:00" || collectionMeta.Text != "· " + DetailAge(transport.Playlist.CreatedAt))
+            if (!libraryState.PlaylistVisible.Value || collectionTitle.Text != transport.Playlist.Title || libraryState.Title.Value != transport.Playlist.Title || collectionGrid.IsVisible && collectionGrid.ItemsSource.Count > 0 ||
+                libraryState.Collection?.Items.Length != 12 || collectionCount.Text != "12" || collectionDuration.Text != "24:00" || collectionMeta.Text != "· " + TrackText.DetailAge(transport.Playlist.CreatedAt))
                 throw new InvalidOperationException("Playlist did not hydrate its own metadata or show the track list.");
             await LoadCollectionActionsAsync();
             if (collectionLike.StyleName != TrackButtons.Selected || collectionRepost.StyleName != TrackButtons.Glass)
@@ -79,9 +79,9 @@ internal sealed partial class MainWindow
             await ToggleCollectionActionAsync(true);
             if (!repostedPlaylistIds.Contains(11) || !transport.LastPlaylistReposted) throw new InvalidOperationException("Playlist repost did not update.");
             collectionFilter.Text = "Трек 10"; await WaitForLikedLayoutAsync(() => !collectionFilterDebounce.Pending);
-            if (pageItems[collectionTrackList].DataCount != 1 || activeCollection?.Items.Length != 12)
+            if (pageItems[collectionTrackList].DataCount != 1 || libraryState.Collection?.Items.Length != 12)
                 throw new InvalidOperationException("Playlist filter changed source tracks.");
-            SetQueue(activeCollection!.Items[9].Track!, 9);
+            SetQueue(libraryState.Collection!.Items[9].Track!, 9);
             if (playbackQueue.Snapshot.Source.Count != 1 || playbackQueue.Current?.Track.Id != 9009 || playbackQueue.Current.SourceIndex != 9)
                 throw new InvalidOperationException("Filtered playlist playback did not keep the displayed result and its original occurrence.");
             collectionFilter.Text = ""; await WaitForLikedLayoutAsync(() => !collectionFilterDebounce.Pending);
@@ -153,11 +153,11 @@ internal sealed partial class MainWindow
             RouteWaveformClick(new(collectionMeta.Bounds.X + 4, collectionMeta.Bounds.Y + 4));
             var savedDescription = collectionDescription.Text;
             collectionDescription.Text = string.Join("\n", Enumerable.Repeat("Подробное описание подборки.", 35));
-            collectionDescriptionExpanded = true; RefreshCollectionDescription();
+            libraryState.DescriptionExpanded = true; RefreshCollectionDescription();
             await WaitForLoginFrameAsync();
             if (collectionTrackList.ActualHeight < 100 || !collectionDescriptionToggle.IsVisible)
                 throw new InvalidOperationException($"Expanded playlist description left {collectionTrackList.ActualHeight} for tracks; collapse visible={collectionDescriptionToggle.IsVisible}, description={collectionDescriptionScroll.Bounds}, max={collectionDescriptionScroll.MaxHeight}, tools={collectionTools.Bounds}.");
-            collectionDescription.Text = savedDescription; collectionDescriptionExpanded = false; RefreshCollectionDescription();
+            collectionDescription.Text = savedDescription; libraryState.DescriptionExpanded = false; RefreshCollectionDescription();
             collectionFilter.Text = "нет совпадений"; await WaitForLikedLayoutAsync(() => !collectionFilterDebounce.Pending);
             if (!collectionEmpty.IsVisible || pageItems[collectionTrackList].DataCount != 0) throw new InvalidOperationException("Missing filter results have no empty state.");
             await WaitForLoginFrameAsync();
@@ -184,7 +184,7 @@ internal sealed partial class MainWindow
             }
             collectionFilter.Text = ""; await WaitForLikedLayoutAsync(() => !collectionFilterDebounce.Pending);
             await WaitForLikedLayoutAsync(() => collectionTrackList.IsVisible && !collectionEmpty.IsVisible && pageItems[collectionTrackList].DataCount == 12);
-            var first = activeCollection!.Items[0].Track!;
+            var first = libraryState.Collection!.Items[0].Track!;
             SetQueue(first);
             if (playbackQueue.Context?.Key != item.Key || playbackQueue.Context.Kind != Pookie.App.Playback.PlaybackContextKind.Playlist || playbackQueue.Snapshot.Source.Count != 12)
                 throw new InvalidOperationException("Playlist playback copied another page's queue.");
@@ -198,9 +198,9 @@ internal sealed partial class MainWindow
             var offset = shellScroll.VerticalOffset;
             if (offset <= 0) throw new InvalidOperationException("The collection navigation fixture did not scroll.");
             collectionFilter.Text = "Трек "; // Leave before the new debounce commits.
-            ShowLibraryTracks(); await MoveNavigationAsync(-1);
+            ShowLibraryTracks(); await pageCoordinator.MoveAsync(-1);
             await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && Math.Abs(shellScroll.VerticalOffset - offset) < 1);
-            if (!playlistCollectionVisible.Value || collectionTitle.Text != transport.Playlist.Title || collectionFilter.Text != "Трек " || collectionFilterDebounce.Pending)
+            if (!libraryState.PlaylistVisible.Value || collectionTitle.Text != transport.Playlist.Title || collectionFilter.Text != "Трек " || collectionFilterDebounce.Pending)
                 throw new InvalidOperationException("Back navigation lost playlist presentation.");
             await VerifyPlaylistDialogAsync(first, transport);
             await VerifySharePanelAsync(first, LibraryData.FromPlaylist(transport.Playlist));
@@ -256,7 +256,7 @@ internal sealed partial class MainWindow
 
     private async Task VerifyCollectionCardPlaybackAsync(LibraryItem item)
     {
-        libraryPages["collections"] = new([item], null);
+        library.Store("collections", new([item], null));
         await ShowLibrarySectionAsync(Page.LibraryPlaylists);
         await WaitForLikedLayoutAsync(() => collectionCards.Any(pair => pair.Value.Item.Key == item.Key && pair.Key.ActualWidth > 100 && collectionGrid.IsAncestorOf(pair.Key)));
         var root = collectionCards.First(pair => pair.Value.Item.Key == item.Key && collectionGrid.IsAncestorOf(pair.Key)).Key;
@@ -293,9 +293,10 @@ internal sealed partial class MainWindow
 
     private async Task VerifyOverviewCardHoverAsync(LibraryItem item)
     {
-        libraryPages["recent"] = libraryPages["collections"] = new([item], null);
-        BeginNavigation(new(Page.Library));
-        ReplaceTracks(libraryLikes!);
+        library.Store("recent", new([item], null));
+        library.Store("collections", new([item], null));
+        pageCoordinator.Begin(new(Page.Library));
+        ReplaceTracks(libraryState.Likes!);
         RefreshLibraryCards();
         RefreshOverviewSections();
         var tabs = new[] { "Лайки", "Плейлисты", "Альбомы", "Станции", "Подписки", "История" };
@@ -347,8 +348,8 @@ internal sealed partial class MainWindow
         var add = playlistMenu.Buttons.Single(button => button.Command?.Id == "pookie.collection.card.queue");
         RouteWaveformClick(SettingsCenter(add));
         await WaitForLikedLayoutAsync(() => !playlistMenu.IsOpen && playlistMenu.Reveal == 0 &&
-            playbackQueue.Snapshot.ManualUpcoming.Count == libraryLikes!.Tracks.Length);
-        if (page.Value != Page.Library || !playbackQueue.Snapshot.ManualUpcoming.Select(entry => entry.Track.Id).SequenceEqual(libraryLikes!.Tracks.Select(track => track.Id)))
+            playbackQueue.Snapshot.ManualUpcoming.Count == libraryState.Likes!.Tracks.Length);
+        if (page.Value != Page.Library || !playbackQueue.Snapshot.ManualUpcoming.Select(entry => entry.Track.Id).SequenceEqual(libraryState.Likes!.Tracks.Select(track => track.Id)))
             throw new InvalidOperationException("The playlist card did not enqueue the whole playlist in order.");
         playbackQueue.Clear();
         var tile = libraryTiles.Values.First(tile => tile.Track != null && tile.Root.ActualWidth > 100 && shellScroll.IsAncestorOf(tile.Root));

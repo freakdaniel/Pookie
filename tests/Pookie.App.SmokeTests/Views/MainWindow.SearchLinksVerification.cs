@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("URL recognition navigated before Enter or made duplicate requests");
             await WaitForLoginFrameAsync(); CaptureUiPreview("search-link-recognized", topSearchBar);
             RouteSettingsKey(Key.Enter);
-            await WaitForLikedLayoutAsync(() => page.Value == Page.Track && trackDetailState?.Track.Id == 91 &&
+            await WaitForLikedLayoutAsync(() => page.Value == Page.Track && trackDetails.State?.Track.Id == 91 &&
                 !navigationHistory[navigationIndex].Pending);
             if (current?.Id != playback || playGeneration != playbackGeneration)
                 throw new InvalidOperationException("Opening a track URL started playback");
@@ -89,7 +89,7 @@ internal sealed partial class MainWindow
                     throw new InvalidOperationException("Album URL lost its album type");
             }
 
-            await MoveNavigationAsync(-1);
+            await pageCoordinator.MoveAsync(-1);
             if (sawSearchPage || page.Value != Page.LibraryCollection || navigationHistory[navigationIndex].Route.Item?.Key != "playlist:95")
                 throw new InvalidOperationException("Link navigation inserted search results into history");
             await VerifyHeaderSelectionAsync(library, home);
@@ -293,7 +293,7 @@ internal sealed partial class MainWindow
     private async Task VerifyHeaderActivationMotionAsync()
     {
         var targets = new[] { Page.Home, Page.Feed, Page.Library, Page.Chats, Page.Settings };
-        var buttons = topNavigation.Children.OfType<Button>().Take(3).Append(chatHeaderButton).Append(settingsButton).ToArray();
+        var buttons = topNavigation.Children.OfType<Button>().Take(3).Append(chats.Header.Button).Append(settingsButton).ToArray();
         for (var i = 0; i < targets.Length; i++)
         {
             var button = buttons[i];

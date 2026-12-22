@@ -16,6 +16,9 @@ internal static class ChatPresentation
         if (local.Date >= weekStart && local.Date < today) return CultureInfo.CurrentCulture.TextInfo.ToTitleCase(local.ToString("ddd", CultureInfo.CurrentCulture));
         return local.ToString("d", CultureInfo.CurrentCulture);
     }
+    internal static string MessagePreview(string body) =>
+        ChatMediaReference.Parse(body) != null ? UiText.Get("chats.attachment.label") : Preview(body);
+
     internal static string Preview(string body) => string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     internal static string MediaLabel(ChatMediaPackage package)
     {

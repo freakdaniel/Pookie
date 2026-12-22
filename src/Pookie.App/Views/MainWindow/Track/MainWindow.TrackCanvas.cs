@@ -8,12 +8,12 @@ internal sealed partial class MainWindow
     private TrackCoverFlip trackCoverFlip = null!;
     private CanvasClip? trackCanvas;
     private bool trackCanvasVisible;
-    private bool ShowTrackCanvas => !expandedOpen && trackCanvasVisible && trackCanvas?.Bytes != null;
+    private bool ShowTrackCanvas => !fullPlayer.IsOpen && trackCanvasVisible && trackCanvas?.Bytes != null;
 
     private void ObserveTrackCanvasViewport()
     {
-        var visible = workspace.IsVisible && !expandedOpen && Window.WindowState != WindowState.Minimized &&
-            trackDetailBackdrop.Bounds.IntersectsWith(trackDetailScroll.Bounds.Intersect(shellScroll.Bounds));
+        var visible = workspace.IsVisible && !fullPlayer.IsOpen && Window.WindowState != WindowState.Minimized &&
+            trackDetails.Backdrop.Bounds.IntersectsWith(trackDetails.Scroll.Bounds.Intersect(shellScroll.Bounds));
         if (visible == trackCanvasVisible) return;
         trackCanvasVisible = visible;
         RefreshTrackCanvas();
@@ -24,8 +24,8 @@ internal sealed partial class MainWindow
         // A sparse list entry may not contain the artist's Track Art yet.
         // Wait for page metadata, and never replace a declared (even slow) image.
         if (disposed || canvasClient == null || page.Value != Page.Track ||
-            trackDetailState is not { MetadataLoading: false, Track: var track } ||
-            !string.IsNullOrWhiteSpace(track.TrackArtUrl) || !IsPublicCanvasTrack(track) || expandedLayout.ReduceMotion)
+            trackDetails.State is not { MetadataLoading: false, Track: var track } ||
+            !string.IsNullOrWhiteSpace(track.TrackArtUrl) || !IsPublicCanvasTrack(track) || fullPlayer.Layout.ReduceMotion)
         {
             ReleaseTrackCanvas();
             return;
@@ -56,7 +56,7 @@ internal sealed partial class MainWindow
     {
         trackCoverFlip.Reset();
         trackCanvasLayer.Reset();
-        trackDetailWaveform.OnArtwork = false;
-        trackDetailGlass?.SetLiveBackground(false);
+        trackDetails.Waveform.OnArtwork = false;
+        trackDetails.Glass?.SetLiveBackground(false);
     }
 }

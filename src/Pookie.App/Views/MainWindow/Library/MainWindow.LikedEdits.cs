@@ -67,9 +67,9 @@ internal sealed partial class MainWindow
 
         // Keep the complete loaded page and its pagination cursor. A single like
         // must not restart navigation, fetch the first page or clear its viewport.
-        if (libraryLikes != null)
-            libraryLikes = new(liked ? new[] { track }.Concat(libraryLikes.Tracks.Where(item => item.Id != track.Id)).ToArray() :
-                libraryLikes.Tracks.Where(item => item.Id != track.Id).ToArray(), libraryLikes.NextHref);
+        if (libraryState.Likes != null)
+            libraryState.Likes = new(liked ? new[] { track }.Concat(libraryState.Likes.Tracks.Where(item => item.Id != track.Id)).ToArray() :
+                libraryState.Likes.Tracks.Where(item => item.Id != track.Id).ToArray(), libraryState.Likes.NextHref);
         if (page.Value is not (Page.Library or Page.LibraryTracks)) return;
 
         likedEditPositions.Clear(); likedEdit++;

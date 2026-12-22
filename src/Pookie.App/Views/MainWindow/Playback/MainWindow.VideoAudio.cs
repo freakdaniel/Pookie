@@ -36,14 +36,14 @@ internal sealed partial class MainWindow
         if (isPlaying.Value && (audioReady || audioPreparing)) videoMusicGeneration = playGeneration;
         return FadeVideoMusic(0, () =>
         {
-            if (!disposed && (chatVideoOpen.Value || chatVoiceAudioActive) && videoMusicGeneration == playGeneration && !paused)
+            if (!disposed && (chats.Viewer.Open.Value || chats.Voice.AudioActive) && videoMusicGeneration == playGeneration && !paused)
             { videoMusicPaused = true; SetPlaybackPaused(true); }
         });
     }
 
     private void RestoreMusicAfterChatVideo()
     {
-        if (disposed || chatClosing)
+        if (disposed || chats.Closing)
         {
             videoMusicFade.Stop(); videoMusicFadeCompletion?.TrySetResult();
             videoMusicGeneration = null; videoMusicPaused = false; return;

@@ -19,7 +19,7 @@ internal sealed partial class MainWindow
         timer.Stop(); player = fixture;
         try
         {
-            var track = trackDetailState!.Track;
+            var track = trackDetails.State!.Track;
             SetQueue(track); await PlayAsync(track);
             fixture.State = new(20, track.DurationSeconds, true, false, false) { BufferedEnd = track.DurationSeconds };
             Window.FrameRendered += Advance;
@@ -52,17 +52,17 @@ internal sealed partial class MainWindow
             Timestamp = i * 100, CreatedAt = "2026-10-20T12:00:00Z",
             Replies = i % 4 == 0 ? [new() { Id = 20000 + i, Body = "Ответ на комментарий", User = new() { Username = "Автор ответа" } }] : []
         }).ToArray();
-        trackDetailState = trackDetailState! with { Comments = new(comments, null), CommentsLoading = false };
+        trackDetails.State = trackDetails.State! with { Comments = new(comments, null), CommentsLoading = false };
         Console.WriteLine("DETAIL_SCROLL_SETUP comments=500");
-        RenderTrackDetailComments();
+        trackDetails.Comments.Render();
         await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
         if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_CONTINUOUS_ONLY") != "1") await ProbeScrollPathAsync("track-comments", 240);
         if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_TOUCHPAD") == "1") await ProbeNativeTouchpadScrollingAsync("track-500");
         else await ProbeContinuousScrollAsync("track-500");
         // Appending a page must preserve the viewport and allow both directions.
         var offset = shellScroll.VerticalOffset;
-        trackDetailState = trackDetailState with { Comments = new(comments.Concat(comments.Take(50).Select(c => c with { Id = c.Id + 40000 })).ToArray(), null) };
-        RenderTrackDetailComments();
+        trackDetails.State = trackDetails.State with { Comments = new(comments.Concat(comments.Take(50).Select(c => c with { Id = c.Id + 40000 })).ToArray(), null) };
+        trackDetails.Comments.Render();
         await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
         if (Math.Abs(shellScroll.VerticalOffset - offset) > 1) throw new InvalidOperationException("Appending comments moved the viewport.");
         if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_CONTINUOUS_ONLY") != "1") await ProbeScrollPathAsync("track-appended", 120);
@@ -75,9 +75,9 @@ internal sealed partial class MainWindow
         var fixture = transport.Playlist.Tracks[0];
         api.BrowserTransport = transport; me = new() { Id = 42, Username = "Scroll fixture" }; signedIn.Value = true;
         await OpenLibraryItemAsync(LibraryData.FromPlaylist(transport.Playlist));
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && playlistCollectionVisible.Value);
+        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && libraryState.PlaylistVisible.Value);
         var playlistTracks = Enumerable.Range(0, 1000).Select(i => fixture with { Id = 70000 + i, Title = "Трек " + i }).ToArray();
-        activeCollection = new(playlistTracks.Select(LibraryItem.FromTrack).ToArray(), null);
+        libraryState.Collection = new(playlistTracks.Select(LibraryItem.FromTrack).ToArray(), null);
         RefreshCollectionTracks();
         await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
         if (OperatingSystem.IsWindows() && demo)
@@ -235,11 +235,11 @@ internal sealed partial class MainWindow
             {
                 smoothScrolls[shellScroll].Stop(); shellScroll.SetScrollOffsets(0, 0);
                 await WaitForLoginFrameAsync();
-                await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && trackCommentMarkers.Count > 0 &&
-                    trackCommentMarkers[^1].Button.Bounds.Y > ShellHeader.HeaderHeight);
+                await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && trackDetails.Comments.Markers.Count > 0 &&
+                    trackDetails.Comments.Markers[^1].Button.Bounds.Y > ShellHeader.HeaderHeight);
                 // The clustered timed avatars overlap: the last marker is the
                 // topmost hit target, so hovering the first can hit a later one.
-                var marker = trackCommentMarkers[^1].Button;
+                var marker = trackDetails.Comments.Markers[^1].Button;
                 var hover = new Point(marker.Bounds.X + 12, marker.Bounds.Y + 12);
                 MoveLikedActionCursor(hover); SendLikedActionMouse(0x200, 0, hover);
                 await WaitForLikedLayoutAsync(() => marker.IsMouseOver);

@@ -7,7 +7,7 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyDisplayAsync(SoundCloudTrack[] fixtures)
     {
-        likesMode.Value = TrackViewMode.Waveform;
+        libraryState.LikesMode.Value = TrackViewMode.Waveform;
         ReplaceTracks(new(fixtures, null));
         RestoreNavigationScroll(0);
         await WaitForLikedLayoutAsync(() => NavigationScroll() != null && SmoothScroll.Maximum(shellScroll) > 1000 &&

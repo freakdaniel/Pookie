@@ -226,8 +226,8 @@ internal sealed partial class MainWindow
         if (OperatingSystem.IsWindows()) { ProbeShowWindow(Window.Handle, 9); Window.Activate(); }
         if (uiSmoke || expandedUiSmoke || playbackMemoryUiSmoke)
         {
-            lyricsService.Dispose();
-            lyricsService = new(new EmptyLyricsProvider(), Path.Combine(dataPaths.Cache, "FixtureLyrics"));
+            lyricPanel.Service.Dispose();
+            lyricPanel.Service = new(new EmptyLyricsProvider(), Path.Combine(dataPaths.Cache, "FixtureLyrics"));
         }
         if (expectedLanguage != null) Run(() => VerifyLanguageAsync(expectedLanguage));
         if (userProfileUiSmoke) Run(VerifyUserProfilesAsync);

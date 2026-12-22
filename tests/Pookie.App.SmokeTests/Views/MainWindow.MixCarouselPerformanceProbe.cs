@@ -31,9 +31,9 @@ internal sealed partial class MainWindow
         await ShowWorkspaceAsync();
         await NavigateHomeAsync();
         Window.Activate();
-        await WaitForLikedLayoutAsync(() => Window.IsActive && homeMixCarousel.ActualHeight > 265 && HomeItems("mixes").Length > 1);
-        await Task.WhenAll(HomeItems("mixes").Select(GetCollectionArtworkAsync));
-        MoveActionPointer(new Point(homeMixCarousel.Bounds.X + 2, homeMixCarousel.Bounds.Y + 2));
+        await WaitForLikedLayoutAsync(() => Window.IsActive && homeMix.Carousel.ActualHeight > 265 && HomeItems("mixes").Length > 1);
+        await Task.WhenAll(HomeItems("mixes").Select(artworkLoader.GetCollectionArtworkAsync));
+        MoveActionPointer(new Point(homeMix.Carousel.Bounds.X + 2, homeMix.Carousel.Bounds.Y + 2));
         await ObserveAsync(TimeSpan.FromSeconds(2));
         Action? beginInput = null;
         Console.WriteLine($"MIX_PROBE_SETUP live={live}; mixes={HomeItems("mixes").Length}; {Display}");
@@ -43,7 +43,7 @@ internal sealed partial class MainWindow
             for (var i = 0; i < 5; i++)
             {
                 var count = HomeItems("mixes").Length;
-                var side = (homeMixCarousel.FrontIndex + Math.Min(2, count - 1)) % count;
+                var side = (homeMix.Carousel.FrontIndex + Math.Min(2, count - 1)) % count;
                 var inputStarted = Stopwatch.GetTimestamp();
                 var point = FindHomeMixPoint(side);
                 var searchMs = Stopwatch.GetElapsedTime(inputStarted).TotalMilliseconds;
@@ -55,7 +55,7 @@ internal sealed partial class MainWindow
                 await ObserveAsync(TimeSpan.FromSeconds(1.1));
             }
         });
-        MoveActionPointer(FindHomeMixPoint(homeMixCarousel.FrontIndex));
+        MoveActionPointer(FindHomeMixPoint(homeMix.Carousel.FrontIndex));
         await ObserveAsync(TimeSpan.FromSeconds(1));
         await MeasureAsync("hover-idle", async () => await ObserveAsync(TimeSpan.FromSeconds(1)));
         CaptureUiPreview("mix-carousel-probe");

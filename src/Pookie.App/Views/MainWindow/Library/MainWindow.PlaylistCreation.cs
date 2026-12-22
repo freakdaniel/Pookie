@@ -133,7 +133,7 @@ internal sealed partial class MainWindow
         InvalidateLibrarySource("collections");
         if (details) InvalidateProfilePlaylist(playlistId);
         if (details)
-            foreach (var key in collectionDetails.Where(pair => pair.Value.Item.Playlist?.Id == playlistId).Select(pair => pair.Key).ToArray())
-                collectionDetails.Remove(key);
+            foreach (var key in libraryState.Details.Where(pair => pair.Value.Item.Playlist?.Id == playlistId).Select(pair => pair.Key).ToArray())
+                libraryState.Details.Remove(key);
     }
 }

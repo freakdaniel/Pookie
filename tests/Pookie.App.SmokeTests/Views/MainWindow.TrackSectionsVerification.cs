@@ -7,41 +7,41 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyTrackSectionsUiAsync()
     {
-        if (trackDetailCommentsTitle.Text != "273 комментария" || trackDetailState?.Sidebar is not { HasMorePlaylists: true })
+        if (trackDetails.Comments.Title.Text != "273 комментария" || trackDetails.State?.Sidebar is not { HasMorePlaylists: true })
             throw new InvalidOperationException("Comment declension or playlist continuation is missing.");
         var labels = new List<string>();
-        VisualTree.Visit(trackDetailOverview, element => { if (element is TextBlock text) labels.Add(text.Text); });
+        VisualTree.Visit(trackDetails.Overview, element => { if (element is TextBlock text) labels.Add(text.Text); });
         if (!labels.Contains("Фанаты") || !labels.Contains("210 воспроизведений") || !labels.Contains("Прослушиваний"))
             throw new InvalidOperationException("Sidebar labels do not match the requested wording.");
-        var fan = (Button)trackDetailFans.Children[0];
+        var fan = (Button)trackDetails.Fans.Children[0];
         var fanContent = (Grid)fan.Content!;
-        if (Math.Abs(fanContent.Children[0].Bounds.X - trackDetailFans.Bounds.X) > 1)
+        if (Math.Abs(fanContent.Children[0].Bounds.X - trackDetails.Fans.Bounds.X) > 1)
             throw new InvalidOperationException("Fan artwork is indented relative to its heading.");
         if (Math.Abs(fan.Bounds.X - fanContent.Children[0].Bounds.X) > 1)
             throw new InvalidOperationException("Fan background extends beyond its avatar.");
         if (Math.Abs(fan.Bounds.Right - fanContent.Children[2].Bounds.Right - 16) > 1)
             throw new InvalidOperationException("Fan playback count lost its right padding.");
-        LogicalTree.Visit(trackDetailComments, element =>
+        LogicalTree.Visit(trackDetails.Comments.Rows, element =>
         {
             if (element is TextBlock { Text: "Этот момент особенно хорош 🎧" } body && body.FontWeight != FontWeight.Normal)
                 throw new InvalidOperationException("Comment body inherited a medium font weight.");
         });
-        var related = trackDetailRelatedRows.First(row => row.Root.IsVisible);
-        if (Math.Abs(related.Cover.Bounds.X - trackDetailFans.Bounds.X) > 1 ||
+        var related = trackDetails.RelatedRows.First(row => row.Root.IsVisible);
+        if (Math.Abs(related.Cover.Bounds.X - trackDetails.Fans.Bounds.X) > 1 ||
             related.Duration.Bounds.X - related.Like.Bounds.Right > 10)
             throw new InvalidOperationException("Related artwork alignment or like/duration spacing is incorrect.");
         Window.FocusManager.ClearFocus();
         MoveActionPointer(new Point(1, 1));
         timer.Stop();
-        var enabled = trackDetailLike.IsEnabled; var style = trackDetailLike.StyleName;
-        trackDetailLike.IsEnabled = true; trackDetailLike.StyleName = TrackButtons.Glass;
-        MoveActionPointer(new Point(trackDetailLike.Bounds.X + 10, trackDetailLike.Bounds.Y + 10));
-        await WaitForLikedLayoutAsync(() => trackDetailLike.IsMouseOver && trackDetailLike.Background == TrackButtons.HoverColor(TrackButtons.GlassSurface, TrackButtons.OnSurface));
-        MoveActionPointer(new Point(1, 1)); trackDetailLike.Focus();
-        await WaitForLikedLayoutAsync(() => trackDetailLike.IsFocused && trackDetailLike.Background == TrackButtons.GlassSurface);
-        TrackButtons.SetLiked(trackDetailLike, true, TrackButtons.Glass);
-        await WaitForLikedLayoutAsync(() => trackDetailLike.Background == TrackButtons.SelectedSurface);
-        Window.FocusManager.ClearFocus(); trackDetailLike.StyleName = style; trackDetailLike.IsEnabled = enabled;
+        var enabled = trackDetails.LikeButton.IsEnabled; var style = trackDetails.LikeButton.StyleName;
+        trackDetails.LikeButton.IsEnabled = true; trackDetails.LikeButton.StyleName = TrackButtons.Glass;
+        MoveActionPointer(new Point(trackDetails.LikeButton.Bounds.X + 10, trackDetails.LikeButton.Bounds.Y + 10));
+        await WaitForLikedLayoutAsync(() => trackDetails.LikeButton.IsMouseOver && trackDetails.LikeButton.Background == TrackButtons.HoverColor(TrackButtons.GlassSurface, TrackButtons.OnSurface));
+        MoveActionPointer(new Point(1, 1)); trackDetails.LikeButton.Focus();
+        await WaitForLikedLayoutAsync(() => trackDetails.LikeButton.IsFocused && trackDetails.LikeButton.Background == TrackButtons.GlassSurface);
+        TrackButtons.SetLiked(trackDetails.LikeButton, true, TrackButtons.Glass);
+        await WaitForLikedLayoutAsync(() => trackDetails.LikeButton.Background == TrackButtons.SelectedSurface);
+        Window.FocusManager.ClearFocus(); trackDetails.LikeButton.StyleName = style; trackDetails.LikeButton.IsEnabled = enabled;
         timer.Start();
         // Resize every displayed frame in both directions, rather than checking only
         // the settled endpoint after a delay.
@@ -51,52 +51,52 @@ internal sealed partial class MainWindow
             await WaitForLoginFrameAsync();
             await WaitForLikedLayoutAsync(() => Math.Abs(contentSurface.ActualWidth - Window.ClientSize.Width) < 2 &&
                 Math.Abs(contentFrame.ActualWidth - Math.Min(1440, Window.ClientSize.Width)) < 2);
-            if (trackDetailFans.Bounds.Right > Window.ClientSize.Width - 30 ||
-                trackDetailCover.Bounds.Right > Window.ClientSize.Width - 30 ||
-                Math.Abs(trackDetailFans.Bounds.X - trackDetailCover.Bounds.X) > 1)
-                throw new InvalidOperationException($"Sidebar moved outside its column during resize to {width}: {trackDetailFans.Bounds}.");
+            if (trackDetails.Fans.Bounds.Right > Window.ClientSize.Width - 30 ||
+                trackDetails.Cover.Bounds.Right > Window.ClientSize.Width - 30 ||
+                Math.Abs(trackDetails.Fans.Bounds.X - trackDetails.Cover.Bounds.X) > 1)
+                throw new InvalidOperationException($"Sidebar moved outside its column during resize to {width}: {trackDetails.Fans.Bounds}.");
         }
         CaptureUiPreview("track-sections-overview");
-        await OpenTrackSectionAsync(TrackSection.Playlists);
-        await WaitForLikedLayoutAsync(() => BoundTrackSectionCards.Count() >= 3 && trackDetailSectionCards.ActualHeight > 100);
-        if (trackDetailOverview.IsVisible || !trackDetailSectionContent.IsVisible)
+        await trackDetails.OpenTrackSectionAsync(TrackSection.Playlists);
+        await WaitForLikedLayoutAsync(() => trackDetails.BoundTrackSectionCards.Count() >= 3 && trackDetails.SectionCards.ActualHeight > 100);
+        if (trackDetails.Overview.IsVisible || !trackDetails.SectionContent.IsVisible)
             throw new InvalidOperationException("Track tabs do not switch the body below the hero.");
         var generation = navigationGeneration;
-        await OpenTrackSectionAsync(TrackSection.Playlists);
+        await trackDetails.OpenTrackSectionAsync(TrackSection.Playlists);
         if (generation != navigationGeneration) throw new InvalidOperationException("The active tab reloaded itself.");
-        trackDetailScroll.SetScrollOffsets(0, SmoothScroll.Maximum(trackDetailScroll));
-        await WaitForLikedLayoutAsync(() => trackDetailState is { SectionLoading: false } state && state.Sections[TrackSection.Playlists].Items.Length == 4);
+        trackDetails.Scroll.SetScrollOffsets(0, SmoothScroll.Maximum(trackDetails.Scroll));
+        await WaitForLikedLayoutAsync(() => trackDetails.State is { SectionLoading: false } state && state.Sections[TrackSection.Playlists].Items.Length == 4);
         CaptureUiPreview("track-sections-playlists");
-        await OpenTrackSectionAsync(TrackSection.Reposts);
-        if (trackDetailState!.Sections[TrackSection.Reposts].Items.Single().User?.Username != "Репостер")
+        await trackDetails.OpenTrackSectionAsync(TrackSection.Reposts);
+        if (trackDetails.State!.Sections[TrackSection.Reposts].Items.Single().User?.Username != "Репостер")
             throw new InvalidOperationException("Reposts do not display the reposting users.");
-        await WaitForLikedLayoutAsync(() => BoundTrackSectionCards.Any(card => card.Item?.User?.Username == "Репостер" && card.Root.ActualHeight > 100));
-        var profile = BoundTrackSectionCards.Single(card => card.Item?.User?.Username == "Репостер").Root;
+        await WaitForLikedLayoutAsync(() => trackDetails.BoundTrackSectionCards.Any(card => card.Item?.User?.Username == "Репостер" && card.Root.ActualHeight > 100));
+        var profile = trackDetails.BoundTrackSectionCards.Single(card => card.Item?.User?.Username == "Репостер").Root;
         var profileName = FindTrackDetailText(profile, "Репостер");
         if (profileName.TextAlignment != TextAlignment.Center || profile.Background.A != 0)
             throw new InvalidOperationException("Reposts did not reuse the library profile card style.");
         CaptureUiPreview("track-sections-reposts");
-        await MoveNavigationAsync(-1);
-        if (trackDetailSection.Value != TrackSection.Playlists || trackDetailState!.Sections[TrackSection.Playlists].Items.Length != 4)
+        await pageCoordinator.MoveAsync(-1);
+        if (trackDetails.Section.Value != TrackSection.Playlists || trackDetails.State!.Sections[TrackSection.Playlists].Items.Length != 4)
             throw new InvalidOperationException("Back lost the selected tab or its appended playlists.");
-        await MoveNavigationAsync(1);
-        if (trackDetailSection.Value != TrackSection.Reposts) throw new InvalidOperationException("Forward lost the track subsection.");
-        await OpenTrackSectionAsync(TrackSection.Albums);
-        if (!trackDetailState!.Sections[TrackSection.Albums].Items.Single().IsAlbum)
+        await pageCoordinator.MoveAsync(1);
+        if (trackDetails.Section.Value != TrackSection.Reposts) throw new InvalidOperationException("Forward lost the track subsection.");
+        await trackDetails.OpenTrackSectionAsync(TrackSection.Albums);
+        if (!trackDetails.State!.Sections[TrackSection.Albums].Items.Single().IsAlbum)
             throw new InvalidOperationException("Albums were mixed with ordinary playlists.");
-        await OpenTrackSectionAsync(TrackSection.Related);
-        await WaitForLikedLayoutAsync(() => trackSectionRows.Count == 1 &&
-            Math.Abs(trackSectionRows[0].Root.ActualHeight - TrackRowLayout.Height) < 1 / Window.DpiScale &&
-            Math.Abs(trackSectionRows[0].Waveform.ActualHeight - TrackRowLayout.WaveformHeight) < 1 / Window.DpiScale &&
-            Math.Abs(trackSectionRows[0].Cover.ActualWidth - TrackRowLayout.CoverSize) < 1 / Window.DpiScale);
+        await trackDetails.OpenTrackSectionAsync(TrackSection.Related);
+        await WaitForLikedLayoutAsync(() => trackDetails.SectionRows.Count == 1 &&
+            Math.Abs(trackDetails.SectionRows[0].Root.ActualHeight - TrackRowLayout.Height) < 1 / Window.DpiScale &&
+            Math.Abs(trackDetails.SectionRows[0].Waveform.ActualHeight - TrackRowLayout.WaveformHeight) < 1 / Window.DpiScale &&
+            Math.Abs(trackDetails.SectionRows[0].Cover.ActualWidth - TrackRowLayout.CoverSize) < 1 / Window.DpiScale);
         CaptureUiPreview("track-sections-related");
-        await OpenTrackSectionAsync(TrackSection.Overview);
-        await WaitForLikedLayoutAsync(() => trackDetailPlaylists.ActualHeight > 200 &&
-            SmoothScroll.Maximum(trackDetailScroll) > 400);
-        trackDetailScroll.SetScrollOffsets(0, SmoothScroll.Maximum(trackDetailScroll));
-        await WaitForLikedLayoutAsync(() => trackDetailScroll.VerticalOffset > 200);
+        await trackDetails.OpenTrackSectionAsync(TrackSection.Overview);
+        await WaitForLikedLayoutAsync(() => trackDetails.Playlists.ActualHeight > 200 &&
+            SmoothScroll.Maximum(trackDetails.Scroll) > 400);
+        trackDetails.Scroll.SetScrollOffsets(0, SmoothScroll.Maximum(trackDetails.Scroll));
+        await WaitForLikedLayoutAsync(() => trackDetails.Scroll.VerticalOffset > 200);
         await WaitForLoginFrameAsync(); CaptureUiPreview("track-sections-sidebar");
-        var tiles = trackDetailPlaylists.Children;
+        var tiles = trackDetails.Playlists.Children;
         if (tiles.Count != 4) throw new InvalidOperationException("The overview playlist preview is incomplete.");
         for (var i = 0; i < tiles.Count; i++)
         {

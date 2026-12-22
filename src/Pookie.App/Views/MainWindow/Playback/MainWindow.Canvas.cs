@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
     private Task canvasCleanup = Task.CompletedTask;
     private long canvasFrame;
     private bool CanvasPlaying => Window.WindowState != WindowState.Minimized &&
-        (expandedOpen ? isPlaying.Value && !playbackLoading.Value :
+        (fullPlayer.IsOpen ? isPlaying.Value && !playbackLoading.Value :
             ShowTrackCanvas && (current?.Id != trackCanvas!.Id || isPlaying.Value && !playbackLoading.Value));
 
     private void InitializeCanvas()
@@ -55,7 +55,7 @@ internal sealed partial class MainWindow
         canvasFade.CompletedCallback = () =>
         {
             SetCanvasAmount(canvasTarget);
-            if (canvasTarget == 0) expandedBackdrop.Canvas.ReleaseFrame();
+            if (canvasTarget == 0) fullPlayer.Backdrop.Canvas.ReleaseFrame();
         };
         isPlaying.Changed += RefreshCanvas;
         playbackLoading.Changed += RefreshCanvas;
@@ -96,8 +96,8 @@ internal sealed partial class MainWindow
         canvasAmount = amount;
         // The opaque Canvas texture can cover the bar only after its controls
         // disappear. The same boundary returns the strip to them on collapse.
-        var reveal = (expandedReveal - CompactControlsFadeEnd) / (1 - CompactControlsFadeEnd);
-        expandedBackdrop.Canvas.SetAmount(amount * Math.Clamp(reveal, 0, 1));
+        var reveal = (fullPlayer.Reveal - ExpandedPlayerController.CompactControlsFadeEnd) / (1 - ExpandedPlayerController.CompactControlsFadeEnd);
+        fullPlayer.Backdrop.Canvas.SetAmount(amount * Math.Clamp(reveal, 0, 1));
     }
 
     private void FadeCanvas(double target)
@@ -105,10 +105,10 @@ internal sealed partial class MainWindow
         canvasFade.Stop();
         canvasFrom = canvasAmount;
         canvasTarget = target;
-        if (canvasFrom == target || expandedLayout.ReduceMotion || !expandedHost.IsVisible || disposed)
+        if (canvasFrom == target || fullPlayer.Layout.ReduceMotion || !fullPlayer.Host.IsVisible || disposed)
         {
             SetCanvasAmount(target);
-            if (target == 0) expandedBackdrop.Canvas.ReleaseFrame();
+            if (target == 0) fullPlayer.Backdrop.Canvas.ReleaseFrame();
             return;
         }
         canvasFade.Duration = TimeSpan.FromMilliseconds(target == 1 ? 440 : 220);
@@ -145,7 +145,7 @@ internal sealed partial class MainWindow
             // Publish the owner before even a synchronous cache hit can complete.
             await Task.Yield();
             var started = Stopwatch.GetTimestamp();
-            var bytes = await Task.Run(() => client.FindAsync(IdentifyLyrics(track), token), token);
+            var bytes = await Task.Run(() => client.FindAsync(TrackLyrics.Identify(track), token), token);
             AppLog.For("Pookie.Canvas").Debug("Поиск и загрузка видео: {ElapsedMs} мс, найдено {Found}",
                 (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, bytes != null);
             if (disposed || token.IsCancellationRequested || clip != playerCanvas && clip != trackCanvas) return;
@@ -181,7 +181,7 @@ internal sealed partial class MainWindow
             return;
         }
         if (Window.WindowState == WindowState.Minimized) return;
-        var playOrPrepare = (expandedOpen || prewarm) && audioReady && isPlaying.Value && !playbackLoading.Value;
+        var playOrPrepare = (fullPlayer.IsOpen || prewarm) && audioReady && isPlaying.Value && !playbackLoading.Value;
         if (!ShowTrackCanvas && !playOrPrepare) return;
         decodingCanvas = target;
         canvasPlayback = new CancellationTokenSource();
@@ -229,21 +229,21 @@ internal sealed partial class MainWindow
                         if (running && play || trackCanvasLayer.Frame == 0)
                         {
                             if (trackCanvasLayer.Update(session) is { } pixels) trackCoverFlip.UpdateFrame(pixels);
-                            trackDetailGlass?.SetLiveBackground(trackCanvasLayer.Frame != 0);
-                            trackDetailWaveform.OnArtwork = trackCanvasLayer.Frame != 0;
+                            trackDetails.Glass?.SetLiveBackground(trackCanvasLayer.Frame != 0);
+                            trackDetails.Waveform.OnArtwork = trackCanvasLayer.Frame != 0;
                         }
                     }
-                    else if (!running && !expandedHost.IsVisible && canvasFrame == 0)
-                        expandedBackdrop.Canvas.UpdateFrame(session, ref canvasFrame, notify: false);
-                    else if (running && play && expandedOpen && decodingCanvas == playerCanvas)
+                    else if (!running && !fullPlayer.Host.IsVisible && canvasFrame == 0)
+                        fullPlayer.Backdrop.Canvas.UpdateFrame(session, ref canvasFrame, notify: false);
+                    else if (running && play && fullPlayer.IsOpen && decodingCanvas == playerCanvas)
                     {
-                        expandedBackdrop.Canvas.UpdateFrame(session, ref canvasFrame);
+                        fullPlayer.Backdrop.Canvas.UpdateFrame(session, ref canvasFrame);
                         if (!presented && canvasFrame != 0)
                         {
                             presented = true;
                             // During early expansion the existing reveal already
                             // fades in the video. A late arrival needs its own fade.
-                            if (expandedReveal <= CompactControlsFadeEnd)
+                            if (fullPlayer.Reveal <= ExpandedPlayerController.CompactControlsFadeEnd)
                             {
                                 canvasFade.Stop();
                                 SetCanvasAmount(1);
@@ -296,7 +296,7 @@ internal sealed partial class MainWindow
         {
             canvasFade.Stop();
             SetCanvasAmount(0);
-            expandedBackdrop.Canvas.ReleaseFrame();
+            fullPlayer.Backdrop.Canvas.ReleaseFrame();
         }
         else FadeCanvas(0);
     }

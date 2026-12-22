@@ -64,15 +64,15 @@ internal sealed partial class MainWindow
         foreach (var row in likedRows.Values)
             if (row.Track is { } track) row.RefreshRepost(repostedIds.Contains(track.Id), CanRepostTrack(track), IsRepostPending(track));
         foreach (var row in compactTrackRows) RefreshCompactTrackRow(row);
-        if (trackDetailState is not { } state) return;
+        if (trackDetails.State is not { } state) return;
         var reposted = repostedIds.Contains(state.Track.Id);
-        TrackButtons.SetReposted(trackDetailRepost, reposted, TrackButtons.Glass);
-        TrackButtons.SetGlyph(trackDetailRepostIcon, "repeat", reposted ? TrackButtons.OnReposted : TrackButtons.OnSurface);
-        TrackButtons.SetCounter(trackDetailRepost, trackDetailRepostCount,
-            state.Track.RepostsCount is > 0 ? DetailCount(state.Track.RepostsCount) : "");
-        TrackButtons.SetTextColor(trackDetailRepostCount, reposted ? TrackButtons.OnReposted : TrackButtons.OnSurface);
-        TrackButtons.SetAvailability(trackDetailRepost, CanRepostTrack(state.Track), IsRepostPending(state.Track));
-        trackDetailRepost.Hint(me != null && state.Track.User?.Id == me.Id ? UiText.Get("track.ownTrack") : reposted ? UiText.Get("reposts.actions.undo") : UiText.Get("reposts.action.repost"));
+        TrackButtons.SetReposted(trackDetails.RepostButton, reposted, TrackButtons.Glass);
+        TrackButtons.SetGlyph(trackDetails.RepostIcon, "repeat", reposted ? TrackButtons.OnReposted : TrackButtons.OnSurface);
+        TrackButtons.SetCounter(trackDetails.RepostButton, trackDetails.RepostCount,
+            state.Track.RepostsCount is > 0 ? TrackText.DetailCount(state.Track.RepostsCount) : "");
+        TrackButtons.SetTextColor(trackDetails.RepostCount, reposted ? TrackButtons.OnReposted : TrackButtons.OnSurface);
+        TrackButtons.SetAvailability(trackDetails.RepostButton, CanRepostTrack(state.Track), IsRepostPending(state.Track));
+        trackDetails.RepostButton.Hint(me != null && state.Track.User?.Id == me.Id ? UiText.Get("track.ownTrack") : reposted ? UiText.Get("reposts.actions.undo") : UiText.Get("reposts.action.repost"));
     }
 
     private async Task ToggleTrackRepostAsync(SoundCloudTrack track)
@@ -88,7 +88,7 @@ internal sealed partial class MainWindow
             if (disposed || api.Session != session) return;
             if (reposted) repostedIds.Add(track.Id); else repostedIds.Remove(track.Id);
             UpdateProfileRepost(me!.Id, LibraryItem.FromTrack(track), reposted);
-            UpdateTrackSocialDetails(track.Id, reposted, repost: true);
+            trackDetails.UpdateTrackSocialDetails(track.Id, reposted, repost: true);
             status.Value = reposted ? UiText.Get("reposts.status.trackOnProfile") : UiText.Get("reposts.status.removed");
         }
         finally { pendingReposts.Remove((session, track.Id)); if (!disposed) RefreshRepostState(); }

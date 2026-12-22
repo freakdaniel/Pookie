@@ -55,8 +55,8 @@ internal sealed partial class MainWindow
                 await WaitForInputAsync(field, ClipboardFixture.Text);
                 if (field == likedFilter) await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
                 if (field == topSearchInput && query.Value != ClipboardFixture.Text ||
-                    field == likedFilter && likedFilterText != ClipboardFixture.Text)
-                    throw new InvalidOperationException($"Pasted text bypassed search binding/filter: top={field == topSearchInput}, query='{query.Value}', filter='{likedFilterText}'");
+                    field == likedFilter && libraryState.LikesFilter != ClipboardFixture.Text)
+                    throw new InvalidOperationException($"Pasted text bypassed search binding/filter: top={field == topSearchInput}, query='{query.Value}', filter='{libraryState.LikesFilter}'");
                 SendCharacter(display, 'z', 4);
                 await WaitForInputAsync(field, "prefix to replace");
 
@@ -87,7 +87,7 @@ internal sealed partial class MainWindow
             likedFilter.ClipboardService = originalClipboard;
             CloseTopSearch(true);
             Window.FocusManager.ClearFocus();
-            await NavigateAsync(Page.Home);
+            await pageCoordinator.OpenAsync(Page.Home);
             XCloseDisplay(display);
             await owner.StandardInput.WriteLineAsync("stop");
             try { await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3)); }

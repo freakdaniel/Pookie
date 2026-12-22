@@ -4,7 +4,6 @@ using Pookie.App.Hosting;
 using Pookie.App.Playback;
 using Pookie.App.Browser;
 using System.Net;
-using System.Text.Json;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.Audio;
@@ -20,10 +19,9 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow : IDisposable
 {
-#if WINDOWS
-    private readonly Hosting.WindowCadence cadence;
-    private readonly Hosting.TextMeasurements textMeasurements;
-#endif
+    private readonly WindowEventController windowEvents;
+    private Platform.DisplayMetrics Display => windowEvents.Display;
+
     // The title selector still supplies accessibility text. These rows have
     // an explicit viewport width, so measuring every title cannot change it.
     private static ItemsControl ViewportList() => new() { PookieUseViewportWidth = true };
@@ -32,17 +30,22 @@ internal sealed partial class MainWindow : IDisposable
     private readonly bool demo;
     private readonly bool isolatedRun;
     private readonly bool requireSignIn;
-    private readonly bool skipSessionRestore;
-    private readonly bool signInImmediately;
-    private readonly CancellationTokenSource lifetime = new();
-    private CancellationTokenSource? loading;
+    private readonly ApplicationLifetime appLifetime;
+    private readonly ApplicationStartup startup;
+    private CancellationTokenSource lifetime => appLifetime.Cancellation;
     private CancellationTokenSource? login;
-    private CancellationTokenSource? playLoading;
+    private readonly ArtworkLoader artworkLoader;
+    private readonly ArtworkPresenter covers;
+    private Button profileButton = null!, settingsButton = null!, queueButton = null!;
+    private readonly ShellMenus menus;
+    private readonly TrackContextMenu trackMenu;
+    private readonly ArtworkContextMenu artworkMenu;
+    private readonly LyricsPanelController lyricPanel;
     private readonly HttpClient http;
     private readonly SoundCloudWebClient api;
     private readonly LrcRedSearch lyricSearch;
     private readonly RegionalPlaybackPool? regionalPlayback;
-    private readonly SoundCloudStreamResolver playbackResolver;
+    private readonly PlaybackController playbackController;
     private readonly ObservableValue<string> query = new("");
     private readonly ObservableValue<string> profile = new(UiText.Get("account.status.signedOut"));
     private readonly ObservableValue<bool> signedIn = new(false);
@@ -55,10 +58,10 @@ internal sealed partial class MainWindow : IDisposable
     private readonly ObservableValue<string> audioStatus = new("");
     private readonly ObservableValue<bool> discordEnabled = new(true);
     private readonly List<SoundCloudTrack> tracks = [];
-    private readonly List<string> demoFiles = [];
     private readonly DispatcherTimer timer;
     private readonly ListBox list;
-    private readonly Slider progress;
+    private readonly PlaybackTimeline timeline;
+    private Slider progress => timeline.Slider;
     private readonly Image artwork;
     private readonly Image profileAvatar;
     private readonly Image profileMenuAvatar = new Image().Width(44).Height(44).StretchMode(Stretch.UniformToFill);
@@ -66,22 +69,17 @@ internal sealed partial class MainWindow : IDisposable
     private readonly MaterialTooltipLayer tooltipLayer;
     private IAudioPlayer? player;
     private PresenceService? presence;
-    private ISessionVault? vault;
-    private NativeBrowserSession? browser;
-    private SoundCloudHttpTransport? nativeSoundCloud;
-    private (NativeBrowserSession Session, Action<BrowserRequestEvent> Handler)? browserNotifications;
-    private readonly List<NativeBrowserSession> browserSessions = [];
-    private Task browserClosing = Task.CompletedTask;
+    private readonly SessionController sessions;
+    private NativeBrowserSession? browser => sessions.Browser;
     private SoundCloudUser? me;
     private SoundCloudTrack? current;
     private string? nextHref;
-    private bool updatingProgress;
-    private bool paused;
-    private bool audioPreparing;
-    private bool audioReady;
+    private bool paused => playbackController.Status.Paused;
+    private bool audioPreparing => playbackController.Status.Preparing;
+    private bool audioReady => playbackController.Status.Ready;
     private readonly ObservableValue<bool> playbackLoading = new(false);
-    private volatile bool disposed;
-    private long playGeneration;
+    private bool disposed => appLifetime.Stopped;
+    private long playGeneration => playbackController.Generation;
     /// <summary>Native application window that owns the player UI.</summary>
     public Window Window { get; }
 
@@ -91,47 +89,51 @@ internal sealed partial class MainWindow : IDisposable
         widevineSetup = options.RequireWidevineSetup ? options.WidevineSetupOverride ?? WidevineSetup.Default() : null;
         demo = options.Preview;
         requireSignIn = options.RequireSignIn;
-        skipSessionRestore = options.SkipSessionRestore;
-        signInImmediately = options.SignInImmediately;
         isolatedRun = options.IsolatedData || demo;
         enableSystemMedia = options.SystemMediaSession;
-        dataPaths = new AppDataPaths(isolatedRun ? Path.Combine(Path.GetTempPath(), "pookie-ui-" + Guid.NewGuid().ToString("N")) : null);
-        StartupLog.Initialize(dataPaths);
-        // Reuse the previous session's JIT profile when opening the first
-        // pages. The runtime compiles methods in the background. Isolated
-        // previews have no subsequent launch that can reuse this file.
-        if (!isolatedRun && System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported &&
-            Environment.ProcessorCount > 1)
-        {
-            System.Runtime.ProfileOptimization.SetProfileRoot(dataPaths.Cache);
-            System.Runtime.ProfileOptimization.StartProfile("Pookie.jitprofile");
-        }
-        StartupLog.Event("session.profile.web");
-        StartupLog.Event(OperatingSystem.IsWindows() ? "platform.browser.webview2-embedded" :
-            OperatingSystem.IsLinux() ? "platform.browser.webkit-embedded" : "platform.browser.wkwebview-embedded");
+        appLifetime = new(isolatedRun);
+        appLifetime.InitializeRuntime();
+        dataPaths = appLifetime.Paths;
         configuration = new ConfigurationStore(dataPaths);
         imageDiskCache = new ImageDiskCache(dataPaths);
         _ = Task.Run(() => { try { imageDiskCache.Prune(); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { AppLog.Failure("Pookie.Storage", "Не удалось очистить кеш обложек", error, LogEventLevel.Debug); } });
         configurationTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(300));
         configurationTimer.Tick += SaveConfiguration;
-        RestoreConfiguration();
-        ObserveConfiguration();
-        SaveConfiguration();
         var handler = new HttpClientHandler { AllowAutoRedirect = false,
             UseCookies = false,
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli };
         if (Environment.GetEnvironmentVariable("POOKIE_PROXY") is { Length: > 0 } proxy) handler.Proxy = new WebProxy(proxy);
         http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
 
+        artworkLoader = new(http, imageDiskCache, lifetime.Token, () => Window!.DpiScale, () => disposed);
+        covers = new(artworkLoader, () => playbackViewportMoving);
         api = new(http) { RequireSessionTransport = true };
+        sessions = new(api, http, lifetime.Token);
+        navigation = new(new(Page.Home), (left, right) => left.Matches(right), lifetime.Token);
+        pageCoordinator = CreatePageCoordinator();
+        library = new(api, demo, lifetime.Token, TimeProvider.System);
+        overview = new(library, api, demo, () => me?.Id,
+            items => PrepareCollectionArtworkAsync(items, lifetime.Token, preview: true), RefreshOverviewSections,
+            (key, message) => { if (overviewSections.TryGetValue(key, out var section)) section.Empty.Text = message; },
+            FriendlyError, lifetime.Token);
+        homeController = new(api, library, TimeProvider.System);
+        playbackHistory = new(api, TimeProvider.System);
         lyricSearch = new(http);
         regionalPlayback = RegionalPlaybackPool.FromEnvironment(enabledByDefault: !isolatedRun,
             cacheDirectory: !isolatedRun && options.AudioEnabled ? dataPaths.Cache : null);
         if (!isolatedRun && options.AudioEnabled && regionalPlayback != null)
             _ = Task.Run(() => regionalPlayback.VideoSearch.MonitorAsync(http, dataPaths.Cache));
-        playbackResolver = new(api) { RegionalResolver = regionalPlayback };
+        playbackController = new(api, new(api) { RegionalResolver = regionalPlayback }, http, dataPaths, lifetime.Token);
+        RestoreConfiguration();
+        ObserveConfiguration();
+        SaveConfiguration();
         InitializePlaybackQueue();
-        InitializeLyrics();
+        lyricPanel = new(dataPaths.Cache, lyricSearch, new(
+            Window: () => Window!, Player: () => fullPlayer, Settings: () => preferences,
+            Disposed: () => disposed, AudioReady: () => audioReady,
+            Playing: () => isPlaying.Value && !playbackLoading.Value,
+            Seek: time => { progress.Value = Math.Clamp(time, 0, progress.Maximum); FlushSeek(); },
+            Scrolls: smoothScrolls, Status: status, OpenExternal: OpenExternalUrl, Run: Run, Lifetime: lifetime.Token));
         if (options.AudioEnabled)
         {
             try
@@ -154,259 +156,60 @@ internal sealed partial class MainWindow : IDisposable
         if (presence != null) presence.Enabled = discordEnabled.Value;
         ApplyMusicVolume();
 
+        var dialogs = new LibraryDialogContext(api, () => me, demo, () => disposed, lifetime.Token,
+            () => Window!, Run, status, FriendlyError, artworkLoader, covers, InvalidatePlaylistLibrary);
+        playlistEdits = new(dialogs, new(libraryState, overview, page, () => navigationGeneration,
+            RenderLibrarySection, RefreshOverviewSections, OnPlaylistDeletedAsync));
+        playlistEditor = new(dialogs, playlistEdits);
+        menus = new(() => Window!, queueOpen, () => chats!.Composer.CloseAttachMenu());
+        artworkMenu = new(() => Window!, (image, owner) => chats!.Viewer!.OpenArtwork(image.Source, image.Title, owner, image.Link),
+            source => Run(() => CopyArtworkAsync(source)), CopyText, image => Run(() => SaveArtworkAsAsync(image)));
+
+        chats = CreateChatPage();
+        sharing = CreateShareDialog(dialogs);
+
+        trackMenu = new(playbackQueue, RefreshQueue, (track, row) => Run(() => OpenTrackFromRowAsync(track, row)),
+            track => Run(() => StartTrackRadioAsync(track)), CanStartTrackRadio, EnqueueTrack,
+            track => Run(() => OpenPlaylistPickerAsync(track)), () => me != null && !demo, sharing.OpenTrack,
+            CopyTrackLink, track => Run(() => ToggleTrackRepostAsync(track)), CanRepostTrack);
+        trackDetails = CreateTrackDetails();
         list = CreateTrackList();
         queueList = CreatePlaybackQueueList();
-        progress = ThinSlider().Minimum(0).Maximum(1).Value(0).OnValueChanged(QueueSeek)
+        var slider = ThinSlider().Minimum(0).Maximum(1).Value(0).OnValueChanged(QueueSeek)
             .OnMouseDown(e => { if (e.Button == MouseButton.Left) BeginSeekDrag(); })
             .OnMouseUp(e => { if (e.Button == MouseButton.Left) EndSeekDrag(); });
+        timeline = new(slider, currentTime, totalTime,
+            () => !disposed && audioReady && !paused && !seekDragging && !seeking && pendingSeek == null,
+            () => libraryHoverSuspended ? Window?.DpiScale ?? 0 : 0);
         seekTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(160));
         seekTimer.Tick += FlushSeek;
         artwork = Icons.View("music-notes", 48).StretchMode(Stretch.UniformToFill);
         profileAvatar = new Image().Width(30).Height(30).StretchMode(Stretch.UniformToFill);
-        timer = new DispatcherTimer(TimeSpan.FromMilliseconds(PlaybackPollIntervalMs));
+        timer = new DispatcherTimer(TimeSpan.FromMilliseconds(PlaybackTimeline.PollIntervalMs));
         timer.Tick += Poll;
 
+        startup = CreateStartup(options);
         Window = new Window().Title("Pookie")
             .Icon(IconSource.FromResource(typeof(MainWindow).Assembly, "Pookie.App.Assets.Branding.app-icon.ico"))
             .Resizable(DefaultWindowWidth, 840, minWidth: 1000, minHeight: 680).StartCenterScreen()
             .Padding(0).Background(Surface).StyleSheet(PopupAppearance.CreateStyles())
-            .Content(Layout())
-            .OnLoaded(OnWindowLoaded)
-            .OnClosed(Dispose);
+            .Content(Layout());
         tooltipLayer = new MaterialTooltipLayer(Window);
-        tooltipLayer.PreparePresentation = target => ReferenceEquals(target, shareEmbedCopy) && shareDialog?.IsOpen == true && shareTab.Value == 2
-            ? shareWidgetPreview.FreezeForTooltipAsync() : Task.CompletedTask;
+        tooltipLayer.PreparePresentation = sharing.PrepareTooltipAsync;
         tooltipLayer.PresentationEnded = () =>
-        { if (!tooltipLayer.IsVisible && !tooltipLayer.Preparing) shareWidgetPreview?.ResumeFromTooltip(); };
-        Window.Closing += args =>
         {
-            var deferral=args.GetDeferral();
-            Run(async()=>{try{await FinishChatBeforeCloseAsync();}finally{deferral.Complete();}});
+            if (!tooltipLayer.IsVisible && !tooltipLayer.Preparing) sharing.ResumeFromTooltip();
         };
-#if WINDOWS
-        cadence = new Hosting.WindowCadence(Window);
-        textMeasurements = new Hosting.TextMeasurements(Window);
-#endif
-        WindowPresentation.FramePresented(Window) += ArrangeChatScroll;
-        WindowPresentation.FramePresented(Window) += QueueChatLibraryPreviews;
-        Window.FrameRendered += ObservePageScrolling;
-        Window.FrameRendered += UpdateLyricsFrame;
-        Window.FrameRendered += DismissUnfocusedShellMenus;
-        Window.FrameRendered += ObserveChatPopups;
-        Window.FrameRendered += ScheduleCardGlass;
-        if (OperatingSystem.IsLinux())
-        {
-            Window.ClientSizeChanged += _ => ScheduleHiddenPlayerWarmup();
-            WindowPresentation.PresentDirectly(Window) = PresentPlayerDirectly;
-        }
-        trackResizeCoalescer.Tick += EndTrackResizeCoalescing;
-        WindowPresentation.HoldFrame(Window) = HoldTrackResizeFrame;
-        WindowPresentation.FramePresented(Window) += TrackWindowFramePresented;
-        if (OperatingSystem.IsWindows())
-        {
-            WindowPresentation.YieldDispatcher(null) = HoldTrackResizeFrame;
-            WindowPresentation.ShareWindowText(Window);
-            WindowPresentation.ClipOpacity(null) = WindowPresentation.ClipNativeOpacity;
-            WindowPresentation.ClipCovered(null) = WindowPresentation.IsClipCovered;
-            WindowPresentation.RetainedFrameSlack(Window) = 384;
-        }
-        displayRefresh = new DebouncedAction(() => Run(RefreshDisplayAsync));
-        Window.NativeMessage += ObserveDisplayChange;
-        Window.DpiChanged += (_, _) =>
-        {
-            if (OperatingSystem.IsWindows()) UpdatePageInsets();
-            RefreshCompactArtworkDpi();
-            displayRefresh.Schedule();
-        };
-        Window.ClientSizeChanged += size =>
-        {
-            displayRefresh.Schedule();
-            if (playlistEditor?.IsOpen == true) FitPlaylistEditor(animate: false);
-            if (page.Value == Page.Track)
-            {
-                BeginTrackResize();
-            }
-            UpdateLibraryCardSize(size.Width);
-        };
-        Window.PreviewKeyDown += e =>
-        {
-            if (CaptureShortcutKey(e)) return;
-            if (widevineSetup != null && widevineDialog.HandleKey(e)) return;
-            if (embeddedLoginDialog.HandleKey(e)) return;
-            if (chatMusicDialog.HandleKey(e)) return;
-            if (playlistPickerClosing) { e.Handled = true; return; }
-            if (playlistEditor.IsOpen && InAppPopup.HandleKey(Window, e)) return;
-            if (playlistEditor.HandleKey(e)) return;
-            if (shareWidgetColorPopup?.IsOpen == true)
-            {
-                shareWidgetColorPopup.HandleKey(e);
-                return;
-            }
-            if (HandleShareAccessKey(e) || HandleShareTimeKey(e) || shareDialog.HandleKey(e)) return;
-            if (playlistDialog.HandleKey(e)) return;
-            if (InAppPopup.HandleKey(Window, e)) return;
-            if (chatVideoOpen.Value && chatVideoShowingImage && e.Key == Key.Escape)
-            { e.Handled = true; CloseChatVideo(); return; }
-            if (chatVideoOpen.Value && chatVideoShowingImage && e.Key == Key.Tab)
-            { e.Handled = true; chatVideoClose.Focus(); return; }
-            if (e.Key == Key.Escape && chatEmojiPopup.IsOpen) { e.Handled = true; CloseChatGifs(); chatInput.Focus(); return; }
-            if (e.Key == Key.Escape && chatMessageMenu.IsOpen) { e.Handled = true; CloseChatMessageMenu(); chatInput.Focus(); return; }
-            if (e.Key == Key.Escape && page.Value == Page.Chats && chatThreadSearchOpen) { e.Handled=true;CloseChatSearch();return; }
-            if (e.Key == Key.Escape && page.Value == Page.Chats && chatColumns.DetailsOpen) { e.Handled=true;CloseChatDetails();return; }
-            if (e.Key == Key.Escape && chatSelected.Count>0) { e.Handled=true;ClearChatSelection();return; }
-            if (e.Key == Key.Escape && shellMenus.Any(menu => menu.Layer.IsOpen)) { e.Handled = true; CloseShellMenus(); return; }
-            if (e.Key == Key.Escape && chatAttachMenu.IsOpen) { e.Handled = true; CloseChatAttachMenu(); return; }
-            if (e.Key == Key.Escape && chatVideoOpen.Value) { e.Handled = true; if (chatVideoExpanded.Value) SetChatVideoExpanded(false); else CloseChatVideo(); return; }
-            if (chatVideoOpen.Value && e.Key is Key.Left or Key.Right) { e.Handled = true; Run(() => NavigateChatVideoAsync(e.Key == Key.Left ? -1 : 1)); return; }
-            if (chatVideoOpen.Value && e.Key == Key.Space) { e.Handled = true; if (chatVideoSession is { } video) Run(video.ToggleAsync); RevealChatVideoControls(); return; }
-            if (e.Key == Key.Escape && chatGifsOpen.Value) { e.Handled = true; CloseChatGifs(); return; }
-            if (e.Key == Key.Escape && playlistPickerOpen.Value) { e.Handled = true; ClosePlaylistPicker(); return; }
-            if (e.Key == Key.Escape && CancelTrackCommentInput()) { e.Handled = true; return; }
-            if (e.Key == Key.Escape && expandedOpen) { e.Handled = true; SetExpandedPlayer(false); return; }
-            if (e.Key == Key.Escape && searching.Value) { e.Handled = true; CloseTopSearch(clear: true); }
-            if (e.Modifiers != ModifierKeys.None) HandleShortcutKey(e);
-        };
-        InitializeShortcuts();
-        InitializeChatComposer(); InitializeSearchInput();
-        Window.Deactivated += () => { RefreshHomeMixMotion(); foreach (var motion in smoothScrolls.Values) motion.Stop(); CloseShellMenus(true); CloseChatGifs(); CloseChatMessageMenu(true); ResetTrackCommentPreview(); trackCommentsLoadingView.Skeleton.SetActive(false); };
-        pageRefreshTimer.Tick += () => Run(RefreshVisibleDataAsync);
-        Window.Activated += () =>
-        {
-            displayRefresh.Schedule();
-            RefreshHomeMixMotion();
-            foreach (var motion in smoothScrolls.Values) motion.Stop();
-            Run(RefreshVisibleDataAsync);
-            trackCommentsLoadingView.Skeleton.SetActive(page.Value == Page.Track && trackCommentsLoadingView.Loading);
-            PollChatsIfDue();
-        };
-        Window.WindowStateChanged += state =>
-        {
-            RefreshCanvas();
-            RefreshHomeMixMotion();
-            if (state == WindowState.Minimized) { progressAnimation.Stop(); ResetTrackCommentPreview(); }
-            if (Window.Content is UIElement content) content.InvalidateVisual();
-        };
-    }
-
-    private void OnWindowLoaded()
-    {
-        StartupLog.Event("app.window-loaded");
-        // The layout is built before Application.Create installs the UI dispatcher.
-        if (!isolatedRun && regionalPlayback != null) SubscribeCanvasNetwork();
-        if (OperatingSystem.IsWindows()) UpdatePageInsets();
-#if WINDOWS
-        if (player is WindowsPlayReadyAudioPlayer windows) windows.BeginProbe(lifetime.Token);
-#endif
-        if (OperatingSystem.IsLinux()) ScheduleHiddenPlayerWarmup();
-        Pookie.App.Platform.LinuxDesktopIdentity.Apply(Window.Handle);
-        displayRefresh.Schedule();
-        if (enableSystemMedia && player != null) Run(InitializeSystemMediaAsync);
-        var size = Window!.ClientSize;
-        UpdateLibraryCardSize(size.Width);
-        OnWindowReady();
-        startupMinimumDisplay = HoldStartupSplashAsync();
-        timer.Start(); clipboardTimer?.Start();
-        chatTimer.Start(); pageRefreshTimer.Start();
-        Run(async () =>
-        {
-            if (widevineSetup != null)
-            {
-                try { await PrepareWidevineAtStartupAsync(); }
-                catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
-            }
-            if (lifetime.IsCancellationRequested) return;
-            try { await StartupLog.RunAsync("startup.initialize", InitializeAsync); }
-            catch (SoundCloudException error) when (error.SessionRejected)
-            {
-                await DisconnectSoundCloudAsync(forgetAccount: false);
-            }
-            finally
-            {
-                await StartupLog.RunAsync("startup.splash-hide", HideStartupSplashAsync);
-                StartupLog.Event("startup.screen-ready");
-            }
-            if (signedIn.Value) { Run(LoadLikedIdsAsync); Run(LoadRepostedIdsAsync); }
-            OnInitialized();
-            if (signInImmediately && !signedIn.Value) await LoginAsync();
-        });
-    }
-
-    private async Task InitializeAsync()
-    {
-        status.Value = UiText.Get("auth.required.continue");
-        if (skipSessionRestore) { StartupLog.Event("session.restore-skipped"); return; }
-        if (demo)
-        {
-            heading.Value = UiText.Get("header.home");
-            ReplaceTracks(new TrackPage(Enumerable.Range(1, 3).Select(i => new SoundCloudTrack
-            { Id = i, Title = UiText.Format("demo.audio.trackTitle", i), Duration = 12000, User = new() { Username = "Pookie audio test" } }).ToArray(), null));
-            await LoadHomeAsync();
-            status.Value = UiText.Get("demo.audio.description");
-            return;
-        }
-        try
-        {
-            WebSession? saved = null;
-            try
-            {
-                vault = StartupLog.Run("session.vault-open", () => SessionVault.Open(dataPaths));
-                saved = await StartupLog.RunAsync("session.vault-read", () => Task.Run(vault.Load, lifetime.Token));
-            }
-            catch (InvalidOperationException) { StartupLog.Event("session.restore-unavailable"); }
-
-            StartupLog.Event(saved == null ? "session.not-found" : "session.found");
-            if (saved != null)
-            {
-                api.Session = saved;
-                var connected = CreateBrowserSession(saved);
-                try
-                {
-                    AttachBrowser(connected);
-                    var restoredProfile = await StartupLog.RunAsync("session.profile-verify", () => RestoreSoundCloudProfileAsync(connected, lifetime.Token));
-                    lifetime.Token.ThrowIfCancellationRequested();
-                    me = restoredProfile;
-                    api.Session = connected.Account;
-                    profile.Value = me.Username;
-                    signedIn.Value = true;
-                    StartupLog.Event("session.authenticated");
-                    UpdateProfileAvatar(me);
-                    Run(() => PersistBrowserSessionAsync(connected));
-                }
-                catch (SoundCloudException error)
-                {
-                    DetachBrowserNotifications(); browser = null; api.BrowserTransport = null; api.Session = null;
-                    browserSessions.Remove(connected);
-                    await connected.DisposeAsync();
-                    status.Value = error.StatusCode switch
-                    {
-                        401 => UiText.Get("auth.session.restoreSignInRequired"),
-                        403 or 429 => UiText.Get("auth.access.restricted"),
-                        _ => UiText.Get("auth.session.verifyFailed")
-                    };
-                    loginError.Text = status.Value; loginError.IsVisible = true;
-                }
-            }
-        }
-        catch (Exception error) when (error is InvalidOperationException or JsonException) { StartupLog.Event("session.restore-unavailable"); audioStatus.Value += UiText.Get("auth.session.memoryOnlySuffix"); }
-        if (me != null)
-        {
-            RestoreLastPlayerTrack();
-            Run(() => StartupLog.RunAsync("startup.page", () => NavigateAsync(preferences.StartupPage == "library" ? Page.Library : Page.Home)));
-        }
+        windowEvents = CreateWindowEvents();
+        chats.Composer.InitializeInput();
+        InitializeSearchInput();
     }
 
     private CancellationToken BeginLoad()
     {
         if (page.Value is Page.Home or Page.Feed) homeLoadingView.SetLoading(true);
         status.Value = UiText.Get("common.loading");
-        return RenewLoadToken();
-    }
-
-    private CancellationToken RenewLoadToken()
-    {
-        loading?.Cancel(); loading?.Dispose();
-        loading = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        return loading.Token;
+        return navigation.RenewLoad();
     }
 
     private Task SearchAsync() => SearchAsync(preferences.RememberSearchSection ? (SearchSection)preferences.LastSearchSection : SearchSection.All);
@@ -421,7 +224,7 @@ internal sealed partial class MainWindow : IDisposable
         if (isLink) { await OpenSearchLinkAsync(search); return; }
         if (preferences.LastSearchSection != (int)section)
         { preferences = preferences with { LastSearchSection = (int)section }; configurationTimer.Stop(); configurationTimer.Start(); }
-        await NavigateRouteAsync(new(Page.Search, Search: search, Section: section), async generation =>
+        await pageCoordinator.LoadAsync(new(Page.Search, Search: search, Section: section), async generation =>
         {
             var token = BeginLoad();
             searchSection.Value = section; searchHeading.Value = UiText.Format("search.results.query", search);
@@ -434,15 +237,15 @@ internal sealed partial class MainWindow : IDisposable
         });
     }
 
-    private Task LikesAsync(bool showAll = false) => NavigateRouteAsync(new(showAll ? Page.LibraryTracks : Page.Library), async _ =>
+    private Task LikesAsync(bool showAll = false) => pageCoordinator.LoadAsync(new(showAll ? Page.LibraryTracks : Page.Library), async _ =>
     {
         eyebrow.Value = UiText.Get("library.eyebrow"); heading.Value = UiText.Get("library.myLikes");
         if (demo) { RefreshLibraryCards(); status.Value = UiText.Get("demo.library.description"); return; }
         if (me == null) { BeginLoad(); ReplaceTracks(new([], null)); RefreshLibraryCards(); status.Value = UiText.Get("auth.required.libraryProfileHint"); return; }
         var token = BeginLoad();
-        SetLikesLoading(libraryLikes == null);
-        if (!showAll) Run(RefreshOverviewDataAsync);
-        if (libraryLikes != null) ReplaceTracks(libraryLikes);
+        SetLikesLoading(libraryState.Likes == null);
+        if (!showAll) Run(overview.RefreshAsync);
+        if (libraryState.Likes != null) ReplaceTracks(libraryState.Likes);
         else ReplaceTracks(new([], null));
         RefreshLibraryCards();
         var userId = me.Id;
@@ -452,10 +255,10 @@ internal sealed partial class MainWindow : IDisposable
         {
             revision = confirmedLikeRevision;
             result = await api.GetLikesAsync(userId, token);
-            await PrepareTrackArtworkAsync(result.Tracks, token, preview: !showAll, mode: showAll ? likesMode.Value : TrackViewMode.Cards);
+            await PrepareTrackArtworkAsync(result.Tracks, token, preview: !showAll, mode: showAll ? libraryState.LikesMode.Value : TrackViewMode.Cards);
             token.ThrowIfCancellationRequested();
         } while (revision != confirmedLikeRevision);
-        libraryLikes = result;
+        libraryState.Likes = result;
         ReplaceTracks(result);
         likedIds.UnionWith(result.Tracks.Select(t => t.Id));
         UpdateLikeState();
@@ -468,11 +271,11 @@ internal sealed partial class MainWindow : IDisposable
     {
         if (!CanUseWorkspace) return;
         if (nextHref == null) return;
-        likedActionError.Value = "";
+        libraryState.LikesError.Value = "";
         var target = nextHref;
         var generation = navigationGeneration;
         var session = api.Session;
-        var token = loading?.Token ?? lifetime.Token;
+        var token = navigation.Token;
         TrackPage result;
         long revision;
         do
@@ -492,7 +295,7 @@ internal sealed partial class MainWindow : IDisposable
     private void RefreshList()
     {
         SetPageItems(list, tracks, LoadingRowStyle.Compact);
-        if (!likesLoading && page.Value is (Page.Library or Page.LibraryTracks)) libraryLikes = new(tracks.ToArray(), nextHref);
+        if (!libraryState.LikesLoading && page.Value is (Page.Library or Page.LibraryTracks)) libraryState.Likes = new(tracks.ToArray(), nextHref);
         RefreshLikedViews();
     }
 
@@ -519,7 +322,7 @@ internal sealed partial class MainWindow : IDisposable
             User = new() { Id = saved.ArtistId, Username = saved.Artist, PermalinkUrl = saved.ArtistUrl, AvatarUrl = saved.AvatarUrl } };
         var entry = SelectPlaybackTrack(track);
         playbackQueue.SetPreparation(entry.EntryId, PlaybackPreparation.Stopped);
-        PresentPlayerTrack(track, ++playGeneration, prepareAudio: false);
+        PresentPlayerTrack(track, playbackController.Stop(), prepareAudio: false);
     }
 
     private void PresentPlayerTrack(SoundCloudTrack track, long generation, bool prepareAudio)
@@ -529,21 +332,19 @@ internal sealed partial class MainWindow : IDisposable
         else StopCanvas();
         current = track;
         RefreshPlayerRepostState();
-        BeginLyricsTrack(track);
-        audioPreparing = prepareAudio; audioReady = false;
-        paused = !prepareAudio; isPlaying.Value = playbackLoading.Value = prepareAudio;
+        lyricPanel.BeginTrack(track);
+        playbackController.Present(prepareAudio);
+        isPlaying.Value = playbackLoading.Value = prepareAudio;
         RefreshPlayerTimeline();
         advancing = false;
         title.Value = track.Title; artist.Value = track.Author;
         likedPlaybackPosition = 0;
-        currentTime.Value = "0:00"; totalTime.Value = FormatTime(track.DurationSeconds);
-        bufferedTrack.Reset();
-        expandedBuffer.Reset();
-        updatingProgress = true;
-        try { progress.Value = 0; progress.Maximum = Math.Max(1, track.DurationSeconds); }
-        finally { updatingProgress = false; }
-        var fullArtwork = libraryCoverCache.GetValueOrDefault(track.Id);
-        var cachedArtwork = fullArtwork ?? coverCache.GetValueOrDefault(track.Id);
+        currentTime.Value = "0:00"; totalTime.Value = TrackText.FormatTime(track.DurationSeconds);
+        timeline.Buffer.Reset();
+        fullPlayer.Buffer.Reset();
+        timeline.SetDuration(track.DurationSeconds, reset: true);
+        var fullArtwork = artworkLoader.LibraryCoverCache.GetValueOrDefault(track.Id);
+        var cachedArtwork = fullArtwork ?? artworkLoader.CoverCache.GetValueOrDefault(track.Id);
         SetPlayerArtwork(cachedArtwork, generation, pending: cachedArtwork == null);
         ShowCompactPlayerBar();
         RefreshLikedPlayback(); UpdateLikeState(); RefreshQueue();
@@ -559,10 +360,7 @@ internal sealed partial class MainWindow : IDisposable
         if (player == null) { status.Value = audioStatus.Value; return; }
         var selectionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         CancelSeek();
-        var generation = ++playGeneration;
-        playLoading?.Cancel(); playLoading?.Dispose();
-        playLoading = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        var token = playLoading.Token;
+        var generation = playbackController.Begin();
 
         // Selection is immediate; resolving and preparing audio must not hold back the UI.
         var queueEntry = SelectPlaybackTrack(track);
@@ -575,57 +373,33 @@ internal sealed partial class MainWindow : IDisposable
 
         try
         {
-            // Keep the previous activity until the selected track is ready.
-            var stopStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-            await player.StopAsync();
-            if (generation != playGeneration || disposed) return;
-            AppLog.For("Pookie.Playback").Debug("Трек {TrackId}: асинхронная остановка аудио {DurationMs:F1} мс",
-                track.Id, System.Diagnostics.Stopwatch.GetElapsedTime(stopStarted).TotalMilliseconds);
-            AudioSource source;
-            if (demo) source = new(DemoSource(track.Id), AudioTransport.File, track.DurationSeconds);
-            else
-            {
-                var normalize = preferences.NormalizeVolume;
-                (track, source) = await Task.Run(() => ResolveTrackAudioAsync(track, normalize, token), token);
-                if (!preferences.NormalizeVolume && source.NormalizationGainDb != 0)
-                    source = source with { NormalizationGainDb = 0 };
-            }
-            if (generation != playGeneration || disposed) return;
-            if (source.Transport == AudioTransport.WidevineHls)
-                status.Value = UiText.Get("drm.playback.preparing");
-            AppLog.For("Pookie.Playback").Debug("Трек {TrackId}: постоянная поправка по waveform {GainDb:F2} дБ", track.Id, source.NormalizationGainDb);
-            var audioStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-            await player.PlayAsync(source, token);
-            if (generation != playGeneration || disposed) return;
-            AppLog.For("Pookie.Playback").Debug("Трек {TrackId}: подготовка аудио {DurationMs:F1} мс",
-                track.Id, System.Diagnostics.Stopwatch.GetElapsedTime(audioStarted).TotalMilliseconds);
+            var prepared = await playbackController.PrepareAsync(generation, player, track, demo ? DemoSource : null,
+                () => preferences.NormalizeVolume, () => status.Value = UiText.Get("drm.playback.preparing"));
+            if (prepared == null || generation != playGeneration || disposed) return;
+            track = prepared.Track;
             var readyStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             current = track;
             RefreshPlayerRepostState();
             unavailableRecommendations.Remove(track.Id);
             BeginPlaybackHistory(queueEntry);
-            RefreshLyricsMetadata(track);
+            lyricPanel.RefreshMetadata(track);
             playbackQueue.SetPreparation(queueEntry.EntryId, PlaybackPreparation.Ready, track);
             RefreshQueue();
             title.Value = track.Title; artist.Value = track.Author;
-            localRecent.RemoveAll(item => item.Key == "track:" + track.Id);
-            localRecent.Insert(0, LibraryItem.FromTrack(track));
-            if (localRecent.Count > 30) localRecent.RemoveAt(30);
+            library.Played(track);
             if (page.Value == Page.LibraryHistory) RenderLibrarySection();
             RefreshHomeShortcuts();
             RefreshOverviewSections();
-            audioReady = true;
+            playbackController.ConfirmReady(player);
             RefreshCanvas();
             RememberPlayerTrack(track);
-            if (trackDetailState?.Track.Id == track.Id)
+            if (trackDetails.State?.Track.Id == track.Id)
             {
-                RenderTrackDetailHeader();
-                RenderTrackDetailComments();
+                trackDetails.RenderTrackDetailHeader();
+                trackDetails.Comments.Render();
             }
-            // The user can pause the selected track while it is still loading.
-            if (paused) player.Pause(true);
             if (!IsLibrary(page.Value))
-                status.Value = demo ? UiText.Get("demo.audio.playing") : source.Transport == AudioTransport.WidevineHls
+                status.Value = demo ? UiText.Get("demo.audio.playing") : prepared.Transport == AudioTransport.WidevineHls
                     ? UiText.Get("playback.status.protectedStream") : UiText.Get("playback.status.fullStream");
             AppLog.For("Pookie.Playback").Debug("Трек {TrackId}: обновление готового интерфейса {DurationMs:F1} мс",
                 track.Id, System.Diagnostics.Stopwatch.GetElapsedTime(readyStarted).TotalMilliseconds);
@@ -635,7 +409,7 @@ internal sealed partial class MainWindow : IDisposable
             // A superseded request must not reset the newly selected track or report its error.
             if (generation != playGeneration || disposed) return;
             playbackQueue.SetPreparation(queueEntry.EntryId, PlaybackPreparation.Failed);
-            audioReady = false; isPlaying.Value = false; RefreshLikedPlayback();
+            playbackController.Fail(); isPlaying.Value = false; RefreshLikedPlayback();
             if (RememberUnavailableRecommendation(track, error) && (playbackQueue.Context?.Kind == PlaybackContextKind.Radio || queueEntry.Origin == PlaybackEntryOrigin.Recommendation))
             {
                 await ContinueAfterUnavailableRecommendationAsync(generation, unavailableSkips);
@@ -647,7 +421,7 @@ internal sealed partial class MainWindow : IDisposable
         {
             if (generation == playGeneration && !disposed)
             {
-                audioPreparing = false;
+                playbackController.FinishPreparation();
                 playbackLoading.Value = false;
                 if (!audioReady) presence?.Clear();
                 UpdateSystemMedia();
@@ -655,32 +429,10 @@ internal sealed partial class MainWindow : IDisposable
         }
     }
 
-    private async Task<(SoundCloudTrack Track, AudioSource Source)> ResolveTrackAudioAsync(
-        SoundCloudTrack track, bool normalize, CancellationToken token)
-    {
-        // These requests can complete synchronously from cache. Keep parsing
-        // track metadata and waveform normalization away from input dispatch.
-        var resolver = new WaveformGainResolver(http, dataPaths);
-        var waveformUrl = track.WaveformUrl;
-        var gainTask = normalize ? resolver.ResolveAsync(waveformUrl, token) : Task.FromResult(0d);
-        var streamTask = playbackResolver.ResolveAsync(track.Id, token, ["progressive", "hls", "ctr-encrypted-hls"]);
-        await Task.WhenAll(gainTask, streamTask);
-        var resolved = await streamTask;
-        if (resolved.UsedRegionalSource)
-            AppLog.For("Pookie.Playback").Information("Трек {TrackId}: полный поток получен через региональный источник", track.Id);
-        track = resolved.Track;
-        var stream = resolved.Stream;
-        var transport = stream.Protected ? AudioTransport.WidevineHls :
-            stream.Protocol == "hls" ? AudioTransport.Hls : AudioTransport.Progressive;
-        var gain = !normalize ? 0 : track.WaveformUrl == waveformUrl ? await gainTask : await resolver.ResolveAsync(track.WaveformUrl, token);
-        return (track, new AudioSource(stream.Uri.AbsoluteUri, transport, stream.Duration)
-            { LicenseAuthToken = stream.LicenseAuthToken, NormalizationGainDb = gain });
-    }
-
     private string DemoSource(long id)
     {
         var source = DemoAudio.Create(220 + id * 110);
-        demoFiles.Add(source);
+        appLifetime.TrackDemoFile(source);
         return source;
     }
     private Task ToggleAsync()
@@ -699,8 +451,7 @@ internal sealed partial class MainWindow : IDisposable
     }
     private void SetPlaybackPaused(bool value)
     {
-        paused = value;
-        if (audioReady) player?.Pause(paused);
+        playbackController.SetPaused(player, value);
         isPlaying.Value = !paused;
         RefreshLikedPlayback();
         if (paused) presence?.Clear();
@@ -713,28 +464,19 @@ internal sealed partial class MainWindow : IDisposable
         login = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         login.CancelAfter(TimeSpan.FromMinutes(10));
         var token = login.Token;
-        var oldBrowser = browser;
-        DetachBrowserNotifications();
-        browser = null; api.BrowserTransport = null;
-        if (oldBrowser != null) await oldBrowser.DisposeAsync();
+        await sessions.Disconnect();
         WebSession session;
         try
         {
-            SetLoginButtonState(LoginButtonState.Waiting);
+            loginView.SetState(LoginButtonState.Waiting);
             session = (WebSession)await AuthorizeEmbeddedAsync(token);
             token.ThrowIfCancellationRequested();
-            SetLoginButtonState(LoginButtonState.Connecting);
+            loginView.SetState(LoginButtonState.Connecting);
         }
         catch (OperationCanceledException) when (!lifetime.IsCancellationRequested && login?.Token == token)
         { status.Value = UiText.Get("auth.connection.expired"); return; }
         var connectedBrowser = CreateBrowserSession(session);
-        SoundCloudUser connectedProfile;
-        try
-        {
-            connectedProfile = await connectedBrowser.GetMeAsync(token);
-            token.ThrowIfCancellationRequested();
-        }
-        catch { await connectedBrowser.DisposeAsync(); throw; }
+        var connectedProfile = await SessionController.VerifyLoginAsync(connectedBrowser, token);
         AttachBrowser(connectedBrowser);
         likedLoading?.Cancel(); likedTask = null;
         likedIds.Clear(); likedIdsReady = false; ResetReposts(); ResetFollowing();
@@ -749,17 +491,9 @@ internal sealed partial class MainWindow : IDisposable
         RestoreLastPlayerTrack();
         await ShowWorkspaceAsync();
         Run(LoadLikedIdsAsync); Run(LoadRepostedIdsAsync);
-        var saved = false;
-        if (vault != null)
-        {
-            await sessionWrites.WaitAsync(token);
-            try { token.ThrowIfCancellationRequested(); await Task.Run(() => vault.Save(connectedBrowser.Account), token); saved = true; }
-            catch (InvalidOperationException error)
-            { AppLog.Failure("Pookie.Session", "Сессия не сохранена в хранилище", error, LogEventLevel.Warning); }
-            finally { sessionWrites.Release(); }
-        }
+        var saved = await sessions.PersistAsync(connectedBrowser, connectedProfile.Id, token);
         token.ThrowIfCancellationRequested();
-        await NavigateAsync(preferences.StartupPage == "library" ? Page.Library : Page.Home);
+        await pageCoordinator.OpenAsync(preferences.StartupPage == "library" ? Page.Library : Page.Home);
         token.ThrowIfCancellationRequested();
         status.Value = saved ? UiText.Get("auth.status.saved") : UiText.Get("auth.session.temporary");
     }
@@ -768,37 +502,34 @@ internal sealed partial class MainWindow : IDisposable
 
     private async Task DisconnectSoundCloudAsync(bool forgetAccount)
     {
-        if (disposed || chatClosing) return;
+        if (disposed || chats.Closing) return;
         workspace.IsEnabled = false;
         workspace.IsHitTestVisible = false;
-        loginBusy.Value = true;
-        CloseShare(true); ClosePlaylistPicker(); ResetPlaylistEditor(); profileOpen.Value = queueOpen.Value = false;
+        loginView.Busy.Value = true;
+        sharing.Close(true); ClosePlaylistPicker(); playlistEditor.Reset(); profileOpen.Value = queueOpen.Value = false;
         CloseTopSearch(clear: true);
         ClearLinkPreviews();
         try
         {
             CancelSeek();
-            login?.Cancel(); loading?.Cancel(); playLoading?.Cancel(); likedLoading?.Cancel();
+            login?.Cancel(); navigation.CancelLoad(); playbackController.Stop(); likedLoading?.Cancel();
             likedTask = null;
-            DetachBrowserNotifications();
-            var closedBrowser = browser; browser = null; api.BrowserTransport = null;
-            closedBrowser?.Dispose();
-            ++playGeneration;
-            ResetChats();
+            var browserClosed = sessions.Disconnect();
+            chats.ResetChats();
             if (forgetAccount && preferences.LastTrack is { } saved && saved.AccountId == me?.Id)
             {
                 preferences = preferences with { LastTrack = null };
                 SaveConfiguration();
             }
-            api.Session = null; me = null;
+            me = null;
             ClearLibraryData();
             ResetNavigationHistory();
             signedIn.Value = false;
             ResetProfileAvatar();
             profile.Value = UiText.Get("account.status.signedOut");
-            current = null; paused = false; isPlaying.Value = false;
+            current = null; isPlaying.Value = false;
             UpdateSystemMedia();
-            audioPreparing = audioReady = false; playbackLoading.Value = false;
+            playbackLoading.Value = false;
             RefreshLikedPlayback();
             playerVisible.Value = false;
             likedIds.Clear(); likedIdsReady = false; ResetReposts(); ResetFollowing(); UpdateLikeState();
@@ -808,35 +539,27 @@ internal sealed partial class MainWindow : IDisposable
             title.Value = UiText.Get("player.chooseTrack"); artist.Value = UiText.Get("player.soundcloudMusic");
             currentTime.Value = "0:00"; totalTime.Value = "0:00";
             progress.Value = 0; progress.Maximum = 1;
-            bufferedTrack.Reset();
-            expandedBuffer.Reset();
+            timeline.Buffer.Reset();
+            fullPlayer.Buffer.Reset();
             ResetMiniArtwork();
             playerBackdrop.Reset();
             page.Value = Page.Home; RefreshNavVisuals(); eyebrow.Value = UiText.Get("home.eyebrow"); heading.Value = UiText.Get("header.home");
             ReplaceTracks(new TrackPage([], null));
             status.Value = forgetAccount ? UiText.Get("auth.logout.signedOut") :
                 UiText.Get("auth.session.signInUnconfirmed");
-            loginError.Text = forgetAccount ? "" : status.Value;
-            loginError.IsVisible = !forgetAccount;
+            loginView.SetError(forgetAccount ? null : status.Value);
             await ShowLoginScreenAsync();
-            if (closedBrowser != null) await closedBrowser.DisposeAsync();
+            await browserClosed;
             if (disposed || !forgetAccount) return;
-            await BrowserProfile.ClearAsync(dataPaths, lifetime.Token);
-            if (disposed) return;
-            if (vault != null)
+            try { await sessions.ForgetAsync(dataPaths); }
+            catch (InvalidOperationException)
             {
-                await sessionWrites.WaitAsync(lifetime.Token);
-                try { await Task.Run(vault.Delete, lifetime.Token); }
-                catch (InvalidOperationException)
-                {
-                    if (!disposed) status.Value = UiText.Get("auth.logout.sessionRemovalFailed");
-                    return;
-                }
-                finally { sessionWrites.Release(); }
+                if (!disposed) status.Value = UiText.Get("auth.logout.sessionRemovalFailed");
+                return;
             }
             if (!disposed) status.Value = UiText.Get("auth.logout.signedOut");
         }
-        finally { if (!disposed) loginBusy.Value = false; }
+        finally { if (!disposed) loginView.Busy.Value = false; }
     }
 
     private void Poll()
@@ -864,21 +587,18 @@ internal sealed partial class MainWindow : IDisposable
             if (!seekPreview)
             {
                 playbackLoading.Value = state.Buffering;
-                updatingProgress = true;
-                try { progress.Maximum = Math.Max(1, state.Duration > 0 ? state.Duration : current.DurationSeconds); }
-                finally { updatingProgress = false; }
-                AnimatePlaybackProgress(state);
-                currentTime.Value = FormatTime(state.Position);
+                timeline.Update(state, state.Duration > 0 ? state.Duration : current.DurationSeconds, paused);
+                currentTime.Value = TrackText.FormatTime(state.Position);
                 RefreshPlaybackPosition(state.Position);
-                TickLyrics(state.Position, state.Playing && !state.Buffering);
+                lyricPanel.Tick(state.Position, state.Playing && !state.Buffering);
             }
-            totalTime.Value = FormatTime(progress.Maximum);
+            totalTime.Value = TrackText.FormatTime(progress.Maximum);
             if (!seekPreview && (state.BufferedEnd > 0 || !state.Buffering))
             {
-                bufferedTrack.SetBuffer(state.BufferedStart, state.BufferedEnd, progress.Maximum);
-                expandedBuffer.SetBuffer(state.BufferedStart, state.BufferedEnd, progress.Maximum);
+                timeline.Buffer.SetBuffer(state.BufferedStart, state.BufferedEnd, progress.Maximum);
+                fullPlayer.Buffer.SetBuffer(state.BufferedStart, state.BufferedEnd, progress.Maximum);
             }
-            SyncExpandedTimeline();
+            fullPlayer.SyncTimeline();
             if (state.Ended && !advancing)
             {
                 advancing = true;
@@ -891,11 +611,6 @@ internal sealed partial class MainWindow : IDisposable
         });
     }
 
-    internal static string FormatTime(double seconds)
-    {
-        var time = TimeSpan.FromSeconds(double.IsFinite(seconds) ? Math.Max(0, seconds) : 0);
-        return time.TotalHours >= 1 ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}" : $"{(int)time.TotalMinutes}:{time.Seconds:00}";
-    }
     private async void Run(Func<Task> action)
     {
         var startedBrowser = browser;
@@ -904,7 +619,7 @@ internal sealed partial class MainWindow : IDisposable
         catch (OperationCanceledException) { AppLog.For("Pookie.UI").Debug("Операция отменена"); }
         catch (SoundCloudException error) when (error.SessionRejected && signedIn.Value)
         {
-            if (disposed || chatClosing || browser != startedBrowser || api?.Session != startedSession) return;
+            if (disposed || chats.Closing || browser != startedBrowser || api?.Session != startedSession) return;
             AppLog.For("Pookie.Session").Warning("SoundCloud не подтвердил восстановление входа");
             try { await DisconnectSoundCloudAsync(forgetAccount: false); }
             catch (OperationCanceledException) when (disposed || lifetime.IsCancellationRequested)
@@ -923,8 +638,8 @@ internal sealed partial class MainWindow : IDisposable
             if (!disposed)
             {
                 status.Value = FriendlyError(error);
-                if (page.Value == Page.LibraryTracks) likedActionError.Value = status.Value;
-                else if (IsCollectionPage(page.Value)) librarySectionStatus.Value = status.Value;
+                if (page.Value == Page.LibraryTracks) libraryState.LikesError.Value = status.Value;
+                else if (NavigationRoute.IsCollectionPage(page.Value)) libraryState.Status.Value = status.Value;
                 else if (page.Value == Page.UserProfile) ShowUserProfileError(status.Value);
             }
         }
@@ -940,176 +655,44 @@ internal sealed partial class MainWindow : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (disposed) return;
-        disposed = true;
-        Window.NativeMessage -= ObserveDisplayChange;
-        topSearchMotion.Stop();
-        embeddedLogin?.Stop();
-        shortcutDialog.Close(immediate: true);
-        tooltipLayer.Dispose();
-        UnsubscribeCanvasNetwork();
-        ClearTrackCanvas();
-        ResetExpandedPlayer();
-        displayRefresh.Dispose();
-        pageRefreshTimer.Dispose();
-        hiddenPlayerWarmup?.Dispose();
-        DisposeFeed();
-        DisposeUserPublicationViews(); DisposeTrackSectionViews();
-        trackDetailGlass?.Dispose(); collectionGlass?.Dispose();
-        ResetTrackCommentPreview(); trackCommentPreviewTimer.Dispose(); trackCommentsLoadingView.Dispose();
-        if (userHeaderGlass != null) { userHeader.BackgroundChanged -= userHeaderGlass.Invalidate; userHeaderGlass.Dispose(); }
-        foreach (var row in likedRows.Values) row.ReleaseRenderingResources();
-        collectionWaveButtonSheen.Dispose();
-        trackDescriptionLinks.Dispose(); userDescriptionLinks.Dispose(); userBioLinks.Dispose();
-        descriptionFavicons?.Dispose();
-        DisposeSystemMedia();
-        queueLoader.Dispose();
-        CloseShare(true); shareTimePopup?.Dispose(); shareAccessPopup?.Dispose(); shareWidgetColorPopup?.Dispose(); shareTimeMotion.Stop(); shareSearchTimer.Dispose(); ClosePlaylistPicker(); ResetPlaylistEditor(); DisposeLyrics(); ResetReposts(); ResetFollowing(); DisposeChats();
-        DetachBrowserNotifications();
-        Window.FrameRendered -= DismissUnfocusedShellMenus;
-        Window.FrameRendered -= ObserveChatPopups;
-        Window.FrameRendered -= ScheduleCardGlass;
-#if WINDOWS
-        cadence.Dispose();
-        textMeasurements.Dispose();
-#endif
-        WindowPresentation.HoldFrame(Window) = null;
-        WindowPresentation.FramePresented(Window) -= TrackWindowFramePresented;
-        if (OperatingSystem.IsWindows())
-        {
-            WindowPresentation.TextSource(null) = null;
-            WindowPresentation.ClipCovered(null) = null;
-        }
-        if (OperatingSystem.IsWindows()) WindowPresentation.YieldDispatcher(null) = null;
-        trackResizeCoalescer.Dispose();
-        Window.FrameRendered -= CompleteChatMediaLayout;
-        Window.FrameRendered -= CompleteExpandedQueueLayout;
-        chatMediaLayoutPending.Clear();
-        likedFilterDebounce.Dispose(); collectionFilterDebounce.Dispose();
-        DisposePageScrolling();
-        foreach (var row in expandedQueueBlocks.Keys) row.Dispose();
-        expandedQueueAnimation.Dispose();
-        popupQueueAnimation.Dispose();
-        expandedQueueFade.Dispose();
-        if (widevineSetup != null)
-        {
-            widevineDialog.Close(immediate: true);
-            widevineLicenseLinks.Dispose();
-        }
-        OnDisposed();
-        loginSpinner.IsActive = false;
-        CancelSeek(); seekTimer.Dispose();
-        foreach (var hover in hoverReveals) hover.Dispose();
-        CancelHomeChartRequest();
-        homeMixCarousel?.SetMotionActive(false);
-        foreach (var view in libraryLoadingViews) view.Dispose();
-        searchInput?.Dispose(); windowClipboard?.Dispose(); clipboardTimer?.Dispose();
-        query.Changed -= RefreshSearchLinkPreview; ClearSearchLink();
-        ClearLinkPreviews();
-        SaveConfiguration(); configurationTimer.Dispose();
-        playbackLoading.Value = false;
-        bufferedTrack.Reset();
-        playerBackdrop.Reset();
-        avatarLoading?.Cancel(); lifetime.Cancel(); loading?.Cancel(); login?.Cancel(); playLoading?.Cancel(); likedLoading?.Cancel();
-        foreach (var session in browserSessions) session.Dispose();
-        videoMusicFade.Stop();
-        timer.Dispose(); player?.Dispose(); presence?.Dispose();
-        // An outstanding libsecret operation may still be completing on its worker; process teardown releases it.
-        regionalPlayback?.Dispose();
-        http.Dispose();
+        appLifetime.Stop(ReleaseWindowResources, ReleaseServices);
     }
 
-    internal async Task FinishShutdownAsync()
+    internal Task FinishShutdownAsync()
     {
         Dispose();
-        // Admit every teardown before awaiting one: a failed settings write must
-        // not abandon browser/audio/chat ownership or temporary-file cleanup.
-        var closing = new List<Task> { FlushChatPersistenceAsync(), configuration.FlushAsync(), browserClosing, canvasCleanup };
-        if (shareWidgetPreview != null) closing.Add(shareWidgetPreview.Shutdown);
-        foreach (var session in browserSessions) closing.Add(session.DisposeAsync().AsTask());
-        if (player != null) closing.Add(player.DisposeAsync().AsTask());
-        try { await Task.WhenAll(closing).ConfigureAwait(false); }
-        finally
-        {
-            chatNativeStarts?.Dispose(); chatNativeStarts = null;
-            foreach (var file in demoFiles)
-                try { File.Delete(file); }
-                catch (IOException error) { AppLog.Failure("Pookie.Storage", "Не удалось удалить временное аудио", error, LogEventLevel.Debug); }
-        }
+        return appLifetime.FinishAsync(chats.Resources.Dispose, chats.Data.FlushAsync, configuration.FlushAsync,
+            () => sessions.Closing, () => canvasCleanup, () => sharing.Shutdown,
+            () => player?.DisposeAsync().AsTask() ?? Task.CompletedTask);
     }
 
-    internal void CleanupIsolatedData()
-    {
-        if (isolatedRun)
-            try { Directory.Delete(dataPaths.Root, recursive: true); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            { AppLog.Failure("Pookie.Storage", "Не удалось удалить временные данные", error, LogEventLevel.Debug); }
-    }
+    internal void CleanupIsolatedData() => appLifetime.CleanupIsolatedData();
 
-    private async Task<SoundCloudUser> RestoreSoundCloudProfileAsync(NativeBrowserSession connected, CancellationToken token)
-    {
-        if (nativeSoundCloud == null) return await connected.GetMeAsync(token);
-        SoundCloudUser user;
-        try { user = await api.GetMeAsync(token); }
-        catch (SoundCloudException error) when (error.StatusCode == 401 && !error.SessionRejected)
-        {
-            // The signed-in website can refresh an expired access token.
-            return await connected.GetMeAsync(token);
-        }
-        var account = connected.Account;
-        if (user.Id is not (> 0 and <= 9007199254740991) || account.VerifiedUserId is { } expected && expected != user.Id)
-            throw new SoundCloudException(UiText.Get("auth.session.restoreUnconfirmed"), 401);
-        if (account.VerifiedUserId == null) connected.UpdateAccount(account with { VerifiedUserId = user.Id });
-        return user;
-    }
+    private Task<SoundCloudUser> RestoreSoundCloudProfileAsync(NativeBrowserSession connected, CancellationToken token) =>
+        sessions.RestoreProfileAsync(connected, token);
+
+    private Task PersistBrowserSessionAsync(NativeBrowserSession connected) =>
+        sessions.PersistAsync(connected, me?.Id, lifetime.Token);
 
     private void AttachBrowser(NativeBrowserSession connected, bool useNativeHttp = true)
     {
-        DetachBrowserNotifications();
-        if (browser is { } previous)
-        {
-            previous.Dispose(); browserSessions.Remove(previous);
-            browserClosing = Task.WhenAll(browserClosing, previous.DisposeAsync().AsTask());
-        }
-        browser = connected;
-        api.Session = connected.Account;
-        browserSessions.Add(connected);
         var dispatcher = Application.Current.Dispatcher;
-        if (useNativeHttp)
+        sessions.Attach(connected, useNativeHttp, action => dispatcher?.BeginInvoke(action),
+            active => Run(() => PersistBrowserSessionAsync(active)), Notify);
+
+        void Notify(BrowserRequestEvent message)
         {
-            var transport = new SoundCloudHttpTransport(http, () => connected.Account, connected);
-            transport.Observed += NativeRequestLog.Attempt;
-            transport.RecoveryObserved += NativeRequestLog.Recovery;
-            nativeSoundCloud = transport;
-            api.Transport = transport;
-            transport.SessionChanged += () => dispatcher?.BeginInvoke(() =>
-            {
-                if (!disposed && browser == connected) Run(() => PersistBrowserSessionAsync(connected));
-            });
+            if (message.Kind == "blocked") status.Value = UiText.Get("soundcloud.browser.restrictedStopped");
+            if (message.Kind == "checking" && message.Interactive && connected.Embedded is { } web)
+                Run(() => ShowEmbeddedChallengeAsync(web));
+            if (message.Kind == "checking") status.Value = message.ChallengeType == "hard_block"
+                ? UiText.Get("soundcloud.browser.blockedDetails")
+                : message.Interactive
+                ? UiText.Get("auth.verification.sitePrompt")
+                : UiText.Get("auth.verification.waiting");
+            if (message.Kind == "passed") status.Value = likeBusy ? UiText.Get("auth.verification.finishingAction") : UiText.Get("auth.verification.passed");
+            if (message.Kind == "challenge-error") status.Value = UiText.Get("auth.verification.displayFailed");
         }
-        else api.Transport = connected;
-        void Changed(BrowserRequestEvent message)
-        {
-            if (disposed || browser != connected || message.Kind is not
-                ("session" or "protection-session" or "blocked" or "checking" or "passed" or "challenge-error")) return;
-            dispatcher?.BeginInvoke(() =>
-            {
-                if (disposed || browser != connected) return;
-                if (message.Kind is "session" or "protection-session") Run(() => PersistBrowserSessionAsync(connected));
-                if (message.Kind == "blocked") status.Value = UiText.Get("soundcloud.browser.restrictedStopped");
-                if (message.Kind == "checking" && message.Interactive && connected.Embedded is { } web)
-                    Run(() => ShowEmbeddedChallengeAsync(web));
-                if (message.Kind == "checking") status.Value = message.ChallengeType == "hard_block"
-                    ? UiText.Get("soundcloud.browser.blockedDetails")
-                    : message.Interactive
-                    ? UiText.Get("auth.verification.sitePrompt")
-                    : UiText.Get("auth.verification.waiting");
-                if (message.Kind == "passed") status.Value = likeBusy ? UiText.Get("auth.verification.finishingAction") : UiText.Get("auth.verification.passed");
-                if (message.Kind == "challenge-error") status.Value = UiText.Get("auth.verification.displayFailed");
-            });
-        }
-        browserNotifications = (connected, Changed);
-        connected.Changed += Changed;
     }
 
     private NativeBrowserSession CreateBrowserSession(WebSession account)
@@ -1117,19 +700,5 @@ internal sealed partial class MainWindow : IDisposable
         var connected = new NativeBrowserSession(account);
         connected.UseEmbedded(new EmbeddedWebWorker(Window, account));
         return connected;
-    }
-
-    private void DetachBrowserNotifications()
-    {
-        if (nativeSoundCloud is { } transport)
-        {
-            transport.Observed -= NativeRequestLog.Attempt;
-            transport.RecoveryObserved -= NativeRequestLog.Recovery;
-            transport.Dispose();
-        }
-        nativeSoundCloud = null;
-        if (browserNotifications is not { } subscription) return;
-        subscription.Session.Changed -= subscription.Handler;
-        browserNotifications = null;
     }
 }

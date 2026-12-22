@@ -18,14 +18,14 @@ internal sealed partial class MainWindow
             { Visuals = new(true, [new("https://i1.sndcdn.com/feed-fixture-art.jpg")]) }).ToArray();
             me = new() { Id = 42, Username = "Мой профиль" }; signedIn.Value = true;
             var art = TrackArtFixture();
-            collectionImages["https://i1.sndcdn.com/feed-playlist.jpg"] = ImageSource.FromBytes(ArtworkFixtureBitmap(184));
+            artworkLoader.CollectionImages["https://i1.sndcdn.com/feed-playlist.jpg"] = ImageSource.FromBytes(ArtworkFixtureBitmap(184));
             foreach (var track in fixture.Tracks)
             {
-                libraryCoverCache[track.Id] = performance ? await Task.Run(() => PrepareImage(ArtworkFixtureBitmap(500), 500)) : ImageSource.FromBytes(ArtworkFixtureBitmap(184));
+                artworkLoader.LibraryCoverCache[track.Id] = performance ? await Task.Run(() => ArtworkLoader.PrepareImage(ArtworkFixtureBitmap(500), 500)) : ImageSource.FromBytes(ArtworkFixtureBitmap(184));
                 if (track.WaveformUrl != null) waveformRequests[track.WaveformUrl] = Task.FromResult<float[]?>(Enumerable.Range(0, 240).Select(i => (float)(.3 + .6 * Math.Abs(Math.Sin(i * .3)))).ToArray());
-                if (track.TrackArtUrl != null) trackArtRequests[track.TrackArtUrl] = Task.FromResult<ImageSource?>(art);
+                if (track.TrackArtUrl != null) artworkLoader.TrackArtRequests[track.TrackArtUrl] = Task.FromResult<ImageSource?>(art);
             }
-            localRecent.Clear(); localRecent.Add(LibraryItem.FromTrack(fixture.Tracks[1]));
+            library.ClearRecent(); library.Played(fixture.Tracks[1]);
             Window.WindowSize = WindowSize.Resizable(1440, 900, minWidth: 1000, minHeight: 680);
             await ShowWorkspaceAsync();
             await OpenFeedAsync();
@@ -85,9 +85,9 @@ internal sealed partial class MainWindow
             shellScroll.SetScrollOffsets(0, 600);
             await WaitForLikedLayoutAsync(() => shellScroll.VerticalOffset > 500 && !feedList.IsArrangeDirty);
             var saved = shellScroll.VerticalOffset;
-            await NavigateRouteAsync(new(Page.Settings), _ => Task.CompletedTask);
-            await MoveNavigationAsync(-1);
-            await WaitForLikedLayoutAsync(() => pendingNavigationScroll == null && Math.Abs(shellScroll.VerticalOffset - saved) < 2);
+            await pageCoordinator.LoadAsync(new(Page.Settings), _ => Task.CompletedTask);
+            await pageCoordinator.MoveAsync(-1);
+            await WaitForLikedLayoutAsync(() => pageScroll.PendingOffset == null && Math.Abs(shellScroll.VerticalOffset - saved) < 2);
             Window.WindowSize = WindowSize.Resizable(1000, 760, minWidth: 1000, minHeight: 680);
             await WaitForLikedLayoutAsync(() => !feedSidebar.IsVisible && feedList.ActualWidth > 850 && shellPageScroll.IsReady);
             shellScroll.SetScrollOffsets(0, 0);
@@ -99,7 +99,7 @@ internal sealed partial class MainWindow
             var retained = feedState;
             var refresh = OpenFeedAsync(true);
             await WaitForLikedLayoutAsync(() => feedLoading);
-            await NavigateRouteAsync(new(Page.Settings), _ => Task.CompletedTask);
+            await pageCoordinator.LoadAsync(new(Page.Settings), _ => Task.CompletedTask);
             fixture.Hold.SetResult(); await refresh;
             if (page.Value != Page.Settings || feedState != retained) throw new InvalidOperationException("A late feed response replaced a newer route.");
             fixture.Hold = null; await OpenFeedAsync();

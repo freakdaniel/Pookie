@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
                 var results = await api.SearchAsync(selection, token);
                 foreach (var result in results.Tracks.Where(t => t.Sharing == "public").Take(8))
                 {
-                    var q = IdentifyLyrics(result);
+                    var q = TrackLyrics.Identify(result);
                     Console.WriteLine($"SHOT_RESULT {result.Id} {q.Artist} - {q.Title} {q.Duration:F2} {result.Policy} timing={q.TimingAvailable}");
                 }
                 continue;
@@ -45,14 +45,14 @@ internal sealed partial class MainWindow
             var track = await api.GetTrackAsync(id, token);
             if (track.Sharing != "public") throw new InvalidOperationException("Expected public track.");
             var pageTracks = await api.SearchAsync($"{track.Author} {track.Title}", token);
-            libraryLikes = new([track, .. pageTracks.Tracks.Where(t => t.Id != id)], null);
+            libraryState.Likes = new([track, .. pageTracks.Tracks.Where(t => t.Id != id)], null);
             ShowLibraryTracks();
             SetQueue(track);
             await PlayAsync(track).WaitAsync(token);
             await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
             Console.WriteLine($"LIVE_SHOT id={id} {Display} playing={isPlaying.Value} snapshot={snapshot != null}");
-            SetExpandedPlayer(true);
-            await WaitForLikedLayoutAsync(() => expandedReveal == 1 && !expandedAnimation.IsRunning && !playerBackdrop.Running);
+            fullPlayer.SetOpen(true);
+            await WaitForLikedLayoutAsync(() => fullPlayer.Reveal == 1 && !fullPlayer.Animation.IsRunning && !playerBackdrop.Running);
             await WaitForLikedLayoutAsync(() => canvasAmount > 0 || canvasCachedTrack == id && canvasBytes == null || canvasDownload == null && canvasPlayback == null, 60000);
             if (canvasAmount == 0) throw new InvalidOperationException("No playable background returned.");
             if (canvasAmount < 1) await MeasureCanvasAsync("reveal", duration: 450);
@@ -78,10 +78,10 @@ internal sealed partial class MainWindow
                 var elapsed = Stopwatch.GetElapsedTime(started, now).TotalMilliseconds;
                 if (elapsed < 1000 || elapsed > length - 400)
                 {
-                    var bounds = expandedBackdrop.Bounds;
+                    var bounds = fullPlayer.Backdrop.Bounds;
                     var signature = new HashCode();
                     for (int i = 1; i < 6; i++)
-                        signature.Add(expandedBackdrop.Canvas.Sample(bounds,
+                        signature.Add(fullPlayer.Backdrop.Canvas.Sample(bounds,
                             bounds.X + i * bounds.Width / 6, bounds.Y + i * bounds.Height / 6));
                     var key = signature.ToHashCode();
                     if (elapsed < 1000) signatures.TryAdd(key, elapsed);
@@ -95,24 +95,24 @@ internal sealed partial class MainWindow
                 if (previous - time > 1000) (wrapFrom, wrapTo) = (previous, time);
                 previous = time;
             }
-            expandedBackdrop.Canvas.Changed += ObserveLoop;
+            fullPlayer.Backdrop.Canvas.Changed += ObserveLoop;
             try { await MeasureCanvasAsync("playing", duration: (int)length + 1200); }
-            finally { expandedBackdrop.Canvas.Changed -= ObserveLoop; }
+            finally { fullPlayer.Backdrop.Canvas.Changed -= ObserveLoop; }
             var replay = session.Snapshot();
             Console.WriteLine($"LIVE_SHOT_LOOP from_ms={wrapFrom} to_ms={wrapTo} repeated={repeated.Count}");
             if (canvasSession != session || !replay.Playing || (wrapFrom == 0 && repeated.Count < 3) || canvasFrame <= frame)
                 throw new InvalidOperationException($"Video did not loop. {replay}");
             var beforeQueue = canvasFrame;
-            await MeasurePlayerTransitionAsync("video-queue", () => ToggleExpandedPanel(PlayerPanel.Queue),
-                () => !panelAnimation.IsRunning && panelReveal == 1);
+            await MeasurePlayerTransitionAsync("video-queue", () => fullPlayer.TogglePanel(PlayerPanel.Queue),
+                () => !fullPlayer.PanelAnimation.IsRunning && fullPlayer.PanelReveal == 1);
             if (!audioReady || !isPlaying.Value || current?.Id != id || progress.Value <= position ||
-                canvasFrame <= beforeQueue || canvasAmount != 1 || !expandedArtwork.IsVisible || expandedArtwork.Opacity != 1)
+                canvasFrame <= beforeQueue || canvasAmount != 1 || !fullPlayer.Artwork.IsVisible || fullPlayer.Artwork.Opacity != 1)
                 throw new InvalidOperationException("Video, cover or playback did not survive the queue transition.");
             Console.WriteLine($"LIVE_SHOT_OK id={id} audio_s={progress.Value - position:F2} frames={canvasFrame - frame} length_ms={length} replay_ms={replay.Time} bytes={canvasBytes?.Length}");
-            await MeasurePlayerTransitionAsync("video-hide", () => ToggleExpandedPanel(PlayerPanel.Queue),
-                () => !panelAnimation.IsRunning && panelReveal == 0);
-            SetExpandedPlayer(false);
-            await WaitForLikedLayoutAsync(() => !expandedHost.IsVisible && canvasCleanup.IsCompleted);
+            await MeasurePlayerTransitionAsync("video-hide", () => fullPlayer.TogglePanel(PlayerPanel.Queue),
+                () => !fullPlayer.PanelAnimation.IsRunning && fullPlayer.PanelReveal == 0);
+            fullPlayer.SetOpen(false);
+            await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible && canvasCleanup.IsCompleted);
         }
     }
 
@@ -126,13 +126,13 @@ internal sealed partial class MainWindow
             queue.Add(track);
         }
         if (queue.Count < 2) throw new InvalidOperationException("Need a skipped track and at least one full prefetch.");
-        libraryLikes = new([.. queue], null);
+        libraryState.Likes = new([.. queue], null);
         ShowLibraryTracks();
         SetQueue(queue[0]);
         await WaitForLoginFrameAsync();
         await PlayAsync(queue[0]).WaitAsync(token);
         await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1 && requests.Count > 0);
-        if (expandedOpen || canvasDownload == null || canvasPlayback != null)
+        if (fullPlayer.IsOpen || canvasDownload == null || canvasPlayback != null)
             throw new InvalidOperationException("Expected a pending download before the first skip.");
         Console.WriteLine($"PREFETCH_SKIP id={queue[0].Id} {Display}");
         foreach (var track in queue.Skip(1))
@@ -155,7 +155,7 @@ internal sealed partial class MainWindow
                     await WaitForLikedLayoutAsync(() => canvasSession != null && canvasFrame > 0 && !canvasSession.Snapshot().Playing);
                 await Task.Delay(100, token);
             });
-            if (expandedOpen || canvasSession == null || canvasSession.Snapshot().Playing || canvasAmount != 0 ||
+            if (fullPlayer.IsOpen || canvasSession == null || canvasSession.Snapshot().Playing || canvasAmount != 0 ||
                 canvasCachedTrack != track.Id || canvasBytes == null)
                 throw new InvalidOperationException("No prepared video or hidden decoder still playing.");
             var prepared = canvasSession;
@@ -172,7 +172,7 @@ internal sealed partial class MainWindow
             double first = 0;
             void Presented()
             {
-                if (first == 0 && opening != 0 && expandedBackdrop.Canvas.Amount > 0 && canvasFrame > 0)
+                if (first == 0 && opening != 0 && fullPlayer.Backdrop.Canvas.Amount > 0 && canvasFrame > 0)
                     first = Stopwatch.GetElapsedTime(opening).TotalMilliseconds;
             }
             WindowPresentation.FramePresented(Window) += Presented;
@@ -181,19 +181,19 @@ internal sealed partial class MainWindow
                 await MeasurePlayerTransitionAsync("prefetch-open", () =>
                 {
                     opening = Stopwatch.GetTimestamp();
-                    SetExpandedPlayer(true);
-                }, () => expandedReveal == 1 && !expandedAnimation.IsRunning);
+                    fullPlayer.SetOpen(true);
+                }, () => fullPlayer.Reveal == 1 && !fullPlayer.Animation.IsRunning);
             }
             finally { WindowPresentation.FramePresented(Window) -= Presented; }
             var atOpen = canvasFrame;
             if (first == 0 || canvasSession != prepared || canvasBytes != bytes)
                 throw new InvalidOperationException("First frame not presented before opening completed.");
             await WaitForLikedLayoutAsync(() => canvasAmount == 1 && canvasFrame > atOpen && progress.Value > position);
-            if (requests.Count != count || !expandedArtwork.IsVisible || current?.Id != track.Id)
+            if (requests.Count != count || !fullPlayer.Artwork.IsVisible || current?.Id != track.Id)
                 throw new InvalidOperationException("Opening changed the recording or repeated the download.");
             Console.WriteLine($"PREFETCH_OK id={track.Id} visible_ms={first:F2} frame_at_open={atOpen} extra_requests={requests.Count - count}");
-            await MeasurePlayerTransitionAsync("prefetch-close", () => SetExpandedPlayer(false),
-                () => !expandedHost.IsVisible && !expandedAnimation.IsRunning);
+            await MeasurePlayerTransitionAsync("prefetch-close", () => fullPlayer.SetOpen(false),
+                () => !fullPlayer.Host.IsVisible && !fullPlayer.Animation.IsRunning);
             await WaitForLikedLayoutAsync(() => canvasCleanup.IsCompleted);
         }
     }

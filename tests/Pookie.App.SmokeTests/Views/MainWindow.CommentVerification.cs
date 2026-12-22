@@ -23,63 +23,63 @@ internal sealed partial class MainWindow
                 Replies = [new() { Id = 11, Body = "Чужой ответ", User = track.User, Timestamp = 10000 }], ReplyCount = 1 };
             var other = new SoundCloudComment { Id = 2, Body = "Другой комментарий", User = track.User, Timestamp = 5000, CreatedAt = "2026-10-10T10:00:00Z" };
             browser.Comments = [own, other];
-            await NavigateRouteAsync(new(Page.Track, Track: track), _ =>
+            await pageCoordinator.LoadAsync(new(Page.Track, Track: track), _ =>
             {
-                trackDetailState = new(track, new(browser.Comments, null), new([], null), false, false)
+                trackDetails.State = new(track, new(browser.Comments, null), new([], null), false, false)
                     { MetadataLoading = false, SidebarLoading = false };
-                RenderTrackDetail(); return Task.CompletedTask;
+                trackDetails.Render(); return Task.CompletedTask;
             });
-            await WaitForLikedLayoutAsync(() => trackCommentInput.ActualWidth > 80 && trackCommentOwnAvatar.Source is ImageSource);
+            await WaitForLikedLayoutAsync(() => trackDetails.Comments.Input.ActualWidth > 80 && trackDetails.Comments.OwnAvatar.Source is ImageSource);
             VerifyCommentTextPixels();
             if (Environment.GetEnvironmentVariable("POOKIE_COMMENT_PROBE") == "1")
             { await ProbeCommentComposerAsync(); return; }
             // Reproduce a selected like and an unselected repost on nonuniform
             // artwork. Empty backgrounds hide a frozen off-card glass sample.
-            trackDetailBackdrop.Source = TrackArtFixture(); trackDetailBackdrop.Opacity = 1;
-            trackDetailState = trackDetailState! with { Track = track with { LikesCount = 645, RepostsCount = 6 } };
-            likedIds.Add(track.Id); RefreshTrackDetailPlayback();
+            trackDetails.Backdrop.Source = TrackArtFixture(); trackDetails.Backdrop.Opacity = 1;
+            trackDetails.State = trackDetails.State! with { Track = track with { LikesCount = 645, RepostsCount = 6 } };
+            likedIds.Add(track.Id); trackDetails.RefreshPlayback();
             RouteWaveformPointer(new Point(1, 1));
-            await WaitForLikedLayoutAsync(() => trackDetailGlass!.IsCurrent && trackDetailLike.Background == TrackButtons.SelectedSurface);
-            if (trackCommentSend.IsEnabled || !trackCommentInput.IsEnabled) throw new InvalidOperationException("Empty composer availability is incorrect.");
-            if (trackCommentInput.Placeholder != "Твой комментарий") throw new InvalidOperationException("Unexpected comment placeholder.");
-            var restingWidth = trackCommentComposer.ActualWidth;
+            await WaitForLikedLayoutAsync(() => trackDetails.Glass!.IsCurrent && trackDetails.LikeButton.Background == TrackButtons.SelectedSurface);
+            if (trackDetails.Comments.Send.IsEnabled || !trackDetails.Comments.Input.IsEnabled) throw new InvalidOperationException("Empty composer availability is incorrect.");
+            if (trackDetails.Comments.Input.Placeholder != "Твой комментарий") throw new InvalidOperationException("Unexpected comment placeholder.");
+            var restingWidth = trackDetails.Comments.Composer.ActualWidth;
             var expansionFrames = new List<double>();
             var fadeVerified = false;
             var fadeFrames = 0;
-            var leadingBounds = ((FrameworkElement)trackCommentActions.Children[0]).Bounds;
-            var trailingBounds = ((FrameworkElement)trackCommentActions.Children[2]).Bounds;
+            var leadingBounds = ((FrameworkElement)trackDetails.Comments.Actions.Children[0]).Bounds;
+            var trailingBounds = ((FrameworkElement)trackDetails.Comments.Actions.Children[2]).Bounds;
             var returningSamples = 0;
             var returnVerified = false;
             void SampleExpansion()
             {
-                expansionFrames.Add(trackCommentComposer.ActualWidth);
-                var leading = (FrameworkElement)trackCommentActions.Children[0];
-                var trailing = (FrameworkElement)trackCommentActions.Children[2];
+                expansionFrames.Add(trackDetails.Comments.Composer.ActualWidth);
+                var leading = (FrameworkElement)trackDetails.Comments.Actions.Children[0];
+                var trailing = (FrameworkElement)trackDetails.Comments.Actions.Children[2];
                 if (leading.Bounds != leadingBounds || trailing.Bounds != trailingBounds)
                     throw new InvalidOperationException("Comment actions moved instead of fading in place.");
-                if (leading.Opacity > 0 && Math.Abs(trackCommentComposer.ActualWidth - restingWidth) > 1)
+                if (leading.Opacity > 0 && Math.Abs(trackDetails.Comments.Composer.ActualWidth - restingWidth) > 1)
                     throw new InvalidOperationException("The growing editor overlaps still-visible actions.");
                 if (leading.Opacity is > 0 and < 1)
                 {
                     fadeFrames++;
-                    if (!trackCommentActions.Expanded) returningSamples++;
-                    if (leading.Opacity is > .15 and < .85 && (!fadeVerified || !trackCommentActions.Expanded && !returnVerified))
+                    if (!trackDetails.Comments.Actions.Expanded) returningSamples++;
+                    if (leading.Opacity is > .15 and < .85 && (!fadeVerified || !trackDetails.Comments.Actions.Expanded && !returnVerified))
                     {
                         VerifyCommentActionOpacityPixels(); fadeVerified = true;
-                        if (!trackCommentActions.Expanded) returnVerified = true;
-                        CaptureUiPreview(trackCommentActions.Expanded ? "comments-fade-out" : "comments-fade-in");
+                        if (!trackDetails.Comments.Actions.Expanded) returnVerified = true;
+                        CaptureUiPreview(trackDetails.Comments.Actions.Expanded ? "comments-fade-out" : "comments-fade-in");
                     }
                 }
             }
             Window.FrameRendered += SampleExpansion;
             try
             {
-                RouteWaveformClick(new(trackCommentInput.Bounds.X + 12, trackCommentInput.Bounds.Y + 12));
-                trackCommentInput.Text = "Новый комментарий 🎧";
-                await WaitForLikedLayoutAsync(() => trackCommentActions.Expansion > .999999 &&
-                    Math.Abs(trackCommentComposer.ActualWidth - trackCommentActions.ActualWidth) < 1);
-                if (trackDetailLike.Opacity != 1 || trackDetailLike.Parent is not FrameworkElement { Opacity: 0, IsHitTestVisible: false, IsVisible: false } ||
-                    expansionFrames.Count(w => w > restingWidth + 1 && w < trackCommentActions.ActualWidth - 1) < 3 || !fadeVerified || fadeFrames < 3)
+                RouteWaveformClick(new(trackDetails.Comments.Input.Bounds.X + 12, trackDetails.Comments.Input.Bounds.Y + 12));
+                trackDetails.Comments.Input.Text = "Новый комментарий 🎧";
+                await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion > .999999 &&
+                    Math.Abs(trackDetails.Comments.Composer.ActualWidth - trackDetails.Comments.Actions.ActualWidth) < 1);
+                if (trackDetails.LikeButton.Opacity != 1 || trackDetails.LikeButton.Parent is not FrameworkElement { Opacity: 0, IsHitTestVisible: false, IsVisible: false } ||
+                    expansionFrames.Count(w => w > restingWidth + 1 && w < trackDetails.Comments.Actions.ActualWidth - 1) < 3 || !fadeVerified || fadeFrames < 3)
                     throw new InvalidOperationException($"Composer expansion snapped or left actions interactive: fade={fadeVerified}, frames={expansionFrames.Count}, widths={string.Join(',', expansionFrames.Select(w => Math.Round(w)))}.");
                 CaptureUiPreview("comments-expanded");
                 var router = typeof(Window).Assembly.GetType("Aprillz.MewUI.Input.WindowInputRouter", throwOnError: true)!;
@@ -88,77 +88,77 @@ internal sealed partial class MainWindow
                     .Invoke(Window, [escape]);
                 if (!escape.Handled) router.GetMethod("KeyDown", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!
                     .Invoke(null, [Window, escape]);
-                await WaitForLikedLayoutAsync(() => trackCommentActions.Expansion == 0 && Math.Abs(trackCommentComposer.ActualWidth - restingWidth) < 1);
+                await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion == 0 && Math.Abs(trackDetails.Comments.Composer.ActualWidth - restingWidth) < 1);
                 if (returningSamples < 3 || !returnVerified) throw new InvalidOperationException("Returning buttons were not checked across intermediate frames.");
                 Console.WriteLine("COMMENT_ACTION_FADE_OK: fixed button bounds, intermediate opacity, no editor overlap and unchanged selected/repost glass on coloured artwork");
-                if (trackCommentComposer.IsFocusWithin || trackCommentInput.Text != "Новый комментарий 🎧")
+                if (trackDetails.Comments.Composer.IsFocusWithin || trackDetails.Comments.Input.Text != "Новый комментарий 🎧")
                     throw new InvalidOperationException("Escape lost the draft or retained editing focus.");
-                trackCommentInput.Focus(); await WaitForLikedLayoutAsync(() => trackCommentActions.Expansion is > 0 and < 1);
-                var interrupted = trackCommentActions.Expansion;
+                trackDetails.Comments.Input.Focus(); await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion is > 0 and < 1);
+                var interrupted = trackDetails.Comments.Actions.Expansion;
                 Window.FocusManager.ClearFocus();
-                if (trackCommentActions.Expansion != interrupted) throw new InvalidOperationException("Interrupted expansion jumped.");
-                trackCommentInput.Focus();
-                await WaitForLikedLayoutAsync(() => trackCommentActions.Expansion == 1);
+                if (trackDetails.Comments.Actions.Expansion != interrupted) throw new InvalidOperationException("Interrupted expansion jumped.");
+                trackDetails.Comments.Input.Focus();
+                await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion == 1);
                 RouteWaveformClick(new(1, 1));
-                await WaitForLikedLayoutAsync(() => trackCommentActions.Expansion == 0);
-                if (trackCommentInput.Text != "Новый комментарий 🎧") throw new InvalidOperationException("Outside click lost the draft.");
+                await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion == 0);
+                if (trackDetails.Comments.Input.Text != "Новый комментарий 🎧") throw new InvalidOperationException("Outside click lost the draft.");
                 CaptureUiPreview("comments-collapsed");
-                trackCommentInput.Focus();
-                await WaitForLikedLayoutAsync(() => trackCommentActions.Expansion == 1);
-                trackCommentSend.Focus();
-                if (!trackCommentActions.Expanded) throw new InvalidOperationException("Send focus collapsed the editor.");
+                trackDetails.Comments.Input.Focus();
+                await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion == 1);
+                trackDetails.Comments.Send.Focus();
+                if (!trackDetails.Comments.Actions.Expanded) throw new InvalidOperationException("Send focus collapsed the editor.");
                 Window.FocusManager.MoveFocusNext();
-                if (trackCommentActions.Children.OfType<FrameworkElement>().Any(e => e != trackCommentComposer && e.IsFocusWithin))
+                if (trackDetails.Comments.Actions.Children.OfType<FrameworkElement>().Any(e => e != trackDetails.Comments.Composer && e.IsFocusWithin))
                     throw new InvalidOperationException("Keyboard focus entered a hidden action.");
-                trackCommentInput.Focus();
-                await WaitForLikedLayoutAsync(() => trackCommentActions.Expansion == 1);
+                trackDetails.Comments.Input.Focus();
+                await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion == 1);
             }
             finally { Window.FrameRendered -= SampleExpansion; }
             CaptureUiPreview("comments-composer");
-            RouteWaveformClick(new(trackCommentSend.Bounds.X + 16, trackCommentSend.Bounds.Y + 16));
+            RouteWaveformClick(new(trackDetails.Comments.Send.Bounds.X + 16, trackDetails.Comments.Send.Bounds.Y + 16));
             await WaitForLikedLayoutAsync(() => browser.Creates == 1);
-            if (trackCommentSend.IsEnabled || trackCommentInput.IsEnabled) throw new InvalidOperationException("Pending comment accepts a duplicate submit.");
-            await PostTrackCommentAsync();
+            if (trackDetails.Comments.Send.IsEnabled || trackDetails.Comments.Input.IsEnabled) throw new InvalidOperationException("Pending comment accepts a duplicate submit.");
+            await trackDetails.Comments.PostAsync();
             if (browser.Creates != 1) throw new InvalidOperationException("Duplicate comment request.");
             browser.CompleteCreate();
-            await WaitForLikedLayoutAsync(() => trackCommentInput.Text.Length == 0 && trackCommentInput.IsEnabled && trackDetailState!.Track.CommentCount == 3);
-            if (trackDetailState!.Comments.Comments[0].Id != 3) throw new InvalidOperationException("Confirmed comment was not inserted.");
-            trackCommentInput.Text = "Сохранить черновик";
-            var failed = PostTrackCommentAsync(); browser.Create!.SetException(new HttpRequestException("Fixture failure")); await failed;
-            if (trackCommentInput.Text != "Сохранить черновик" || !trackCommentSend.IsEnabled) throw new InvalidOperationException("Failed submit lost its draft.");
-            trackCommentInput.Text = "";
+            await WaitForLikedLayoutAsync(() => trackDetails.Comments.Input.Text.Length == 0 && trackDetails.Comments.Input.IsEnabled && trackDetails.State!.Track.CommentCount == 3);
+            if (trackDetails.State!.Comments.Comments[0].Id != 3) throw new InvalidOperationException("Confirmed comment was not inserted.");
+            trackDetails.Comments.Input.Text = "Сохранить черновик";
+            var failed = trackDetails.Comments.PostAsync(); browser.Create!.SetException(new HttpRequestException("Fixture failure")); await failed;
+            if (trackDetails.Comments.Input.Text != "Сохранить черновик" || !trackDetails.Comments.Send.IsEnabled) throw new InvalidOperationException("Failed submit lost its draft.");
+            trackDetails.Comments.Input.Text = "";
             browser.DelayOldest = true;
-            var oldSort = ChangeTrackCommentSortAsync("OLDEST");
-            await ChangeTrackCommentSortAsync("TIMESTAMP");
+            var oldSort = trackDetails.Comments.ChangeSortAsync("OLDEST");
+            await trackDetails.Comments.ChangeSortAsync("TIMESTAMP");
             browser.Oldest.SetResult(); await oldSort;
-            if (trackDetailState.CommentSort != "TIMESTAMP" || trackDetailState.Comments.Comments[0].Id != 2 ||
-                trackCommentSortLabel.Text != "По времени в треке") throw new InvalidOperationException("Late sort response replaced the current order.");
-            await ChangeTrackCommentSortAsync("NEWEST");
-            await WaitForLikedLayoutAsync(() => !trackCommentsLoadingView.Skeleton.IsVisible && trackDetailComments.Opacity == 1);
+            if (trackDetails.State.CommentSort != "TIMESTAMP" || trackDetails.State.Comments.Comments[0].Id != 2 ||
+                trackDetails.Comments.SortLabel.Text != "По времени в треке") throw new InvalidOperationException("Late sort response replaced the current order.");
+            await trackDetails.Comments.ChangeSortAsync("NEWEST");
+            await WaitForLikedLayoutAsync(() => !trackDetails.Comments.Loading.Skeleton.IsVisible && trackDetails.Comments.Rows.Opacity == 1);
             var timeButtons = new List<Button>();
-            LogicalTree.Visit(trackDetailComments, e => { if (e is Button { StyleName: TrackButtons.CommentTime } b) timeButtons.Add(b); });
-            await WaitForLikedLayoutAsync(() => trackDetailComments.ActualWidth > 0 && shellPageScroll.IsReady);
-            shellScroll.SetScrollOffsets(0, Math.Max(0, shellScroll.VerticalOffset + trackDetailComments.Bounds.Y - shellScroll.Bounds.Y - 160));
+            LogicalTree.Visit(trackDetails.Comments.Rows, e => { if (e is Button { StyleName: TrackButtons.CommentTime } b) timeButtons.Add(b); });
+            await WaitForLikedLayoutAsync(() => trackDetails.Comments.Rows.ActualWidth > 0 && shellPageScroll.IsReady);
+            shellScroll.SetScrollOffsets(0, Math.Max(0, shellScroll.VerticalOffset + trackDetails.Comments.Rows.Bounds.Y - shellScroll.Bounds.Y - 160));
             // Scrolling is reconciled at the frame boundary. Linux must also
             // hit the final row position, rather than its pre-scroll bounds.
             await WaitForLoginFrameAsync();
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && !trackDetailComments.IsArrangeDirty &&
-                timeButtons[0].ActualWidth > 0 && timeButtons[0].Bounds.Y > trackDetailScroll.Bounds.Y &&
-                timeButtons[0].Bounds.Y < trackDetailScroll.Bounds.Bottom - 40);
+            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && !trackDetails.Comments.Rows.IsArrangeDirty &&
+                timeButtons[0].ActualWidth > 0 && timeButtons[0].Bounds.Y > trackDetails.Scroll.Bounds.Y &&
+                timeButtons[0].Bounds.Y < trackDetails.Scroll.Bounds.Bottom - 40);
             if (OperatingSystem.IsWindows())
             {
                 ProbeShowWindow(Window.Handle, 5);
                 if (!ProbeSetWindowPos(Window.Handle, -1, 0, 0, 0, 0, 0x53)) throw new InvalidOperationException("Could not expose native comment check.");
                 Window.Activate();
                 await WaitForLoginFrameAsync();
-                await WaitForLikedLayoutAsync(() => Window.IsActive && shellPageScroll.IsReady && !trackDetailComments.IsArrangeDirty);
+                await WaitForLikedLayoutAsync(() => Window.IsActive && shellPageScroll.IsReady && !trackDetails.Comments.Rows.IsArrangeDirty);
             }
             // Scrolling can recycle the rows collected before it. Hover the
             // currently attached timestamp, never a detached previous binding.
             timeButtons.Clear();
-            LogicalTree.Visit(trackDetailComments, e => { if (e is Button { StyleName: TrackButtons.CommentTime } b) timeButtons.Add(b); });
+            LogicalTree.Visit(trackDetails.Comments.Rows, e => { if (e is Button { StyleName: TrackButtons.CommentTime } b) timeButtons.Add(b); });
             var time = timeButtons.First(button => button.FindVisualRoot() == Window && button.ActualWidth > 0 &&
-                button.Bounds.Y > trackDetailScroll.Bounds.Y && button.Bounds.Bottom < trackDetailScroll.Bounds.Bottom);
+                button.Bounds.Y > trackDetails.Scroll.Bounds.Y && button.Bounds.Bottom < trackDetails.Scroll.Bounds.Bottom);
             var hoverPoint = new Point(time.Bounds.X + time.ActualWidth / 2, time.Bounds.Y + 12);
             MoveActionPointer(hoverPoint);
             try { await WaitForLikedLayoutAsync(() => time.IsMouseOver && time.Background == TrackButtons.HoverColor(TrackButtons.CommentTimeSurface, TrackButtons.OnCommentTime)); }
@@ -168,15 +168,15 @@ internal sealed partial class MainWindow
                 LikedActionPoint nativePointer = default;
                 if (OperatingSystem.IsWindows()) GetLikedActionCursor(out nativePointer);
                 CaptureUiPreview("comments-hover-failure");
-                throw new InvalidOperationException($"Timestamp hover failed: sent={hoverPoint}, screen={Window.ClientToScreen(hoverPoint)}, native={nativePointer.X},{nativePointer.Y}, bounds={time.Bounds} rooted={time.FindVisualRoot() == Window} enabled={time.IsEffectivelyEnabled} over={time.IsMouseOver} active={Window.IsActive} viewport={shellScroll.Bounds} offset={shellScroll.VerticalOffset} colour={time.Background}, hit={hit?.GetType().Name}:{(hit as TextBlock)?.Text}, belongs={hit == time || hit != null && time.IsAncestorOf(hit)}, commentsHit={trackDetailComments.IsHitTestVisible}.", error);
+                throw new InvalidOperationException($"Timestamp hover failed: sent={hoverPoint}, screen={Window.ClientToScreen(hoverPoint)}, native={nativePointer.X},{nativePointer.Y}, bounds={time.Bounds} rooted={time.FindVisualRoot() == Window} enabled={time.IsEffectivelyEnabled} over={time.IsMouseOver} active={Window.IsActive} viewport={shellScroll.Bounds} offset={shellScroll.VerticalOffset} colour={time.Background}, hit={hit?.GetType().Name}:{(hit as TextBlock)?.Text}, belongs={hit == time || hit != null && time.IsAncestorOf(hit)}, commentsHit={trackDetails.Comments.Rows.IsHitTestVisible}.", error);
             }
             MoveActionPointer(new(1, 1));
             await WaitForLikedLayoutAsync(() => !time.IsMouseOver && time.Background == TrackButtons.CommentTimeSurface);
             var commentMenus = new List<Button>();
-            LogicalTree.Visit(trackDetailComments, e =>
+            LogicalTree.Visit(trackDetails.Comments.Rows, e =>
             {
                 if (e is Button { ContextMenu: not null } button && button.FindVisualRoot() == Window &&
-                    button.Bounds.Y > trackDetailScroll.Bounds.Y && button.Bounds.Bottom < trackDetailScroll.Bounds.Bottom)
+                    button.Bounds.Y > trackDetails.Scroll.Bounds.Y && button.Bounds.Bottom < trackDetails.Scroll.Bounds.Bottom)
                     commentMenus.Add(button);
             });
             var commentMore = commentMenus.First();
@@ -193,30 +193,30 @@ internal sealed partial class MainWindow
             RouteSettingsKey(Key.Escape);
             await WaitForLikedLayoutAsync(() => !commentMenu.IsVisible && commentMenu.Parent == null);
             Console.WriteLine("COMMENTS_MENU_OVERLAY_OK: icon rows, actual comment More button toggles in-window menu, Escape fades it out");
-            await DeleteTrackCommentAsync(track, other);
+            await trackDetails.Comments.DeleteAsync(track, other);
             if (browser.Deletes != 0) throw new InvalidOperationException("Another user's comment was deleted.");
-            var deleting = DeleteTrackCommentAsync(track, own);
-            await DeleteTrackCommentAsync(track, own);
-            if (browser.Deletes != 1 || !trackDetailState.Comments.Comments.Any(c => c.Id == 1)) throw new InvalidOperationException("Deletion is premature or duplicated.");
+            var deleting = trackDetails.Comments.DeleteAsync(track, own);
+            await trackDetails.Comments.DeleteAsync(track, own);
+            if (browser.Deletes != 1 || !trackDetails.State.Comments.Comments.Any(c => c.Id == 1)) throw new InvalidOperationException("Deletion is premature or duplicated.");
             browser.Delete!.SetException(new HttpRequestException("Fixture failure")); await deleting;
-            if (!trackDetailState.Comments.Comments.Any(c => c.Id == 1)) throw new InvalidOperationException("Failed deletion removed the comment.");
-            deleting = DeleteTrackCommentAsync(track, own); browser.Delete!.SetResult(JsonDocument.Parse("""{"data":{"deleteTrackComment":true}}""")); await deleting;
-            if (trackDetailState.Comments.Comments.Any(c => c.Id == 1) || !trackDetailState.Comments.Comments.Any(c => c.Id == 11))
+            if (!trackDetails.State.Comments.Comments.Any(c => c.Id == 1)) throw new InvalidOperationException("Failed deletion removed the comment.");
+            deleting = trackDetails.Comments.DeleteAsync(track, own); browser.Delete!.SetResult(JsonDocument.Parse("""{"data":{"deleteTrackComment":true}}""")); await deleting;
+            if (trackDetails.State.Comments.Comments.Any(c => c.Id == 1) || !trackDetails.State.Comments.Comments.Any(c => c.Id == 11))
                 throw new InvalidOperationException("Deleting own parent removed another user's reply.");
-            trackDetailState = trackDetailState with { Track = track with { Commentable = false } }; RenderTrackDetailHeader();
-            if (trackCommentInput.IsEnabled || trackCommentSend.IsEnabled) throw new InvalidOperationException("Disabled track comments accept input.");
-            trackDetailState = trackDetailState with { Track = track }; RenderTrackDetailHeader();
-            trackCommentInput.Text = "После перехода";
-            var navigatingPost = PostTrackCommentAsync();
-            await NavigateRouteAsync(new(Page.Home), _ => Task.CompletedTask);
+            trackDetails.State = trackDetails.State with { Track = track with { Commentable = false } }; trackDetails.RenderTrackDetailHeader();
+            if (trackDetails.Comments.Input.IsEnabled || trackDetails.Comments.Send.IsEnabled) throw new InvalidOperationException("Disabled track comments accept input.");
+            trackDetails.State = trackDetails.State with { Track = track }; trackDetails.RenderTrackDetailHeader();
+            trackDetails.Comments.Input.Text = "После перехода";
+            var navigatingPost = trackDetails.Comments.PostAsync();
+            await pageCoordinator.LoadAsync(new(Page.Home), _ => Task.CompletedTask);
             if (browser.WriteToken.IsCancellationRequested) throw new InvalidOperationException("Navigation cancelled the shared browser write.");
             browser.CompleteCreate(); await navigatingPost;
-            await MoveNavigationAsync(-1);
-            if (page.Value != Page.Track || trackCommentInput.Text.Length != 0 || !trackCommentInput.IsEnabled ||
-                !trackDetailState!.Comments.Comments.Any(c => c.Id == 3)) throw new InvalidOperationException("History retained a sent draft or lost the confirmed comment.");
-            trackCommentInput.Text = "Поздний комментарий";
-            var late = PostTrackCommentAsync(); api.Session = new("other", "fixture", "Other"); browser.CompleteCreate(); await late;
-            if (trackCommentInput.Text != "Поздний комментарий") throw new InvalidOperationException("Late response cleared another session's draft.");
+            await pageCoordinator.MoveAsync(-1);
+            if (page.Value != Page.Track || trackDetails.Comments.Input.Text.Length != 0 || !trackDetails.Comments.Input.IsEnabled ||
+                !trackDetails.State!.Comments.Comments.Any(c => c.Id == 3)) throw new InvalidOperationException("History retained a sent draft or lost the confirmed comment.");
+            trackDetails.Comments.Input.Text = "Поздний комментарий";
+            var late = trackDetails.Comments.PostAsync(); api.Session = new("other", "fixture", "Other"); browser.CompleteCreate(); await late;
+            if (trackDetails.Comments.Input.Text != "Поздний комментарий") throw new InvalidOperationException("Late response cleared another session's draft.");
             Console.WriteLine("COMMENTS_UI_OK: animated composer, Escape/outside cancellation, retained draft, continuous reversal, send focus, avatar, real send click, duplicate suppression, confirmed insertion, retained failed draft, server sort race, timestamp hover restoration, own-only delete, failure recovery, reply preservation, navigation/history and stale session");
         }
         catch (Exception error) { VerificationFailure = error; Environment.ExitCode = 1; Console.Error.WriteLine("COMMENTS_UI_FAILED: " + error); }
@@ -226,25 +226,25 @@ internal sealed partial class MainWindow
     private void VerifyCommentActionOpacityPixels()
     {
         var scale = Window.DpiScale;
-        var width = (int)Math.Ceiling(trackCommentActions.ActualWidth * scale);
+        var width = (int)Math.Ceiling(trackDetails.Comments.Actions.ActualWidth * scale);
         var height = (int)Math.Ceiling(44 * scale);
         byte[] Pixels(FrameworkElement element)
         {
             using var surface = Window.GraphicsFactory.CreateSurface(Aprillz.MewUI.Rendering.RenderSurfaceDescriptor.CpuPixels(width, height, scale, premultiplied: true));
             using var context = Window.GraphicsFactory.CreateContext(surface);
             context.BeginFrame(surface); context.Clear(Color.Transparent);
-            context.Translate(-trackCommentActions.Bounds.X, -trackCommentActions.Bounds.Y);
+            context.Translate(-trackDetails.Comments.Actions.Bounds.X, -trackDetails.Comments.Actions.Bounds.Y);
             element.Render(context); context.EndFrame();
             return ((Aprillz.MewUI.Rendering.ICpuPixelSurface)surface).CopyPixels();
         }
-        var actual = Pixels(trackCommentActions);
+        var actual = Pixels(trackDetails.Comments.Actions);
         var painted = 0;
         foreach (var index in new[] { 0, 2 })
         {
-            var group = (FrameworkElement)trackCommentActions.Children[index];
+            var group = (FrameworkElement)trackDetails.Comments.Actions.Children[index];
             var reference = Pixels(group);
-            var left = Math.Max(0, (int)((group.Bounds.X - trackCommentActions.Bounds.X + 6) * scale));
-            var right = Math.Min(width, (int)((group.Bounds.Right - trackCommentActions.Bounds.X - 6) * scale));
+            var left = Math.Max(0, (int)((group.Bounds.X - trackDetails.Comments.Actions.Bounds.X + 6) * scale));
+            var right = Math.Min(width, (int)((group.Bounds.Right - trackDetails.Comments.Actions.Bounds.X - 6) * scale));
             for (var x = left; x < right; x += 7)
             foreach (var y in new[] { 9, 22, 35 })
             {
@@ -257,8 +257,8 @@ internal sealed partial class MainWindow
             }
         }
         if (painted == 0) throw new InvalidOperationException("Action fade pixel check sampled no visible ink.");
-        var editor = Pixels(trackCommentComposer);
-        var middle = (int)((trackCommentComposer.Bounds.X + trackCommentComposer.ActualWidth / 2 - trackCommentActions.Bounds.X) * scale);
+        var editor = Pixels(trackDetails.Comments.Composer);
+        var middle = (int)((trackDetails.Comments.Composer.Bounds.X + trackDetails.Comments.Composer.ActualWidth / 2 - trackDetails.Comments.Actions.Bounds.X) * scale);
         var editorPixel = ((int)(22 * scale) * width + middle) * 4;
         for (var channel = 0; channel < 4; channel++)
             if (Math.Abs(actual[editorPixel + channel] - editor[editorPixel + channel]) > 1)

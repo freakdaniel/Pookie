@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
     private async Task VerifySearchScrollingAsync()
     {
         await VerifyLyricSearchAsync();
-        await NavigateAsync(Page.Library);
+        await pageCoordinator.OpenAsync(Page.Library);
         await WaitForLikedLayoutAsync(() => overviewScroll.ActualHeight > 100 && SmoothScroll.Maximum(shellScroll) > 400 && smoothScrolls.ContainsKey(shellScroll));
         shellScroll.SetScrollOffsets(0, 0);
         var preview = overviewSections["recent"].Grid;
@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("Overview wheel scrolled a nested card grid instead of the page");
         var artGate = new TaskCompletionSource<ImageSource?>();
         const string url = "https://i1.sndcdn.com/search-fixture-large.jpg";
-        artworkRequests[url] = artGate.Task;
+        artworkLoader.ArtworkRequests[url] = artGate.Task;
         var pixels = new byte[32 * 32 * 4];
         for (var y = 0; y < 32; y++)
         for (var x = 0; x < 32; x++)
@@ -40,39 +40,39 @@ internal sealed partial class MainWindow
         var art = ImageSource.FromBgraPixels(32, 32, pixels);
         var track = new SoundCloudTrack { Id = 70001, Title = "Кис — поиск", Duration = 126000, ArtworkUrl = url, User = new() { Id = 70, Username = "Исполнитель" } };
         var prepared = PrepareTrackArtworkAsync([track], lifetime.Token);
-        var cover = new Image(); _ = ArtworkLayer(cover);
-        SetCardArtwork(cover, null, url);
-        if (prepared.IsCompleted || cover.Source != null || !ArtworkSkeleton(cover).IsVisible || !ReferenceEquals(SharedArtworkAsync(url), artGate.Task))
+        var cover = new Image(); _ = covers.ArtworkLayer(cover);
+        covers.SetCardArtwork(cover, null, url);
+        if (prepared.IsCompleted || cover.Source != null || !ArtworkSkeleton(cover).IsVisible || !ReferenceEquals(artworkLoader.SharedArtworkAsync(url), artGate.Task))
             throw new InvalidOperationException("Pending artwork became a placeholder or did not share its request");
         artGate.SetResult(art); await prepared;
-        SetCardArtwork(cover, await GetLibraryArtworkAsync(track), url, finished: true);
+        covers.SetCardArtwork(cover, await artworkLoader.GetLibraryArtworkAsync(track), url, finished: true);
         if (!ReferenceEquals(cover.Source, art) || ArtworkSkeleton(cover).IsVisible)
             throw new InvalidOperationException("Artwork shimmer did not resolve directly to the cover");
         const string missingUrl = "https://i1.sndcdn.com/search-missing-artwork-fixture.jpg";
         var missing = new Image();
-        var missingLayer = ArtworkLayer(missing);
-        trackDetailPlaylists.Add(missingLayer);
+        var missingLayer = covers.ArtworkLayer(missing);
+        trackDetails.Playlists.Add(missingLayer);
         try
         {
-            SetCardArtwork(missing, null, missingUrl, finished: true);
-            ClearCardArtwork(missing);
-            SetCardArtwork(missing, null, missingUrl);
+            covers.SetCardArtwork(missing, null, missingUrl, finished: true);
+            covers.ClearCardArtwork(missing);
+            covers.SetCardArtwork(missing, null, missingUrl);
             var fallback = Icons.Source(Icons.MissingTrackArtwork);
-            var skipped = FetchImageAsync(missingUrl, lifetime.Token);
+            var skipped = artworkLoader.FetchImageAsync(missingUrl, lifetime.Token);
             if (!ReferenceEquals(missing.Source, fallback) || ArtworkSkeleton(missing).IsVisible ||
                 !skipped.IsCompletedSuccessfully || skipped.Result != null)
                 throw new InvalidOperationException("Rebinding missing artwork restarted the shimmer or image request.");
-            SetCardArtwork(missing, null, url);
+            covers.SetCardArtwork(missing, null, url);
             if (!ReferenceEquals(missing.Source, fallback) || ArtworkSkeleton(missing).IsVisible)
                 throw new InvalidOperationException("A new artwork URL hid the existing placeholder before its image was ready.");
-            SetCardArtwork(missing, art, url, finished: true);
+            covers.SetCardArtwork(missing, art, url, finished: true);
             if (!ReferenceEquals(missing.Source, art) || missingLayer.Children[1] is not Image old || !ReferenceEquals(old.Source, fallback))
                 throw new InvalidOperationException("Recovered artwork did not replace the placeholder with a local fade.");
         }
         finally
         {
-            ClearCardArtwork(missing);
-            trackDetailPlaylists.Remove(missingLayer);
+            covers.ClearCardArtwork(missing);
+            trackDetails.Playlists.Remove(missingLayer);
         }
 
         var user = new SoundCloudUser { Id = 70, Username = "Исполнитель", FollowersCount = 1234, AvatarUrl = url };
@@ -82,7 +82,7 @@ internal sealed partial class MainWindow
             LibraryItem.FromTrack(track with { Id = 70003, Title = "Кис — любимая песня" }),
             LibraryItem.FromTrack(track with { Id = 70004, Title = "Кис — ночной плейлист" }),
             LibraryData.FromPlaylist(playlist with { Id = 81, IsAlbum = false, Title = "Кис — подборка" })];
-        async Task SearchFixture(SearchSection section, LibraryItem[] items) => await NavigateRouteAsync(new(Page.Search, Search: "Кис", Section: section), async _ =>
+        async Task SearchFixture(SearchSection section, LibraryItem[] items) => await pageCoordinator.LoadAsync(new(Page.Search, Search: "Кис", Section: section), async _ =>
         {
             query.Value = "Кис"; searchSection.Value = section; searchHeading.Value = "Результаты для «Кис»";
             await PrepareCollectionArtworkAsync(items, lifetime.Token, rows: true);
@@ -148,10 +148,10 @@ internal sealed partial class MainWindow
         await WaitForLikedLayoutAsync(() => Window.ClientSize.Width >= 999 && searchViews.Values.Any(view => view.Block?.Kind == SearchBlockKind.Hero &&
             view.Hero!.SongsSection.Bounds.X > view.Hero!.Card.Bounds.Right));
         await SearchFixture(SearchSection.People, [results[1]]);
-        await MoveNavigationAsync(-1);
+        await pageCoordinator.MoveAsync(-1);
         if (page.Value != Page.Search || searchSection.Value != SearchSection.All || searchResults?.Items.Length != results.Length || query.Value != "Кис")
             throw new InvalidOperationException("Search back history lost the category, query or mixed results");
-        await MoveNavigationAsync(1);
+        await pageCoordinator.MoveAsync(1);
         if (searchSection.Value != SearchSection.People || searchResults?.Items.Single().User?.Id != user.Id)
             throw new InvalidOperationException("Search forward history lost people results");
         var playlistFixtures = Enumerable.Range(0, 36).Select(index => LibraryData.FromPlaylist(
@@ -242,7 +242,7 @@ internal sealed partial class MainWindow
             var retained = compactTrackRows.FirstOrDefault(row => row.Track?.Id == anchorId && Math.Abs(row.Root.Bounds.Y - anchorY) < 2);
             if (retained == null) throw new InvalidOperationException($"Grouped pagination moved track {anchorId} from Y={anchorY}: now={string.Join(';', compactTrackRows.Where(row => row.Track?.Id == anchorId).Select(row => row.Root.Bounds.Y))}, offset={groupedScroll.VerticalOffset}");
             browser = new PaginationBrowser(); api.BrowserTransport = browser;
-            likedFilter.Text = ""; likesMode.Value = TrackViewMode.Waveform;
+            likedFilter.Text = ""; libraryState.LikesMode.Value = TrackViewMode.Waveform;
             var fixtures = Enumerable.Range(1, 30).Select(id => new SoundCloudTrack { Id = 80000 + id, Title = "Трек " + id, Duration = 120000 }).ToArray();
             ShowLibraryTracks(); ReplaceTracks(new(fixtures, "https://api-v2.soundcloud.com/users/42/likes?cursor=next"));
             await WaitForLikedLayoutAsync(() => NavigationScroll() is { } scroll && SmoothScroll.Maximum(scroll) > 1000);
@@ -278,10 +278,10 @@ internal sealed partial class MainWindow
             viewer.SetScrollOffsets(0, SmoothScroll.Maximum(viewer));
             await Task.Delay(150, lifetime.Token);
             CaptureUiPreview("likes-pagination-skeleton");
-            likesMode.Value = TrackViewMode.Cards;
+            libraryState.LikesMode.Value = TrackViewMode.Cards;
             if (pageItems[likedList].LoadingCount != 0 || pageItems[likedGrid].LoadingCount != libraryColumns)
                 throw new InvalidOperationException("Pagination skeletons did not follow a list/grid view change");
-            likesMode.Value = TrackViewMode.Waveform;
+            libraryState.LikesMode.Value = TrackViewMode.Waveform;
             await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && likedList.IsVisible);
             // The user keeps scrolling while the network reply is pending. The arriving
             // page must preserve this position in real rows. Scroll past all three
@@ -291,7 +291,7 @@ internal sealed partial class MainWindow
             for (var i = 0; i < 10; i++) CheckPageEnd();
             if (browser.Calls != 1) throw new InvalidOperationException("Infinite scrolling issued overlapping page requests");
             browser.Reply.SetResult("{\"collection\":[{\"track\":{\"id\":80030,\"title\":\"Duplicate\"}},{\"track\":{\"id\":80031,\"title\":\"Next\"}}],\"next_href\":null}");
-            await WaitForLikedLayoutAsync(() => tracks.Count == 31 && !paginationLoading.Value && pendingNavigationScroll == null);
+            await WaitForLikedLayoutAsync(() => tracks.Count == 31 && !paginationLoading.Value && pageScroll.PendingOffset == null);
             if (Math.Abs(viewer.VerticalOffset - offset) > 1 || nextHref != null || pageItems[likedList].LoadingCount != 0 || likedList.ItemsSource.Count != 31)
                 throw new InvalidOperationException("Appending a page moved the viewport or retained a finished cursor");
             browser.Reply = new();
@@ -307,14 +307,14 @@ internal sealed partial class MainWindow
             ReplaceTracks(new(fixtures, "https://api-v2.soundcloud.com/users/42/likes?cursor=late"));
             viewer.SetScrollOffsets(0, SmoothScroll.Maximum(viewer)); CheckPageEnd();
             await WaitForLikedLayoutAsync(() => browser.Calls == 3);
-            await NavigateAsync(Page.Feed);
+            await pageCoordinator.OpenAsync(Page.Feed);
             var feedIds = tracks.Select(item => item.Id).ToArray();
             browser.Reply.TrySetResult("{\"collection\":[{\"track\":{\"id\":89999,\"title\":\"Late\"}}]}");
             await Task.Delay(100, lifetime.Token);
             if (!feedIds.SequenceEqual(tracks.Select(item => item.Id)) || paginationLoading.Value)
                 throw new InvalidOperationException("A stale pagination response changed the new page");
         }
-        finally { api.Session = previousSession; api.BrowserTransport = previousTransport; StopCardArtwork(cover); }
+        finally { api.Session = previousSession; api.BrowserTransport = previousTransport; covers.StopCardArtwork(cover); }
         Console.WriteLine("UI_SEARCH_SCROLL_OK: overview wheel routing through cards, removed pagination indicators, search header spacing, responsive search regrouping from 4 to 6 columns and back, shared virtualized library track rows and waveform skeletons, compact overview songs, in-page pagination skeletons, immediate playback/like icons, category history, cover readiness, continuous smooth wheel input, single pagination requests, stable viewport while appending and inserting grouped results, cancellation");
     }
 

@@ -46,19 +46,19 @@ internal sealed partial class MainWindow
             await InvokeQueueMenu(duplicateRow, "up");
             if (playbackQueue.Snapshot.ManualUpcoming[0].EntryId != duplicate.EntryId)
                 throw new InvalidOperationException("Move-up menu did not restore the selected occurrence.");
-            var shown = expandedQueueData.Where(block => block.Kind == QueueBlockKind.Track).Select(block => block.EntryId).ToArray();
+            var shown = fullPlayer.Queue.Data.Where(block => block.Kind == QueueBlockKind.Track).Select(block => block.EntryId).ToArray();
             var expected = new[] { first.EntryId }.Concat(playbackQueue.Snapshot.Upcoming.Select(entry => entry.EntryId)).Cast<long?>().ToArray();
             if (!shown.SequenceEqual(expected)) throw new InvalidOperationException("Queue view and actual next order differ.");
             await HandleMediaCommandAsync(new(MediaAction.Next));
             if (playbackQueue.Current?.EntryId != duplicate.EntryId || current?.Id != duplicate.Track.Id)
                 throw new InvalidOperationException("System Next skipped a manually added duplicate.");
-            ChangeManualQueue(() => playbackQueue.RemoveManual(manual.EntryId));
-            updatingProgress = true; progress.Value = 4; updatingProgress = false;
+            trackMenu.ChangeManualQueue(() => playbackQueue.RemoveManual(manual.EntryId));
+            timeline.Updating = true; progress.Value = 4; timeline.Updating = false;
             await SkipAsync(-1);
             await WaitForLikedLayoutAsync(() => !seeking);
             if (playbackQueue.Current.EntryId != duplicate.EntryId || ((QueueVerificationPlayer)player).Seeks != 1)
                 throw new InvalidOperationException("Previous after three seconds changed the queue instead of restarting the track.");
-            updatingProgress = true; progress.Value = 0; updatingProgress = false;
+            timeline.Updating = true; progress.Value = 0; timeline.Updating = false;
             await HandleMediaCommandAsync(new(MediaAction.Previous));
             if (playbackQueue.Current?.EntryId != first.EntryId) throw new InvalidOperationException("Previous lost actual history.");
             await HandleMediaCommandAsync(new(MediaAction.Next));
@@ -69,12 +69,12 @@ internal sealed partial class MainWindow
             shuffle.Value = true;
             var order = playbackQueue.Snapshot.Upcoming.Select(entry => entry.EntryId).ToArray();
             RefreshQueue();
-            if (!expandedUpcoming.Select(track => track.Id).SequenceEqual(playbackQueue.Snapshot.Upcoming.Select(entry => entry.Track.Id)))
+            if (!fullPlayer.Queue.Upcoming.Select(track => track.Id).SequenceEqual(playbackQueue.Snapshot.Upcoming.Select(entry => entry.Track.Id)))
                 throw new InvalidOperationException("Fullscreen queue ignored Shuffle order.");
             await HandleMediaCommandAsync(new(MediaAction.Next));
             if (playbackQueue.Current?.EntryId != order[0]) throw new InvalidOperationException("Shuffle displayed a different next entry from system playback.");
             var sourceVersion = playbackQueue.SourceVersion;
-            await NavigateAsync(Page.Feed);
+            await pageCoordinator.OpenAsync(Page.Feed);
             if (sourceVersion != playbackQueue.SourceVersion) throw new InvalidOperationException("Page navigation replaced the playback source.");
 
             // An explicit single-track source stops at its end; natural Repeat Track and
@@ -96,8 +96,8 @@ internal sealed partial class MainWindow
 
             shuffle.Value = false; playbackQueue.SetRepeat(RepeatMode.Off);
             page.Value = Page.LibraryCollection;
-            activeCollection = new(new[] { data[0], data[1], data[0] }.Select(LibraryItem.FromTrack).ToArray(), null);
-            await OpenLibraryItemAsync(activeCollection.Items[2], 2);
+            libraryState.Collection = new(new[] { data[0], data[1], data[0] }.Select(LibraryItem.FromTrack).ToArray(), null);
+            await OpenLibraryItemAsync(libraryState.Collection.Items[2], 2);
             if (playbackQueue.Current?.SourceIndex != 2 || playbackQueue.Snapshot.ContextUpcoming.Count != 0)
                 throw new InvalidOperationException("Selecting a duplicate in a playlist started its first occurrence.");
 
@@ -110,7 +110,7 @@ internal sealed partial class MainWindow
             await PlayAsync(data[0]); await requested.Task;
             var delayedNext = SkipAsync(1);
             await PlayAsync(data[0]);
-            await NavigateAsync(Page.Home);
+            await pageCoordinator.OpenAsync(Page.Home);
             loaded.SetResult(new([data[1]], null));
             await fixtureLoader.EnsureAheadAsync();
             await delayedNext;

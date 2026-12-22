@@ -1,0 +1,462 @@
+using Pookie.App.Storage;
+using System.Numerics;
+using Pookie.Localization;
+using Aprillz.MewUI;
+using Aprillz.MewUI.Animation;
+using Aprillz.MewUI.Controls;
+using Pookie.Lyrics;
+using Pookie.SoundCloud;
+
+namespace Pookie.App;
+
+internal sealed record LyricsPanelBindings(Func<Window> Window, Func<ExpandedPlayerController> Player,
+    Func<AppConfiguration> Settings, Func<bool> Disposed, Func<bool> AudioReady, Func<bool> Playing,
+    Action<double> Seek, Dictionary<ScrollViewer, SmoothScroll> Scrolls, ObservableValue<string> Status,
+    Action<string, Action> OpenExternal, Action<Func<Task>> Run, CancellationToken Lifetime);
+
+/// <summary>Owns lyric lookup, row recycling, time synchronization and follow mode for the expanded player.</summary>
+internal sealed class LyricsPanelController : IDisposable
+{
+    private bool Visible => ui.Player() is { IsOpen: true, Mode: PlayerPanel.Lyrics };
+    private readonly HttpClient Http;
+    internal LyricsService Service = null!;
+    internal CancellationTokenSource? Request;
+    internal LyricsIdentity? Identity;
+    internal LyricsResult Result = new(LyricsStatus.Loading);
+    private string? ResolvedFingerprint;
+    private long Generation;
+    private double Position;
+    internal int ActiveLine = -1;
+    private Button? FollowButton;
+    private bool DotsPlaying;
+    internal bool Follow = true, Playing;
+    internal double FontSize = 40, Spacer;
+    internal double? FollowTarget;
+    private readonly DispatcherTimer FollowTimer;
+    private static readonly TimeSpan LyricsFollowDelay = TimeSpan.FromSeconds(7);
+    private static readonly TimeSpan NearbyLyricsFollowDelay = TimeSpan.FromSeconds(2.5);
+    internal readonly PaginationItems Items = new(LoadingRowStyle.Compact, item => ((LyricsDisplayRow)item).Index);
+    internal sealed record LyricsDisplayRow(int Index, string Text, double Spacer = 0);
+    internal static readonly Matrix3x2 ActiveLyricScale = Matrix3x2.CreateScale(1.06f);
+    private static readonly Transition[] LyricScaleTransition =
+        [Transition.Create(TransformDecorator.TransformProperty, 220, Easing.CubicBezier(.23, 1, .32, 1))];
+    internal sealed class LyricsRowVisual(Grid root, TextBlock text, TransformDecorator zoom, LyricsWaveDots dots)
+    {
+        internal Grid Root = root;
+        internal TextBlock Text = text;
+        internal TransformDecorator Zoom = zoom;
+        internal bool Emphasized;
+        internal LyricsWaveDots Dots = dots;
+        internal Button? Credit;
+        internal string? CreditProvider;
+        internal LyricsDisplayRow? Row;
+        internal bool Hovered, Pressed;
+        internal byte? TargetAlpha;
+    }
+
+    internal readonly Dictionary<Button, LyricsRowVisual> Rows = [];
+    internal ItemsControl ListView = null!;
+    internal ScrollViewer Scroll = null!;
+    private QueueEdgeFade Fade = null!;
+    internal LyricsSkeleton Skeleton = null!;
+    internal TextBlock Message = null!;
+    internal Grid Content = null!;
+    private bool WasLoading = true;
+    internal readonly AnimationClock Reveal = new(TimeSpan.FromMilliseconds(360), Easing.CubicBezier(.2, 0, 0, 1));
+
+    private readonly LyricsPanelBindings ui;
+
+    internal LyricsPanelController(string cache, LrcRedSearch search, LyricsPanelBindings bindings)
+    {
+        ui = bindings;
+        Http = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
+        Service = new(new LrclibClient(Http), Path.Combine(cache, "Lyrics"), search.FindLyricsAsync);
+        FollowTimer = new(NearbyLyricsFollowDelay);
+        FollowTimer.Tick += CheckLyricsFollowDelay;
+    }
+
+    internal FrameworkElement Build()
+    {
+        ListView = new ItemsControl().ItemsLayout(new RowsLayout()).Background(Color.Transparent)
+            .BorderThickness(0).Padding(0).ItemPadding(new Thickness(0));
+        ListView.ItemsSource = Items.View;
+        ListView.ItemTemplate = new DelegateTemplate<LyricsDisplayRow>(context =>
+        {
+            var text = new TextBlock().FontSize(FontSize).Bold().Foreground(Color.White)
+                .TextAlignment(TextAlignment.Center).TextWrapping(TextWrapping.Wrap);
+            text.LineSpacing = 6;
+            var dots = new LyricsWaveDots().Foreground(Color.White).Width(90).Height(60).CenterHorizontal().CenterVertical();
+            // Scale around the line center without remeasuring wrapped lines or moving the scroll anchor.
+            var zoom = new TransformDecorator { Child = text };
+            var content = new Grid().Columns("*").Rows("*").Children(zoom, dots);
+            Button button = null!;
+            button = new Button().Background(Color.Transparent).BorderThickness(0).Padding(12, 18).Content(content)
+                .OnClick(() => { if (Rows[button].Row is { Index: >= 0 } row) SeekLine(row.Index); })
+                .OnMouseEnter(_ => { Rows[button].Hovered = true; RefreshRow(Rows[button]); })
+                .OnMouseLeave(_ => { Rows[button].Hovered = Rows[button].Pressed = false; RefreshRow(Rows[button]); });
+            button.MouseDown += args => { if (args.Button == MouseButton.Left) { Rows[button].Pressed = true; RefreshRow(Rows[button]); } };
+            button.MouseUp += _ => { Rows[button].Pressed = false; RefreshRow(Rows[button]); };
+            // Fade the ink, not a composited subtree. On MewVG an Opacity group
+            // allocates and paints another render surface for every visible line.
+            text.Transitions = [Transition.Create(Control.ForegroundProperty, 220, Easing.CubicBezier(.2, 0, 0, 1))];
+            dots.Transitions = [Transition.Create(Control.ForegroundProperty, 220, Easing.CubicBezier(.2, 0, 0, 1))];
+            var root = new Grid().Columns("*").Rows("Auto").Children(button);
+            Rows[button] = new(root, text, zoom, dots);
+            context.Register("button", button);
+            return root;
+        }, (_, row, _, context) =>
+        {
+            var button = context.Get<Button>("button"); var view = Rows[button];
+            view.Hovered = button.IsMouseOver; view.Pressed = false; view.Row = row;
+            var branded = row.Index == -3 && row.Text is LrclibClient.Name or LrcRedSearch.Name;
+            if (branded && view.CreditProvider != row.Text) SetLyricsCredit(view, row.Text);
+            if (view.Credit is { } credit) credit.IsVisible = branded;
+            button.IsVisible = !branded;
+            view.Text.FontSize = row.Index == -3 ? 13 : FontSize;
+            view.Text.FontWeight = row.Index == -3 ? FontWeight.Normal : FontWeight.Bold;
+            view.Text.Text = row.Index == -3 ? UiText.Compose($"{UiText.Get("lyrics.creditPrefix")}{row.Text}") : row.Text;
+            var gap = row.Index >= 0 && row.Text.Length == 0 && Result.Status == LyricsStatus.Synced;
+            view.Text.IsVisible = !gap; view.Dots.IsVisible = gap;
+            // Reserve horizontal room for the enlarged glyphs even while this line is inactive.
+            view.Zoom.Margin = row.Index >= 0 && Result.Status == LyricsStatus.Synced
+                ? new Thickness(12, 0) : default;
+            button.Height = row.Spacer > 0 ? row.Spacer : double.NaN;
+            button.IsHitTestVisible = button.Focusable = row.Index >= 0 && Result.Status == LyricsStatus.Synced;
+            view.Root.IsHitTestVisible = branded || button.IsHitTestVisible;
+            button.Cursor = button.IsHitTestVisible ? CursorType.Hand : null;
+            RefreshRow(view);
+        }, (_, _, _, context) =>
+        {
+            var button = context.Get<Button>("button"); var view = Rows[button];
+            button.IsHitTestVisible = button.Focusable = false;
+            view.Root.IsHitTestVisible = false;
+            if (view.Credit is { } credit) credit.IsVisible = false;
+            view.Row = null; view.Hovered = view.Pressed = false; view.Dots.Reset();
+        });
+        Scroll = (ScrollViewer)ListView.FindVisualChild<ScrollViewer>()!;
+        ((IVisualTreeHost)Scroll).VisitChildren(element =>
+        { if (element is ScrollBar bar) { bar.Opacity = 0; bar.IsHitTestVisible = false; } return true; });
+        ui.Scrolls[Scroll] = new SmoothScroll(Scroll)
+        {
+            RestoringAnchor = () =>
+            {
+                // During manual scrolling of plain lyrics, a measured row can
+                // shift the offset without moving the text on screen.
+                if (Result.Status == LyricsStatus.Plain) return true;
+                if (!Follow || !ui.Settings().LyricsAutoScroll || Result.Status != LyricsStatus.Synced) return false;
+                // Measuring a wrapped line can shift the virtualized viewport mid-scroll.
+                // Preserve momentum and recheck the active row against the corrected layout.
+                FollowTarget = null;
+                return true;
+            }
+        };
+        Scroll.MouseWheel += args => { if (args.Delta.Y != 0) PauseFollowing(); };
+        Scroll.KeyDown += args =>
+        {
+            if (args.Key is not (Key.Up or Key.Down or Key.PageUp or Key.PageDown or Key.Home or Key.End)) return;
+            ui.Scrolls[Scroll].Stop();
+            PauseFollowing();
+        };
+        Fade = new(ui.Player().Backdrop) { IsHitTestVisible = false };
+        Skeleton = new LyricsSkeleton();
+        Message = new TextBlock().Text(UiText.Get("lyrics.empty.track")).FontSize(40).Bold()
+            .Foreground(Color.White).TextAlignment(TextAlignment.Center).TextWrapping(TextWrapping.Wrap)
+            .CenterVertical().CenterHorizontal().Margin(12, 0);
+        Message.LineSpacing = 6;
+        Content = new Grid().Columns("*").Rows("*").Children(ListView, Fade, Message);
+        Content.Opacity = 0;
+        Reveal.TickCallback = amount => { Content.Opacity = amount; Skeleton.Opacity = 1 - amount; };
+        Reveal.CompletedCallback = () => { Skeleton.IsVisible = false; Skeleton.SetActive(false); };
+        return new Grid().Columns("*").Rows("*").Children(Content, Skeleton);
+    }
+
+    private void SetLyricsCredit(LyricsRowVisual view, string provider)
+    {
+        if (view.Credit is { } previous)
+        {
+            view.Root.Remove(previous);
+            previous.Dispose();
+        }
+        var url = provider == LrcRedSearch.Name ? LrcRedSearch.Source : LrclibClient.Source;
+        var mark = provider == LrcRedSearch.Name ? (FrameworkElement)LrcRedProviderMark() :
+            new Image().Source(ImageSource.FromResource<LyricsPanelController>("Pookie.App.Assets.Branding.lrclib.png"))
+                .Width(18).Height(18).StretchMode(Stretch.Uniform);
+        var credit = LyricsProviderCredit(UiText.Get("lyrics.credit"), provider, mark,
+            () => ui.OpenExternal(url, () => ui.Status.Value = UiText.Compose($"{UiText.Get("links.website.openFailedPrefix")}{provider}"))).CenterHorizontal();
+        view.CreditProvider = provider;
+        view.Credit = credit;
+        view.Root.Add(credit);
+    }
+
+    internal static Border LrcRedProviderMark() => new Border().Width(8).Height(8).Background(Color.FromRgb(227, 6, 19));
+
+    internal static Button LyricsProviderCredit(string label, string provider, FrameworkElement mark, Action open) =>
+        TrackButtons.Action(new StackPanel().Horizontal().Spacing(6).Children(
+                new TextBlock().Text(label).FontSize(12).Foreground(TextAppearance.Secondary).CenterVertical(),
+                new StackPanel().Horizontal().Spacing(4).CenterVertical().Children(mark.CenterVertical(),
+                    new TextBlock().Text(provider).FontSize(12).Bold().Foreground(TrackButtons.OnSurface).CenterVertical())),
+            open, TrackButtons.Text, 26).Hint(UiText.Compose($"{UiText.Get("links.openPrefix")}{provider}"));
+
+    internal void BeginTrack(SoundCloudTrack track)
+    {
+        CancelRequest(); Generation++;
+        Identity = TrackLyrics.Identify(track); ResolvedFingerprint = null;
+        Result = new(ui.Settings().LyricsEnabled ? LyricsStatus.Loading : LyricsStatus.NotFound); Position = 0; ActiveLine = -1; Playing = false;
+        ResumeFollowing(); Render();
+        if (Visible) Load();
+    }
+
+    internal void RefreshMetadata(SoundCloudTrack track)
+    {
+        var updated = TrackLyrics.Identify(track);
+        if (Identity is not { } previous || previous.Fingerprint != updated.Fingerprint ||
+            previous.Isrc != updated.Isrc && Result.Status is not (LyricsStatus.Synced or LyricsStatus.Instrumental))
+            BeginTrack(track);
+        else Identity = updated;
+    }
+
+    internal void SetActive(bool active)
+    {
+        Skeleton.SetActive(active && Skeleton.IsVisible);
+        if (active && Identity != null && ResolvedFingerprint != Identity.Fingerprint) Load();
+        if (!active) { CancelRequest(); FollowTimer.Stop(); ui.Scrolls[Scroll].Stop(); }
+        else ResumeFollowing();
+        foreach (var row in Rows.Values) RefreshRow(row);
+    }
+
+    private void Load()
+    {
+        if (!ui.Settings().LyricsEnabled || Identity == null || !Visible) return;
+        CancelRequest();
+        var request = Request = CancellationTokenSource.CreateLinkedTokenSource(ui.Lifetime);
+        var identity = Identity; var generation = Generation;
+        ResolvedFingerprint = null; Result = new(LyricsStatus.Loading); Render();
+        ui.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(450, request.Token);
+                if (!ui.Settings().LyricsEnabled) return;
+                var result = await Service.ResolveAsync(identity, request.Token);
+                if (ui.Disposed() || !ui.Settings().LyricsEnabled || request.IsCancellationRequested || Request != request || Generation != generation) return;
+                ResolvedFingerprint = result.Status == LyricsStatus.Unavailable ? null : identity.Fingerprint;
+                Apply(result);
+            }
+            catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
+            finally { if (Request == request) Request = null; request.Dispose(); }
+        });
+    }
+
+    internal void CancelRequest() { Request?.Cancel(); Request = null; }
+    internal void Apply(LyricsResult result)
+    {
+        Result = result; ActiveLine = result.Document?.ActiveLine(Position) ?? -1;
+        Render(resetScroll: true);
+    }
+
+    private void Render(bool resetScroll = false)
+    {
+        if (ListView == null) return;
+        FollowTarget = null;
+        var document = Result.Document;
+        Message.Text = ui.Settings().LyricsEnabled ? UiText.Get("lyrics.empty.track") : UiText.Get("lyrics.disabled");
+        var hasText = Result.Status is LyricsStatus.Synced or LyricsStatus.Plain;
+        var loading = Result.Status == LyricsStatus.Loading;
+        resetScroll |= !hasText;
+        if (resetScroll) ui.Scrolls[Scroll].Stop();
+        ListView.IsVisible = Fade.IsVisible = hasText;
+        Message.IsVisible = !hasText && !loading;
+        if (hasText && document != null)
+        {
+            var rows = document.Lines.Length > 0 ? document.Lines.Select((line, index) => new LyricsDisplayRow(index, line.Text)) :
+                document.PlainText.Replace("\r", "").Split('\n').Select((line, index) => new LyricsDisplayRow(index, line));
+            Items.SetData(new[] { new LyricsDisplayRow(-1, "", Spacer) }.Concat(rows)
+                .Append(new LyricsDisplayRow(-4, "", 24))
+                .Append(new LyricsDisplayRow(-3, document.Source))
+                .Append(new LyricsDisplayRow(-2, "", Math.Max(120, Scroll.ActualHeight * .55))).Cast<object>());
+        }
+        else Items.SetData([]);
+        if (resetScroll)
+        {
+            // Inserting into an empty virtual list can shift its anchor to the
+            // end. Reset after publishing the new rows and replace any old seek.
+            Scroll.SetScrollOffsets(0, 0);
+            if (hasText) ListView.ScrollIntoView(0);
+        }
+        foreach (var view in Rows.Values) RefreshRow(view);
+        if (loading)
+        {
+            Reveal.Stop(); Content.Opacity = 0;
+            Skeleton.Opacity = 1; Skeleton.IsVisible = true;
+        }
+        else if (WasLoading) Reveal.Start();
+        WasLoading = loading;
+        Skeleton.SetActive(Visible && Skeleton.IsVisible);
+    }
+
+    private void RefreshRow(LyricsRowVisual view, bool animateScale = false)
+    {
+        if (view.Row is not { } row || view.Credit?.IsVisible == true) { view.Dots.Reset(); return; }
+        var active = Result.Status == LyricsStatus.Synced && row.Index >= 0 &&
+            row.Index == ActiveLine && row.Text.Length > 0;
+        if (view.Emphasized != active)
+        {
+            // Recycled rows bind at their final scale. Only a timestamp change animates.
+            view.Emphasized = active;
+            view.Zoom.Transitions = animateScale && !ui.Player().Layout.ReduceMotion ? LyricScaleTransition : null;
+            view.Zoom.Transform = active ? ActiveLyricScale : Matrix3x2.Identity;
+        }
+        var opacity = row.Index == -3 ? .5 : row.Index < 0 ? 0 : view.Pressed ? .75 :
+            view.Hovered || row.Index == ActiveLine ? 1 : Result.Status == LyricsStatus.Plain ? .85 :
+            Math.Abs(row.Index - ActiveLine) == 1 ? .48 : .23;
+        var alpha = (byte)Math.Round(opacity * 255);
+        if (view.TargetAlpha != alpha)
+        {
+            view.TargetAlpha = alpha;
+            view.Text.Foreground = view.Dots.Foreground = Color.FromArgb(alpha, 255, 255, 255);
+        }
+        view.Dots.SetActive(view.Dots.IsVisible && row.Index == ActiveLine && Visible &&
+            Playing && ui.Playing());
+    }
+
+    internal void Tick(double position, bool? playing = null)
+    {
+        Position = position;
+        if (playing.HasValue) Playing = playing.Value;
+        var previous = ActiveLine;
+        ActiveLine = Result.Document?.ActiveLine(position) ?? -1;
+        var animateDots = Playing && ui.Playing();
+        var playbackChanged = DotsPlaying != animateDots;
+        DotsPlaying = animateDots;
+        if (!Visible ||
+            previous == ActiveLine && !playbackChanged) return;
+        foreach (var view in Rows.Values)
+        {
+            if (view.Row is not { Index: >= 0 } row) continue;
+            if (previous == ActiveLine ? row.Index == ActiveLine :
+                Math.Abs(row.Index - previous) <= 1 || Math.Abs(row.Index - ActiveLine) <= 1)
+                RefreshRow(view, animateScale: true);
+        }
+    }
+
+    internal void UpdateFrame()
+    {
+        if (!Visible || Scroll.ActualHeight <= 0) return;
+        var font = Math.Clamp(Scroll.ActualWidth / 15, 28, 42);
+        var spacer = Math.Max(80, Scroll.ActualHeight * .35);
+        if (Math.Abs(font - FontSize) > .5 || Math.Abs(spacer - Spacer) > 1)
+        {
+            FontSize = font; Spacer = spacer; Message.FontSize = font; Render();
+            foreach (var view in Rows.Values) if (view.Row?.Index != -3) { view.Text.FontSize = font; view.Text.InvalidateMeasure(); }
+            ListView.InvalidateMeasure(); return;
+        }
+        if (!ui.Settings().LyricsAutoScroll || !Follow || Result.Status != LyricsStatus.Synced) return;
+        var index = Math.Max(0, ActiveLine);
+        if (FollowButton == null || Rows[FollowButton].Row?.Index != index)
+        {
+            FollowButton = null;
+            foreach (var (button, view) in Rows)
+                if (view.Row?.Index == index) { FollowButton = button; break; }
+        }
+        var selected = FollowButton;
+        var scroll = ui.Scrolls[Scroll];
+        if (selected == null)
+        {
+            scroll.Stop();
+            FollowTarget = null;
+            ListView.ScrollIntoView(index + 1);
+            return;
+        }
+        var scale = ui.Window().DpiScale;
+        // Row bounds already include the presenter's pixel-snapped scroll offset.
+        // Adding the fractional offset back makes the target move as the spring advances.
+        var renderedOffset = LayoutRounding.RoundToPixel(Scroll.VerticalOffset, scale);
+        var position = renderedOffset + (selected.Bounds.Y - Scroll.Bounds.Y) + selected.ActualHeight / 2 - Scroll.ActualHeight * .4;
+        position = Math.Clamp(LayoutRounding.RoundToPixel(position, scale), 0, SmoothScroll.Maximum(Scroll));
+        if (FollowTarget is { } previous && Math.Abs(previous - position) * scale < 1.5 &&
+            (scroll.IsRunning || Math.Abs(Scroll.VerticalOffset - position) * scale < 1.5)) return;
+        FollowTarget = position;
+        scroll.ScrollTo(position);
+    }
+
+    internal void PauseFollowing()
+    {
+        if (!ui.Settings().LyricsAutoScroll || Result.Status != LyricsStatus.Synced) return;
+        Follow = false;
+        FollowTarget = null;
+        FollowTimer.Stop();
+        FollowTimer.Interval = NearbyLyricsFollowDelay;
+        FollowTimer.Start();
+    }
+
+    private void CheckLyricsFollowDelay()
+    {
+        // Check the arranged viewport after the wheel motion has had time to settle.
+        if (FollowTimer.Interval == NearbyLyricsFollowDelay && !IsActiveLyricVisible())
+        {
+            FollowTimer.Interval = LyricsFollowDelay - NearbyLyricsFollowDelay;
+            return;
+        }
+        ResumeFollowing();
+    }
+
+    private bool IsActiveLyricVisible()
+    {
+        if (ActiveLine < 0) return false;
+        foreach (var (button, view) in Rows)
+        {
+            if (view.Row?.Index != ActiveLine) continue;
+            var ink = view.Dots.IsVisible ? view.Dots.Bounds : view.Text.Bounds;
+            var visible = Scroll.Bounds.Intersect(ink);
+            // A recycled viewport can retain the focused row at its old bounds.
+            // Hit testing excludes such rows, even if their bounds still overlap.
+            if (!visible.IsEmpty && Scroll.HitTest(visible.Center) is { } hit &&
+                (ReferenceEquals(hit, button) || button.IsAncestorOf(hit))) return true;
+        }
+        return false;
+    }
+
+    internal void ResumeFollowing()
+    {
+        FollowTimer.Stop(); Follow = ui.Settings().LyricsEnabled && ui.Settings().LyricsAutoScroll;
+        FollowTarget = null;
+        // Paused playback can leave the render loop idle when the timer expires.
+        // Request the frame that starts centering, even with no moving controls.
+        if (Visible) ui.Window().InvalidateVisual();
+    }
+
+    private void SeekLine(int index)
+    {
+        if (!ui.AudioReady() || Result.Status != LyricsStatus.Synced || Result.Document is not { } document || index < 0 || index >= document.Lines.Length) return;
+        ResumeFollowing();
+        ui.Seek(document.Lines[index].Start);
+    }
+
+    internal void ApplyPreferences(AppConfiguration before)
+    {
+        if (before.LyricsEnabled != ui.Settings().LyricsEnabled)
+        {
+            CancelRequest(); ++Generation;
+            ResolvedFingerprint = null;
+            Result = new(ui.Settings().LyricsEnabled ? LyricsStatus.Loading : LyricsStatus.NotFound);
+            Render();
+            if (ui.Settings().LyricsEnabled && Visible) Load();
+        }
+        if (before.LyricsAutoScroll != ui.Settings().LyricsAutoScroll || before.LyricsEnabled != ui.Settings().LyricsEnabled)
+        {
+            FollowTimer.Stop();
+            if (ui.Settings().LyricsEnabled && ui.Settings().LyricsAutoScroll) ResumeFollowing();
+            else { Follow = false; ui.Scrolls[Scroll].Stop(); }
+        }
+    }
+
+    /// <summary>Cancels pending lookups and releases the timer, animation and provider resources.</summary>
+    public void Dispose()
+    {
+        CancelRequest(); FollowTimer.Dispose();
+        Reveal.Stop();
+        Skeleton.SetActive(false); Fade.Dispose();
+        foreach (var row in Rows.Values) row.Dots.Reset();
+        Service.Dispose(); Http.Dispose();
+    }
+}

@@ -50,7 +50,7 @@ internal sealed partial class MainWindow
         if (!likedArtworkTracks.TryGetValue(row.Cover, out var binding) || binding != (track.Id, url) || row.Cover.Source is not ImageSource)
         {
             likedArtworkTracks[row.Cover] = (track.Id, url);
-            SetCardArtwork(row.Cover, libraryCoverCache.GetValueOrDefault(track.Id), url);
+            covers.SetCardArtwork(row.Cover, artworkLoader.LibraryCoverCache.GetValueOrDefault(track.Id), url);
             Run(() => LoadLikedArtworkAsync(row.Cover, track));
         }
         Run(() => LoadLikedWaveformAsync(row, track));
@@ -61,7 +61,7 @@ internal sealed partial class MainWindow
     private void ClearLibraryTrackRow(LikedTrackRow row)
     {
         likedArtworkTracks.Remove(row.Cover);
-        ClearCardArtwork(row.Cover);
+        covers.ClearCardArtwork(row.Cover);
         row.Reset();
     }
 
@@ -77,9 +77,9 @@ internal sealed partial class MainWindow
     {
         if (seconds is { } value) likedPlaybackPosition = value;
         foreach (var row in likedRows.Values) RefreshLikedRow(row);
-        RefreshChatMusicRows();
+        chats.Music.RefreshRows();
         RefreshSearchPlayback();
-        RefreshTrackDetailPlayback(); RefreshCollectionPlayback();
+        trackDetails.RefreshPlayback(); RefreshCollectionPlayback();
     }
 
     private bool LibraryRowSelected(LikedTrackRow row) => IsCurrentTrack(row.Track);
@@ -92,11 +92,8 @@ internal sealed partial class MainWindow
         if (current == null || contentSurface.CacheMode is BitmapCache && TrackDialogVisible) return;
         foreach (var row in likedRows.Values)
             if (row.Track?.Id == current.Id) row.RefreshPosition(LibraryRowSelected(row), seconds);
-        foreach (var (_, view) in chatMusicViews)
-            if (view.IsCurrent() && view.Row.Track?.Id == current.Id && view.Item is { } item &&
-                (item.Playlist != null ? playbackQueue.Context?.Key == item.Key : item.Track?.Id == current.Id))
-                view.Row.RefreshPosition(true, seconds);
-        RefreshTrackDetailPosition();
+        chats.Music.RefreshPosition(current.Id, seconds);
+        trackDetails.RefreshPosition();
     }
 
     private async Task SeekLikedTrackAsync(SoundCloudTrack track, double fraction)
@@ -113,19 +110,15 @@ internal sealed partial class MainWindow
 
     private void CopyTrackLink(SoundCloudTrack track)
     {
-        if (TrackLink(track.PermalinkUrl) is { } url) { CopyText(url.AbsoluteUri); return; }
+        if (ShareContent.TrackLink(track.PermalinkUrl) is { } url) { CopyText(url.AbsoluteUri); return; }
         Run(async () =>
         {
             if (track.Id <= 0) { status.Value = UiText.Get("share.track.missingUrl"); return; }
             var resolved = await api.GetTrackAsync(track.Id, lifetime.Token);
-            if (TrackLink(resolved.PermalinkUrl) is { } link) CopyText(link.AbsoluteUri);
+            if (ShareContent.TrackLink(resolved.PermalinkUrl) is { } link) CopyText(link.AbsoluteUri);
             else status.Value = UiText.Get("share.track.linkFailed");
         });
     }
-
-    private static Uri? TrackLink(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var url) &&
-        url.Scheme is "https" or "http" && url.Host is "soundcloud.com" or "www.soundcloud.com" && url.UserInfo == ""
-            ? new UriBuilder(url) { Scheme = "https", Port = -1 }.Uri : null;
 
     private void CopyText(string text)
     {

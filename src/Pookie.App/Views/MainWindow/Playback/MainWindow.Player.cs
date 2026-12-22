@@ -8,21 +8,16 @@ namespace Pookie.App;
 internal sealed partial class MainWindow
 {
     private const double PlayerBarHeight = 72;
-    private const int PlayerControlsWidth = 380;
     private const double PlayerIdleIconOpacity = .60;
     private StackPanel playerTrackInfo = null!;
     private TextBlock playerTrackTitle = null!, playerTrackArtist = null!;
-    private Grid playerTimeline = null!;
     private static readonly Color LikedHeart = Color.FromRgb(184, 51, 78);
     private static readonly Color PlayerSecondaryText = TextAppearance.Secondary;
 
     private readonly List<HoverReveal> hoverReveals = [];
-    private TextBlock positionLabel = null!, durationLabel = null!;
     private Slider volumeSlider = null!;
     private Button playerRepostButton = null!;
 
-    private readonly LoadingTrack loadingTrack = new();
-    private readonly BufferedTrack bufferedTrack = new();
     private readonly PlayerBackdrop playerBackdrop = new();
     private readonly TransitionContentControl miniArtworkFade = new() { IsHitTestVisible = false };
     private readonly Image outgoingMiniArtwork = new Image().StretchMode(Stretch.UniformToFill);
@@ -32,11 +27,10 @@ internal sealed partial class MainWindow
     private Button playerArtworkButton = null!;
     private Button playerPlayButton = null!;
     private DispatcherTimer? hiddenPlayerWarmup;
-    private bool expandedLayoutPrepared;
 
     private void ScheduleHiddenPlayerWarmup()
     {
-        if (disposed || playerVisible.Value && expandedLayoutPrepared) return;
+        if (disposed || playerVisible.Value && fullPlayer.LayoutPrepared) return;
         if (hiddenPlayerWarmup == null)
         {
             hiddenPlayerWarmup = new(TimeSpan.FromMilliseconds(150));
@@ -50,27 +44,7 @@ internal sealed partial class MainWindow
     {
         hiddenPlayerWarmup?.Stop();
         if (disposed || Window.ClientSize.Width <= 0 || Window.ClientSize.Height < PlayerBarHeight) return;
-        if (!expandedLayoutPrepared && !expandedHost.IsVisible)
-        {
-            expandedLayoutPrepared = true;
-            // Prepare the same two slots as the expanded viewport. No player
-            // visibility, playback state or animation clock changes here.
-            var viewportWidth = Window.ClientSize.Width;
-            var height = Math.Max(0, Window.ClientSize.Height - ExpandedHeaderHeight);
-            expandedHeader.Measure(new Size(viewportWidth, ExpandedHeaderHeight));
-            expandedHeader.Arrange(new Rect(0, 0, viewportWidth, ExpandedHeaderHeight));
-            expandedLayout.Measure(new Size(viewportWidth, height));
-            expandedLayout.Arrange(new Rect(0, ExpandedHeaderHeight, viewportWidth, height));
-
-            // Rasterize the two immutable SVGs at their arranged sizes before
-            // the first frame that switches to direct presentation. Skip the
-            // glass itself: the background here is not the live player.
-            using var header = new DialogSnapshot(Window.GraphicsFactory, expandedHeader.Bounds, Display.RenderScale);
-            header.Capture(context => VisualTree.Visit(expandedHeader, child =>
-            {
-                if (child is Image icon) icon.Render(context);
-            }), Color.Transparent);
-        }
+        fullPlayer.WarmUp(Display.RenderScale);
         if (playerVisible.Value) return;
         var display = Display;
         var viewport = display.ClientDip;
@@ -111,14 +85,15 @@ internal sealed partial class MainWindow
         finally { playerChrome.Transitions = chrome; playerBackdrop.Transitions = backdrop; }
     }
 
+    private void RefreshPlayerTimeline()
+    {
+        timeline.ShowLoading(playbackLoading.Value && !audioReady);
+        fullPlayer?.SyncTimeline();
+    }
+
     private FrameworkElement PlayerBar()
     {
         playbackLoading.Changed += RefreshPlayerTimeline;
-        loadingTrack.Height(12);
-        bufferedTrack.Height(12);
-        progressAnimation.TickCallback = AdvancePlaybackProgress;
-        progress.Background = Color.Transparent;
-        progress.Padding = new Thickness(0);
         RefreshPlayerTimeline();
         var idleHeart = Icons.View("heart", 19, Color.White);
         var likedHeart = Icons.View("heart-filled", 19, LikedHeart);
@@ -152,7 +127,7 @@ internal sealed partial class MainWindow
         isReposted.Changed += RefreshRepostHint;
         RefreshRepostHint();
         var share = playerShareButton = PlayerButton(Icons.View("arrow-square-out", 19, Color.White),
-            () => { if (current is { } track) OpenShare(Pookie.SoundCloud.LibraryItem.FromTrack(track)); }).BindIsEnabled(playerVisible).Hint(UiText.Get("common.share"));
+            () => { if (current is { } track) sharing.Open(Pookie.SoundCloud.LibraryItem.FromTrack(track)); }).BindIsEnabled(playerVisible).Hint(UiText.Get("common.share"));
 
         outgoingMiniCover = new Border().Child(outgoingMiniArtwork);
         miniArtworkFade.TransitionCompleted += () =>
@@ -175,7 +150,7 @@ internal sealed partial class MainWindow
             .OnMouseLeave(_ => playerArtworkOverlay.Opacity = 0)
             .OnGotFocus(() => playerArtworkOverlay.Opacity = KeyboardFocusFeedback.IsVisible(playerArtworkButton) || playerArtworkButton.IsMouseOver ? 1 : 0)
             .OnLostFocus(() => playerArtworkOverlay.Opacity = 0)
-            .OnClick(() => SetExpandedPlayer(true));
+            .OnClick(() => fullPlayer.SetOpen(true));
 
         playerTrackTitle = new CommentTextBlock().BindText(title).FontSize(13).Bold().Foreground(TrackButtons.OnSurface)
             .Height(18).TextTrimming(TextTrimming.CharacterEllipsis);
@@ -185,22 +160,6 @@ internal sealed partial class MainWindow
         AttachUserLink(playerTrackArtist, () => current?.User);
         playerTrackInfo = new StackPanel().Vertical().Spacing(4).MaxWidth(180).Margin(4, 0, 0, 0).CenterVertical()
             .Children(playerTrackTitle, playerTrackArtist);
-        positionLabel = new CommentTextBlock().BindText(currentTime).FontSize(11).Foreground(PlayerSecondaryText)
-            .Margin(0, 0, 4, 2).CenterVertical().Right().Column(0);
-        durationLabel = new CommentTextBlock().BindText(totalTime).FontSize(11).Foreground(PlayerSecondaryText)
-            .Margin(4, 0, 0, 2).CenterVertical().Left().Column(2);
-        foreach (var label in new[] { positionLabel, durationLabel })
-        {
-            label.Opacity = 0;
-            label.Transitions = [Transition.Create(UIElement.OpacityProperty, 200, Easing.CubicBezier(0.2, 0, 0, 1))];
-        }
-        // Fade the labels without removing their fixed columns from the layout.
-        playerTimeline = new Grid().Columns("52,*,52").Rows("*").Spacing(0).Children(
-            positionLabel,
-            new Grid().Columns("*").Rows("*").Height(12).CenterVertical().Column(1).Children(bufferedTrack, progress, loadingTrack),
-            durationLabel);
-        hoverReveals.Add(new HoverReveal(playerTimeline, visible =>
-            { positionLabel.Opacity = durationLabel.Opacity = visible ? 1 : 0; }, () => progress.IsMouseCaptured));
         volumeSlider = ThinSlider().Minimum(0).Maximum(preferences.MaximumVolume).BindValue(volume).Width(72).CenterVertical()
             .OnValueChanged(value => { muted.Value = value == 0; RunSync(ApplyMusicVolume); });
         const double playButtonSize = 34, playGlyphSize = 19;
@@ -211,7 +170,7 @@ internal sealed partial class MainWindow
             .Width(playButtonSize).Height(playButtonSize).CornerRadius(playButtonSize / 2).OnClick(() => Run(ToggleAsync));
         ShortcutHint(playerPlayButton, ShortcutAction.Play);
         playerContentFrame = new Border().Height(PlayerBarHeight)
-            .Padding(36, 8).Bottom().Child(new Grid().Columns($"*,{PlayerControlsWidth},*").Rows("*").Spacing(12).Children(
+            .Padding(36, 8).Bottom().Child(new Grid().Columns($"*,{PlayerBarViewport.ControlsWidth},*").Rows("*").Spacing(12).Children(
             new Grid().Columns("48,Auto,Auto,Auto,Auto").Rows("*").Spacing(6).Left().CenterVertical().Column(0).Children(
                 playerArtworkButton.Column(0),
                 playerTrackInfo.Column(1),
@@ -221,7 +180,7 @@ internal sealed partial class MainWindow
                     ShortcutHint(PlayerButton(Icons.View("skip-back-solid", 18, Color.White), () => Run(() => SkipAsync(-1))), ShortcutAction.Previous).CenterVertical(),
                     playerPlayButton,
                     ShortcutHint(PlayerButton(Icons.View("skip-forward-solid", 18, Color.White), () => Run(() => SkipAsync(1))), ShortcutAction.Next).CenterVertical()),
-                playerTimeline.Row(1)),
+                timeline.Root.Row(1)),
             new StackPanel().Horizontal().Spacing(12).CenterVertical().Right().Column(2).Children(
                 queueButton = ShortcutHint(PlayerButton(Icons.View("queue", 19, Color.White), ToggleCompactQueue, queueOpen), ShortcutAction.Queue),
                 ShortcutHint(PlayerButton(Icons.View("shuffle", 19, Color.White), () => shuffle.Value = !shuffle.Value, shuffle), ShortcutAction.Shuffle),
@@ -247,35 +206,6 @@ internal sealed partial class MainWindow
         playerChrome.Bind(UIElement.OpacityProperty, playerVisible, visible => visible ? 1d : 0d);
         playerChrome.Bind(FrameworkElement.HeightProperty, playerVisible, visible => visible ? PlayerBarHeight : 0d);
         return playerChrome;
-    }
-
-    private sealed class PlayerBarViewport : Panel
-    {
-        private readonly Border frame;
-        private readonly FrameworkElement trackInfo;
-
-        internal PlayerBarViewport(Border frame, FrameworkElement trackInfo)
-        {
-            this.frame = frame;
-            this.trackInfo = trackInfo;
-            Add(frame);
-        }
-
-        protected override Size MeasureContent(Size availableSize)
-        {
-            var width = Math.Min(1440, availableSize.Width);
-            var sideWidth = (width - 72 - PlayerControlsWidth - 24) / 2;
-            trackInfo.MaxWidth = Math.Clamp(sideWidth - 48 - 30 - 28 - 28 - 24 - 4, 60, 180);
-            frame.Measure(new Size(width, availableSize.Height));
-            return new Size(width, frame.DesiredSize.Height);
-        }
-
-        protected override Size ArrangeOverride(Size finalSize)
-        {
-            var width = Math.Min(1440, finalSize.Width);
-            frame.Arrange(new Rect(Bounds.X + (finalSize.Width - width) / 2, Bounds.Y, width, finalSize.Height));
-            return finalSize;
-        }
     }
 
     private static Button PlayerButton(FrameworkElement content, Action action, ObservableValue<bool>? active = null)

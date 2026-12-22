@@ -18,15 +18,15 @@ internal sealed partial class MainWindow
         try
         {
             foreach (var row in rows) BindCompactTrackRow(row, track);
-            var full = await GetLibraryArtworkAsync(track);
-            var sides = rows.Select(row => CompactArtworkSide(row.Cover.Width)).ToArray();
+            var full = await artworkLoader.GetLibraryArtworkAsync(track);
+            var sides = rows.Select(row => artworkLoader.CompactArtworkSide(row.Cover.Width)).ToArray();
             await WaitForLikedLayoutAsync(() => rows.All(row => row.Cover.Source is ImageSource));
             for (var i = 0; i < rows.Length; i++)
             {
                 var source = (ImageSource)rows[i].Cover.Source!;
                 var side = sides[i];
                 if (source.PixelWidth != side || source.PixelHeight != side ||
-                    !ReferenceEquals(source, await CompactArtworkAsync(fullUrl, side)))
+                    !ReferenceEquals(source, await artworkLoader.CompactArtworkAsync(fullUrl, side)))
                     throw new InvalidOperationException("Compact row used an oversized cover or failed to share a same-size request.");
             }
             var expected = Storage.ArtworkImage.Prepare(smallBytes, sides[0]);
@@ -35,21 +35,21 @@ internal sealed partial class MainWindow
             ((ImageSource)rows[0].Cover.Source!).CopyPixels(actualPixels, sides[0] * 4);
             expected.CopyPixels(expectedPixels, sides[0] * 4);
             if (full is not { PixelWidth: 500, PixelHeight: 500 } || !actualPixels.AsSpan().SequenceEqual(expectedPixels) ||
-                await CompactArtworkAsync(fullUrl, 132) is not { PixelWidth: 132, PixelHeight: 132 })
+                await artworkLoader.CompactArtworkAsync(fullUrl, 132) is not { PixelWidth: 132, PixelHeight: 132 })
                 throw new InvalidOperationException("Compact artwork selected the wrong CDN size or altered the full cover.");
 
             const string cachedFullUrl = "https://i1.sndcdn.com/compact-offline-t500x500.jpg";
             await imageDiskCache.WriteAsync(cachedFullUrl, ArtworkFixtureBitmap(500), lifetime.Token);
-            if (await CompactArtworkAsync("https://i1.sndcdn.com/compact-offline-large.jpg", 44) is not { PixelWidth: 44, PixelHeight: 44 })
+            if (await artworkLoader.CompactArtworkAsync("https://i1.sndcdn.com/compact-offline-large.jpg", 44) is not { PixelWidth: 44, PixelHeight: 44 })
                 throw new InvalidOperationException("Compact artwork missed an existing full-size disk cache entry.");
 
             const string pendingUrl = "https://i1.sndcdn.com/compact-pending-large.jpg";
             var pending = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            compactArtworkRequests[(pendingUrl, sides[0])] = pending.Task;
+            artworkLoader.CompactArtworkRequests[(pendingUrl, sides[0])] = pending.Task;
             var reused = rows[0];
-            libraryCoverCache[78004] = full;
+            artworkLoader.LibraryCoverCache[78004] = full;
             BindCompactTrackRow(reused, track with { Id = 78004, ArtworkUrl = pendingUrl });
-            libraryCoverCache.Remove(78004);
+            artworkLoader.LibraryCoverCache.Remove(78004);
             if (!ReferenceEquals(reused.Cover.Source, full) || ArtworkSkeleton(reused.Cover).IsVisible)
                 throw new InvalidOperationException("A pending thumbnail hid an available full-size cover.");
             BindCompactTrackRow(reused, null);
@@ -84,7 +84,7 @@ internal sealed partial class MainWindow
                 pixels[offset + 3] = 255;
             }
         var source = ImageSource.FromBgraPixels(64, 64, pixels);
-        libraryCoverCache[track.Id] = source;
+        artworkLoader.LibraryCoverCache[track.Id] = source;
         ShowLibraryTracks();
         await WaitForLikedLayoutAsync(() => likedTiles.Values.Any(tile => tile.Track?.Id == track.Id && tile.Cover.ActualWidth > 100));
         var likes = likedTiles.Values.Single(tile => tile.Track?.Id == track.Id);
@@ -108,32 +108,32 @@ internal sealed partial class MainWindow
         await Task.Delay(300, lifetime.Token);
         history = collectionCards.Values.Single(card => collectionGrid.IsAncestorOf(card.Frame) && card.Item.Track?.Id == track.Id);
         if (!ReferenceEquals(history.Cover.Source, source))
-            throw new InvalidOperationException($"History artwork completion replaced the cached cover: cached={ReferenceEquals(libraryCoverCache.GetValueOrDefault(track.Id), source)}, current={current?.Id}, url={CollectionArtworkUrl(history.Item)}");
+            throw new InvalidOperationException($"History artwork completion replaced the cached cover: cached={ReferenceEquals(artworkLoader.LibraryCoverCache.GetValueOrDefault(track.Id), source)}, current={current?.Id}, url={ArtworkLoader.CollectionArtworkUrl(history.Item)}");
         if (current?.Id == track.Id && (history.Playback.ShowsPause != isPlaying.Value || history.Playback.Opacity < .999))
             throw new InvalidOperationException("History artwork completion hid the active playback overlay");
         CaptureUiPreview("history-cached-artwork");
 
         const string avatarUrl = "https://i1.sndcdn.com/history-avatar-large.jpg";
-        artworkRequests[avatarUrl] = Task.FromResult<ImageSource?>(source);
+        artworkLoader.ArtworkRequests[avatarUrl] = Task.FromResult<ImageSource?>(source);
         var avatarTrack = track with { Id = 78001, ArtworkUrl = null, User = track.User! with { AvatarUrl = avatarUrl } };
-        if (!ReferenceEquals(await GetCollectionArtworkAsync(LibraryItem.FromTrack(avatarTrack)), source))
+        if (!ReferenceEquals(await artworkLoader.GetCollectionArtworkAsync(LibraryItem.FromTrack(avatarTrack)), source))
             throw new InvalidOperationException("History did not use its author's avatar fallback");
 
         const string coverUrl = "https://i1.sndcdn.com/history-nested-large.jpg";
         var gate = new TaskCompletionSource<ImageSource?>();
-        artworkRequests[coverUrl] = gate.Task;
+        artworkLoader.ArtworkRequests[coverUrl] = gate.Task;
         var nested = LibraryItem.FromTrack(track with { Id = 78002, ArtworkUrl = coverUrl }) with { ArtworkUrl = null };
-        var cover = new Image(); _ = ArtworkLayer(cover);
-        SetCollectionArtwork(cover, nested);
-        var request = GetCollectionArtworkAsync(nested);
+        var cover = new Image(); _ = covers.ArtworkLayer(cover);
+        covers.SetCollectionArtwork(cover, nested);
+        var request = artworkLoader.GetCollectionArtworkAsync(nested);
         if (request.IsCompleted || cover.Source != null || !ArtworkSkeleton(cover).IsVisible)
             throw new InvalidOperationException("History did not retain a skeleton while nested track artwork was pending");
         gate.SetResult(source);
-        SetCollectionArtwork(cover, nested, await request, finished: true);
+        covers.SetCollectionArtwork(cover, nested, await request, finished: true);
         if (!ReferenceEquals(cover.Source, source) || ArtworkSkeleton(cover).IsVisible ||
-            !ReferenceEquals(libraryCoverCache[nested.Track!.Id], source))
+            !ReferenceEquals(artworkLoader.LibraryCoverCache[nested.Track!.Id], source))
             throw new InvalidOperationException("History did not resolve nested artwork directly into the shared track cache");
-        artworkLoading.Remove(cover);
+        covers.Layers.Remove(cover);
         Console.WriteLine("UI_HISTORY_ARTWORK_OK: sparse history reuses the likes cover by track ID, keeps its active overlay, resolves author avatars and nested track artwork, and replaces shimmer directly with the cover");
     }
 }

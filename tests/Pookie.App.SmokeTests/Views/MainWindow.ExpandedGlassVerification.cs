@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
         VerifyLiquidGlassPixels();
         VerifyLiquidGlassEdgeCoverage();
         var buttons = new List<ExpandedGlassButton>();
-        VisualTree.Visit(expandedCover, element => { if (element is ExpandedGlassButton button) buttons.Add(button); });
+        VisualTree.Visit(fullPlayer.Cover, element => { if (element is ExpandedGlassButton button) buttons.Add(button); });
         var feedback = buttons.Where(button => button.IsConnected &&
             (button.SelectionTint == Color.FromRgb(75, 28, 44) || button.SelectionTint == TrackButtons.RepostedSurface))
             .OrderBy(button => button.Bounds.X).ToArray();
@@ -38,13 +38,13 @@ internal sealed partial class MainWindow
         {
             if (blur)
             {
-                await WaitForLikedLayoutAsync(() => queuedExpandedArtwork == null && expandedArtworkFade.ContentOpacity == 0);
-                expandedGlassBackdrop.Prepare();
+                await WaitForLikedLayoutAsync(() => fullPlayer.QueuedArtwork == null && fullPlayer.ArtworkFade.ContentOpacity == 0);
+                fullPlayer.GlassBackdrop.Prepare();
                 // CPU blur now completes on a worker. Wait before acquiring
                 // a GL scope; pixel assertions below still check the real ink.
-                await WaitForLikedLayoutAsync(() => expandedGlassBackdrop.IsCurrent);
+                await WaitForLikedLayoutAsync(() => fullPlayer.GlassBackdrop.IsCurrent);
             }
-            var bounds = expandedArtwork.Bounds;
+            var bounds = fullPlayer.Artwork.Bounds;
             using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
             // The cover is aligned to device pixels. At 150% its last column in a
             // 1x capture can be only partly covered, darkening the premultiplied sample.
@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
                 (int)Math.Round(bounds.Width * scale), (int)Math.Round(bounds.Height * scale), scale));
             using var context = Window.GraphicsFactory.CreateContext(surface);
             context.BeginFrame(surface); context.Clear(Color.Transparent); context.Translate(-bounds.X, -bounds.Y);
-            if (blur) expandedGlassBackdrop.Draw(context, bounds, new CornerRadius(0)); else expandedArtwork.Render(context);
+            if (blur) fullPlayer.GlassBackdrop.Draw(context, bounds, new CornerRadius(0)); else fullPlayer.Artwork.Render(context);
             context.EndFrame();
             var cpu = (ICpuPixelSurface)surface;
             var pixels = cpu.GetReadOnlyPixelSpan();
@@ -63,12 +63,12 @@ internal sealed partial class MainWindow
         }
         var raw = await ReadCover(false); var blurred = await ReadCover(true);
         int Edge(byte[] row) => Enumerable.Range(20, row.Length - 40).Max(x => Math.Abs(row[x + 1] - row[x]));
-        if (!expandedGlassBackdrop.HasBlurredArtwork || Edge(raw) < 20 || Edge(blurred) >= Edge(raw) * .7 ||
+        if (!fullPlayer.GlassBackdrop.HasBlurredArtwork || Edge(raw) < 20 || Edge(blurred) >= Edge(raw) * .7 ||
             blurred.Max() - blurred.Min() < 25)
             throw new InvalidOperationException($"Fullscreen controls did not blur the artwork: raw edge={Edge(raw)}, blurred edge={Edge(blurred)}.");
 
         var liked = isLiked.Value; var reposted = isReposted.Value; var shuffled = shuffle.Value;
-        var source = expandedArtwork.Source;
+        var source = fullPlayer.Artwork.Source;
         try
         {
             isLiked.Value = false; isReposted.Value = false;
@@ -82,7 +82,7 @@ internal sealed partial class MainWindow
             RouteExpandedPointer(SettingsCenter(shuffleButton));
             RouteWaveformClick(SettingsCenter(shuffleButton));
             await WaitForLikedLayoutAsync(() => shuffle.Value != shuffled);
-            RouteExpandedPointer(new Point(expandedCover.Bounds.X + 8, expandedCover.Bounds.Y + expandedCover.ActualHeight / 2));
+            RouteExpandedPointer(new Point(fullPlayer.Cover.Bounds.X + 8, fullPlayer.Cover.Bounds.Y + fullPlayer.Cover.ActualHeight / 2));
             if (KeyboardFocusFeedback.IsVisible(shuffleButton)) throw new InvalidOperationException("Pointer activation left a keyboard focus cue on glass controls.");
 
             var replacement = ImageSource.FromBgraPixels(1, 1, [35, 45, 210, 255], hasAlpha: false);
@@ -90,11 +90,11 @@ internal sealed partial class MainWindow
             await WaitForLoginFrameAsync();
             var replaced = await ReadCover(true);
             if (replaced.Max() > 55 || replaced.Min() < 35 || Math.Abs(replaced.Average(value => (double)value) - blurred.Average(value => (double)value)) < 30)
-                throw new InvalidOperationException($"Unexpected replacement artwork glass at {expandedArtwork.Bounds}, dpi={Window.DpiScale}, " +
+                throw new InvalidOperationException($"Unexpected replacement artwork glass at {fullPlayer.Artwork.Bounds}, dpi={Window.DpiScale}, " +
                     $"green range={replaced.Min()}..{replaced.Max()}, mean={replaced.Average(value => (double)value)}, " +
                     $"edges={replaced[0]}/{replaced[^1]}, samples={replaced.Length}, previous mean={blurred.Average(value => (double)value)}.");
             shuffle.Value = false;
-            RouteExpandedPointer(new Point(expandedCover.Bounds.X + 8, expandedCover.Bounds.Y + expandedCover.ActualHeight / 2));
+            RouteExpandedPointer(new Point(fullPlayer.Cover.Bounds.X + 8, fullPlayer.Cover.Bounds.Y + fullPlayer.Cover.ActualHeight / 2));
             await WaitForLoginFrameAsync();
             foreach (var brightness in new byte[] { 255, 8 })
             {
@@ -117,7 +117,7 @@ internal sealed partial class MainWindow
             }
             if (source is ImageSource original) SetPlayerArtwork(original, playGeneration);
             RouteExpandedPointer(SettingsCenter(feedback[0]));
-            await WaitForLikedLayoutAsync(() => ((UIElement)expandedVolume.Parent!).Opacity > .999);
+            await WaitForLikedLayoutAsync(() => ((UIElement)fullPlayer.Volume.Parent!).Opacity > .999);
             CaptureUiPreview("expanded-glass-feedback");
         }
         finally

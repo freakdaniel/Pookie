@@ -8,6 +8,33 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
+    private string queueOriginTitle = UiText.Get("queue.heading"), queueOriginKind = UiText.Get("player.nowPlaying");
+
+    private void CaptureQueueOrigin(bool recent = false)
+    {
+        queueOriginTitle = page.Value switch
+        {
+            Page.LibraryCollection => libraryState.Title.Value,
+            Page.Library or Page.LibraryTracks => recent ? UiText.Get("history.recentlyPlayed") : UiText.Get("library.likedTracks"),
+            Page.LibraryHistory => UiText.Get("history.listening.heading"),
+            Page.Search => UiText.Format("navigation.search.query", navigation.Current.Route.Search ?? query.Value),
+            Page.Feed => UiText.Get("header.feed"), Page.Home => UiText.Get("header.home"),
+            _ => UiText.Get("queue.heading")
+        };
+        var collection = navigation.Current.Route.Item;
+        queueOriginKind = page.Value switch
+        {
+            Page.LibraryCollection when collection?.User != null => UiText.Get("queue.source.artist"),
+            Page.LibraryCollection when collection?.IsAlbum == true => UiText.Get("queue.source.fromAlbum"),
+            Page.LibraryCollection => UiText.Get("queue.source.fromPlaylist"),
+            Page.Search => UiText.Get("queue.source.search"),
+            Page.Home => UiText.Get("queue.source.recommendations"),
+            Page.Feed => UiText.Get("queue.source.feed"),
+            Page.LibraryHistory => UiText.Get("queue.source.history"),
+            _ => UiText.Get("queue.source.collection")
+        };
+    }
+
     private readonly PlaybackQueue playbackQueue = new();
     private readonly QueueContinuation queueContinuation = new();
     private PlaybackQueueLoader queueLoader = null!;
@@ -24,29 +51,7 @@ internal sealed partial class MainWindow
     {
         playbackQueue.SetShuffle(shuffle.Value);
         playbackQueue.SetAutoContinue(preferences.AutoContinue);
-        queueLoader = new(playbackQueue, async (context, cursor, token) =>
-        {
-            if (context.Kind == PlaybackContextKind.Search)
-            {
-                var results = await api.GetSearchNextAsync(cursor, token);
-                var ids = playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).ToHashSet();
-                return new(results.Items.Select(item => item.Track).OfType<SoundCloudTrack>()
-                    .Where(track => ids.Add(track.Id)).ToArray(), results.NextHref);
-            }
-            if (context.Kind == PlaybackContextKind.Feed)
-            {
-                var feed = await api.GetFeedActivitiesAsync(cursor, token);
-                var ids = playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).ToHashSet();
-                return new(feed.Entries.Where(entry => context.Key != "feed:originals" || !entry.IsRepost).Select(entry => entry.Item.Track)
-                    .OfType<SoundCloudTrack>().Where(track => ids.Add(track.Id)).ToArray(), feed.NextHref);
-            }
-            if (context.LibraryCursor)
-            {
-                var page = await api.GetLibraryNextAsync(cursor, token);
-                return new(page.Items.Where(item => item.Track != null).Select(item => item.Track!).ToArray(), page.NextHref);
-            }
-            return await api.GetNextPageAsync(cursor, token);
-        }, () => RefreshQueue(), lifetime.Token, GetQueueContinuationAsync);
+        queueLoader = playbackController.CreateLoader(playbackQueue, RefreshQueue, GetQueueContinuationAsync);
         shuffle.Changed += () => { playbackQueue.SetShuffle(shuffle.Value); RefreshQueue(); UpdateSystemMedia(); };
         RefreshRepeatState();
     }
@@ -54,7 +59,7 @@ internal sealed partial class MainWindow
     private void SetQueue(SoundCloudTrack first, int? selectedIndex = null, bool refreshPresentation = true)
     {
         CaptureQueueOrigin();
-        var route = navigationHistory[navigationIndex].Route;
+        var route = navigation.Current.Route;
         if (route.Page == Page.Track && route.Track?.Id == first.Id && route.OriginChart is { } origin)
         {
             SetChartQueue(origin.Chart, first, origin.Filter);
@@ -63,12 +68,12 @@ internal sealed partial class MainWindow
         var filter = PagePlaybackFilter;
         var data = page.Value == Page.Track ? [first] :
             page.Value == Page.Search ? searchResults?.Items.Select(item => item.Track).OfType<SoundCloudTrack>().ToArray() ?? [first] :
-            page.Value == Page.LibraryCollection ? activeCollection?.Items.Where(item => item.Track != null).Select(item => item.Track!).ToArray() ?? [first] :
+            page.Value == Page.LibraryCollection ? libraryState.Collection?.Items.Where(item => item.Track != null).Select(item => item.Track!).ToArray() ?? [first] :
             page.Value == Page.LibraryTracks ? tracks.ToArray() :
-            page.Value == Page.Library ? libraryLikes?.Tracks ?? tracks.ToArray() : tracks.ToArray();
-        var cursor = page.Value == Page.Track ? null : page.Value == Page.Search ? searchResults?.NextHref : page.Value == Page.LibraryCollection ? activeCollection?.NextHref :
+            page.Value == Page.Library ? libraryState.Likes?.Tracks ?? tracks.ToArray() : tracks.ToArray();
+        var cursor = page.Value == Page.Track ? null : page.Value == Page.Search ? searchResults?.NextHref : page.Value == Page.LibraryCollection ? libraryState.Collection?.NextHref :
             page.Value == Page.LibraryTracks ? nextHref :
-            page.Value == Page.Library ? libraryLikes?.NextHref ?? nextHref : nextHref;
+            page.Value == Page.Library ? libraryState.Likes?.NextHref ?? nextHref : nextHref;
         if (!data.Any(track => track.Id == first.Id)) data = [.. data, first];
         var key = page.Value == Page.Track ? $"track:{first.Id}" : page.Value == Page.Search ? SearchPlaybackKey :
             route.Item?.Key ?? (page.Value is Page.Library or Page.LibraryTracks ? "likes" : page.Value.ToString());
@@ -85,8 +90,8 @@ internal sealed partial class MainWindow
         };
         if (page.Value == Page.Track) { queueOriginTitle = first.Title; queueOriginKind = UiText.Get("queue.source.track"); }
         if (filter != null) { queueOriginTitle = UiText.Compose($"{queueOriginTitle} · «{filter}»"); queueOriginKind = UiText.Get("queue.source.filtered"); }
-        if (page.Value == Page.LibraryCollection && selectedIndex is { } cardIndex && activeCollection != null)
-            selectedIndex = activeCollection.Items.Take(cardIndex).Count(item => item.Track != null);
+        if (page.Value == Page.LibraryCollection && selectedIndex is { } cardIndex && libraryState.Collection != null)
+            selectedIndex = libraryState.Collection.Items.Take(cardIndex).Count(item => item.Track != null);
         StartQueueContext(new(key, queueOriginTitle, queueOriginKind, cursor, Kind: kind,
             ResourceUrn: page.Value == Page.LibraryCollection ? PlaybackHistoryContextUrn(route.Item) : null, Filter: filter),
             data, first, selectedIndex, refreshPresentation: refreshPresentation);
@@ -94,8 +99,8 @@ internal sealed partial class MainWindow
 
     private string? PagePlaybackFilter => TrackFilter.Normalize(page.Value switch
     {
-        Page.LibraryTracks => likedFilterText,
-        Page.LibraryCollection => collectionFilterText,
+        Page.LibraryTracks => libraryState.LikesFilter,
+        Page.LibraryCollection => libraryState.CollectionFilter,
         _ => null
     });
     private bool QueueMatchesPageFilter => string.Equals(playbackQueue.Context?.Filter, PagePlaybackFilter, StringComparison.OrdinalIgnoreCase);
@@ -128,7 +133,7 @@ internal sealed partial class MainWindow
         // The selected row is recycled when the queue advances. Keep focus in
         // its persistent card so focus-based dismissal does not close the queue.
         if (queueOpen.Value)
-            foreach (var menu in shellMenus.Where(menu => ReferenceEquals(menu.State, queueOpen))) menu.Layer.Card.Focus();
+            foreach (var menu in menus.Entries.Where(menu => ReferenceEquals(menu.State, queueOpen))) menu.Layer.Card.Focus();
         if (playbackQueue.Current?.EntryId == entryId) { await ToggleAsync(); return; }
         var entry = playbackQueue.Select(entryId);
         if (entry != null) await PlayAsync(entry.Track);
@@ -139,7 +144,7 @@ internal sealed partial class MainWindow
     private void RefreshQueue()
     {
         if (queueList == null) return;
-        if (OperatingSystem.IsLinux() && libraryHoverSuspended && TrackScrollInMotion() && !queueOpen.Value && expandedHost?.IsVisible != true)
+        if (OperatingSystem.IsLinux() && libraryHoverSuspended && TrackScrollInMotion() && !queueOpen.Value && fullPlayer?.Host?.IsVisible != true)
         {
             // Playback updates the queue model immediately. Materializing an
             // unopened drawer can wait until the active scroll has settled.
@@ -168,7 +173,7 @@ internal sealed partial class MainWindow
         }
         RefreshPopupQueue(data.ToArray());
         queueStatus.Value = UiText.Refresh(state.Context?.Title ?? UiText.Get("queue.heading"));
-        RefreshExpandedQueue(); UpdateSystemMedia();
+        fullPlayer?.Queue.Refresh(playbackQueue, queueOriginTitle, queueOriginKind); UpdateSystemMedia();
     }
 
     private void RefreshPopupQueue(QueueBlock[] data)
@@ -230,8 +235,7 @@ internal sealed partial class MainWindow
 
     private void EndPlayback()
     {
-        ++playGeneration; playLoading?.Cancel(); CancelSeek(); StopCanvas(); if (player != null) Run(player.StopAsync);
-        audioReady = audioPreparing = paused = false;
+        playbackController.Stop(); CancelSeek(); StopCanvas(); if (player != null) Run(player.StopAsync);
         isPlaying.Value = playbackLoading.Value = false;
         presence?.Clear(); RefreshLikedPlayback(); RefreshQueue();
     }
@@ -256,44 +260,6 @@ internal sealed partial class MainWindow
         playbackQueue.Enqueue(track, next); RefreshQueue();
         Run(() => queueLoader.EnsureAheadAsync());
     }
-    private void ChangeManualQueue(Action change) { change(); RefreshQueue(); }
-
-    private AnimatedContextMenu AttachTrackQueueMenu(FrameworkElement root, Func<SoundCloudTrack?> track, Func<long?>? entryId = null, bool extraActions = false)
-    {
-        var menu = PopupAppearance.CreateMenu(MenuPlacement.Below);
-        void Item(string id, string label, string icon, Action execute, Func<bool> enabled, bool opensDialog = false)
-        {
-            var command = PopupAppearance.MenuCommand("pookie.queue." + id, label, icon);
-            root.Commands.Register(command, execute, enabled);
-            menu.Item(command, opensDialog);
-        }
-        Item("open", UiText.Get("track.openPage"), "music-notes", () => { if (track() is { } item) Run(() => OpenTrackFromRowAsync(item, root)); }, () => track() != null);
-        Item("radio", UiText.Get("radio.startFromTrack"), "broadcast", () => { if (track() is { } item) Run(() => StartTrackRadioAsync(item)); },
-            () => track() is { } item && CanStartTrackRadio(item));
-        Item("next", UiText.Get("queue.actions.playNext"), "skip-forward", () => { if (track() is { } item) EnqueueTrack(item, true); }, () => track() != null);
-        Item("add", UiText.Get("queue.actions.add"), "queue", () => { if (track() is { } item) EnqueueTrack(item, false); }, () => track() != null);
-        Item("playlist", UiText.Get("playlist.actions.addTrack"), "playlist-plus", () => { if (track() is { } item) Run(() => OpenPlaylistPickerAsync(item)); },
-            () => track() != null && me != null && !demo, opensDialog: true);
-        Item("share", UiText.Get("common.share"), "arrow-square-out", () => { if (track() is { } item) ShareTrack(item); },
-            () => track() != null, opensDialog: true);
-        if (extraActions)
-        {
-            Item("copy", UiText.Get("share.link.copy"), "copy", () => { if (track() is { } item) CopyTrackLink(item); }, () => track() != null);
-            Item("repost", UiText.Get("reposts.action.repost"), "repeat", () => { if (track() is { } item) Run(() => ToggleTrackRepostAsync(item)); },
-                () => track() is { } item && CanRepostTrack(item));
-        }
-        if (entryId != null)
-        {
-            int Index() => playbackQueue.Snapshot.ManualUpcoming.ToList().FindIndex(entry => entry.EntryId == entryId());
-            Item("up", UiText.Get("queue.actions.moveUp"), "caret-up", () => ChangeManualQueue(() => playbackQueue.MoveManual(entryId()!.Value, Index() - 1)), () => Index() > 0);
-            Item("down", UiText.Get("queue.actions.moveDown"), "caret-down", () => ChangeManualQueue(() => playbackQueue.MoveManual(entryId()!.Value, Index() + 1)),
-                () => Index() >= 0 && Index() < playbackQueue.Snapshot.ManualUpcoming.Count - 1);
-            Item("remove", UiText.Get("queue.actions.remove"), "x", () => ChangeManualQueue(() => playbackQueue.RemoveManual(entryId()!.Value)), () => Index() >= 0);
-        }
-        PopupAppearance.Attach(root, menu);
-        return menu;
-    }
-
     private ItemsControl CreatePlaybackQueueList()
     {
         var result = new ItemsControl().ItemsLayout(new RowsLayout()).Background(Color.Transparent).BorderThickness(0).Padding(0).ItemPadding(new Thickness(16, 0, 16, 0));
@@ -303,7 +269,7 @@ internal sealed partial class MainWindow
         {
             CompactTrackRow row = null!;
             row = CreateCompactTrackRow(_ => { if (row.EntryId is { } id) Run(() => PlayQueueEntryAsync(id)); }, PlayerSecondaryText, queueRow: true);
-            AttachTrackQueueMenu(row.Root, () => row.Track, () => row.EntryId);
+            trackMenu.Attach(row.Root, () => row.Track, () => row.EntryId);
             var heading = new TextBlock().FontSize(12).SemiBold().Foreground(Muted).Margin(8, 16, 8, 8);
             var motion = new QueueRowMotion(popupQueueAnimation).Content(new Grid().Columns("*").Rows("Auto").Children(row.Root, heading));
             popupQueueBlocks[motion] = null;

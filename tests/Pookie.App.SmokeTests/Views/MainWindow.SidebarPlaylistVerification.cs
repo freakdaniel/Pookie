@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
         }
         finally { player = originalPlayer; }
         RouteWaveformClick(SettingsCenter(row.Title));
-        await WaitForLikedLayoutAsync(() => page.Value == Page.LibraryCollection && displayedCollection?.Playlist?.Id == row.Item.Playlist!.Id);
+        await WaitForLikedLayoutAsync(() => page.Value == Page.LibraryCollection && libraryState.Displayed?.Playlist?.Id == row.Item.Playlist!.Id);
         row = await ShowRow();
         RouteWaveformClick(SettingsCenter(row.Author));
         await WaitForLikedLayoutAsync(() => page.Value == Page.UserProfile && userProfileState?.User.Id == row.Item.Playlist!.User!.Id);

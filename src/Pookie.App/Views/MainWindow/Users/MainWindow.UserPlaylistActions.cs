@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
             () => { if (Current() is { } value) Run(() => EnqueueUserPlaylistAsync(value)); }, TrackButtons.Glass, size).Hint(UiText.Get("queue.actions.add"));
         var social = TrackButtons.Connected(like, repost).IsVisible(item.Playlist?.IsPrivate != true);
         var root = new StackPanel().Horizontal().Spacing(TrackButtons.ActionSpacing).Height(size).Left()
-            .Children(social, TrackButtons.Icon(Icons.View("arrow-square-out", 18), () => { if (Current() is { } value) OpenShare(value); }, TrackButtons.Glass, size).Hint(UiText.Get("common.share")), queue);
+            .Children(social, TrackButtons.Icon(Icons.View("arrow-square-out", 18), () => { if (Current() is { } value) sharing.Open(value); }, TrackButtons.Glass, size).Hint(UiText.Get("common.share")), queue);
         (views ?? userPlaylistActionViews).Add(new(root, like, repost, heart, repeat, queue, social) { Item = item });
         RefreshUserPlaylistActions();
         return root;

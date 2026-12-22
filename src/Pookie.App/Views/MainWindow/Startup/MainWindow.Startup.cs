@@ -13,7 +13,7 @@ internal sealed partial class MainWindow
 
     private async Task HoldStartupSplashAsync()
     {
-        await WarmShareDialogAsync();
+        await sharing.WarmAsync();
         await WarmPlaylistDialogAsync();
         if (widevineSetup != null)
             await widevineDialog.WarmTransitionAsync(lifetime.Token);
@@ -52,8 +52,8 @@ internal sealed partial class MainWindow
         // GTK settings and the cover's fixed-size shadow are cold on the first reveal.
         // Prepare them inside the existing splash dwell, after the logo has settled.
         var minimum = Task.Delay(StartupMinimumVisibleDurationMs, lifetime.Token);
-        expandedLayout.ReduceMotion = DesktopMotion.PrefersReducedMotion();
-        expandedCoverShadow.PrepareShadow(Window.DpiScale);
+        fullPlayer.Layout.ReduceMotion = DesktopMotion.PrefersReducedMotion();
+        fullPlayer.CoverShadow.PrepareShadow(Window.DpiScale);
         if (OperatingSystem.IsLinux())
         {
             WarmTrackRowFallbackFonts();

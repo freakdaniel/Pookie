@@ -23,18 +23,18 @@ internal sealed partial class MainWindow
         }
         try
         {
-            transport.AddIncoming(single); transport.AddOwn(multiple); await RefreshChatsAsync();
-            await WaitForLikedLayoutAsync(() => ChatRows.Any(row => row.Message?.Body == multiple && row.Bubble.ActualWidth > 300) &&
-                ChatRows.Any(row => row.Message?.Body == single && row.Bubble.ActualHeight > 150));
+            transport.AddIncoming(single); transport.AddOwn(multiple); await chats.Data.RefreshAsync();
+            await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(row => row.Message?.Body == multiple && row.Bubble.ActualWidth > 300) &&
+                chats.ChatRows.Any(row => row.Message?.Body == single && row.Bubble.ActualHeight > 150));
             ChatBubbleRow singleBubble = null!; ChatCompactMusicView[] group = []; ChatMusicView full = null!;
             await WaitForLikedLayoutAsync(() =>
             {
-                groupBubble = ChatRows.Single(row => row.Message?.Body == multiple);
-                singleBubble = ChatRows.Single(row => row.Message?.Body == single);
+                groupBubble = chats.ChatRows.Single(row => row.Message?.Body == multiple);
+                singleBubble = chats.ChatRows.Single(row => row.Message?.Body == single);
                 group = groupBubble.Attachments.Children.OfType<ChatCompactMusicView>().ToArray();
                 full = (ChatMusicView)singleBubble.Attachments.Children[0];
                 return group.Length == 2 && group.All(view => view.IsCurrent() && view.Loading.Skeleton.Running) &&
-                    full.IsCurrent() && full.Loading.Skeleton.Running && !chatScrollBottom && groupBubble.Motion.Opacity > .999;
+                    full.IsCurrent() && full.Loading.Skeleton.Running && !chats.chatScroll.ToBottom && groupBubble.Motion.Opacity > .999;
             });
             var loadedGroup = groupBubble ?? throw new InvalidOperationException("Music group did not realize.");
             if (group.Any(view => view.Row.Root.Opacity != 0 || !view.Loading.Loading) || full.Row.Root.Opacity != 0 || loadedGroup.Body.MusicCount != 2)

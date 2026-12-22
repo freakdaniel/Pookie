@@ -8,25 +8,6 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    private enum UserSection { Overview, Tracks, Albums, Playlists, Reposts, Likes, About, Followers, Following, Comments }
-    private sealed record UserProfileState(SoundCloudUser User, Dictionary<UserSection, LibraryPage> Sections,
-        Dictionary<UserSection, string> Errors, HashSet<UserSection> Loading, UserWebProfile[] Links,
-        bool MetadataLoading = true, string MetadataError = "", bool LinksLoaded = false)
-    {
-        /// <summary>Loaded profile comments, or null until the first page arrives.</summary>
-        public UserCommentPage? Comments { get; init; }
-    }
-
-    // History entries share profile data. Each entry still owns its tab and scroll position.
-    private sealed class CachedProfile(UserProfileState state)
-    {
-        internal UserProfileState State = state;
-        internal DateTimeOffset MetadataChecked;
-        internal long MetadataGeneration = -1;
-        internal readonly Dictionary<UserSection, string?> FailedCursors = [];
-        internal readonly Dictionary<UserSection, ProfileSectionRead> Reads = [];
-    }
-    private readonly record struct ProfileSectionRead(int Pages, long Revision, DateTimeOffset Checked);
     private CachedProfile? cachedProfile;
     private UserProfileState? userProfileState
     {
@@ -50,14 +31,14 @@ internal sealed partial class MainWindow
 
     private Task RefreshVisibleProfileAsync()
     {
-        if (disposed || page.Value != Page.UserProfile || cachedProfile is not { } profile || api.Session == null || loading == null)
+        if (disposed || page.Value != Page.UserProfile || cachedProfile is not { } profile || api.Session == null || !navigation.HasLoad)
             return Task.CompletedTask;
         var generation = navigationGeneration;
-        var token = loading.Token;
+        var token = navigation.Token;
         var stale = VisibleProfileSections.Where(section => !profile.State.Loading.Contains(section) &&
-            DateTimeOffset.UtcNow - profile.Reads.GetValueOrDefault(section).Checked >= PageFreshness).ToArray();
+            DateTimeOffset.UtcNow - profile.Reads.GetValueOrDefault(section).Checked >= PageCoordinator.Freshness).ToArray();
         var tasks = stale.Select(section => LoadUserSectionAsync(section, generation, token)).ToList();
-        if (profile.MetadataGeneration != generation && DateTimeOffset.UtcNow - profile.MetadataChecked >= PageFreshness)
+        if (profile.MetadataGeneration != generation && DateTimeOffset.UtcNow - profile.MetadataChecked >= PageCoordinator.Freshness)
             tasks.Add(LoadUserMetadataAsync(profile.State.User.Id, generation, token));
         return Task.WhenAll(tasks);
     }
@@ -92,7 +73,7 @@ internal sealed partial class MainWindow
     {
         if (user.Id <= 0) return Task.CompletedTask;
         var previous = FindCachedProfile(user.Id);
-        return NavigateRouteAsync(new(Page.UserProfile, Item: UserItem(user), UserSection: section), async generation =>
+        return pageCoordinator.LoadAsync(new(Page.UserProfile, Item: UserItem(user), UserSection: section), async generation =>
         {
             userSection.Value = section; failedUserCursor = null;
             cachedProfile = previous ?? new(new(user, [], [], [], []));
@@ -101,7 +82,7 @@ internal sealed partial class MainWindow
             // Reserve every pending section before the first frame, not one request at a time.
             userProfileState = cachedProfile.State with { Loading = new(missing) };
             RenderUserProfile();
-            var token = loading!.Token;
+            var token = navigation.Token;
             if (demo && api.Session == null) { userProfileState = userProfileState with { Loading = [], MetadataLoading = false, MetadataError = UiText.Get("profile.signInPrompt") }; RenderUserProfile(); return; }
             var tasks = new List<Task>();
             if (userProfileState.MetadataLoading || userProfileState.MetadataError.Length > 0 || !userProfileState.LinksLoaded) tasks.Add(LoadUserMetadataAsync(user.Id, generation, token));
@@ -242,19 +223,19 @@ internal sealed partial class MainWindow
     {
         if (page.Value == Page.UserProfile && userSection.Value == UserSection.Overview) RefreshUserBiographyOverflow();
         if (page.Value != Page.UserProfile || userSection.Value is UserSection.About ||
-            userProfileState is not { } state || navigationHistory[navigationIndex].Pending) return;
+            userProfileState is not { } state || navigation.Current.Pending) return;
         if (userSection.Value == UserSection.Overview && !userPublicationHost.IsReady) return;
         var section = userSection.Value;
         var cursor = section == UserSection.Comments ? state.Comments?.NextHref : state.Sections.GetValueOrDefault(section)?.NextHref;
         if (state.Loading.Contains(section) || cursor == null || cursor == failedUserCursor || UserProfileScroll is not { ViewportHeight: > 0 } scroll ||
             SmoothScroll.Maximum(scroll) - scroll.VerticalOffset > Math.Max(160, scroll.ViewportHeight * .5)) return;
-        Run(() => LoadUserSectionAsync(section, navigationGeneration, loading!.Token, cursor));
+        Run(() => LoadUserSectionAsync(section, navigationGeneration, navigation.Token, cursor));
     }
     private void RetryUserProfile()
     {
         if (userProfileState is not { } state) return;
         failedUserCursor = null;
-        var generation = navigationGeneration; var token = loading!.Token;
+        var generation = navigationGeneration; var token = navigation.Token;
         if (state.MetadataError.Length > 0) Run(() => LoadUserMetadataAsync(state.User.Id, generation, token));
         var sections = userSection.Value == UserSection.Overview ? UserOverviewSources : new[] { userSection.Value };
         foreach (var section in sections.Where(state.Errors.ContainsKey))

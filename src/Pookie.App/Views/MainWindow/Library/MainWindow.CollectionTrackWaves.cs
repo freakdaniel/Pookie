@@ -20,7 +20,7 @@ internal sealed partial class MainWindow
                 (track, fraction) => Run(() => SeekCollectionTrackAsync(track, collectionWaveRows[row.Root].Position, fraction)), recycleBuffers: true);
             ConfigureScrollingWaveRow(row);
             collectionWaveRows.Add(row.Root, (row, -1));
-            AttachPlaylistTrackEdits(row.Root, () => row.Track, () => collectionWaveRows[row.Root].Position);
+            playlistEdits.AttachTrackEdits(row.Root, () => row.Track, () => collectionWaveRows[row.Root].Position);
             context.Register("row", row.Root); return row.Root;
         }, (_, entry, _, context) =>
         {
@@ -51,7 +51,7 @@ internal sealed partial class MainWindow
     {
         var paused = LibraryPointerPaused;
         row.SetHoverPaused(paused);
-        if (artworkLoading.TryGetValue(row.Cover, out var cover)) cover.SetLoadingMotionPaused(paused);
+        if (covers.Layers.TryGetValue(row.Cover, out var cover)) cover.SetLoadingMotionPaused(paused);
     }
 
     private async Task SeekCollectionTrackAsync(SoundCloudTrack track, int position, double fraction)

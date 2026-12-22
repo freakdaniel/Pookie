@@ -87,10 +87,9 @@ internal sealed partial class MainWindow
             case MediaAction.Previous: return playbackQueue.Snapshot.CanPrevious ? SkipAsync(-1) : Task.CompletedTask;
             case MediaAction.Stop:
                 if (playbackQueue.Current is { } entry) playbackQueue.SetPreparation(entry.EntryId, PlaybackPreparation.Stopped);
-                bufferedTrack.Reset();
-                expandedBuffer.Reset();
-                ++playGeneration; playLoading?.Cancel(); CancelSeek(); StopCanvas(); if (player != null) Run(player.StopAsync);
-                audioPreparing = audioReady = paused = false;
+                timeline.Buffer.Reset();
+                fullPlayer.Buffer.Reset();
+                playbackController.Stop(); CancelSeek(); StopCanvas(); if (player != null) Run(player.StopAsync);
                 isPlaying.Value = playbackLoading.Value = false;
                 presence?.Clear(); RefreshLikedPlayback(); UpdateSystemMedia();
                 break;

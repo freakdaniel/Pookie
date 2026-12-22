@@ -27,7 +27,7 @@ internal sealed partial class MainWindow
             if (!isLiked.Value || likedIds.Contains(17)) throw new InvalidOperationException("Like was not selected before web verification.");
             await VisibleAsync(like);
             var original = worker.View;
-            if (!workspace.IsVisible || loginScreen.IsVisible || embeddedLogin != original || documents() != 1 || calls(17) != 1)
+            if (!workspace.IsVisible || loginView.Root.IsVisible || embeddedLogin != original || documents() != 1 || calls(17) != 1)
                 throw new InvalidOperationException("The slider did not present the existing website in the workspace overlay.");
             if (!isLiked.Value) throw new InvalidOperationException("The slider erased the optimistic like.");
             CaptureUiPreview("web-slider-overlay");
@@ -67,15 +67,15 @@ internal sealed partial class MainWindow
             if (!blocked || calls(20) != 1 || embeddedLoginDialog.IsOpen) throw new InvalidOperationException("Hard block replayed a write or opened a slider.");
             Console.WriteLine("WEB_SLIDER_CANCEL_OK: close cancels the pending write; next request restores the same profile; invisible checks stay hidden and hard block is terminal");
 
-            localRecent.Add(LibraryItem.FromTrack(new() { Id = 31, Title = "Local history fixture" }));
+            library.Played(new() { Id = 31, Title = "Local history fixture" });
             var historyBlocked = false;
             try { await ShowLibrarySectionAsync(Page.LibraryHistory).WaitAsync(timeout.Token); }
             catch (SoundCloudException error) when (error.ChallengeKind == SoundCloudChallengeKind.HardBlock) { historyBlocked = true; }
-            if (!historyBlocked || !librarySectionRetry.Value || string.IsNullOrWhiteSpace(librarySectionStatus.Value) ||
+            if (!historyBlocked || !libraryState.Retry.Value || string.IsNullOrWhiteSpace(libraryState.Status.Value) ||
                 collectionGrid.ItemsSource.Count != 1 || collectionGrid.ItemsSource.GetItem(0) is not LibraryItem { Track.Id: 31 } || documents() != 2)
                 throw new InvalidOperationException("Blocked history did not keep local tracks and offer a retry.");
             await RetryLibrarySectionAsync().WaitAsync(timeout.Token);
-            if (librarySectionRetry.Value || librarySectionStatus.Value != "" || documents() != 3 || calls(20) != 1 ||
+            if (libraryState.Retry.Value || libraryState.Status.Value != "" || documents() != 3 || calls(20) != 1 ||
                 !LibraryItems("history").Select(item => item.Track?.Id).SequenceEqual(new long?[] { 31, 32 }))
                 throw new InvalidOperationException("Retrying history did not restore the read without replaying the blocked write.");
             Console.WriteLine("WEB_SESSION_RECOVERY_OK: renewed saved credentials, kept local history through a hard block, retried the read only");
@@ -88,14 +88,14 @@ internal sealed partial class MainWindow
             });
             await checkedFailure.Task.WaitAsync(timeout.Token);
             await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
-            if (!signedIn.Value || !workspace.IsVisible || loginScreen.IsVisible || browser != connected)
+            if (!signedIn.Value || !workspace.IsVisible || loginView.Root.IsVisible || browser != connected)
                 throw new InvalidOperationException("An isolated chat rejection signed out the active account.");
             var previousAccount = connected.Account;
             var currentView = worker.View;
             expireDuringUse();
             using (await connected.RequestChatAsync(new("list", 42), timeout.Token)) { }
             if (connected.Account.AccessToken != "fixture-token-renewed" || connected.Account != previousAccount ||
-                !signedIn.Value || loginScreen.IsVisible || worker.View != currentView || documents() != 3)
+                !signedIn.Value || loginView.Root.IsVisible || worker.View != currentView || documents() != 3)
                 throw new InvalidOperationException("Runtime refresh did not preserve the verified account and its existing WebView.");
             Console.WriteLine("WEB_RUNTIME_SESSION_OK: isolated chat 401 keeps the workspace; expired token rotates and resumes polling in the same WebView");
 

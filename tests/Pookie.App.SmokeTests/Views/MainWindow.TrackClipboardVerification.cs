@@ -13,7 +13,7 @@ internal sealed partial class MainWindow
         if (!OperatingSystem.IsLinux()) return;
         var previous = nativeClipboard;
         var previousWriter = windowClipboard;
-        var previousShareClipboard = shareClipboard;
+        var previousShareClipboard = sharing.Clipboard;
         var selection = "POOKIE_COPY_TEST_" + Guid.NewGuid().ToString("N");
         nativeClipboard = null;
         windowClipboard = previousWriter!.ForSelection(null, selection);
@@ -21,12 +21,12 @@ internal sealed partial class MainWindow
         {
             using var oldOwner = previousWriter.ForSelection(null, selection);
             oldOwner.TrySetText("Previous clipboard content");
-            shareClipboard = windowClipboard;
+            sharing.Clipboard = windowClipboard;
             RouteWaveformClick(new(button.Bounds.X + button.ActualWidth / 2, button.Bounds.Y + button.ActualHeight / 2));
-            await WaitForLikedLayoutAsync(() => shareDialog.IsOpen && !shareDialog.Running && !shareContent.Resizing &&
-                sharePreview.Opacity == 1 && shareCopy.IsEnabled && shareUri != null && shareCopy.ActualWidth > 0);
-            RouteWaveformClick(SettingsCenter(shareCopy));
-            if (TooltipHints.TextFor(shareCopy) != "Скопировано") throw new InvalidOperationException("Share copy action was not invoked.");
+            await WaitForLikedLayoutAsync(() => sharing.Dialog.IsOpen && !sharing.Dialog.Running && !sharing.Content.Resizing &&
+                sharing.Preview.Opacity == 1 && sharing.Copy.IsEnabled && sharing.LinkUri != null && sharing.Copy.ActualWidth > 0);
+            RouteWaveformClick(SettingsCenter(sharing.Copy));
+            if (TooltipHints.TextFor(sharing.Copy) != "Скопировано") throw new InvalidOperationException("Share copy action was not invoked.");
             var start = new ProcessStartInfo(Environment.ProcessPath!)
             { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
             if (Path.GetFileNameWithoutExtension(start.FileName) == "dotnet") start.ArgumentList.Add(typeof(MainWindow).Assembly.Location);
@@ -38,7 +38,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException($"Track copy did not reach another Linux application: {output}; {await reader.StandardError.ReadToEndAsync()}");
             await reader.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
         }
-        finally { CloseShare(true); shareClipboard = previousShareClipboard; windowClipboard.Dispose(); windowClipboard = previousWriter; nativeClipboard = previous; }
+        finally { sharing.Close(true); sharing.Clipboard = previousShareClipboard; windowClipboard.Dispose(); windowClipboard = previousWriter; nativeClipboard = previous; }
         Console.WriteLine("TRACK_COPY_OK: Share exports a SoundCloud URL to an external Linux process");
     }
 }

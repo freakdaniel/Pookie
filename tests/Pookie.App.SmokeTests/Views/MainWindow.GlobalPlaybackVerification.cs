@@ -19,7 +19,7 @@ internal sealed partial class MainWindow
             var data = Enumerable.Range(1, 3).Select(id => new SoundCloudTrack
             { Id = id, Title = "Recording " + id, Duration = 12000, User = new() { Id = 77, Username = "Artist" } }).ToArray();
             var cover = ImageSource.FromBytes(ArtworkFixtureBitmap(184));
-            foreach (var track in data) libraryCoverCache[track.Id] = cover;
+            foreach (var track in data) artworkLoader.LibraryCoverCache[track.Id] = cover;
             api.Session = new("fixture", "fixture-token", "Test");
             api.BrowserTransport = new GlobalPlaybackTransport();
             me = new() { Id = 42, Username = "Fixture" };
@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
 
             foreach (var mode in Enum.GetValues<TrackViewMode>())
             {
-                libraryLikes = new(data, null); ShowLibraryTracks(); likesMode.Value = mode;
+                libraryState.Likes = new(data, null); ShowLibraryTracks(); libraryState.LikesMode.Value = mode;
                 likedFilter.Text = "Artist"; RefreshLikedPlayback();
                 await WaitForLikedLayoutAsync(() => ActiveLibraryButton(mode) is { ActualWidth: > 0 });
                 if (mode == TrackViewMode.Cards && !likedTiles.Values.Any(tile => tile.Track?.Id == 1 && tile.ShowsPause) ||
@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
                 AssertOrigin();
             }
 
-            await NavigateRouteAsync(new(Page.Search, Search: "another query", Section: SearchSection.Tracks), _ =>
+            await pageCoordinator.LoadAsync(new(Page.Search, Search: "another query", Section: SearchSection.Tracks), _ =>
             {
                 searchSection.Value = SearchSection.Tracks; SetSearchResults(new(data.Select(LibraryItem.FromTrack).ToArray(), null));
                 return Task.CompletedTask;
@@ -60,7 +60,7 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => searchViews.Values.Any(v => v.LibraryTrack?.Track?.Id == 1 && v.LibraryTrack.ShowsPause));
             await SeekLikedTrackAsync(data[0], .5); AssertOrigin();
 
-            await NavigateRouteAsync(new(Page.Feed), _ =>
+            await pageCoordinator.LoadAsync(new(Page.Feed), _ =>
             {
                 feedState = new(data.Select(track => new FeedEntry("global-" + track.Id, LibraryItem.FromTrack(track), track.User, "track", null)).ToArray(), null, api.Session, true);
                 RenderFeed(); return Task.CompletedTask;
@@ -72,7 +72,7 @@ internal sealed partial class MainWindow
             await PlayFeedTrackAsync(data[0]);
 
             var user = data[0].User!;
-            await NavigateRouteAsync(new(Page.UserProfile, Item: UserItem(user)), _ =>
+            await pageCoordinator.LoadAsync(new(Page.UserProfile, Item: UserItem(user)), _ =>
             {
                 userSection.Value = UserSection.Overview;
                 userProfileState = new(user, new() { [UserSection.Overview] = new(data.Select(LibraryItem.FromTrack).ToArray(), null) }, [], [], [], false, LinksLoaded: true);
@@ -85,7 +85,7 @@ internal sealed partial class MainWindow
 
             var playlist = new SoundCloudPlaylist { Id = 91, Title = "Album", IsAlbum = true, User = user, Tracks = data, TrackCount = data.Length };
             var item = LibraryData.FromPlaylist(playlist);
-            collectionDetails[item.Key] = new(item, new(data, null));
+            libraryState.Details[item.Key] = new(item, new(data, null));
             await PlayUserPlaylistTrackAsync(item, data[0]); AssertOrigin();
             await PlayUserPlaylistTrackAsync(item, data[0]); AssertOrigin();
             await PlayUserPlaylistTrackAsync(item, data[1]);
@@ -115,16 +115,16 @@ internal sealed partial class MainWindow
     {
         var transport = new GlobalPlaybackTransport(); api.BrowserTransport = transport;
         playbackQueue.ClearManual();
-        collectionDetails[item.Key] = new(item, new([data[0], data[0]], GlobalPlaybackTransport.Page));
+        libraryState.Details[item.Key] = new(item, new([data[0], data[0]], GlobalPlaybackTransport.Page));
         await EnqueueUserPlaylistAsync(item);
         if (!playbackQueue.Snapshot.ManualUpcoming.Select(e => e.Track.Id).SequenceEqual([1L, 1L, 2L, 3L]))
             throw new InvalidOperationException("Shared collection enqueue lost pages, order or intentional duplicate occurrences.");
         playbackQueue.ClearManual();
-        collectionDetails[item.Key] = new(item, new([], null));
+        libraryState.Details[item.Key] = new(item, new([], null));
         await EnqueueUserPlaylistAsync(item);
         if (playbackQueue.Snapshot.ManualUpcoming.Count != 0 || status.Value != "В подборке пока нет треков.")
             throw new InvalidOperationException("Empty collection enqueue misreported success.");
-        transport.Cycle = true; collectionDetails[item.Key] = new(item, new([data[0]], GlobalPlaybackTransport.Page));
+        transport.Cycle = true; libraryState.Details[item.Key] = new(item, new([data[0]], GlobalPlaybackTransport.Page));
         try { await EnqueueUserPlaylistAsync(item); throw new InvalidOperationException("Cursor cycle was not rejected."); }
         catch (SoundCloudException) { }
         if (playbackQueue.Snapshot.ManualUpcoming.Count != 0) throw new InvalidOperationException("Failed pagination left a partial manual queue.");

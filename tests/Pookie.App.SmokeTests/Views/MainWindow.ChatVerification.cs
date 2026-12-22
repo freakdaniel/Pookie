@@ -16,96 +16,96 @@ internal sealed partial class MainWindow
             // polling can populate the inbox and turn this into a refresh.
             var transport = new ChatFixtureTransport { DelayList = true };
             var mediaTransport = new ChatFixtureMediaHandler();
-            chatMedia.Dispose(); chatMedia = new ChatMediaHosting(mediaTransport);
+            chats.chatMedia.Dispose(); chats.chatMedia = new ChatMediaHosting(mediaTransport);
             api.Session = new("chatfixture", "fixture-token", "Test"); api.BrowserTransport = transport;
             me = new() { Id = 42, Username = "Ты" }; signedIn.Value = true;
             await VerifyChatRefreshAdmissionAsync(transport);
             await ShowWorkspaceAsync();
             Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
-            var opening = NavigateAsync(Page.Chats);
-            await WaitForLikedLayoutAsync(() => transport.ListReady != null && chatInboxLoading.Skeleton.Running && chatInboxLoading.Skeleton.ActualHeight > 100 && startupContent.Opacity > .95);
+            var opening = pageCoordinator.OpenAsync(Page.Chats);
+            await WaitForLikedLayoutAsync(() => transport.ListReady != null && chats.chatInboxLoading.Skeleton.Running && chats.chatInboxLoading.Skeleton.ActualHeight > 100 && startupContent.Opacity > .95);
             CaptureUiPreview("chats-loading");
             transport.ListReady!.SetResult(); await opening;
             // This scenario drives each poll explicitly; timer ticks would race hover/scroll assertions.
-            chatTimer.Stop();
-            await WaitForLikedLayoutAsync(() => chatInboxBindings.Count >= 2 && chatColumns.ActualWidth > 760);
-            foreach (var button in chatInboxBindings.Keys)
+            chats.PollTimer.Stop();
+            await WaitForLikedLayoutAsync(() => chats.inboxView.Bindings.Count >= 2 && chats.Columns.ActualWidth > 760);
+            foreach (var button in chats.inboxView.Bindings.Keys)
             {
                 var avatar = (Image)button.FindVisualChild<Image>()!;
                 if (avatar.Parent is not Border { ClipToBounds: true, CornerRadius: 23 } frame ||
                     Math.Abs(frame.ActualWidth - 46) > 1 / Window.DpiScale || Math.Abs(frame.ActualHeight - 46) > 1 / Window.DpiScale)
                     throw new InvalidOperationException("Inbox avatar does not have a square circular clipping frame.");
             }
-            foreach (var button in chatInboxBindings.Keys.Where(chatInbox.IsAncestorOf))
-                if (Math.Abs(button.Bounds.X - chatInbox.Bounds.X - (chatInbox.Bounds.Right - button.Bounds.Right)) > 1 / Window.DpiScale)
+            foreach (var button in chats.inboxView.Bindings.Keys.Where(chats.chatInbox.IsAncestorOf))
+                if (Math.Abs(button.Bounds.X - chats.chatInbox.Bounds.X - (chats.chatInbox.Bounds.Right - button.Bounds.Right)) > 1 / Window.DpiScale)
                     throw new InvalidOperationException("Inbox selection does not have equal left/right insets.");
-            if (chatInput.IsEnabled || chatRecipient != null) throw new InvalidOperationException("Unselected chat enables sending.");
+            if (chats.Composer.Input.IsEnabled || chats.Data.Recipient != null) throw new InvalidOperationException("Unselected chat enables sending.");
             if (IsLibrary(Page.Chats)) throw new InvalidOperationException("Chats accidentally belongs to the library navigation.");
             var nav = topNavigation.Children.OfType<Button>().Select(b => (b.FindVisualChild<TextBlock>() as TextBlock)?.Text).ToArray();
-            if (nav.Contains("Чаты") || !ReferenceEquals(chatHeaderButton.Parent, settingsButton.Parent) ||
-                chatHeaderButton.Bounds.Right > settingsButton.Bounds.X)
+            if (nav.Contains("Чаты") || !ReferenceEquals(chats.Header.Button.Parent, settingsButton.Parent) ||
+                chats.Header.Button.Bounds.Right > settingsButton.Bounds.X)
                 throw new InvalidOperationException("Chats is not an icon beside settings and profile.");
-            var unreadSnapshot = chatUnread.States.ToArray();
+            var unreadSnapshot = chats.Data.Unread.States.ToArray();
             try
             {
-                chatUnread.States.Clear();
-                chatUnread.States[90] = new("badge-a", DateTimeOffset.UtcNow, 2);
-                chatUnread.States[91] = new("badge-b", DateTimeOffset.UtcNow, 3);
-                RefreshChatHeaderBadge();
+                chats.Data.Unread.States.Clear();
+                chats.Data.Unread.States[90] = new("badge-a", DateTimeOffset.UtcNow, 2);
+                chats.Data.Unread.States[91] = new("badge-b", DateTimeOffset.UtcNow, 3);
+                chats.RefreshChatHeaderBadge();
                 await WaitForLoginFrameAsync();
-                if (!chatHeaderBadge.IsVisible || chatHeaderCount.Text != "5" || chatHeaderBadge.ActualWidth < 18)
+                if (!chats.Header.Badge.IsVisible || chats.Header.Count.Text != "5" || chats.Header.Badge.ActualWidth < 18)
                     throw new InvalidOperationException("Header does not show the total unread message count.");
                 CaptureUiPreview("chats-header-unread");
-                chatUnread.Clear(90); RefreshChatHeaderBadge();
-                if (chatHeaderCount.Text != "3") throw new InvalidOperationException("Header unread count did not follow reading a conversation.");
-                chatUnread.Clear(91); RefreshChatHeaderBadge();
-                if (chatHeaderBadge.IsVisible) throw new InvalidOperationException("Empty unread badge remained visible.");
+                chats.Data.Unread.Clear(90); chats.RefreshChatHeaderBadge();
+                if (chats.Header.Count.Text != "3") throw new InvalidOperationException("Header unread count did not follow reading a conversation.");
+                chats.Data.Unread.Clear(91); chats.RefreshChatHeaderBadge();
+                if (chats.Header.Badge.IsVisible) throw new InvalidOperationException("Empty unread badge remained visible.");
             }
             finally
             {
-                chatUnread.States.Clear();
-                foreach (var pair in unreadSnapshot) chatUnread.States[pair.Key] = pair.Value;
-                RefreshChatHeaderBadge();
+                chats.Data.Unread.States.Clear();
+                foreach (var pair in unreadSnapshot) chats.Data.Unread.States[pair.Key] = pair.Value;
+                chats.RefreshChatHeaderBadge();
             }
             transport.DelayThread = true;
-            var selecting = SelectChatAsync(transport.Other);
-            await WaitForLikedLayoutAsync(() => transport.ThreadReady != null && chatThreadLoading.Skeleton.Running && chatThreadLoading.Skeleton.ActualHeight > 100);
+            var selecting = chats.Data.SelectAsync(transport.Other);
+            await WaitForLikedLayoutAsync(() => transport.ThreadReady != null && chats.chatThreadLoading.Skeleton.Running && chats.chatThreadLoading.Skeleton.ActualHeight > 100);
             CaptureUiPreview("chats-thread-loading");
             transport.ThreadReady!.SetResult(); await selecting;
-            await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Message != null && r.Root.ActualHeight > 40) && chatInput.IsEnabled);
-            await WaitForLikedLayoutAsync(() => !chatComposerSurface.IsResizing && chatIdentityCard.ActualWidth > 100);
-            var viewer = (ScrollViewer)chatMessagesView.FindVisualChild<ScrollViewer>()!;
-            await WaitForLikedLayoutAsync(() => !chatScrollBottom && SmoothScroll.Maximum(viewer) - viewer.VerticalOffset < 10);
-            if (chatMessages.Count != 30 || chatMessageCursor == null) throw new InvalidOperationException("Initial chat page or pagination was lost.");
+            await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Message != null && r.Root.ActualHeight > 40) && chats.Composer.Input.IsEnabled);
+            await WaitForLikedLayoutAsync(() => !chats.Composer.Surface.IsResizing && chats.chatIdentityCard.ActualWidth > 100);
+            var viewer = (ScrollViewer)chats.chatMessagesView.FindVisualChild<ScrollViewer>()!;
+            await WaitForLikedLayoutAsync(() => !chats.chatScroll.ToBottom && SmoothScroll.Maximum(viewer) - viewer.VerticalOffset < 10);
+            if (chats.Data.Messages.Count != 30 || chats.Data.MessageCursor == null) throw new InvalidOperationException("Initial chat page or pagination was lost.");
             await VerifyChatAutomaticHistoryAsync(transport, viewer);
             await VerifyChatLoadingScrollAsync(transport, viewer);
-            if (Math.Abs(chatColumns.Bounds.Bottom - chatComposer.Bounds.Bottom - 16) > 1 ||
-                Math.Abs(chatIdentityCard.Bounds.Y + chatIdentityCard.ActualHeight / 2 - chatOptions.Bounds.Y - chatOptions.ActualHeight / 2) > 1 ||
-                !chatIdentityCard.Bounds.Contains(chatOptions.Bounds) || chatName.Bounds.Right > chatOptions.Bounds.X || !chatIdentityCard.Bounds.Contains(chatName.Bounds))
+            if (Math.Abs(chats.Columns.Bounds.Bottom - chats.Composer.Card.Bounds.Bottom - 16) > 1 ||
+                Math.Abs(chats.chatIdentityCard.Bounds.Y + chats.chatIdentityCard.ActualHeight / 2 - chats.chatOptions.Bounds.Y - chats.chatOptions.ActualHeight / 2) > 1 ||
+                !chats.chatIdentityCard.Bounds.Contains(chats.chatOptions.Bounds) || chats.chatName.Bounds.Right > chats.chatOptions.Bounds.X || !chats.chatIdentityCard.Bounds.Contains(chats.chatName.Bounds))
                 throw new InvalidOperationException("Unified chat header has overlapping controls or the composer has no bottom breathing room");
-            RouteWaveformClick(SettingsCenter(chatOptions));
-            if (chatOptionsMenu.PlacementTarget != chatOptions || !chatOptionsMenu.Items.OfType<MenuItem>().Where(item => item.Command?.Icon != null)
-                    .Select(item => item.Command!.Id).SequenceEqual(["pookie.chat.find", "pookie.chat.media", "pookie.chat.profile", "pookie.chat.settings"]) || chatOptionsMenu.Items.Count != 4)
+            RouteWaveformClick(SettingsCenter(chats.chatOptions));
+            if (chats.chatOptionsMenu.PlacementTarget != chats.chatOptions || !chats.chatOptionsMenu.Items.OfType<MenuItem>().Where(item => item.Command?.Icon != null)
+                    .Select(item => item.Command!.Id).SequenceEqual(["pookie.chat.find", "pookie.chat.media", "pookie.chat.profile", "pookie.chat.settings"]) || chats.chatOptionsMenu.Items.Count != 4)
                 throw new InvalidOperationException("Chat options did not open its four illustrated actions");
-            await WaitForLikedLayoutAsync(() => chatOptionsMenu.Reveal == 1);
-            CaptureUiPreview("chats-header-options", chatOptionsMenu);
-            RouteWaveformClick(SettingsCenter(chatName));
-            CloseChatDetails();
+            await WaitForLikedLayoutAsync(() => chats.chatOptionsMenu.Reveal == 1);
+            CaptureUiPreview("chats-header-options", chats.chatOptionsMenu);
+            RouteWaveformClick(SettingsCenter(chats.chatName));
+            chats.Info.Close();
             var hadPlayer = playerVisible.Value;
             try
             {
                 playerVisible.Value = true;
-                await WaitForLikedLayoutAsync(() => Math.Abs(playerChrome.ActualHeight - PlayerBarHeight) < 1 && !chatComposerSurface.IsResizing &&
-                    Math.Abs(playerChrome.Bounds.Y - chatComposer.Bounds.Bottom - 16) < 1);
+                await WaitForLikedLayoutAsync(() => Math.Abs(playerChrome.ActualHeight - PlayerBarHeight) < 1 && !chats.Composer.Surface.IsResizing &&
+                    Math.Abs(playerChrome.Bounds.Y - chats.Composer.Card.Bounds.Bottom - 16) < 1);
                 CaptureUiPreview("chats-glass-with-player");
             }
             finally { playerVisible.Value = hadPlayer; }
-            await WaitForLikedLayoutAsync(() => (hadPlayer ? Math.Abs(playerChrome.ActualHeight - PlayerBarHeight) < 1 : !playerChrome.IsVisible) && !chatComposerSurface.IsResizing);
+            await WaitForLikedLayoutAsync(() => (hadPlayer ? Math.Abs(playerChrome.ActualHeight - PlayerBarHeight) < 1 : !playerChrome.IsVisible) && !chats.Composer.Surface.IsResizing);
             await WaitForLikedLayoutAsync(() => SmoothScroll.Maximum(viewer) - viewer.VerticalOffset < 10);
-            var bound = ChatRows.First(r => r.Message != null);
+            var bound = chats.ChatRows.First(r => r.Message != null);
             var reference = bound;
-            await RefreshChatsAsync();
-            if (!ChatRows.Contains(reference) || ChatRows.All(r => r.Message == null)) throw new InvalidOperationException("Polling discarded visible chat rows.");
+            await chats.Data.RefreshAsync();
+            if (!chats.ChatRows.Contains(reference) || chats.ChatRows.All(r => r.Message == null)) throw new InvalidOperationException("Polling discarded visible chat rows.");
             if (chatMusicUiSmoke || chatMediaUiSmoke)
             {
                 await VerifyChatFooterUiAsync(bound.Message!);
@@ -121,102 +121,102 @@ internal sealed partial class MainWindow
                 if (display == 0) throw new InvalidOperationException("No display for chat input verification.");
                 try
                 {
-                    chatInput.Focus(); chatInput.Text = "";
+                    chats.Composer.Input.Focus(); chats.Composer.Input.Text = "";
                     var text = "Привет World";
                     if (!text.All(c => TryFindInputKey(display, c, out _, out _))) text = "Hello World";
                     foreach (var c in text) SendCharacter(display, c);
-                    await WaitForLikedLayoutAsync(() => chatInput.Text == text);
+                    await WaitForLikedLayoutAsync(() => chats.Composer.Input.Text == text);
                 }
                 finally { XCloseDisplay(display); }
             }
             await VerifyChatGifAnimationAsync();
             await VerifyChatAttachmentInputAsync();
             await VerifyChatComposerLayoutAsync();
-            chatInput.Text = "Черновик 🎵\nВторая строка";
-            await SelectChatAsync(transport.Third);
-            chatInput.Text = "Другой черновик";
-            await SelectChatAsync(transport.Other);
-            if (chatInput.Text != "Черновик 🎵\nВторая строка") throw new InvalidOperationException("Switching conversations lost drafts.");
-            await WaitForLikedLayoutAsync(() => !chatScrollBottom && SmoothScroll.Maximum(viewer) - viewer.VerticalOffset < 10);
+            chats.Composer.Input.Text = "Черновик 🎵\nВторая строка";
+            await chats.Data.SelectAsync(transport.Third);
+            chats.Composer.Input.Text = "Другой черновик";
+            await chats.Data.SelectAsync(transport.Other);
+            if (chats.Composer.Input.Text != "Черновик 🎵\nВторая строка") throw new InvalidOperationException("Switching conversations lost drafts.");
+            await WaitForLikedLayoutAsync(() => !chats.chatScroll.ToBottom && SmoothScroll.Maximum(viewer) - viewer.VerticalOffset < 10);
             viewer.SetScrollOffsets(0, 0);
             await WaitForLoginFrameAsync();
             var readingOffset = viewer.VerticalOffset;
             var threadReads = transport.ThreadReads;
             for (var unreadIndex = 0; unreadIndex < 4; unreadIndex++) transport.AddIncoming($"Новое сообщение в фоне {unreadIndex + 1}");
-            await RefreshChatsAsync();
+            await chats.Data.RefreshAsync();
             await WaitForLoginFrameAsync();
-            if (Math.Abs(viewer.VerticalOffset - readingOffset) > 10) throw new InvalidOperationException($"Incoming chat message interrupted reading history: offset={viewer.VerticalOffset}, maximum={SmoothScroll.Maximum(viewer)}, following={chatScrollBottom}");
+            if (Math.Abs(viewer.VerticalOffset - readingOffset) > 10) throw new InvalidOperationException($"Incoming chat message interrupted reading history: offset={viewer.VerticalOffset}, maximum={SmoothScroll.Maximum(viewer)}, following={chats.chatScroll.ToBottom}");
             if (transport.ThreadReads != threadReads + 1) throw new InvalidOperationException("The selected conversation should be fetched once per poll.");
-            if (chatUnread.Badge(90) != "4") throw new InvalidOperationException($"Unread counter did not count four arrivals: {chatUnread.Badge(90)}");
+            if (chats.Data.Unread.Badge(90) != "4") throw new InvalidOperationException($"Unread counter did not count four arrivals: {chats.Data.Unread.Badge(90)}");
             await Task.Delay(300); CaptureUiPreview("chats-unread-counter");
-            if (chatMessages.Count != 39 || chatMessageCursor != null) throw new InvalidOperationException($"Older history did not merge or exhausted cursor reappeared: count={chatMessages.Count}, cursor={chatMessageCursor}.");
-            RequestChatBottom();
+            if (chats.Data.Messages.Count != 39 || chats.Data.MessageCursor != null) throw new InvalidOperationException($"Older history did not merge or exhausted cursor reappeared: count={chats.Data.Messages.Count}, cursor={chats.Data.MessageCursor}.");
+            chats.RequestChatBottom();
             await WaitForLikedLayoutAsync(() => SmoothScroll.Maximum(viewer) - viewer.VerticalOffset < 10);
-            chatInput.Text = "Тестовое сообщение";
-            transport.NextSentAt = DateTimeOffset.FromUnixTimeSeconds(chatMessages.Last().SentAt.ToUnixTimeSeconds());
+            chats.Composer.Input.Text = "Тестовое сообщение";
+            transport.NextSentAt = DateTimeOffset.FromUnixTimeSeconds(chats.Data.Messages.Last().SentAt.ToUnixTimeSeconds());
             transport.DelaySend = true;
-            await OpenChatGifsAsync();
-            var sending = SendChatAsync();
-            if (chatEmojiPopup.IsOpen) throw new InvalidOperationException("Sending a message left the emoji/GIF picker open.");
+            await chats.Emoji.ToggleAsync();
+            var sending = chats.Composer.SendAsync();
+            if (chats.Emoji.Popup.IsOpen) throw new InvalidOperationException("Sending a message left the emoji/GIF picker open.");
             await WaitForLikedLayoutAsync(() => transport.Sends == 1);
-            if (chatSend.IsEnabled) throw new InvalidOperationException("A pending send accepts a second click.");
-            await SendChatAsync();
+            if (chats.Composer.SendButton.IsEnabled) throw new InvalidOperationException("A pending send accepts a second click.");
+            await chats.Composer.SendAsync();
             if (transport.Sends != 1) throw new InvalidOperationException("Duplicate chat send.");
-            await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Message?.Id == chatOutgoing[90].Message.Id && r.Spinner.IsActive));
-            var localRow = ChatRows.First(r => r.Message?.Id == chatOutgoing[90].Message.Id);
-            chatOutgoing[90].Message = chatOutgoing[90].Message with { SentAt = chatMessages.Last().SentAt.AddSeconds(-1) };
-            RefreshChatTimeline();
-            if (chatMessageItems.Last().Id != chatOutgoing[90].Message.Id)
+            await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Message?.Id == chats.Data.Outgoing[90].Message.Id && r.Spinner.IsActive));
+            var localRow = chats.ChatRows.First(r => r.Message?.Id == chats.Data.Outgoing[90].Message.Id);
+            chats.Data.Outgoing[90].Message = chats.Data.Outgoing[90].Message with { SentAt = chats.Data.Messages.Last().SentAt.AddSeconds(-1) };
+            chats.RefreshChatTimeline();
+            if (chats.chatMessageItems.Last().Id != chats.Data.Outgoing[90].Message.Id)
                 throw new InvalidOperationException("Client/server clock skew moved the outgoing row above previous messages.");
             CaptureUiPreview("chats-sending");
             transport.SendReady!.SetResult(); await sending;
-            if (chatInput.Text.Length != 0 || chatPending.Count != 0 || chatMessages.Last().Body != "Тестовое сообщение") throw new InvalidOperationException("Confirmed send did not commit.");
+            if (chats.Composer.Input.Text.Length != 0 || chats.Data.Pending.Count != 0 || chats.Data.Messages.Last().Body != "Тестовое сообщение") throw new InvalidOperationException("Confirmed send did not commit.");
             await WaitForLikedLayoutAsync(() => localRow.Message?.Body == "Тестовое сообщение" && localRow.Spinner.IsActive == false);
-            if (chatMessageItems.Last().Body != "Тестовое сообщение" || ChatRows.First(r => r.Message?.Id == chatMessageItems.Last().Id) != localRow)
+            if (chats.chatMessageItems.Last().Body != "Тестовое сообщение" || chats.ChatRows.First(r => r.Message?.Id == chats.chatMessageItems.Last().Id) != localRow)
                 throw new InvalidOperationException("Server acknowledgement moved or rebuilt the optimistic row.");
-            await RefreshChatThreadAsync();
-            if (chatMessages.Count(m => m.Body == "Тестовое сообщение") != 1) throw new InvalidOperationException("POST and GET representations created duplicate bubbles.");
+            await chats.Data.RefreshThreadAsync();
+            if (chats.Data.Messages.Count(m => m.Body == "Тестовое сообщение") != 1) throw new InvalidOperationException("POST and GET representations created duplicate bubbles.");
             // Capture an older GET snapshot, then complete a new send before that read returns.
             transport.DelayThread = true;
-            var polling = RefreshChatThreadAsync();
+            var polling = chats.Data.RefreshThreadAsync();
             await WaitForLikedLayoutAsync(() => transport.ThreadReady != null);
-            chatInput.Text = "Тестовое сообщение";
-            await SendChatAsync();
+            chats.Composer.Input.Text = "Тестовое сообщение";
+            await chats.Composer.SendAsync();
             transport.ThreadReady!.SetResult(); await polling;
-            if (chatMessages.Count(m => m.Body == "Тестовое сообщение") != 2 || chatMessageItems.Count != chatMessages.Count)
+            if (chats.Data.Messages.Count(m => m.Body == "Тестовое сообщение") != 2 || chats.chatMessageItems.Count != chats.Data.Messages.Count)
                 throw new InvalidOperationException("In-flight polling lost a send or merged two intentional identical messages.");
-            chatInput.Text = "Потерянный ответ сервера";
+            chats.Composer.Input.Text = "Потерянный ответ сервера";
             transport.ThrowAfterSend = true;
-            await SendChatAsync();
-            if (chatPending.Count != 1 || chatInput.Text != "Потерянный ответ сервера" || chatSend.IsEnabled || chatOutgoing.GetValueOrDefault(90)?.State != ChatDelivery.Failed)
+            await chats.Composer.SendAsync();
+            if (chats.Data.Pending.Count != 1 || chats.Composer.Input.Text != "Потерянный ответ сервера" || chats.Composer.SendButton.IsEnabled || chats.Data.Outgoing.GetValueOrDefault(90)?.State != ChatDelivery.Failed)
                 throw new InvalidOperationException("Unknown send lost its outbox/draft or became replayable automatically.");
-            if (chatLocalStore!.Load().Pending.Length != 1) throw new InvalidOperationException("Pending send is not durable.");
-            await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Error.IsVisible && r.Message?.Id == chatOutgoing[90].Message.Id));
+            if (chats.Data.LocalStore!.Load().Pending.Length != 1) throw new InvalidOperationException("Pending send is not durable.");
+            await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Error.IsVisible && r.Message?.Id == chats.Data.Outgoing[90].Message.Id));
             CaptureUiPreview("chats-failed");
             transport.ThrowAfterSend = false;
-            await RefreshChatThreadAsync();
-            if (chatPending.Count != 0 || chatInput.Text.Length != 0 || transport.Sends != 3) throw new InvalidOperationException("Reconciliation replayed or failed to detect accepted send.");
+            await chats.Data.RefreshThreadAsync();
+            if (chats.Data.Pending.Count != 0 || chats.Composer.Input.Text.Length != 0 || transport.Sends != 3) throw new InvalidOperationException("Reconciliation replayed or failed to detect accepted send.");
             viewer.SetScrollOffsets(0, 90);
-            await WaitForLikedLayoutAsync(() => chatFloatingDate.IsVisible);
-            await WaitForLikedLayoutAsync(() => chatFloatingDate.Opacity > .95);
-            var topRow = ChatRows.Where(r => r.Bound && r.Message != null && r.Root.Bounds.Bottom > viewer.Bounds.Y + 30 && r.Root.Bounds.Y < viewer.Bounds.Bottom)
+            await WaitForLikedLayoutAsync(() => chats.chatFloatingDate.IsVisible);
+            await WaitForLikedLayoutAsync(() => chats.chatFloatingDate.Opacity > .95);
+            var topRow = chats.ChatRows.Where(r => r.Bound && r.Message != null && r.Root.Bounds.Bottom > viewer.Bounds.Y + 30 && r.Root.Bounds.Y < viewer.Bounds.Bottom)
                 .OrderBy(r => r.Root.Bounds.Y).First();
-            if (Math.Abs(chatFloatingDate.Bounds.X + chatFloatingDate.ActualWidth / 2 - topRow.Root.Bounds.X - topRow.Root.ActualWidth / 2) > 1)
+            if (Math.Abs(chats.chatFloatingDate.Bounds.X + chats.chatFloatingDate.ActualWidth / 2 - topRow.Root.Bounds.X - topRow.Root.ActualWidth / 2) > 1)
                 throw new InvalidOperationException("Pinned date is not centered on the original row's axis.");
             CaptureUiPreview("chats-date-pinned");
-            await WaitForLikedLayoutAsync(() => !chatFloatingDate.IsVisible);
-            RequestChatBottom();
-            await WaitForLikedLayoutAsync(() => !chatScrollBottom);
+            await WaitForLikedLayoutAsync(() => !chats.chatFloatingDate.IsVisible);
+            chats.RequestChatBottom();
+            await WaitForLikedLayoutAsync(() => !chats.chatScroll.ToBottom);
             byte[] photo;
             using (var resource = typeof(MainWindow).Assembly.GetManifestResourceStream("Pookie.App.Assets.Stickle.pixel-heart.png")!)
             using (var output = new MemoryStream()) { resource.CopyTo(output); photo = output.ToArray(); }
             var code = mediaTransport.Add(new(90, 42, "Смотри, какая иллюстрация", [new("heart.png", "image/png", photo)]));
             mediaTransport.DelayDownload = true;
             transport.AddIncoming(code);
-            await RefreshChatsAsync();
-            await WaitForLikedLayoutAsync(() => mediaTransport.DownloadReady != null && ChatRows.Any(r => r.Message?.Body == code &&
+            await chats.Data.RefreshAsync();
+            await WaitForLikedLayoutAsync(() => mediaTransport.DownloadReady != null && chats.ChatRows.Any(r => r.Message?.Body == code &&
                 r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { PreviewSource: not null, Picture.Source: null, ActualHeight: > 0 }));
-            var loadingRow = ChatRows.First(r => r.Message?.Body == code);
+            var loadingRow = chats.ChatRows.First(r => r.Message?.Body == code);
             if (loadingRow.Open.IsVisible || loadingRow.Body.Text != "Смотри, какая иллюстрация")
                 throw new InvalidOperationException("Progressive media lost its authenticated caption or exposed a download button.");
             await WaitForLikedLayoutAsync(() => !loadingRow.Content.IsResizing);
@@ -224,63 +224,63 @@ internal sealed partial class MainWindow
             await Task.Delay(300);
             CaptureUiPreview("chats-media-loading");
             mediaTransport.DownloadReady!.SetResult();
-            await WaitForLikedLayoutAsync(() => chatMediaSummaries.Values.Any(s => s.Thumbnail != null) &&
-                ChatRows.Any(r => r.Message?.Body == code && !r.Open.IsVisible && r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null }));
+            await WaitForLikedLayoutAsync(() => chats.Attachments.Cache.Summaries.Values.Any(s => s.Thumbnail != null) &&
+                chats.ChatRows.Any(r => r.Message?.Body == code && !r.Open.IsVisible && r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null }));
             if (loadingRow.Root.Bounds.Size != loadingSize)
                 throw new InvalidOperationException("Full photo changed the geometry reserved by its blurred thumbnail.");
-            if (!chatInboxBindings.Any(b => b.Value.Recipient.Id == 90 && chatInboxVisuals.TryGetValue(b.Key, out var v) && v.ThumbnailFrame.IsVisible && v.Preview.Text == "Смотри, какая иллюстрация"))
+            if (!chats.inboxView.Bindings.Any(b => b.Value.Recipient.Id == 90 && chats.inboxView.Visuals.TryGetValue(b.Key, out var v) && v.ThumbnailFrame.IsVisible && v.Preview.Text == "Смотри, какая иллюстрация"))
                 throw new InvalidOperationException("Inbox did not show a decrypted media thumbnail.");
-            if (ChatRows.Where(r => r.Message != null).Any(r => r.Time.Text.Length != 5 || r.Time.Text[2] != ':'))
+            if (chats.ChatRows.Where(r => r.Message != null).Any(r => r.Time.Text.Length != 5 || r.Time.Text[2] != ':'))
                 throw new InvalidOperationException("Chat message contains a full date instead of time.");
             var attachmentFile = Path.Combine(Path.GetTempPath(), "pookie-chat-attachment-" + Guid.NewGuid().ToString("N") + ".png");
             await File.WriteAllBytesAsync(attachmentFile, photo);
             try
             {
-                chatSelectedFiles = [attachmentFile]; UpdateChatAttachments();
-                await WaitForLikedLayoutAsync(() => chatAttachmentPreview.Source != null);
+                chats.Composer.AttachmentDraft.Files = [attachmentFile]; chats.Composer.UpdateAttachments();
+                await WaitForLikedLayoutAsync(() => chats.Composer.AttachmentPreview.Source != null);
                 await Task.Delay(350);
                 CaptureUiPreview("chats-attachment-preview");
-                chatInput.Text = "А вот моя картинка";
+                chats.Composer.Input.Text = "А вот моя картинка";
                 transport.DelaySend = true; transport.SendReady = null;
-                var mediaSending = SendChatAsync();
-                if (chatSelectedFiles.Length != 0 || chatSelectedGif != null || chatAttachmentStrip.IsVisible ||
-                    !chatOutgoing[90].Files.Contains(attachmentFile) || !File.Exists(attachmentFile))
+                var mediaSending = chats.Composer.SendAsync();
+                if (chats.Composer.AttachmentDraft.Files.Length != 0 || chats.Composer.AttachmentDraft.Gif != null || chats.Composer.AttachmentStrip.IsVisible ||
+                    !chats.Data.Outgoing[90].Files.Contains(attachmentFile) || !File.Exists(attachmentFile))
                     throw new InvalidOperationException("Sending media remained attached to the composer or lost its outgoing file before upload.");
-                await WaitForLikedLayoutAsync(() => transport.SendReady != null && ChatRows.Any(r => r.Message?.SenderId == 42 && r.Body.Text == "А вот моя картинка" &&
+                await WaitForLikedLayoutAsync(() => transport.SendReady != null && chats.ChatRows.Any(r => r.Message?.SenderId == 42 && r.Body.Text == "А вот моя картинка" &&
                     !r.Content.IsResizing && r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null }));
-                var sendingMediaRow = ChatRows.First(r => r.Message?.SenderId == 42 && r.Body.Text == "А вот моя картинка");
+                var sendingMediaRow = chats.ChatRows.First(r => r.Message?.SenderId == 42 && r.Body.Text == "А вот моя картинка");
                 var sendingMediaFrame = (ChatPhotoFrame)sendingMediaRow.Attachments.FindVisualChild<ChatPhotoFrame>()!;
                 var sendingMediaSize = sendingMediaRow.Root.Bounds.Size;
                 var mediaDownloadsBeforeAck = mediaTransport.Downloads;
-                if (chatAttachmentStrip.IsVisible || chatSelectedFiles.Length != 0)
+                if (chats.Composer.AttachmentStrip.IsVisible || chats.Composer.AttachmentDraft.Files.Length != 0)
                     throw new InvalidOperationException("Composer attachments reappeared while waiting for delivery confirmation.");
                 Window.PerformLayout();
-                var stableItem = chatMessageItems.Last();
+                var stableItem = chats.chatMessageItems.Last();
                 var bottomInset = viewer.Bounds.Bottom - sendingMediaRow.Root.Bounds.Bottom;
                 var paintedInsets = new List<double>();
                 var replacedItems = 0;
                 void Changes(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs change)
                 { if (change.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Replace) replacedItems++; }
                 void Paint() { if (sendingMediaRow.Bound) paintedInsets.Add(viewer.Bounds.Bottom - sendingMediaRow.Root.Bounds.Bottom); }
-                chatMessageItems.CollectionChanged += Changes; Window.FrameRendered += Paint;
+                chats.chatMessageItems.CollectionChanged += Changes; Window.FrameRendered += Paint;
                 try
                 {
                     transport.SendReady!.SetResult(); await mediaSending;
-                    await WaitForLikedLayoutAsync(() => !sendingMediaRow.Content.IsResizing && !chatComposerSurface.IsResizing);
+                    await WaitForLikedLayoutAsync(() => !sendingMediaRow.Content.IsResizing && !chats.Composer.Surface.IsResizing);
                     await WaitForLoginFrameAsync();
                 }
-                finally { chatMessageItems.CollectionChanged -= Changes; Window.FrameRendered -= Paint; }
-                if (!ReferenceEquals(stableItem, chatMessageItems.Last()) || replacedItems != 0)
+                finally { chats.chatMessageItems.CollectionChanged -= Changes; Window.FrameRendered -= Paint; }
+                if (!ReferenceEquals(stableItem, chats.chatMessageItems.Last()) || replacedItems != 0)
                     throw new InvalidOperationException("Delivery acknowledgement replaced the stable timeline object.");
                 if (paintedInsets.Count == 0 || paintedInsets.Any(inset => Math.Abs(inset - bottomInset) > 1))
                     throw new InvalidOperationException($"Acknowledged media shifted within a painted viewport: expected={bottomInset}, actual={string.Join(',', paintedInsets)}");
                 if (!ReferenceEquals(sendingMediaFrame, sendingMediaRow.Attachments.FindVisualChild<ChatPhotoFrame>()) || sendingMediaRow.Root.Bounds.Size != sendingMediaSize || mediaTransport.Downloads != mediaDownloadsBeforeAck)
                     throw new InvalidOperationException("Media acknowledgement replaced its image, changed its geometry or downloaded the sender's own upload.");
-                await WaitForLikedLayoutAsync(() => chatSelectedFiles.Length == 0 && ChatRows.Any(r =>
+                await WaitForLikedLayoutAsync(() => chats.Composer.AttachmentDraft.Files.Length == 0 && chats.ChatRows.Any(r =>
                     r.Message?.SenderId == 42 && r.Body.Text == "А вот моя картинка" && r.Checks.IsVisible &&
                     r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null }));
             }
-            finally { ClearChatAttachments(); File.Delete(attachmentFile); }
+            finally { chats.Composer.ClearAttachments(); File.Delete(attachmentFile); }
 
             await VerifyChatCachingAsync(transport, mediaTransport);
 
@@ -290,44 +290,44 @@ internal sealed partial class MainWindow
                 using var output = new MemoryStream(); resource.CopyTo(output); return output.ToArray();
             }
             var brokenCode = mediaTransport.Add(new(90, 42, "", [new("broken.png", "image/png", [0x89, 0x50, 0x4E, 0x47])]));
-            transport.AddIncoming(brokenCode); await RefreshChatsAsync();
-            await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Message?.Body == brokenCode &&
+            transport.AddIncoming(brokenCode); await chats.Data.RefreshAsync();
+            await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Message?.Body == brokenCode &&
                 r.Attachments.FindVisualChild<ChatFileCard>() is ChatFileCard && r.Attachments.FindVisualChild<ChatPhotoFrame>() == null));
             foreach (var (name, width, height) in new[] { ("chat-small.png", 48d, 32d), ("chat-4k.jpg", 300d, 168d) })
             {
                 var bytes = FixtureImage(name);
-                var imageCode = mediaTransport.Add(new(90, 42, name, [new(name, ChatMediaType(name), bytes)]));
-                transport.AddIncoming(imageCode); await RefreshChatsAsync();
-                await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Message?.Body == imageCode && r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null }));
-                var frame = (ChatPhotoFrame)ChatRows.First(r => r.Message?.Body == imageCode).Attachments.FindVisualChild<ChatPhotoFrame>()!;
-                await WaitForLikedLayoutAsync(() => frame.Picture.ActualWidth > 0 && !ChatRows.First(r => r.Message?.Body == imageCode).Content.IsResizing);
+                var imageCode = mediaTransport.Add(new(90, 42, name, [new(name, ChatAttachmentDraft.MediaType(name), bytes)]));
+                transport.AddIncoming(imageCode); await chats.Data.RefreshAsync();
+                await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Message?.Body == imageCode && r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null }));
+                var frame = (ChatPhotoFrame)chats.ChatRows.First(r => r.Message?.Body == imageCode).Attachments.FindVisualChild<ChatPhotoFrame>()!;
+                await WaitForLikedLayoutAsync(() => frame.Picture.ActualWidth > 0 && !chats.ChatRows.First(r => r.Message?.Body == imageCode).Content.IsResizing);
                 var image = frame.Picture;
                 if (Math.Abs(image.ActualWidth - width) > 1 / Window.DpiScale || Math.Abs(image.ActualHeight - height) > 1 / Window.DpiScale)
                     throw new InvalidOperationException("Media preview lost intrinsic sizing or aspect ratio.");
-                if (ChatMediaSummaryFor(ChatRows.First(r => r.Message?.Body == imageCode).Message!, 90)?.Thumbnail == null)
+                if (chats.Attachments.Cache.SummaryFor(chats.ChatRows.First(r => r.Message?.Body == imageCode).Message!, 90)?.Thumbnail == null)
                     throw new InvalidOperationException("Photo is missing its inbox thumbnail.");
             }
-            if (ChatRows.Any(r => r.Message?.SenderId == 42 && r.Checks.Text != "✓") ||
-                chatInboxVisuals.Any(v => v.Value.Checks.IsVisible && v.Value.Checks.Text != "✓"))
+            if (chats.ChatRows.Any(r => r.Message?.SenderId == 42 && r.Checks.Text != "✓") ||
+                chats.inboxView.Visuals.Any(v => v.Value.Checks.IsVisible && v.Value.Checks.Text != "✓"))
                 throw new InvalidOperationException("Sent status should have one check mark.");
             // Optional reproduction with a local user-selected photo; uses only the fake media host.
             if (Environment.GetEnvironmentVariable("POOKIE_CHAT_IMAGE_PROBE") is { Length: > 0 } probe)
             {
                 var bytes = await File.ReadAllBytesAsync(probe);
-                var probeCode = mediaTransport.Add(new(90, 42, "Проверка фотографии", [new(Path.GetFileName(probe), ChatMediaType(probe), bytes)]));
-                transport.AddIncoming(probeCode); await RefreshChatsAsync();
-                await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Message?.Body == probeCode && r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null }));
-                chatSelectedFiles = [probe]; UpdateChatAttachments();
-                await WaitForLikedLayoutAsync(() => chatAttachmentPreview.Source != null);
-                if (ChatMediaSummaryFor(ChatRows.First(r => r.Message?.Body == probeCode).Message!, 90)?.Thumbnail == null)
+                var probeCode = mediaTransport.Add(new(90, 42, "Проверка фотографии", [new(Path.GetFileName(probe), ChatAttachmentDraft.MediaType(probe), bytes)]));
+                transport.AddIncoming(probeCode); await chats.Data.RefreshAsync();
+                await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Message?.Body == probeCode && r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null }));
+                chats.Composer.AttachmentDraft.Files = [probe]; chats.Composer.UpdateAttachments();
+                await WaitForLikedLayoutAsync(() => chats.Composer.AttachmentPreview.Source != null);
+                if (chats.Attachments.Cache.SummaryFor(chats.ChatRows.First(r => r.Message?.Body == probeCode).Message!, 90)?.Thumbnail == null)
                     throw new InvalidOperationException("Local photo has no inbox thumbnail.");
                 CaptureUiPreview("chats-photo-probe");
-                ClearChatAttachments();
+                chats.Composer.ClearAttachments();
             }
             var edgeCode = mediaTransport.Add(new(42, 90, "Фото без рамки", [new("photo.jpg", "image/jpeg", FixtureImage("chat-4k.jpg"))]));
-            transport.AddOwn(edgeCode); await RefreshChatsAsync();
-            await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Message?.Body == edgeCode && r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null, ActualHeight: > 0 } && !r.Content.IsResizing));
-            var edgeRow = ChatRows.First(r => r.Message?.Body == edgeCode);
+            transport.AddOwn(edgeCode); await chats.Data.RefreshAsync();
+            await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Message?.Body == edgeCode && r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null, ActualHeight: > 0 } && !r.Content.IsResizing));
+            var edgeRow = chats.ChatRows.First(r => r.Message?.Body == edgeCode);
             var edgeFrame = (ChatPhotoFrame)edgeRow.Attachments.FindVisualChild<ChatPhotoFrame>()!;
             if (edgeRow.Bubble.BorderThickness != 0 || edgeRow.Bubble.Background.A != 0 ||
                 Math.Abs(edgeFrame.Bounds.X - edgeRow.Bubble.Bounds.X) > .1 || Math.Abs(edgeFrame.Bounds.Y - edgeRow.Bubble.Bounds.Y) > .1 ||
@@ -335,10 +335,10 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Caption media does not reach the outer bubble edges.");
             await Task.Delay(300); CaptureUiPreview("chats-media-edges");
             var photoOnlyCode = mediaTransport.Add(new(42, 90, "", [new("heart.png", "image/png", photo)]));
-            transport.AddOwn(photoOnlyCode); await RefreshChatsAsync();
-            await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Message?.Body == photoOnlyCode &&
+            transport.AddOwn(photoOnlyCode); await chats.Data.RefreshAsync();
+            await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Message?.Body == photoOnlyCode &&
                 r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null, ActualWidth: > 0 } && !r.Content.IsResizing));
-            var photoOnlyRow = ChatRows.First(r => r.Message?.Body == photoOnlyCode);
+            var photoOnlyRow = chats.ChatRows.First(r => r.Message?.Body == photoOnlyCode);
             photoOnlyRow.UpdateMediaHover(false); await Task.Delay(240);
             if (!photoOnlyRow.Content.PhotoOnly || photoOnlyRow.Footer.Opacity < .95 || photoOnlyRow.Bubble.Padding != new Thickness(0))
                 throw new InvalidOperationException("Image-only message lost its persistent time overlay or has extra bubble padding.");
@@ -353,10 +353,10 @@ internal sealed partial class MainWindow
             foreach (var caption in new[] { string.Concat(Enumerable.Repeat("8efcfbf498b99d32.jpg", 22)), "тест" })
             {
                 var captionCode = mediaTransport.Add(new(42, 90, caption, [new("heart.png", "image/png", photo)]));
-                transport.AddOwn(captionCode); await RefreshChatsAsync();
-                await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Message?.Body == captionCode &&
+                transport.AddOwn(captionCode); await chats.Data.RefreshAsync();
+                await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Message?.Body == captionCode &&
                     r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null, ActualWidth: > 0 } && !r.Content.IsResizing));
-                var captionRow = ChatRows.First(r => r.Message?.Body == captionCode);
+                var captionRow = chats.ChatRows.First(r => r.Message?.Body == captionCode);
                 var captionFrame = (ChatPhotoFrame)captionRow.Attachments.FindVisualChild<ChatPhotoFrame>()!;
                 await WaitForLikedLayoutAsync(() => captionFrame.Backdrop.IsVisible && captionFrame.Backdrop.Source != null);
                 var expected = caption == "тест" ? 220 : 440;
@@ -368,31 +368,31 @@ internal sealed partial class MainWindow
                     throw new InvalidOperationException("Long unbroken caption did not wrap.");
                 if (caption == "тест" && captionRow.Bubble.ActualHeight > 140)
                     throw new InvalidOperationException("Short caption should share its line with the timestamp.");
-                if (!chatInboxBindings.Any(b => b.Value.Recipient.Id == 90 && chatInboxVisuals.TryGetValue(b.Key, out var v) &&
+                if (!chats.inboxView.Bindings.Any(b => b.Value.Recipient.Id == 90 && chats.inboxView.Visuals.TryGetValue(b.Key, out var v) &&
                     v.ThumbnailFrame.IsVisible && v.Preview.Text == ChatPresentation.Preview(caption)))
                     throw new InvalidOperationException("Inbox must display the media caption alongside its thumbnail.");
             }
             await Task.Delay(300);
             CaptureUiPreview("chats-media-captions");
-            var stableRow = ChatRows.First(r => r.Message?.SenderId == 42 && r.Body.Text == "тест");
+            var stableRow = chats.ChatRows.First(r => r.Message?.SenderId == 42 && r.Body.Text == "тест");
             var stableFrame = (ChatPhotoFrame)stableRow.Attachments.FindVisualChild<ChatPhotoFrame>()!;
             var stableSource = stableFrame.Picture.Source;
-            chatInput.Text = "Прикольно"; transport.DelaySend = true; transport.SendReady = null;
-            var stableSending = SendChatAsync();
-            await WaitForLikedLayoutAsync(() => transport.SendReady != null && ChatRows.Any(r => r.Body.Text == "Прикольно" && r.Content.InlineFooter));
+            chats.Composer.Input.Text = "Прикольно"; transport.DelaySend = true; transport.SendReady = null;
+            var stableSending = chats.Composer.SendAsync();
+            await WaitForLikedLayoutAsync(() => transport.SendReady != null && chats.ChatRows.Any(r => r.Body.Text == "Прикольно" && r.Content.InlineFooter));
             if (stableRow.Attachments.FindVisualChild<ChatPhotoFrame>() != stableFrame || stableFrame.Picture.Source != stableSource || stableFrame.Skeleton.IsVisible)
                 throw new InvalidOperationException("Appending a message rebuilt or faded an existing attachment.");
             transport.SendReady!.SetResult(); await stableSending;
-            await WaitForLikedLayoutAsync(() => chatMessageItems.Last().Body == "Прикольно");
+            await WaitForLikedLayoutAsync(() => chats.chatMessageItems.Last().Body == "Прикольно");
             if (stableRow.Attachments.FindVisualChild<ChatPhotoFrame>() != stableFrame || stableFrame.Picture.Source != stableSource || stableFrame.Skeleton.IsVisible)
                 throw new InvalidOperationException("Confirming a send rebuilt an existing attachment.");
             foreach (var text in new[] { "окакокакокакокакокакокакокак", "Хз как получается так сделать, но если выйдет, то будет круто" })
-            { transport.AddOwn(text); await RefreshChatsAsync(); }
-            await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Body.Text.StartsWith("Хз как") && r.Body.ActualHeight > 0));
+            { transport.AddOwn(text); await chats.Data.RefreshAsync(); }
+            await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Body.Text.StartsWith("Хз как") && r.Body.ActualHeight > 0));
             var longText = new string('Ш', 100);
-            transport.AddOwn(longText); await RefreshChatsAsync();
-            await WaitForLikedLayoutAsync(() => ChatRows.Any(r => r.Body.Text == longText && r.Body.ActualHeight > 0));
-            var wrappedRow = ChatRows.First(r => r.Body.Text == longText);
+            transport.AddOwn(longText); await chats.Data.RefreshAsync();
+            await WaitForLikedLayoutAsync(() => chats.ChatRows.Any(r => r.Body.Text == longText && r.Body.ActualHeight > 0));
+            var wrappedRow = chats.ChatRows.First(r => r.Body.Text == longText);
             var lastLine = wrappedRow.Body.LastLineAt(wrappedRow.Body.ActualWidth)!.Value;
             // Length alone no longer forces an extra metadata row: use the
             // available space on the final visual line, without growing past
@@ -401,7 +401,7 @@ internal sealed partial class MainWindow
                 wrappedRow.Footer.Bounds.X < wrappedRow.Body.Bounds.X+lastLine.Bounds.Right+6 ||
                 !wrappedRow.Content.InlineFooter && wrappedRow.Footer.Bounds.Y < wrappedRow.Body.Bounds.Bottom)
                 throw new InvalidOperationException("Long message timestamp overlaps its final line or stretches the bubble.");
-            foreach (var row in ChatRows.Where(r => r.Bound && r.Message != null && r.Body.IsVisible))
+            foreach (var row in chats.ChatRows.Where(r => r.Bound && r.Message != null && r.Body.IsVisible))
             {
                 if (row.Body.ActualHeight < row.Body.FontSize) throw new InvalidOperationException("Message text has insufficient vertical ink bounds.");
                 if (!row.Content.PhotoMode && row.Bubble.ClipToBounds) throw new InvalidOperationException("Text bubble clips its padded content to an inner rounded contour.");
@@ -412,54 +412,54 @@ internal sealed partial class MainWindow
             await VerifyChatRichAttachmentsAsync(transport, mediaTransport);
             await Task.Delay(300);
             CaptureUiPreview("chats-text-layout");
-            chatInput.Text = "Послушай этот трек — как тебе?";
-            await WaitForLikedLayoutAsync(() => !chatScrollBottom && chatSend.IsEnabled);
+            chats.Composer.Input.Text = "Послушай этот трек — как тебе?";
+            await WaitForLikedLayoutAsync(() => !chats.chatScroll.ToBottom && chats.Composer.SendButton.IsEnabled);
             await Task.Delay(350);
             CaptureUiPreview("chats-wide");
             Window.WindowSize = WindowSize.Resizable(780, 780, minWidth: 760, minHeight: 600);
-            await WaitForLikedLayoutAsync(() => chatColumns.ActualWidth < 760 && chatBack.IsVisible && !((FrameworkElement)chatColumns.Children[0]).IsVisible);
-            await WaitForLikedLayoutAsync(() => !chatScrollBottom && SmoothScroll.Maximum(viewer) - viewer.VerticalOffset < 10);
-            foreach (var row in ChatRows.Where(r => r.Message != null && r.Root.ActualHeight > 0))
-                if (row.Root.ActualWidth > chatMessagesView.ActualWidth + 1) throw new InvalidOperationException("Chat bubble exceeds narrow viewport.");
+            await WaitForLikedLayoutAsync(() => chats.Columns.ActualWidth < 760 && chats.chatBack.IsVisible && !((FrameworkElement)chats.Columns.Children[0]).IsVisible);
+            await WaitForLikedLayoutAsync(() => !chats.chatScroll.ToBottom && SmoothScroll.Maximum(viewer) - viewer.VerticalOffset < 10);
+            foreach (var row in chats.ChatRows.Where(r => r.Message != null && r.Root.ActualHeight > 0))
+                if (row.Root.ActualWidth > chats.chatMessagesView.ActualWidth + 1) throw new InvalidOperationException("Chat bubble exceeds narrow viewport.");
             CaptureUiPreview("chats-narrow");
-            chatColumns.Selected = false;
-            await WaitForLikedLayoutAsync(() => ((FrameworkElement)chatColumns.Children[0]).IsVisible && !((FrameworkElement)chatColumns.Children[1]).IsVisible);
-            foreach (var button in chatInboxBindings.Keys)
+            chats.Columns.Selected = false;
+            await WaitForLikedLayoutAsync(() => ((FrameworkElement)chats.Columns.Children[0]).IsVisible && !((FrameworkElement)chats.Columns.Children[1]).IsVisible);
+            foreach (var button in chats.inboxView.Bindings.Keys)
                 ((Image)button.FindVisualChild<Image>()!).Source = ChatImagePreview.Decode(FixtureImage("chat-small.png"));
             await WaitForLoginFrameAsync();
             CaptureUiPreview("chats-inbox-narrow");
-            foreach (var pair in chatInboxBindings.Where(p => chatInboxVisuals.TryGetValue(p.Key, out var v) && !v.ThumbnailFrame.IsVisible))
+            foreach (var pair in chats.inboxView.Bindings.Where(p => chats.inboxView.Visuals.TryGetValue(p.Key, out var v) && !v.ThumbnailFrame.IsVisible))
             {
                 var name = (TextBlock)pair.Key.FindVisualChild<TextBlock>()!;
-                if (Math.Abs(name.Bounds.X - chatInboxVisuals.GetValue(pair.Key, _ => throw new InvalidOperationException()).Preview.Bounds.X) > 1)
+                if (Math.Abs(name.Bounds.X - chats.inboxView.Visuals.GetValue(pair.Key, _ => throw new InvalidOperationException()).Preview.Bounds.X) > 1)
                     throw new InvalidOperationException("Plain conversation preview is indented relative to the name.");
             }
-            var unreadBeforeHidden = chatUnread.States.GetValueOrDefault(90)?.Count ?? 0;
+            var unreadBeforeHidden = chats.Data.Unread.States.GetValueOrDefault(90)?.Count ?? 0;
             transport.AddIncoming("Новое в списке чатов");
-            await RefreshChatsAsync();
-            if (chatUnread.States[90].Count != unreadBeforeHidden + 1)
+            await chats.Data.RefreshAsync();
+            if (chats.Data.Unread.States[90].Count != unreadBeforeHidden + 1)
                 throw new InvalidOperationException("A hidden compact thread was marked as read.");
-            page.Value = Page.Home; chatTimer.Stop();
+            page.Value = Page.Home; chats.PollTimer.Stop();
             transport.AddIncoming("Новое вне раздела чатов");
-            await RefreshChatsAsync();
-            if (chatUnread.States[90].Count != unreadBeforeHidden + 2)
+            await chats.Data.RefreshAsync();
+            if (chats.Data.Unread.States[90].Count != unreadBeforeHidden + 2)
                 throw new InvalidOperationException("Unread synchronization stopped outside Chats.");
-            page.Value = Page.Chats; chatTimer.Stop();
-            chatColumns.Selected = true;
+            page.Value = Page.Chats; chats.PollTimer.Stop();
+            chats.Columns.Selected = true;
             // A clipboard file belongs to the outbox while uploading, including
             // a failed upload and an explicit retry as a document.
-            var staged = chatAttachmentStaging.AddImage(photo, ".png");
-            chatSelectedFiles = [staged]; chatDocumentFiles.Add(staged); UpdateChatAttachments();
-            chatInput.Text = "Повтор вложения из буфера";
+            var staged = chats.Composer.AttachmentDraft.Staging.AddImage(photo, ".png");
+            chats.Composer.AttachmentDraft.Files = [staged]; chats.Composer.AttachmentDraft.Documents.Add(staged); chats.Composer.UpdateAttachments();
+            chats.Composer.Input.Text = "Повтор вложения из буфера";
             mediaTransport.FailUploads = true;
-            try { await SendChatAsync(); }
+            try { await chats.Composer.SendAsync(); }
             finally { mediaTransport.FailUploads = false; }
-            if (chatOutgoing[90].State != ChatDelivery.Failed || chatPending.ContainsKey(90) ||
-                chatSelectedFiles.Length != 0 || chatAttachmentStrip.IsVisible || !File.Exists(staged))
+            if (chats.Data.Outgoing[90].State != ChatDelivery.Failed || chats.Data.Pending.ContainsKey(90) ||
+                chats.Composer.AttachmentDraft.Files.Length != 0 || chats.Composer.AttachmentStrip.IsVisible || !File.Exists(staged))
                 throw new InvalidOperationException("Failed upload lost the outgoing clipboard attachment or restored its composer strip.");
             transport.DelaySend = true; transport.SendReady = null;
-            var retryAttachment = RetryChatOutgoingAsync();
-            if (chatSelectedFiles.Length != 0 || chatAttachmentStrip.IsVisible || !chatOutgoing[90].Documents.Contains(staged))
+            var retryAttachment = chats.Composer.RetryAsync();
+            if (chats.Composer.AttachmentDraft.Files.Length != 0 || chats.Composer.AttachmentStrip.IsVisible || !chats.Data.Outgoing[90].Documents.Contains(staged))
                 throw new InvalidOperationException("Attachment retry lost the send-as-document mode or left files in the composer.");
             await WaitForLikedLayoutAsync(() => transport.SendReady != null);
             if (!File.Exists(staged)) throw new InvalidOperationException("Clipboard attachment was pruned before delivery.");
@@ -467,18 +467,18 @@ internal sealed partial class MainWindow
             if (File.Exists(staged)) throw new InvalidOperationException("Delivered clipboard attachment was not released.");
             Console.WriteLine("CHAT_ATTACHMENT_HANDOFF_OK: composer clears before upload; failed outbox retains files and document mode for explicit retry");
 
-            transport.AddOwn("Повторяющийся текст"); await RefreshChatThreadAsync();
-            chatInput.Text = "Повторяющийся текст"; transport.RejectBeforeSend = true;
-            await SendChatAsync(); await RefreshChatThreadAsync();
-            if (chatPending.Count != 1 || chatOutgoing.GetValueOrDefault(90)?.State != ChatDelivery.Failed)
+            transport.AddOwn("Повторяющийся текст"); await chats.Data.RefreshThreadAsync();
+            chats.Composer.Input.Text = "Повторяющийся текст"; transport.RejectBeforeSend = true;
+            await chats.Composer.SendAsync(); await chats.Data.RefreshThreadAsync();
+            if (chats.Data.Pending.Count != 1 || chats.Data.Outgoing.GetValueOrDefault(90)?.State != ChatDelivery.Failed)
                 throw new InvalidOperationException("An older identical message incorrectly confirmed a failed send.");
-            if (chatLocalStore!.Load().Pending[0].BeforeIds is not { Length: > 0 })
+            if (chats.Data.LocalStore!.Load().Pending[0].BeforeIds is not { Length: > 0 })
                 throw new InvalidOperationException("Outgoing reconciliation lost its baseline across restart.");
-            DiscardPendingChat(); transport.RejectBeforeSend = false;
-            var persisted = chatLocalStore!.Load();
-            if (!persisted.Drafts.ContainsKey(90)) SaveChatDraft();
-            ResetChats();
-            if (chatRecipient != null || chatMessages.Count != 0 || chatDrafts.Count != 0 || chatMediaCache.Count != 0)
+            chats.Composer.DiscardPending(); transport.RejectBeforeSend = false;
+            var persisted = chats.Data.LocalStore!.Load();
+            if (!persisted.Drafts.ContainsKey(90)) chats.Composer.SaveDraft();
+            chats.ResetChats();
+            if (chats.Data.Recipient != null || chats.Data.Messages.Count != 0 || chats.Data.Drafts.Count != 0 || chats.Attachments.Cache.Count != 0)
                 throw new InvalidOperationException("Account reset retained another account's chat data.");
             Console.WriteLine("UI_CHATS_OK: skeleton, sending/error/sent indicators, media thumbnails in inbox/composer/bubbles, pinned dates, responsive scrolling, drafts and durable reconciliation without duplicate or false confirmations");
         }

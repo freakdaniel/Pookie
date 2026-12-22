@@ -36,12 +36,12 @@ internal sealed partial class MainWindow
             loginTransitionFailure ??= "Unauthenticated workspace accepted input";
         if (startupSplash.IsVisible && workspace.IsVisible)
             loginTransitionFailure ??= "Workspace appeared during unauthenticated startup";
-        if (loginScreen.IsVisible && (loginScreen.Opacity is > 0 and < 1 || startupSplash.Opacity is > 0 and < 1))
+        if (loginView.Root.IsVisible && (loginView.Root.Opacity is > 0 and < 1 || startupSplash.Opacity is > 0 and < 1))
         {
             loginTransitionFrames++;
             if (startupSplash.IsVisible)
             {
-                if (loginScreen.Opacity != 1)
+                if (loginView.Root.Opacity != 1)
                     loginTransitionFailure ??= "Startup handoff exposed a translucent background";
                 if (startupPreviewStep < 4 && 1 - startupSplash.Opacity >= startupPreviewStep / 4.0)
                     CaptureUiPreview($"startup-handoff-{startupPreviewStep++}");
@@ -71,59 +71,59 @@ internal sealed partial class MainWindow
             if (loginTransitionFrames < 3) throw new InvalidOperationException("Login entrance did not render intermediate frames");
             if (startupFullyVisibleMs < StartupMinimumVisibleDurationMs)
                 throw new InvalidOperationException("Startup did not render a complete one-second hold");
-            if (startupSplash.IsVisible || !loginScreen.IsVisible || workspace.IsVisible)
+            if (startupSplash.IsVisible || !loginView.Root.IsVisible || workspace.IsVisible)
                 throw new InvalidOperationException("Unauthenticated startup did not finish on the login screen");
             var client = Window.ClientSize;
-            var bounds = loginScreen.Bounds;
+            var bounds = loginView.Root.Bounds;
             if (Math.Abs(bounds.Width - client.Width) > 1 || Math.Abs(bounds.Height - client.Height) > 1)
                 throw new InvalidOperationException("Login screen did not cover the client area");
-            if (loginButton.ActualWidth < 300 || loginButton.ActualHeight < 50)
+            if (loginView.Button.ActualWidth < 300 || loginView.Button.ActualHeight < 50)
                 throw new InvalidOperationException("Login action was not arranged at its intended size");
-            if (loginButton.StyleName != TrackButtons.Glass || loginButton.CornerRadius != loginButton.Height / 2)
+            if (loginView.Button.StyleName != TrackButtons.Glass || loginView.Button.CornerRadius != loginView.Button.Height / 2)
                 throw new InvalidOperationException("Login action lost its pill glass styling.");
             VerifyLoginComposition();
             await VerifyLoadingSpinnerAsync();
             CaptureUiPreview("login");
             Window.WindowSize = WindowSize.Resizable(1000, 680, minWidth: 1000, minHeight: 680);
             await WaitForLoginFrameAsync();
-            if (Math.Abs(loginScreen.ActualWidth - Window.ClientSize.Width) > 1 ||
-                Math.Abs(loginScreen.ActualHeight - Window.ClientSize.Height) > 1 ||
-                loginContent.Bounds.Y < 0 || loginContent.Bounds.Bottom > loginScreen.Bounds.Bottom)
+            if (Math.Abs(loginView.Root.ActualWidth - Window.ClientSize.Width) > 1 ||
+                Math.Abs(loginView.Root.ActualHeight - Window.ClientSize.Height) > 1 ||
+                loginView.Content.Bounds.Y < 0 || loginView.Content.Bounds.Bottom > loginView.Root.Bounds.Bottom)
                 throw new InvalidOperationException("Login layout escaped the viewport after resize");
             VerifyLoginComposition();
             CaptureUiPreview("login-narrow");
 
-            loginBusy.Value = true;
+            loginView.Busy.Value = true;
             await VerifyLoginButtonStateAsync(LoginButtonState.Waiting, "login-waiting");
             await VerifyLoginButtonStateAsync(LoginButtonState.Connecting, "login-connecting");
-            loginBusy.Value = false;
+            loginView.Busy.Value = false;
             await VerifyLoginButtonStateAsync(LoginButtonState.Idle, null);
 
-            await NavigateAsync(Page.Feed);
+            await pageCoordinator.OpenAsync(Page.Feed);
             query.Value = "fixture search";
             await SearchAsync();
             await PlayAsync(new SoundCloudTrack { Id = 42, Title = "fixture" });
             if (page.Value != Page.Home || tracks.Count != 0 || current != null)
                 throw new InvalidOperationException("Unauthenticated navigation, search or playback was allowed");
             await LoginAsync(); // Demo transport cannot connect; the screen must remain usable for retry.
-            if (loginBusy.Value || !loginButton.IsEnabled || !loginScreen.IsVisible || workspace.IsVisible)
+            if (loginView.Busy.Value || !loginView.Button.IsEnabled || !loginView.Root.IsVisible || workspace.IsVisible)
                 throw new InvalidOperationException("Unsuccessful login did not restore the login action");
-            if (loginButtonState != LoginButtonState.Idle || loginSpinner.IsActive)
+            if (loginView.State != LoginButtonState.Idle || loginView.Spinner.IsActive)
                 throw new InvalidOperationException("Unsuccessful login did not restore the ordinary sign-in state");
 
             // Exercise the accepted-account handoff without creating or saving a real account.
             signedIn.Value = true;
             await ShowWorkspaceAsync();
             await WaitForLoginFrameAsync();
-            if (!workspace.IsVisible || !workspace.IsEnabled || loginScreen.IsVisible)
+            if (!workspace.IsVisible || !workspace.IsEnabled || loginView.Root.IsVisible)
                 throw new InvalidOperationException("Accepted account did not reveal the workspace");
-            if (loginSpinner.IsActive)
+            if (loginView.Spinner.IsActive)
                 throw new InvalidOperationException("Hidden login screen kept its animations active");
             await LogoutAsync();
             await WaitForLoginFrameAsync();
-            if (signedIn.Value || workspace.IsVisible || workspace.IsEnabled || !loginScreen.IsVisible || loginBusy.Value)
+            if (signedIn.Value || workspace.IsVisible || workspace.IsEnabled || !loginView.Root.IsVisible || loginView.Busy.Value)
                 throw new InvalidOperationException("Logout did not return to the login screen");
-            if (loginButtonState != LoginButtonState.Idle)
+            if (loginView.State != LoginButtonState.Idle)
                 throw new InvalidOperationException("Logout did not reset the login action");
             if (loginTransitionFailure != null) throw new InvalidOperationException(loginTransitionFailure);
             Console.WriteLine($"LOGIN_UI_SMOKE_OK: fully appeared loader held for {startupFullyVisibleMs:F0} ms; {loginTransitionFrames} transition frames; opaque startup handoff, clipped sign-in/waiting/connecting animation, centered form, blocked unauthenticated actions, retry, accepted-account transition and logout");
@@ -145,35 +145,35 @@ internal sealed partial class MainWindow
         string? overflowFailure = null;
         void OnRendered()
         {
-            if (loginLabelHost.ContentOpacity is <= 0 or >= 1) return;
+            if (loginView.LabelHost.ContentOpacity is <= 0 or >= 1) return;
             frames++;
             if (!surroundings.AsSpan().SequenceEqual(CaptureLoginButtonSurroundings()))
                 overflowFailure ??= "Animated login label painted outside the button";
-            if (!previewCaptured && loginLabelHost.ContentOpacity >= 0.4)
+            if (!previewCaptured && loginView.LabelHost.ContentOpacity >= 0.4)
             {
                 previewCaptured = true;
                 CaptureUiPreview($"login-label-{state.ToString().ToLowerInvariant()}-transition");
             }
         }
         void OnCompleted() => completed.TrySetResult();
-        loginLabelHost.TransitionCompleted += OnCompleted;
+        loginView.LabelHost.TransitionCompleted += OnCompleted;
         Window.FrameRendered += OnRendered;
         try
         {
-            SetLoginButtonState(state);
+            loginView.SetState(state);
             await completed.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
             if (overflowFailure != null) throw new InvalidOperationException(overflowFailure);
             if (frames < 3) throw new InvalidOperationException("Login label did not render intermediate frames");
             await WaitForLoginFrameAsync();
             VerifyLoginComposition();
             var waiting = state != LoginButtonState.Idle;
-            if (loginSpinner.IsActive != waiting || loginButton.IsEnabled == waiting)
+            if (loginView.Spinner.IsActive != waiting || loginView.Button.IsEnabled == waiting)
                 throw new InvalidOperationException("Login button activity disagreed with its state");
             if (previewName != null) CaptureUiPreview(previewName);
         }
         finally
         {
-            loginLabelHost.TransitionCompleted -= OnCompleted;
+            loginView.LabelHost.TransitionCompleted -= OnCompleted;
             Window.FrameRendered -= OnRendered;
         }
     }
@@ -192,10 +192,10 @@ internal sealed partial class MainWindow
         if (surface is not Aprillz.MewUI.Rendering.ICpuPixelSurface cpu)
             throw new InvalidOperationException("Button verification surface is not readable");
         var pixels = cpu.GetReadOnlyPixelSpan();
-        var left = (int)Math.Ceiling(loginButton.Bounds.X * scale);
-        var right = (int)Math.Floor(loginButton.Bounds.Right * scale);
-        var top = (int)Math.Floor(loginButton.Bounds.Y * scale) - 1;
-        var bottom = (int)Math.Ceiling(loginButton.Bounds.Bottom * scale) + 1;
+        var left = (int)Math.Ceiling(loginView.Button.Bounds.X * scale);
+        var right = (int)Math.Floor(loginView.Button.Bounds.Right * scale);
+        var top = (int)Math.Floor(loginView.Button.Bounds.Y * scale) - 1;
+        var bottom = (int)Math.Ceiling(loginView.Button.Bounds.Bottom * scale) + 1;
         var stripHeight = (int)Math.Ceiling(20 * scale);
         var rowBytes = (right - left) * 4;
         var result = new byte[rowBytes * stripHeight * 2];
@@ -212,21 +212,21 @@ internal sealed partial class MainWindow
     private void VerifyLoginComposition()
     {
         var client = Window.ClientSize;
-        foreach (var element in new Aprillz.MewUI.Controls.FrameworkElement[] { loginBrand, loginContent, loginButton })
+        foreach (var element in new Aprillz.MewUI.Controls.FrameworkElement[] { loginView.Brand, loginView.Content, loginView.Button })
         {
             var bounds = element.Bounds;
             if (bounds.X < 0 || bounds.Y < 0 || bounds.Right > client.Width || bounds.Bottom > client.Height)
                 throw new InvalidOperationException("Login branding or action was clipped by the viewport");
         }
-        if (Math.Abs(loginScreen.ActualWidth - client.Width) > 1 ||
-            Math.Abs(loginScreen.ActualHeight - client.Height) > 1)
+        if (Math.Abs(loginView.Root.ActualWidth - client.Width) > 1 ||
+            Math.Abs(loginView.Root.ActualHeight - client.Height) > 1)
             throw new InvalidOperationException("Login backdrop did not fill the viewport");
-        if (Math.Abs(loginContent.Bounds.X + loginContent.ActualWidth / 2 - client.Width / 2) > 1 ||
-            Math.Abs(loginContent.Bounds.Y + loginContent.ActualHeight / 2 - client.Height / 2) > 1 ||
-            Math.Abs(loginBrand.Bounds.X + loginBrand.ActualWidth / 2 - client.Width / 2) > 1)
+        if (Math.Abs(loginView.Content.Bounds.X + loginView.Content.ActualWidth / 2 - client.Width / 2) > 1 ||
+            Math.Abs(loginView.Content.Bounds.Y + loginView.Content.ActualHeight / 2 - client.Height / 2) > 1 ||
+            Math.Abs(loginView.Brand.Bounds.X + loginView.Brand.ActualWidth / 2 - client.Width / 2) > 1)
             throw new InvalidOperationException("Login form or branding was not centered");
-        var labelCenter = loginButtonLabel.Bounds.X + loginButtonLabel.ActualWidth / 2;
-        var buttonCenter = loginButton.Bounds.X + loginButton.ActualWidth / 2;
+        var labelCenter = loginView.Label.Bounds.X + loginView.Label.ActualWidth / 2;
+        var buttonCenter = loginView.Button.Bounds.X + loginView.Button.ActualWidth / 2;
         if (Math.Abs(labelCenter - buttonCenter) > 1)
             throw new InvalidOperationException("Login label was not centered inside the button");
     }

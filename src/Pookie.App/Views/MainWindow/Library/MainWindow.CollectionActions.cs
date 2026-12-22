@@ -40,8 +40,8 @@ internal sealed partial class MainWindow
     {
         RefreshUserPlaylistActions();
         if (collectionLike == null) return;
-        var playlist = displayedCollection?.Playlist;
-        collectionSocialActions.IsVisible = playlist is { IsPrivate: false } && !IsSystemCollection(displayedCollection);
+        var playlist = libraryState.Displayed?.Playlist;
+        collectionSocialActions.IsVisible = playlist is { IsPrivate: false } && !IsSystemCollection(libraryState.Displayed);
         var available = playlist?.IsPrivate == false && !demo && me != null && api.Session != null && playlist?.Id > 0 && collectionActionsSession == api.Session;
         var liked = playlist != null && PlaylistActionSelected(playlist.Id, false);
         var reposted = playlist != null && PlaylistActionSelected(playlist.Id, true);
@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
         TrackButtons.SetAvailability(collectionRepost, available && playlist?.User?.Id != me?.Id && !repostPending, repostPending);
     }
 
-    private Task LoadCollectionActionsAsync() => EnsureCollectionActionsAsync(displayedCollection?.Playlist?.Id is > 0);
+    private Task LoadCollectionActionsAsync() => EnsureCollectionActionsAsync(libraryState.Displayed?.Playlist?.Id is > 0);
     private Task LoadUserPlaylistActionsAsync() => EnsureCollectionActionsAsync(userProfileState?.Sections.GetValueOrDefault(UserSection.Overview)?.Items.Any(item => item.Playlist?.Id is > 0) == true);
     private Task EnsureCollectionActionsAsync(bool hasPlaylist)
     {
@@ -87,8 +87,8 @@ internal sealed partial class MainWindow
         catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException)
         {
             // A later action can retry this read before sending its write.
-            if (!disposed && api.Session == session && playlistCollectionVisible.Value && collectionActionStatusKey != displayedCollection?.Key)
-            { collectionActionStatusKey = displayedCollection?.Key; status.Value = FriendlyError(error); }
+            if (!disposed && api.Session == session && libraryState.PlaylistVisible.Value && collectionActionStatusKey != libraryState.Displayed?.Key)
+            { collectionActionStatusKey = libraryState.Displayed?.Key; status.Value = FriendlyError(error); }
         }
         finally { if (!disposed && collectionActionsSession == session) RefreshCollectionActions(); }
     }
@@ -98,7 +98,7 @@ internal sealed partial class MainWindow
         (pendingCollectionActions.TryGetValue((session, id, repost), out var selected)
             ? selected : (repost ? repostedPlaylistIds : likedPlaylistIds).Contains(id));
 
-    private Task ToggleCollectionActionAsync(bool repost) => displayedCollection?.Playlist is { } playlist
+    private Task ToggleCollectionActionAsync(bool repost) => libraryState.Displayed?.Playlist is { } playlist
         ? TogglePlaylistActionAsync(playlist, repost) : Task.CompletedTask;
 
     private async Task TogglePlaylistActionAsync(SoundCloudPlaylist playlist, bool repost)

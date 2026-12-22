@@ -20,7 +20,7 @@ internal sealed partial class MainWindow
                 invalidFrame = "Filtered loading lost its field spinner or displayed a separate notice.";
             if (likedFilterGlyph.ActualWidth > 0 && (Math.Abs(likedFilterGlyph.ActualWidth - 20) > .1 || Math.Abs(likedFilterGlyph.ActualHeight - 20) > .1))
                 invalidFrame = "Morphing the search icon changed its layout slot.";
-            if (likedEmpty.Value && (likedFilterDebounce.Pending || paginationLoading.Value || nextHref != null || likesLoadingView.Skeleton.IsVisible))
+            if (libraryState.LikesEmpty.Value && (likedFilterDebounce.Pending || paginationLoading.Value || nextHref != null || likesLoadingView.Skeleton.IsVisible))
                 invalidFrame = "Empty-result text appeared before all likes were checked.";
             if (pageItems[likedGrid].LoadingCount != 0 || pageItems[likedList].LoadingCount != 0 || pageItems[likedCompactList].LoadingCount != 0)
                 invalidFrame = "Filtered metadata loading displayed unrelated track skeletons.";
@@ -36,10 +36,10 @@ internal sealed partial class MainWindow
                 new() { Id = id, Title = title, Duration = 120000, User = new() { Username = author } };
             var initial = Enumerable.Range(1, 30).Select(i => Track(95000 + i)).ToArray();
             const string removedArtwork = "https://i1.sndcdn.com/likes-removed-artwork-fixture.jpg";
-            artworkRequests[removedArtwork] = Task.FromResult<ImageSource?>(null);
+            artworkLoader.ArtworkRequests[removedArtwork] = Task.FromResult<ImageSource?>(null);
             initial[0] = initial[0] with { ArtworkUrl = removedArtwork };
-            libraryLikes = new(initial, null);
-            likesMode.Value = TrackViewMode.Cards;
+            libraryState.Likes = new(initial, null);
+            libraryState.LikesMode.Value = TrackViewMode.Cards;
             ShowLibraryTracks();
             var placeholder = Icons.Source(Icons.MissingTrackArtwork);
             await WaitForLikedLayoutAsync(() => likedTiles.Values.Any(tile => tile.Track?.Id == initial[0].Id &&
@@ -58,10 +58,10 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("The missing artwork tile lost its glass playback button.");
             CaptureUiPreview("likes-glass-missing-cover");
             MoveActionPointer(new Point(2, 2));
-            libraryLikes = new([Track(94001, "Догвилль", "тёмный принц"), Track(94002)], null);
+            libraryState.Likes = new([Track(94001, "Догвилль", "тёмный принц"), Track(94002)], null);
             ShowLibraryTracks();
             likedFilter.Text = "тем"; likedFilter.Text = "темный"; likedFilter.Text = "принц догвилль темный";
-            if (!likedFilterDebounce.Pending || likedEmpty.Value || pageItems[likedList].DataCount != 2)
+            if (!likedFilterDebounce.Pending || libraryState.LikesEmpty.Value || pageItems[likedList].DataCount != 2)
                 throw new InvalidOperationException("Typing bypassed debounce or flashed an empty result.");
             await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending && pageItems[likedList].DataCount == 1);
             if (pageItems[likedGrid].DataCount != 1 || pageItems[likedCompactList].DataCount != 1 || likedFilterStatus.IsVisible)
@@ -74,19 +74,19 @@ internal sealed partial class MainWindow
             void Start(string cursor)
             {
                 likedFilter.Text = "";
-                libraryLikes = new(initial, Cursor(cursor));
+                libraryState.Likes = new(initial, Cursor(cursor));
                 ShowLibraryTracks();
                 likedFilter.Text = "ВШБ";
             }
             async Task Pending(int count)
             {
                 await WaitForLikedLayoutAsync(() => transport.Requests.Count == count && paginationLoading.Value);
-                if (transport.MaxConcurrent != 1 || likedEmpty.Value || likedFilterNotice.IsVisible || !likedFilterGlyph.Loading || likedFilterRetry.IsVisible)
+                if (transport.MaxConcurrent != 1 || libraryState.LikesEmpty.Value || likedFilterNotice.IsVisible || !likedFilterGlyph.Loading || likedFilterRetry.IsVisible)
                     throw new InvalidOperationException("Library filtering overlapped requests or lost its incomplete-search state.");
             }
             foreach (var mode in Enum.GetValues<TrackViewMode>())
             {
-                likesMode.Value = mode;
+                libraryState.LikesMode.Value = mode;
                 var before = transport.Requests.Count;
                 Start(mode + "-1");
                 if (mode == TrackViewMode.Cards)
@@ -111,7 +111,7 @@ internal sealed partial class MainWindow
                     throw new InvalidOperationException("Matches were not displayed while older likes were being checked.");
                 transport.Reply([Track(98001, "ВШБ (feat. CUPSIZE)", "GRILLYAZH")], null);
                 await WaitForLikedLayoutAsync(() => nextHref == null && !paginationLoading.Value && !likedFilterGlyph.Loading && !likedFilterGlyph.Animating && !likedFilterGlyph.SpinnerRunning && pageItems[likedList].DataCount == 21);
-                if (likedEmpty.Value || likedFilterNotice.IsVisible || libraryLikes?.Tracks.Length != 81)
+                if (libraryState.LikesEmpty.Value || likedFilterNotice.IsVisible || libraryState.Likes?.Tracks.Length != 81)
                     throw new InvalidOperationException("The oldest liked track was not retained in the completed library search.");
                 likedFilter.Text = "grillyazh";
                 await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
@@ -119,7 +119,7 @@ internal sealed partial class MainWindow
                     throw new InvalidOperationException("Author filtering lost an older liked track.");
                 likedFilter.Text = "совсем отсутствующий трек";
                 await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending && !likedFilterGlyph.Loading && !likedFilterGlyph.Animating && !likedFilterGlyph.SpinnerRunning);
-                if (!likedEmpty.Value || likedFilterNotice.IsVisible || transport.Requests.Count != before + 6)
+                if (!libraryState.LikesEmpty.Value || likedFilterNotice.IsVisible || transport.Requests.Count != before + 6)
                     throw new InvalidOperationException("A completed library search did not distinguish an absent song from loading.");
                 if (mode == TrackViewMode.List && likedCompactList.IsVisible)
                     throw new InvalidOperationException("An empty compact library retains its previous row's paint and hit targets.");
@@ -132,16 +132,16 @@ internal sealed partial class MainWindow
             SetLikesLoading(true); ReplaceTracks(new([], null));
             await WaitForLoginFrameAsync();
             SetLikesLoading(false);
-            if (likedEmpty.Value)
+            if (libraryState.LikesEmpty.Value)
                 throw new InvalidOperationException("An empty result overlapped the initial skeleton's fade-out.");
-            await WaitForLikedLayoutAsync(() => !likesLoadingView.Skeleton.IsVisible && likedEmpty.Value);
+            await WaitForLikedLayoutAsync(() => !likesLoadingView.Skeleton.IsVisible && libraryState.LikesEmpty.Value);
 
             var calls = transport.Requests.Count;
             Start("error"); await Pending(calls + 1);
             transport.Fail();
             await WaitForLikedLayoutAsync(() => !paginationLoading.Value && likedFilterRetry.IsVisible);
             for (var i = 0; i < 3; i++) await WaitForLoginFrameAsync();
-            if (likedEmpty.Value || transport.Requests.Count != calls + 1)
+            if (libraryState.LikesEmpty.Value || transport.Requests.Count != calls + 1)
                 throw new InvalidOperationException("A failed library scan claimed no matches or retried automatically.");
             RetryLikedFilter(); await Pending(calls + 2);
             // A changed query uses the response against its current filter.
@@ -165,12 +165,12 @@ internal sealed partial class MainWindow
             transport.Reply([], Cursor("cycle"));
             await WaitForLikedLayoutAsync(() => !paginationLoading.Value && likedFilterRetry.IsVisible);
             for (var i = 0; i < 3; i++) await WaitForLoginFrameAsync();
-            if (transport.Requests.Count != calls + 1 || likedEmpty.Value)
+            if (transport.Requests.Count != calls + 1 || libraryState.LikesEmpty.Value)
                 throw new InvalidOperationException("A repeated library cursor looped or pretended the search was complete.");
 
             calls = transport.Requests.Count;
             Start("late"); await Pending(calls + 1);
-            await NavigateAsync(Page.Feed);
+            await pageCoordinator.OpenAsync(Page.Feed);
             transport.Reply([Track(99999, "ВШБ late")], null);
             await WaitForLoginFrameAsync(); await WaitForLoginFrameAsync();
             if (page.Value != Page.Feed || tracks.Any(track => track.Id == 99999) || paginationLoading.Value || invalidFrame != null)

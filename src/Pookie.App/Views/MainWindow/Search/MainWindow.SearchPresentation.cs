@@ -117,7 +117,7 @@ internal sealed partial class MainWindow
     {
         SearchHero hero = null!;
         var cover = new Image().Width(96).Height(96).StretchMode(Stretch.UniformToFill);
-        var frame = new Border().Width(96).Height(96).CornerRadius(6).ClipToBounds().Child(ArtworkLayer(cover));
+        var frame = new Border().Width(96).Height(96).CornerRadius(6).ClipToBounds().Child(covers.ArtworkLayer(cover));
         var title = new TextBlock().FontSize(24).Bold().MaxHeight(64).TextWrapping(TextWrapping.Wrap)
             .TextTrimming(TextTrimming.CharacterEllipsis);
         var subtitle = new TextBlock().FontSize(12).Foreground(Color.FromArgb(185, 255, 255, 255)).TextTrimming(TextTrimming.CharacterEllipsis);
@@ -153,12 +153,12 @@ internal sealed partial class MainWindow
         var root = new Grid().Columns("*,1.5*").Rows("Auto").Spacing(28).Margin(0, 0, 0, 32)
             .Children(bestSection.Column(0), songsSection.Column(1));
         hero = new SearchHero(root, bestSection, songsSection, card, cover, backdrop, frame, title, subtitle, play, rows);
-        AttachTrackQueueMenu(button, () => hero.Item?.Track);
+        trackMenu.Attach(button, () => hero.Item?.Track);
         card.SizeChanged += e => subtitle.MaxWidth = Math.Max(0, e.NewSize.Width - 96);
         button.Click += () =>
         {
             if (hero.Item is not { } item) return;
-            if (item.Track is { } track) Run(() => OpenTrackPageAsync(track));
+            if (item.Track is { } track) Run(() => trackDetails.OpenAsync(track));
             else Run(() => OpenLibraryItemAsync(item));
         };
         button.MouseEnter += _ => hover.Opacity = 1;
@@ -176,15 +176,15 @@ internal sealed partial class MainWindow
         hero.Frame.CornerRadius = item.User != null ? 48 : 6;
         var artwork = item.ArtworkUrl ?? item.Track?.User?.AvatarUrl;
         var imageItem = item with { ArtworkUrl = artwork };
-        SetCollectionArtwork(hero.Cover, imageItem);
-        SetSearchHeroBackdrop(hero, CachedCollectionArtwork(imageItem));
+        covers.SetCollectionArtwork(hero.Cover, imageItem);
+        SetSearchHeroBackdrop(hero, artworkLoader.CachedCollectionArtwork(imageItem));
         Run(async () =>
         {
-            var source = await GetCollectionArtworkAsync(imageItem);
+            var source = await artworkLoader.GetCollectionArtworkAsync(imageItem);
             if (!disposed && hero.BindingGeneration == binding && hero.Item?.Key == item.Key)
             {
-                SetCollectionArtwork(hero.Cover, imageItem, source, finished: true);
-                SetSearchHeroBackdrop(hero, source ?? CachedCollectionArtwork(imageItem));
+                covers.SetCollectionArtwork(hero.Cover, imageItem, source, finished: true);
+                SetSearchHeroBackdrop(hero, source ?? artworkLoader.CachedCollectionArtwork(imageItem));
             }
         });
         for (var i = 0; i < hero.Tracks.Length; i++)
@@ -200,7 +200,7 @@ internal sealed partial class MainWindow
     private void ClearSearchHero(SearchHero hero)
     {
         ++hero.BindingGeneration;
-        hero.Item = null; ClearCardArtwork(hero.Cover);
+        hero.Item = null; covers.ClearCardArtwork(hero.Cover);
         SetSearchHeroBackdrop(hero, null);
         foreach (var row in hero.Tracks) BindCompactTrackRow(row, null);
     }

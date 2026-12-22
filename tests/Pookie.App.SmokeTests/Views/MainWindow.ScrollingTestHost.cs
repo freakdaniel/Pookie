@@ -60,7 +60,7 @@ internal sealed partial class MainWindow
                 foreach (var listView in new[] { false, true })
                 {
                     var transport = new PaginationBrowser(); api.BrowserTransport = transport;
-                    likesMode.Value = listView ? TrackViewMode.Waveform : TrackViewMode.Cards;
+                    libraryState.LikesMode.Value = listView ? TrackViewMode.Waveform : TrackViewMode.Cards;
                     ResetPageScrolling();
                     ReplaceTracks(new(fixtures.Take(30).ToArray(), "https://api-v2.soundcloud.com/users/42/likes?cursor=scroll"));
                     RestoreNavigationScroll(0);
@@ -89,7 +89,7 @@ internal sealed partial class MainWindow
                             throw new InvalidOperationException("Pagination interrupted scrolling or issued overlapping requests.");
                         if (listView)
                             await WaitForLikedLayoutAsync(() => likedRows.Values.Any(row => row.Track?.Id > 90020 && row.Waveform.HasSamples));
-                        await WaitForLikedLayoutAsync(() => libraryCoverCache.Count >= 20);
+                        await WaitForLikedLayoutAsync(() => artworkLoader.LibraryCoverCache.Count >= 20);
                         Console.WriteLine($"LIKES_SCROLL_UI_OK: {(listView ? "list" : "grid")}, 50-track append during {frames} rendered frames; cached 500px covers/waveforms, preserved scroll destination");
                     }
                     finally { Window.FrameRendered -= CountFrame; }
@@ -106,7 +106,7 @@ internal sealed partial class MainWindow
     private async Task VerifyScrolledPageNavigationAsync(SoundCloudTrack[] tracks)
     {
         ShowLibraryTracks();
-        likesMode.Value = TrackViewMode.Waveform;
+        libraryState.LikesMode.Value = TrackViewMode.Waveform;
         ReplaceTracks(new(tracks, null));
         await WaitForLikedLayoutAsync(() => NavigationScroll() != null && SmoothScroll.Maximum(shellScroll) > 500);
         shellScroll.SetScrollOffsets(0, 320);
@@ -127,10 +127,10 @@ internal sealed partial class MainWindow
         if (movedBeforeSwitch)
             throw new InvalidOperationException("The likes page scrolled before the clicked track opened.");
         await WaitForLoginFrameAsync();
-        if (page.Value != Page.Track || trackDetailState?.Track.Id != openedId ||
-            shellScroll.VerticalOffset > 1 || trackDetailScroll.VerticalOffset > 1)
+        if (page.Value != Page.Track || trackDetails.State?.Track.Id != openedId ||
+            shellScroll.VerticalOffset > 1 || trackDetails.Scroll.VerticalOffset > 1)
             throw new InvalidOperationException("The clicked track did not open at the top.");
-        await MoveNavigationAsync(-1);
+        await pageCoordinator.MoveAsync(-1);
         await WaitForLikedLayoutAsync(() => NavigationScroll() != null);
         if (Math.Abs(shellScroll.VerticalOffset - savedOffset) > 1)
             throw new InvalidOperationException("Back lost the likes scroll position");

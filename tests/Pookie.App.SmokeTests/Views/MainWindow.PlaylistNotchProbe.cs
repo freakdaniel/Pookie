@@ -23,7 +23,7 @@ internal sealed partial class MainWindow
         Window.Activate();
         await WaitForTrackPageLiveAsync(() => Window.IsActive && shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1500);
         await StartWheelPlaybackIfRequestedAsync(token);
-        Console.WriteLine($"PLAYLIST_NOTCH_SETUP tracks={activeCollection?.Items.Length} {Display} playing={isPlaying.Value}");
+        Console.WriteLine($"PLAYLIST_NOTCH_SETUP tracks={libraryState.Collection?.Items.Length} {Display} playing={isPlaying.Value}");
         using var wheel = new LiveProbeWheel();
         await Task.Delay(750, token); // Let the compositor attach the virtual mouse.
 
@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
         TrackViewMode[] modes = waveformOnly ? [TrackViewMode.Waveform] : [TrackViewMode.List, TrackViewMode.Waveform, TrackViewMode.Cards];
         foreach (var mode in modes)
         {
-            collectionMode.Value = mode;
+            libraryState.CollectionMode.Value = mode;
             shellScroll.SetScrollOffsets(0, 360);
             await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && shellScroll.VerticalOffset >= 300);
             Window.Activate();
@@ -182,26 +182,26 @@ internal sealed partial class MainWindow
             Window.WindowState = WindowState.Maximized;
             await WaitForTrackPageLiveAsync(() => Window.WindowState == WindowState.Maximized && Window.ClientSize.Width > width);
         }
-        collectionMode.Value = TrackViewMode.Waveform;
+        libraryState.CollectionMode.Value = TrackViewMode.Waveform;
         await OpenLibraryItemAsync(playlist).WaitAsync(token);
         Window.Activate();
         await WaitForTrackPageLiveAsync(() => Window.IsActive && shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1500);
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_OVERLAYS") == "1")
         {
-            collectionMode.Value = TrackViewMode.List;
+            libraryState.CollectionMode.Value = TrackViewMode.List;
             bool Visible(CompactTrackRow row) => row.CollectionRow && row.Root.FindVisualRoot() == Window &&
                 row.Root.IsVisible && row.Root.ActualWidth > 200 && shellScroll.Bounds.Contains(row.Cover.Bounds.Center) &&
                 row.Cover.Bounds.Center.Y < Window.ClientSize.Height - 110 &&
                 row.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 60 };
             await WaitForTrackPageLiveAsync(() => compactTrackRows.Any(Visible));
             var selected = compactTrackRows.Where(Visible).OrderBy(row => row.Root.Bounds.Y).First().Track!;
-            var position = Array.FindIndex(activeCollection!.Items, item => item.Track?.Id == selected.Id);
+            var position = Array.FindIndex(libraryState.Collection!.Items, item => item.Track?.Id == selected.Id);
             await PlayCollectionTrackAsync(selected, position).WaitAsync(token);
             await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
             await VerifyOverlayFrameBudgetAsync(playlist, selected, livePlayback: true);
             return;
         }
-        var (track, index) = activeCollection!.Items.Select((item, position) => (Track: item.Track, Position: position))
+        var (track, index) = libraryState.Collection!.Items.Select((item, position) => (Track: item.Track, Position: position))
             .Where(entry => entry.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 100 })
             .OrderByDescending(entry => entry.Track!.CommentCount >= 40)
             .First();
@@ -226,19 +226,19 @@ internal sealed partial class MainWindow
             await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
             await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
             await CheckLiveScrollPixelsAsync("wave", token);
-            collectionMode.Value = TrackViewMode.List;
+            libraryState.CollectionMode.Value = TrackViewMode.List;
             await CheckLiveScrollPixelsAsync("list", token);
-            collectionMode.Value = TrackViewMode.Cards;
+            libraryState.CollectionMode.Value = TrackViewMode.Cards;
             await CheckLiveScrollPixelsAsync("cards", token);
-            await OpenTrackPageAsync(current!).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => current?.Id == trackDetailState?.Track.Id && trackDetailWaveform.HasSamples);
+            await trackDetails.OpenAsync(current!).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => current?.Id == trackDetails.State?.Track.Id && trackDetails.Waveform.HasSamples);
             await CheckLiveScrollPixelsAsync("track", token);
             return;
         }
         using var wheel = new LiveProbeWheel();
         await Task.Delay(750, token);
         using var process = Process.GetCurrentProcess();
-        Console.WriteLine($"PLAYBACK_WHEEL_SETUP tracks={activeCollection.Items.Length} {Display}");
+        Console.WriteLine($"PLAYBACK_WHEEL_SETUP tracks={libraryState.Collection.Items.Length} {Display}");
 
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PROFILE_WHEEL") == "1")
         {
@@ -306,16 +306,16 @@ internal sealed partial class MainWindow
         await SweepAsync("wave-first-play", 520, 220, 17, () => PlayCollectionTrackAsync(track!, index));
         await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
         await SweepAsync("wave-playing", 520, 126, 17);
-        collectionMode.Value = TrackViewMode.List;
+        libraryState.CollectionMode.Value = TrackViewMode.List;
         await SweepAsync("list-playing", 520, 126, 17);
-        collectionMode.Value = TrackViewMode.Cards;
+        libraryState.CollectionMode.Value = TrackViewMode.Cards;
         await SweepAsync("cards-playing", 520, 126, 17);
 
-        await OpenTrackPageAsync(current!).WaitAsync(token);
-        if (trackDetailState?.Comments.NextHref != null && trackDetailState.Comments.Comments.Length < 65)
-            await MoreTrackCommentsAsync().WaitAsync(token);
-        await WaitForTrackPageLiveAsync(() => current?.Id == trackDetailState?.Track.Id && audioReady && shellPageScroll.IsReady);
-        Console.WriteLine($"PLAYBACK_WHEEL_DETAIL comments={trackDetailState?.Comments.Comments.Length} extent={SmoothScroll.Maximum(shellScroll):F0}");
+        await trackDetails.OpenAsync(current!).WaitAsync(token);
+        if (trackDetails.State?.Comments.NextHref != null && trackDetails.State.Comments.Comments.Length < 65)
+            await trackDetails.Comments.MoreAsync().WaitAsync(token);
+        await WaitForTrackPageLiveAsync(() => current?.Id == trackDetails.State?.Track.Id && audioReady && shellPageScroll.IsReady);
+        Console.WriteLine($"PLAYBACK_WHEEL_DETAIL comments={trackDetails.State?.Comments.Comments.Length} extent={SmoothScroll.Maximum(shellScroll):F0}");
         await VerifyContinuousOffsetAsync("TRACK");
         await SweepAsync("track-hero-playing", 0, 126, 5);
         if (SmoothScroll.Maximum(shellScroll) > 800) await SweepAsync("track-comments-playing", 750, 126, 14);
@@ -572,7 +572,7 @@ internal sealed partial class MainWindow
     {
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYLIST_PLAYING") == "1")
         {
-            var items = activeCollection!.Items;
+            var items = libraryState.Collection!.Items;
             var index = Array.FindIndex(items, item => item.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 60 });
             if (index < 0) throw new InvalidOperationException("The selected playlist has no playable track for the probe.");
             await PlayCollectionTrackAsync(items[index].Track!, index).WaitAsync(token);
@@ -598,7 +598,7 @@ internal sealed partial class MainWindow
         int.TryParse(Environment.GetEnvironmentVariable("POOKIE_LIVE_MIX_INDEX"), out var index);
         if ((uint)index >= (uint)mixes.Length) throw new InvalidOperationException($"No real personalized mix at index {index}; available={mixes.Length}.");
         Console.WriteLine($"LIVE_MIX_AVAILABLE count={mixes.Length} selected={index}");
-        collectionMode.Value = TrackViewMode.Waveform;
+        libraryState.CollectionMode.Value = TrackViewMode.Waveform;
         Window.Activate();
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_MIX_MAXIMIZED") == "1")
         {
@@ -617,9 +617,9 @@ internal sealed partial class MainWindow
         var stopwatch = Stopwatch.StartNew();
         var moving = new List<(double Gap, double Offset, long Index, double Render, double Layout, double Time, bool Loading)>();
         var opening = OpenLibraryItemAsync(mixes[index]);
-        await WaitForTrackPageLiveAsync(() => activeCollection is { Items.Length: > 0 } && SmoothScroll.Maximum(shellScroll) > 200);
+        await WaitForTrackPageLiveAsync(() => libraryState.Collection is { Items.Length: > 0 } && SmoothScroll.Maximum(shellScroll) > 200);
         await StartWheelPlaybackIfRequestedAsync(token);
-        Console.WriteLine($"LIVE_MIX_READY tracks={activeCollection!.Items.Length} {Display} player={playerVisible.Value} ms={stopwatch.Elapsed.TotalMilliseconds:F1} frame={Window.LastFramePerformanceStats.FrameIndex}");
+        Console.WriteLine($"LIVE_MIX_READY tracks={libraryState.Collection!.Items.Length} {Display} player={playerVisible.Value} ms={stopwatch.Elapsed.TotalMilliseconds:F1} frame={Window.LastFramePerformanceStats.FrameIndex}");
 
         foreach (var pass in new[] { "cold", "warm" })
         {

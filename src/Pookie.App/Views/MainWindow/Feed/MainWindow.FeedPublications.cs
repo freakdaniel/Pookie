@@ -60,7 +60,7 @@ internal sealed partial class MainWindow
         view.Avatar.Source = Icons.Source("user-circle", MutedIcon);
         if (actor?.AvatarUrl != null) Run(async () =>
         {
-            var source = await GetCollectionArtworkAsync(UserItem(actor));
+            var source = await artworkLoader.GetCollectionArtworkAsync(UserItem(actor));
             if (Current() && source != null) view.Avatar.Source = source;
         });
         view.Name.Text = actor?.Username ?? entry.Item.Subtitle;
@@ -94,7 +94,7 @@ internal sealed partial class MainWindow
         view.Avatar.Source = null;
         if (view.Track?.Track != null) ClearLibraryTrackRow(view.Track);
         foreach (var row in view.Preview) BindCompactTrackRow(row, null);
-        foreach (var cover in view.Covers) ClearCardArtwork(cover);
+        foreach (var cover in view.Covers) covers.ClearCardArtwork(cover);
         foreach (var actions in view.Actions) feedPlaylistActions.Remove(actions);
     }
 
@@ -103,7 +103,7 @@ internal sealed partial class MainWindow
         var image = Icons.Avatar(size).Source(Icons.Source("user-circle", MutedIcon));
         if (user?.AvatarUrl != null) Run(async () =>
         {
-            var source = await GetCollectionArtworkAsync(UserItem(user));
+            var source = await artworkLoader.GetCollectionArtworkAsync(UserItem(user));
             if (currentView() && source != null) image.Source = source;
         });
         var avatar = new Border().Width(size).Height(size).CornerRadius(size / 2d).ClipToBounds().Child(image);

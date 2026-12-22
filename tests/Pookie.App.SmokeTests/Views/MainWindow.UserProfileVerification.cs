@@ -20,10 +20,10 @@ internal sealed partial class MainWindow
             userBioLinks.LoadIcon = null;
             descriptionFavicons = new(imageDiskCache, new UserFaviconFixtureHandler(ArtworkFixtureBitmap(32)));
             var customArt = TrackArtFixture();
-            trackArtRequests[fixture.Tracks[0].TrackArtUrl!] = Task.FromResult<ImageSource?>(customArt);
+            artworkLoader.TrackArtRequests[fixture.Tracks[0].TrackArtUrl!] = Task.FromResult<ImageSource?>(customArt);
             foreach (var track in fixture.Tracks)
             {
-                libraryCoverCache[track.Id] = ImageSource.FromBgraPixels(1, 1, [160, 120, 75, 255]);
+                artworkLoader.LibraryCoverCache[track.Id] = ImageSource.FromBgraPixels(1, 1, [160, 120, 75, 255]);
                 waveformRequests[track.WaveformUrl!] = Task.FromResult<float[]?>(Enumerable.Range(0, 240).Select(i => (float)(.2 + .7 * Math.Abs(Math.Sin(i * .27)))).ToArray());
             }
             await imageDiskCache.WriteAsync(fixture.User.AvatarUrl!, ArtworkFixtureBitmap(128), lifetime.Token);
@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
             var sidebarRow = userSidebarRows.Single(); RenderUserProfile();
             if (!ReferenceEquals(sidebarRow, userSidebarRows.Single())) throw new InvalidOperationException("An unrelated profile render rebuilt ready sidebar rows");
             CaptureUiPreview("user-profile-avatar-gradient");
-            bannerHold.SetResult(PrepareImage(ArtworkFixtureBitmap(500)));
+            bannerHold.SetResult(ArtworkLoader.PrepareImage(ArtworkFixtureBitmap(500)));
             await WaitForLikedLayoutAsync(() => userHeader.Revealing && userHeader.BannerOpacity > 0 && userHeader.BannerOpacity < 1);
             if (Math.Abs(userHero.ActualHeight - headerHeight) > .5) throw new InvalidOperationException("A banner response changed the hero geometry");
             CaptureUiPreview("user-profile-banner-reveal");
@@ -184,9 +184,9 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Profile playback lost its artist context or selected track.");
             shellScroll.SetScrollOffsets(0, 420);
             await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && Math.Abs(shellScroll.VerticalOffset - 420) < 1);
-            await ShowSettingsAsync(SettingsSection.General); await MoveNavigationAsync(-1);
+            await ShowSettingsAsync(SettingsSection.General); await pageCoordinator.MoveAsync(-1);
             await WaitForLikedLayoutAsync(() => page.Value == Page.UserProfile && userSection.Value == UserSection.Tracks &&
-                userProfileState!.Sections[UserSection.Tracks].Items.Length == 45 && pendingNavigationScroll == null && Math.Abs(shellScroll.VerticalOffset - 420) < 1);
+                userProfileState!.Sections[UserSection.Tracks].Items.Length == 45 && pageScroll.PendingOffset == null && Math.Abs(shellScroll.VerticalOffset - 420) < 1);
             foreach (var section in new[] { UserSection.Albums, UserSection.Playlists, UserSection.Reposts })
             {
                 await OpenUserSectionAsync(section);
@@ -221,7 +221,7 @@ internal sealed partial class MainWindow
             CaptureUiPreview("user-profile-no-tracks");
             await PlayUserTrackAsync(userPublicationRows[0].Track!);
             if (playbackQueue.Context?.Key != "user:8:activity") throw new InvalidOperationException("Listener playback did not use their reposts");
-            await MoveNavigationAsync(-1);
+            await pageCoordinator.MoveAsync(-1);
             await WaitForLikedLayoutAsync(() => userProfileState?.User.Id == 7 && userSection.Value == UserSection.Followers);
             await OpenUserSectionAsync(UserSection.Overview);
             Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
@@ -251,7 +251,7 @@ internal sealed partial class MainWindow
             profile.Value = "freakdaniel";
             await WaitForLikedLayoutAsync(() => hasAvatar.Value);
             RouteWaveformClick(SettingsCenter(profileButton));
-            var profileMenu = shellMenus.Single(menu => ReferenceEquals(menu.State, profileOpen)).Layer;
+            var profileMenu = menus.Entries.Single(menu => ReferenceEquals(menu.State, profileOpen)).Layer;
             await WaitForLikedLayoutAsync(() => profileMenu.Reveal > .999);
             if (profileMenuAvatar.Source != profileAvatar.Source || VisualTree.Find(profileMenu, element => element is TextBlock { Text: "Твой профиль" }) != null)
                 throw new InvalidOperationException("Profile menu lost the avatar or kept its old heading.");
@@ -277,19 +277,19 @@ internal sealed partial class MainWindow
         var profile = cachedProfile!;
         var reads = fixture.OwnLikesReads;
         var followers = profile.State.Sections[UserSection.Followers];
-        await OpenTrackPageAsync(track);
+        await trackDetails.OpenAsync(track);
         await ToggleTrackLikeAsync(track);
-        await MoveNavigationAsync(-1);
+        await pageCoordinator.MoveAsync(-1);
         if (userSidebarRows.FirstOrDefault()?.Track?.Id != track.Id || fixture.OwnLikesReads != reads ||
             profile.State.Sections[UserSection.Followers] != followers)
             throw new InvalidOperationException("Back did not restore the confirmed like in place.");
         await OpenUserSectionAsync(UserSection.Likes);
-        await OpenTrackPageAsync(track);
+        await trackDetails.OpenAsync(track);
         await ToggleTrackLikeAsync(track);
-        await MoveNavigationAsync(-1);
+        await pageCoordinator.MoveAsync(-1);
         if (UserMusicPage!.Items.Any(item => item.Track?.Id == track.Id))
             throw new InvalidOperationException("The Likes tab restored a removed track.");
-        await MoveNavigationAsync(-1);
+        await pageCoordinator.MoveAsync(-1);
         if (userSidebarRows.Any(row => row.Track?.Id == track.Id))
             throw new InvalidOperationException("The overview restored a removed like from a different history entry.");
 

@@ -17,15 +17,15 @@ internal sealed partial class MainWindow
         nativeClipboard = GtkClipboardService.TryCreate();
         windowClipboard = new(Window, nativeClipboard);
         topSearchInput.ClipboardService = windowClipboard;
-        shareClipboard = windowClipboard;
+        sharing.Clipboard = windowClipboard;
         likedFilter.ClipboardService = windowClipboard;
-        trackDetailDescription.ClipboardService = windowClipboard;
+        trackDetails.DescriptionText.ClipboardService = windowClipboard;
         userDescription.ClipboardService = windowClipboard;
         userSidebarBiography.ClipboardService = windowClipboard;
-        chatInput.ClipboardService = windowClipboard;
-        chatSearch.ClipboardService = windowClipboard;
-        chatGifSearch.ClipboardService = windowClipboard;
-        foreach (var field in new TextBox[] { topSearchInput, likedFilter, chatSearch, chatGifSearch, chatMessageSearch, chatMusicSearch })
+        chats.Composer.Input.ClipboardService = windowClipboard;
+        chats.Search.Field.ClipboardService = windowClipboard;
+        chats.Emoji.Search.ClipboardService = windowClipboard;
+        foreach (var field in new TextBox[] { topSearchInput, likedFilter, chats.Search.Field, chats.Emoji.Search, chats.Search.MessageSearch, chats.Music.Search })
         {
             field.ClipboardService = windowClipboard;
             field.Commands.Unregister(StandardCommands.Paste);
@@ -33,7 +33,7 @@ internal sealed partial class MainWindow
         }
         clipboardTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(20));
         clipboardTimer.Tick += () => { nativeClipboard?.Pump(); windowClipboard?.Pump(); };
-        searchInput = new(Window, topSearchInput, likedFilter, chatInput, chatSearch, chatGifSearch);
+        searchInput = new(Window, topSearchInput, likedFilter, chats.Composer.Input, chats.Search.Field, chats.Emoji.Search);
     }
     private async Task PasteTextAsync(TextBox field)
     {

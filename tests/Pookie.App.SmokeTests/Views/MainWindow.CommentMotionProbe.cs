@@ -14,13 +14,13 @@ internal sealed partial class MainWindow
         timer.Stop(); player = fixture;
         try
         {
-            var track = trackDetailState!.Track;
-            trackDetailState = trackDetailState with { Comments = new(Enumerable.Range(0, 500).Select(i => new SoundCloudComment
+            var track = trackDetails.State!.Track;
+            trackDetails.State = trackDetails.State with { Comments = new(Enumerable.Range(0, 500).Select(i => new SoundCloudComment
             {
                 Id = 10000 + i, Body = string.Concat(Enumerable.Repeat("Длинный комментарий с переносами строк. ", 1 + i % 8)),
                 User = new() { Username = "Слушатель " + i }
             }).ToArray(), null) };
-            RenderTrackDetailComments();
+            trackDetails.Comments.Render();
             ((CommentFixtureBrowser)api.BrowserTransport!).PlaybackTrack = track;
             SetQueue(track); await PlayAsync(track);
             var watch = Stopwatch.StartNew();
@@ -58,11 +58,11 @@ internal sealed partial class MainWindow
                 for (var cycle = 0; cycle < 6; cycle++)
                 {
                     previous = Stopwatch.GetTimestamp();
-                    trackCommentInput.Focus();
-                    await WaitForLikedLayoutAsync(() => trackCommentActions.Expansion == 1);
+                    trackDetails.Comments.Input.Focus();
+                    await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion == 1);
                     previous = Stopwatch.GetTimestamp();
                     Window.FocusManager.ClearFocus();
-                    await WaitForLikedLayoutAsync(() => trackCommentActions.Expansion == 0);
+                    await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion == 0);
                 }
             }
             finally { Window.FrameRendered -= Frame; }

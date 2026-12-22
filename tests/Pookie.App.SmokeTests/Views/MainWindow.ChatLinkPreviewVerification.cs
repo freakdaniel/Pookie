@@ -11,33 +11,33 @@ internal sealed partial class MainWindow
     {
         const string profileUrl = "https://soundcloud.com/fixture-profile";
         const string missingUrl = "https://soundcloud.com/fixture/missing-link";
-        var draft = chatInput.Text;
+        var draft = chats.Composer.Input.Text;
         var originalTransport = api.BrowserTransport!;
         var transport = new ChatLinkPreviewFixture(originalTransport);
         var imagePath = Path.Combine(Path.GetTempPath(), "pookie-composer-" + Guid.NewGuid().ToString("N") + ".png");
         try
         {
             api.BrowserTransport = transport;
-            chatInput.Text = "Текст";
-            await WaitForLikedLayoutAsync(() => !chatComposerSurface.IsResizing && chatInput.ActualWidth > 100);
-            var compact = chatComposer.ActualHeight;
-            var character = chatInput.GetCharRectInWindow(0);
-            var buttonCenter = chatSend.Bounds.Y + chatSend.Bounds.Height / 2;
+            chats.Composer.Input.Text = "Текст";
+            await WaitForLikedLayoutAsync(() => !chats.Composer.Surface.IsResizing && chats.Composer.Input.ActualWidth > 100);
+            var compact = chats.Composer.Card.ActualHeight;
+            var character = chats.Composer.Input.GetCharRectInWindow(0);
+            var buttonCenter = chats.Composer.SendButton.Bounds.Y + chats.Composer.SendButton.Bounds.Height / 2;
             if (Math.Abs(character.Y + character.Height / 2 - buttonCenter) > 1.5)
-                throw new InvalidOperationException($"Composer text is not vertically centred: text={character}, send={chatSend.Bounds}, editor={chatInput.Bounds}, viewport={chatInput.TextViewportBounds}, padding={chatInput.Padding}, line={chatInput.DefaultLineHeight}");
+                throw new InvalidOperationException($"Composer text is not vertically centred: text={character}, send={chats.Composer.SendButton.Bounds}, editor={chats.Composer.Input.Bounds}, viewport={chats.Composer.Input.TextViewportBounds}, padding={chats.Composer.Input.Padding}, line={chats.Composer.Input.DefaultLineHeight}");
 
-            chatInput.Text = "";
-            ((ITextInputClient)chatInput).HandleTextInput(new("https://soundcloud.com/fix"));
-            ((ITextInputClient)chatInput).HandleTextInput(new("ture-profile"));
-            if (chatInput.Text != profileUrl) throw new InvalidOperationException("Pending recognition inserted spaces into a manually typed profile URL");
-            if (chatMusicEditor!.Count != 1 || !chatComposerLinks[profileUrl].Loading || chatComposerLinks[profileUrl].Label != "Ищу...")
+            chats.Composer.Input.Text = "";
+            ((ITextInputClient)chats.Composer.Input).HandleTextInput(new("https://soundcloud.com/fix"));
+            ((ITextInputClient)chats.Composer.Input).HandleTextInput(new("ture-profile"));
+            if (chats.Composer.Input.Text != profileUrl) throw new InvalidOperationException("Pending recognition inserted spaces into a manually typed profile URL");
+            if (chats.Composer.MusicEditor!.Count != 1 || !chats.Composer.Links[profileUrl].Loading || chats.Composer.Links[profileUrl].Label != "Ищу...")
                 throw new InvalidOperationException("A pasted profile did not immediately become a loading link element");
-            await WaitForLoginFrameAsync(); CaptureUiPreview("chat-link-pending", chatComposer);
-            chatMusicRecognizeTimer.Stop(); await RecognizeChatMusicAsync();
-            await WaitForLikedLayoutAsync(() => chatComposerLinks[profileUrl].Label == "Профиль из ссылки" && !chatComposerSurface.IsResizing);
-            if (chatInput.Text != profileUrl || chatMusicCache[profileUrl].User?.Id != 7 || Math.Abs(chatComposer.ActualHeight - compact) > 1)
-                throw new InvalidOperationException($"Profile recognition changed the draft or grew a single-line composer: {compact}->{chatComposer.ActualHeight}");
-            await WaitForLoginFrameAsync(); CaptureUiPreview("chat-link-profile", chatComposer);
+            await WaitForLoginFrameAsync(); CaptureUiPreview("chat-link-pending", chats.Composer.Card);
+            chats.Composer.MusicRecognizeTimer.Stop(); await chats.Composer.RecognizeMusicAsync();
+            await WaitForLikedLayoutAsync(() => chats.Composer.Links[profileUrl].Label == "Профиль из ссылки" && !chats.Composer.Surface.IsResizing);
+            if (chats.Composer.Input.Text != profileUrl || chats.Music.Cache[profileUrl].User?.Id != 7 || Math.Abs(chats.Composer.Card.ActualHeight - compact) > 1)
+                throw new InvalidOperationException($"Profile recognition changed the draft or grew a single-line composer: {compact}->{chats.Composer.Card.ActualHeight}");
+            await WaitForLoginFrameAsync(); CaptureUiPreview("chat-link-profile", chats.Composer.Card);
 
             var count = transport.ProfileResolutions;
             OpenTopSearch(); query.Value = profileUrl;
@@ -45,36 +45,36 @@ internal sealed partial class MainWindow
             if (transport.ProfileResolutions != count) throw new InvalidOperationException("Search and chat did not share their metadata request");
             CaptureUiPreview("search-link-profile", topSearchBar); CloseTopSearch(clear: true);
 
-            chatInput.Text = missingUrl;
-            chatMusicRecognizeTimer.Stop(); await RecognizeChatMusicAsync();
-            await WaitForLikedLayoutAsync(() => chatMusicEditor.Count == 0 && !chatComposerSurface.IsResizing);
-            if (chatInput.Text != missingUrl || !chatComposerLinks[missingUrl].Failed)
+            chats.Composer.Input.Text = missingUrl;
+            chats.Composer.MusicRecognizeTimer.Stop(); await chats.Composer.RecognizeMusicAsync();
+            await WaitForLikedLayoutAsync(() => chats.Composer.MusicEditor.Count == 0 && !chats.Composer.Surface.IsResizing);
+            if (chats.Composer.Input.Text != missingUrl || !chats.Composer.Links[missingUrl].Failed)
                 throw new InvalidOperationException("An unavailable link did not return to editable source text");
-            CaptureUiPreview("chat-link-fallback", chatComposer);
+            CaptureUiPreview("chat-link-fallback", chats.Composer.Card);
 
             OpenTopSearch(); query.Value = missingUrl;
             await WaitForLikedLayoutAsync(() => !topSearchBar.ShowsLink && topSearchInput.Opacity == 1);
             if (query.Value != missingUrl) throw new InvalidOperationException("Search lost the unavailable source URL");
             CaptureUiPreview("search-link-fallback", topSearchBar); CloseTopSearch(clear: true);
 
-            chatInput.Text = "";
+            chats.Composer.Input.Text = "";
             using (var image = typeof(MainWindow).Assembly.GetManifestResourceStream("Pookie.TestFixtures.Media.chat-small.png")!)
             {
                 using var file = File.Create(imagePath);
                 await image.CopyToAsync(file);
             }
-            await AddChatFilesAsync([imagePath]);
-            await WaitForLikedLayoutAsync(() => chatAttachmentPreview.Source != null && !chatComposerSurface.IsResizing);
-            if (chatAttachmentStrip.Bounds.X - chatComposer.Bounds.X < 12 || chatAttachmentStrip.Bounds.Y - chatComposer.Bounds.Y < 10 ||
-                chatAttachmentStrip.Bounds.Right > chatComposer.Bounds.Right - 12 || chatAttachmentPreview.Bounds.Bottom > chatAttach.Bounds.Y)
+            await chats.Composer.AddFilesAsync([imagePath]);
+            await WaitForLikedLayoutAsync(() => chats.Composer.AttachmentPreview.Source != null && !chats.Composer.Surface.IsResizing);
+            if (chats.Composer.AttachmentStrip.Bounds.X - chats.Composer.Card.Bounds.X < 12 || chats.Composer.AttachmentStrip.Bounds.Y - chats.Composer.Card.Bounds.Y < 10 ||
+                chats.Composer.AttachmentStrip.Bounds.Right > chats.Composer.Card.Bounds.Right - 12 || chats.Composer.AttachmentPreview.Bounds.Bottom > chats.Composer.AttachButton.Bounds.Y)
                 throw new InvalidOperationException("Attachment preview lacks inset space inside the composer corners");
-            CaptureUiPreview("chat-attachment-insets", chatComposer);
+            CaptureUiPreview("chat-attachment-insets", chats.Composer.Card);
             Console.WriteLine("CHAT_LINK_PREVIEWS_OK: profiles, shared search metadata, pending spinner, source fallback, centred text, stable single-line height and inset attachment preview");
         }
         finally
         {
             api.BrowserTransport = originalTransport;
-            ClearChatAttachments(); File.Delete(imagePath); chatInput.Text = draft;
+            chats.Composer.ClearAttachments(); File.Delete(imagePath); chats.Composer.Input.Text = draft;
         }
     }
 

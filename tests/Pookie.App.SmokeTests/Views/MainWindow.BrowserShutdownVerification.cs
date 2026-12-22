@@ -41,12 +41,12 @@ internal sealed partial class MainWindow
             await shutdownFixture.StartAsync();
 
             AttachBrowser(new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium")));
-            lateBrowserCallbacks.Add(browserNotifications!.Value.Handler);
+            lateBrowserCallbacks.Add(sessions.NotificationHandler!);
             var connected = new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium"), shutdownFixture.Urls.Single() + "/");
             AttachBrowser(connected);
             if (api.Transport is not SoundCloudHttpTransport)
                 throw new InvalidOperationException("The application did not select native HTTP as the default SoundCloud transport.");
-            lateBrowserCallbacks.Add(browserNotifications!.Value.Handler);
+            lateBrowserCallbacks.Add(sessions.NotificationHandler!);
             connected.Changed += message =>
             {
                 if (message.Kind == "audio-closed") Interlocked.Increment(ref closedBrowserWorkers);
@@ -61,7 +61,7 @@ internal sealed partial class MainWindow
             // Close the actual window while a non-cancelable native factory is
             // held. Its late result must be disposed without requiring a UI post.
             var releaseNative = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            chatSessionFactory = (bytes, _) =>
+            chats.Resources.SessionFactory = (bytes, _) =>
             {
                 var owned = bytes.ToArray();
                 return closingNativeStartup = Task.Run(async () =>
@@ -72,11 +72,11 @@ internal sealed partial class MainWindow
                 });
             };
             videoMusicGain = 0;
-            Run(() => PlayChatVoiceBytesAsync(Messages.ChatVoicePcm.Encode(new float[16000], preferOpus: false).Data));
+            Run(() => chats.Voice.PlayBytesAsync(Messages.ChatVoicePcm.Encode(new float[16000], preferOpus: false).Data));
             await WaitForLikedLayoutAsync(() => closingNativeStartup != null);
             _ = Task.Run(async () =>
             {
-                while (!Volatile.Read(ref chatClosing)) await Task.Delay(5);
+                while (!Volatile.Read(ref chats.Closing)) await Task.Delay(5);
                 await Task.Delay(50); releaseNative.TrySetResult();
             });
         }
@@ -89,7 +89,7 @@ internal sealed partial class MainWindow
         try
         {
             if (shutdownCheckFailure != null) throw new InvalidOperationException("Browser shutdown setup failed.", shutdownCheckFailure);
-            if (Application.IsRunning || !disposed || browserNotifications != null)
+            if (Application.IsRunning || !disposed || sessions.NotificationHandler != null)
                 throw new InvalidOperationException("UI shutdown did not release its browser subscription.");
             if (Volatile.Read(ref closedBrowserWorkers) != 1)
                 throw new InvalidOperationException("Browser worker did not finish during application shutdown.");

@@ -16,10 +16,10 @@ internal sealed partial class MainWindow
         await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
         shellScroll.SetScrollOffsets(0, 320);
         await WaitForLoginFrameAsync();
-        ToggleExpandedPanel(PlayerPanel.Lyrics);
-        CancelLyricsRequest();
-        ApplyLyrics(new(LyricsStatus.Synced, new LyricsFixtureProvider().Record.ToDocument()));
-        await WaitForLikedLayoutAsync(() => !panelAnimation.IsRunning && !lyricsReveal.IsRunning && !playerBackdrop.Running);
+        fullPlayer.TogglePanel(PlayerPanel.Lyrics);
+        lyricPanel.CancelRequest();
+        lyricPanel.Apply(new(LyricsStatus.Synced, new LyricsFixtureProvider().Record.ToDocument()));
+        await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning && !lyricPanel.Reveal.IsRunning && !playerBackdrop.Running);
 
         async Task Sample(string label)
         {
@@ -27,7 +27,7 @@ internal sealed partial class MainWindow
             for (var i = 0; i < 90; i++)
             {
                 var watch = Stopwatch.StartNew();
-                TickLyrics(12 + i * .12, true);
+                lyricPanel.Tick(12 + i * .12, true);
                 await WaitForLoginFrameAsync();
                 times.Add(watch.Elapsed.TotalMilliseconds);
             }
@@ -39,11 +39,11 @@ internal sealed partial class MainWindow
         await Sample("lyrics-workspace-hidden");
 
         var buttons = new List<ExpandedGlassButton>();
-        VisualTree.Visit(expandedCover, element => { if (element is ExpandedGlassButton { IsConnected: true } button) buttons.Add(button); });
-        var transport = (UIElement)((Grid)expandedCover.Child!).Children[1];
-        RouteExpandedPointer(SettingsCenter(expandedCover));
+        VisualTree.Visit(fullPlayer.Cover, element => { if (element is ExpandedGlassButton { IsConnected: true } button) buttons.Add(button); });
+        var transport = (UIElement)((Grid)fullPlayer.Cover.Child!).Children[1];
+        RouteExpandedPointer(SettingsCenter(fullPlayer.Cover));
         await WaitForLikedLayoutAsync(() => transport.Opacity > .999);
-        smoothScrolls[lyricsScroll].Stop();
+        smoothScrolls[lyricPanel.Scroll].Stop();
         // Start-Process -WindowStyle Hidden suppresses the first native ShowWindow
         // even though MewUI has made its logical window visible. Screen pixels
         // are meaningful only after explicitly showing this diagnostic window.
@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("Could not expose the native probe window.");
         Window.Activate();
         await WaitForLikedLayoutAsync(() => Window.IsActive);
-        expandedHost.InvalidateVisual();
+        fullPlayer.Host.InvalidateVisual();
         await WaitForLoginFrameAsync();
         if (!ProbeIsWindowVisible(Window.Handle))
             throw new InvalidOperationException("The native rendering probe window is not visible.");
@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
         while (stable.Elapsed < TimeSpan.FromMilliseconds(120))
         {
             if (settling.Elapsed > TimeSpan.FromSeconds(3)) throw new InvalidOperationException("Native backdrop did not settle before the hover probe.");
-            expandedBackdrop.InvalidateVisual();
+            fullPlayer.Backdrop.InvalidateVisual();
             await WaitForLoginFrameAsync();
             if (ProbeDwmFlush() < 0) throw new InvalidOperationException("Could not synchronize native window presentation.");
             var next = Read();
@@ -108,8 +108,8 @@ internal sealed partial class MainWindow
         Console.WriteLine($"NATIVE_HOVER_PROBE: background={string.Join(',', expected.Select(color => color.ToString("X8")))}, changed={changes}/{sampled}, window={Window.WindowState}, size={Window.ClientSize}");
         Console.WriteLine("NATIVE_HOVER_COLORS: " + string.Join("; ", nativeColors.Select(pair => $"{pair.Key}:{pair.Value}")));
         if (changes > 0) throw new InvalidOperationException("Hovering feedback buttons changed the background outside the cover.");
-        SetExpandedPlayer(false);
-        await WaitForLikedLayoutAsync(() => !expandedHost.IsVisible && shellPageScroll.IsReady);
+        fullPlayer.SetOpen(false);
+        await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible && shellPageScroll.IsReady);
         var scrollTimes = new List<double>();
         for (var step = 0; step < 90; step++)
         {

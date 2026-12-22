@@ -16,7 +16,7 @@ internal sealed partial class MainWindow
         async Task StableActive(Button button, string name)
         {
             await WaitForLikedLayoutAsync(() => button.ActualWidth > 20 && shellPageScroll.IsReady &&
-                pendingNavigationScroll == null && !navigationHistory[navigationIndex].Pending);
+                pageScroll.PendingOffset == null && !navigationHistory[navigationIndex].Pending);
             RouteWaveformPointer(new Point(2, 2));
             await WaitForLoginFrameAsync();
             bool Settled()
@@ -56,11 +56,11 @@ internal sealed partial class MainWindow
             await ObserveUnchanged("Repeated clicks");
         }
 
-        await NavigateAsync(Page.Home);
+        await pageCoordinator.OpenAsync(Page.Home);
         await StableActive(Tab("Главная"), "top-bar home");
-        await NavigateAsync(Page.Feed);
+        await pageCoordinator.OpenAsync(Page.Feed);
         await StableActive(Tab("Лента"), "top-bar feed");
-        await NavigateAsync(Page.Library);
+        await pageCoordinator.OpenAsync(Page.Library);
         var overview = Tab("Обзор");
         var overviewLabel = (TextBlock)overview.FindVisualChild<TextBlock>()!;
         var overviewLine = (Border)VisualTree.Find(overview, element => element is Border { Height: 2 })!;
@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
         await StableActive(Tab("Библиотека"), "top-bar library overview");
         await StableActive(overview, "library overview tab");
         RouteWaveformPointer(new Point(2, 2)); // Hover would keep the outgoing label white.
-        ShowLibraryTracks(); likedFilter.Text = ""; likesMode.Value = TrackViewMode.Waveform;
+        ShowLibraryTracks(); likedFilter.Text = ""; libraryState.LikesMode.Value = TrackViewMode.Waveform;
         await WaitForLikedLayoutAsync(() => overviewLine.Opacity is > 0 and < 1 &&
             overviewLabel.Foreground.A > Muted.A && overviewLabel.Foreground.A < 255);
         ReplaceTracks(new(Enumerable.Range(90000, 30).Select(id => new SoundCloudTrack { Id = id, Title = "Трек " + id }).ToArray(), null));
@@ -88,11 +88,11 @@ internal sealed partial class MainWindow
         RouteWaveformClick(new Point(library.Bounds.X + library.ActualWidth / 2, library.Bounds.Y + library.ActualHeight / 2));
         await WaitForLikedLayoutAsync(() => page.Value == Page.Library && !library.IsEnabled);
         await StableActive(library, "library overview after child-page navigation");
-        await NavigateAsync(Page.Home);
-        await NavigateAsync(Page.Library);
+        await pageCoordinator.OpenAsync(Page.Home);
+        await pageCoordinator.OpenAsync(Page.Library);
         CheckOverviewEntry();
 
-        await NavigateRouteAsync(new(Page.Search, Search: "fixture", Section: SearchSection.Tracks), _ =>
+        await pageCoordinator.LoadAsync(new(Page.Search, Search: "fixture", Section: SearchSection.Tracks), _ =>
         {
             query.Value = "fixture"; searchSection.Value = SearchSection.Tracks;
             searchHeading.Value = "Результаты для «fixture»";
