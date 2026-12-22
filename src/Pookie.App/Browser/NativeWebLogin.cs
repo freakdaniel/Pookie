@@ -11,6 +11,7 @@ namespace Pookie.App.Browser;
 
 internal static class NativeWebLogin
 {
+    /// <summary>Opens the login flow and waits for a verified website session.</summary>
     public static async Task<WebSession> ConnectAsync(CancellationToken token, string? fixtureUri = null, string? profilePath = null, bool resetSession = false)
     {
         token.ThrowIfCancellationRequested();
@@ -19,6 +20,7 @@ internal static class NativeWebLogin
         return await RunProcessAsync(token, profile.Path, fixtureUri);
     }
 
+    /// <summary>Attempts to reuse a saved browser session without a fresh interactive login.</summary>
     public static async Task<WebSession?> TryRestoreAsync(CancellationToken token, string? fixtureUri = null, string? profilePath = null)
     {
         var path = profilePath ?? BrowserProfile.DefaultPath();
@@ -92,6 +94,7 @@ internal static class NativeWebLogin
         }
     }
 
+    /// <summary>Runs login in a child browser host for the specified profile.</summary>
     public static int RunChild(string handle, string profilePath, string? fixtureUri, bool hidden = false)
     {
         AppLog.Initialize(Pookie.App.Storage.AppDataPaths.DefaultRoot(), worker: true);

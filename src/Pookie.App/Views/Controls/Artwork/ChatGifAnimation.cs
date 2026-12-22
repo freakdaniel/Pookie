@@ -74,6 +74,7 @@ internal sealed class ChatGifAnimation : IDisposable
             return (ImageSource.FromBgraPixels(width, height, bgra), frame.DelayInMs);
         }
     }
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (disposed) return;

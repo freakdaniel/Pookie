@@ -31,6 +31,7 @@ internal sealed class ChatAttachmentStaging : IDisposable
             catch (UnauthorizedAccessException) { }
         }
     }
+    /// <inheritdoc/>
     public void Dispose()
     {
         Keep([]);

@@ -5,6 +5,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    /// <summary>Returns original upload metadata when available, independently of playback formats.</summary>
     public async Task<TrackUpload?> GetTrackUploadAsync(long trackId, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);
@@ -22,6 +23,7 @@ public sealed partial class SoundCloudWebClient
         return null;
     }
 
+    /// <summary>Loads the first page of track comments in server sort order.</summary>
     public async Task<TrackCommentPage> GetTrackCommentsAsync(long trackId, CancellationToken token = default, string sort = "NEWEST")
     {
         ValidateDetailTrackId(trackId);
@@ -37,6 +39,7 @@ public sealed partial class SoundCloudWebClient
         return ParseComments(document.RootElement);
     }
 
+    /// <summary>Continues a comment query using its cursor and original sort order.</summary>
     public async Task<TrackCommentPage> GetTrackCommentsNextAsync(long trackId, string cursor, CancellationToken token = default, string sort = "NEWEST")
     {
         ValidateDetailTrackId(trackId);
@@ -61,6 +64,7 @@ public sealed partial class SoundCloudWebClient
         return ParseComments(document.RootElement);
     }
 
+    /// <summary>Reads replies for a single parent comment on the specified track.</summary>
     public async Task<TrackReplyPage> GetTrackRepliesAsync(long trackId, long commentId, string? cursor, CancellationToken token = default)
     {
         var request = new TrackReadRequest("replies", trackId, commentId, cursor);
@@ -70,6 +74,7 @@ public sealed partial class SoundCloudWebClient
         return new(ParseGraphCommentArray(root.GetProperty("comments")), (int)GraphNumber(root, "total"), GraphCursor(root, replies: true));
     }
 
+    /// <summary>Loads fan and collection previews, including visibility and pagination hints.</summary>
     public async Task<TrackSidebar> GetTrackSidebarAsync(long trackId, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);
@@ -195,6 +200,7 @@ public sealed partial class SoundCloudWebClient
     private static string? GraphCursor(JsonElement row, bool replies = false) => row.TryGetProperty("pageInfo", out var page) && page.ValueKind == JsonValueKind.Object &&
         (!replies || page.TryGetProperty("hasNextPage", out var more) && more.ValueKind == JsonValueKind.True) ? GraphText(page, "endCursor") : null;
 
+    /// <summary>Returns recommended tracks related to the specified track.</summary>
     public async Task<TrackPage> GetRelatedTracksAsync(long trackId, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);
@@ -202,6 +208,7 @@ public sealed partial class SoundCloudWebClient
         return ParsePage(document.RootElement);
     }
 
+    /// <summary>Reads a paged collection associated with the track.</summary>
     public async Task<LibraryPage> GetTrackSectionAsync(long trackId, string section, string? cursor = null, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);

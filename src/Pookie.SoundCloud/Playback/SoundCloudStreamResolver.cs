@@ -1,28 +1,45 @@
 using Pookie.Localization;
 namespace Pookie.SoundCloud;
 
-// A source owns its API transport. A regional source fetches its own metadata;
-// the resulting CDN URL is always consumed directly by the player.
+/// <summary>Supplies metadata through one transport. The player consumes the resulting CDN address directly.</summary>
 public interface ISoundCloudPlaybackSource
 {
+    /// <summary>Loads fresh metadata for the numeric track ID through this source's transport.</summary>
     Task<SoundCloudTrack> GetTrackAsync(long id, CancellationToken cancellationToken = default);
+    /// <summary>Resolves a particular encoding to a playback URL, or returns null when unusable.</summary>
     Task<SoundCloudStream?> ResolveTranscodingAsync(SoundCloudTrack track, Transcoding transcoding, CancellationToken cancellationToken = default);
 }
 
+/// <summary>Track metadata paired with a validated full-length stream.</summary>
+/// <param name="Track">Associated track metadata.</param>
+/// <param name="Stream">Usable stream for the resolved track.</param>
 public sealed record ResolvedPlayback(SoundCloudTrack Track, SoundCloudStream Stream)
 {
+    /// <summary>True when a fallback source supplied the playable track.</summary>
     public bool UsedRegionalSource { get; init; }
+    /// <summary>Reports the track ID and stream protocol without credentials.</summary>
     public override string ToString() => $"Resolved SoundCloud track {Track.Id} ({Stream.Protocol}; credentials redacted)";
 }
 
+/// <summary>Resolves track identity and a usable media stream together.</summary>
 public interface ISoundCloudPlaybackResolver
 {
+    /// <summary>Resolves a full-length stream in the requested protocol order. Preview clips are excluded.</summary>
+    /// <param name="trackId">Positive numeric track ID.</param>
+    /// <param name="cancellationToken">Cancels resolution between or during source requests.</param>
+    /// <param name="protocols">Allowed protocols in preference order, or null for the default order.</param>
+    /// <exception cref="SoundCloudException">No playable full-length stream could be resolved.</exception>
     Task<ResolvedPlayback> ResolveAsync(long trackId, CancellationToken cancellationToken = default, string[]? protocols = null);
 }
 
+/// <summary>Tries the primary and regional sources in order to locate a playable recording.</summary>
+/// <param name="primary">First source queried for metadata and streams.</param>
+/// <param name="regionalSources">Additional sources in preferred order.</param>
 public sealed class SoundCloudStreamResolver(ISoundCloudPlaybackSource primary, params ISoundCloudPlaybackSource[] regionalSources) : ISoundCloudPlaybackResolver
 {
+    /// <summary>Additional resolver consulted after a regional restriction or preview-only result.</summary>
     public ISoundCloudPlaybackResolver? RegionalResolver { get; init; }
+    /// <inheritdoc/>
     public async Task<ResolvedPlayback> ResolveAsync(long trackId, CancellationToken cancellationToken = default, string[]? protocols = null)
     {
         if (trackId <= 0) throw new ArgumentOutOfRangeException(nameof(trackId));

@@ -48,6 +48,7 @@ internal sealed partial class MainWindow
     private sealed record ChatMediaPhoto(Size Size, ImageSource Source, ImageSource Blurred);
     private sealed record ChatMediaSummary(string Label, IImageSource? Thumbnail, Size? ImageSize, string Caption, ChatMediaPhoto?[]? Photos = null, MediaFile[]? Files = null,ChatReplyReference? Reply=null)
     {
+        /// <summary>Display label refreshed for the current interface language.</summary>
         public string Label { get => UiText.Refresh(field); init; } = Label;
     }
     private readonly Dictionary<string, ChatMediaSummary> chatMediaSummaries = [];

@@ -122,11 +122,14 @@ internal static class AotSelfTest
     private sealed class LogProbeSink : ILogEventSink
     {
         internal LogEvent? Entry;
+        /// <inheritdoc/>
         public void Emit(LogEvent logEvent) => Entry = logEvent;
     }
     private sealed class OpaqueLogValue
     {
+        /// <summary>Throws if a diagnostic sink attempts to inspect arbitrary object properties.</summary>
         public string SensitiveData => throw new InvalidOperationException("Native logs must not invoke arbitrary property getters.");
+        /// <summary>Provides the safe log representation used by the AOT self-test.</summary>
         public override string ToString() => "opaque-native-value";
     }
 }

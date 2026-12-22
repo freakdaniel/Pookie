@@ -15,6 +15,7 @@ internal sealed partial class WindowsSessionVault(AppDataPaths paths) : ISession
     private readonly string file = Path.Combine(paths.Config, "soundcloud-session.bin");
     private bool disposed;
 
+    /// <inheritdoc/>
     public WebSession? Load()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -37,6 +38,7 @@ internal sealed partial class WindowsSessionVault(AppDataPaths paths) : ISession
         { throw new InvalidOperationException(UiText.Get("vault.session.readFailed"), error); }
     }
 
+    /// <inheritdoc/>
     public void Save(WebSession session)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -59,6 +61,7 @@ internal sealed partial class WindowsSessionVault(AppDataPaths paths) : ISession
         { throw new InvalidOperationException(UiText.Get("vault.session.saveFailed"), error); }
     }
 
+    /// <inheritdoc/>
     public void Delete()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -67,6 +70,7 @@ internal sealed partial class WindowsSessionVault(AppDataPaths paths) : ISession
         { throw new InvalidOperationException(UiText.Get("vault.session.deleteFailed"), error); }
     }
 
+    /// <inheritdoc/>
     public void Dispose() => disposed = true;
 
     private static byte[] Transform(byte[] bytes, bool encrypt)

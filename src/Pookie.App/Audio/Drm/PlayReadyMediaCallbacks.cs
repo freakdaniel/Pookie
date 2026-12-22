@@ -48,16 +48,22 @@ internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm)
         }
     }
 
+    /// <inheritdoc/>
     public int GetEvent(uint flags, nint* value) =>
         ((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Slot(source, 3))(source, flags, value);
 
+    /// <inheritdoc/>
     public int BeginGetEvent(nint callback, nint state) => Call(source, 4, callback, state);
+    /// <inheritdoc/>
     public int EndGetEvent(nint result, nint* value) => Call(source, 5, result, (nint)value);
+    /// <inheritdoc/>
     public int QueueEvent(uint type, Guid* extendedType, int status, nint value) =>
         ((delegate* unmanaged[Stdcall]<nint, uint, Guid*, int, nint, int>)Slot(source, 6))(source, type, extendedType, status, value);
 
+    /// <inheritdoc/>
     public int GetCharacteristics(uint* value) => Call(source, 7, (nint)value);
     internal bool ProbeProtectedStream { get; init; }
+    /// <inheritdoc/>
     public int CreatePresentationDescriptor(nint* descriptor)
     {
         var result = Call(source, 8, (nint)descriptor);
@@ -76,11 +82,15 @@ internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm)
         if (result < 0) { Marshal.Release(*descriptor); *descriptor = 0; }
         return result;
     }
+    /// <inheritdoc/>
     public int Start(nint descriptor, Guid* format, nint position) =>
         ((delegate* unmanaged[Stdcall]<nint, nint, Guid*, nint, int>)Slot(source, 9))(source, descriptor, format, position);
 
+    /// <inheritdoc/>
     public int Stop() => Call(source, 10);
+    /// <inheritdoc/>
     public int Pause() => Call(source, 11);
+    /// <inheritdoc/>
     public int Shutdown()
     {
         lock (gate)
@@ -94,6 +104,7 @@ internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm)
         return Call(source, 12);
     }
 
+    /// <inheritdoc/>
     public int GetInputTrustAuthority(uint stream, Guid* iid, nint* value)
     {
         *value = 0;
@@ -122,6 +133,7 @@ internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm)
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         var result = Shutdown();
@@ -133,12 +145,14 @@ internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm)
 [GeneratedComClass]
 internal sealed unsafe partial class PlayReadySourceExtension(nint source) : IMediaEngineExtension, IAgileObject
 {
+    /// <inheritdoc/>
     public int CanPlayType(int audioOnly, nint mime, int* result)
     {
         *result = 0; // MF_MEDIA_ENGINE_CANPLAY_NOT_SUPPORTED
         return 0;
     }
 
+    /// <inheritdoc/>
     public int BeginCreateObject(nint url, nint stream, int type, nint* cancel, nint callback, nint state)
     {
         if (cancel != null) *cancel = 0;
@@ -149,8 +163,10 @@ internal sealed unsafe partial class PlayReadySourceExtension(nint source) : IMe
         return Call(callback, 4, result); // IMFAsyncCallback.Invoke
     }
 
+    /// <inheritdoc/>
     public int CancelObjectCreation(nint cancel) => NotImplemented;
 
+    /// <inheritdoc/>
     public int EndCreateObject(nint result, nint* value)
     {
         Check(Call(result, 4), "IMFAsyncResult.GetStatus");
@@ -173,6 +189,7 @@ internal sealed unsafe partial class PlayReadyProtectionManager : IContentProtec
         properties["Windows.Media.Protection.MediaProtectionPMPServer"] = MediaProtectionPMPServer.FromAbi(serverPtr);
     }
 
+    /// <inheritdoc/>
     public int BeginEnableContent(nint activate, nint topology, nint callback, nint state)
     {
         Check(MFCreateAsyncResult(0, callback, state, out var result), "MFCreateAsyncResult (content enabler)");
@@ -188,14 +205,17 @@ internal sealed unsafe partial class PlayReadyProtectionManager : IContentProtec
         return Call(cdm, 3, enablerPtr, result); // IMFContentDecryptionModule.SetContentEnabler
     }
 
+    /// <inheritdoc/>
     public int EndEnableContent(nint result) => Call(result, 4); // IMFAsyncResult.GetStatus
 
+    /// <inheritdoc/>
     public int GetProperties(nint* value)
     {
         *value = WinRT.MarshalInterface<IPropertySet>.FromManaged(properties);
         return 0;
     }
 
+    /// <inheritdoc/>
     public int GetIids(uint* count, Guid** iids)
     {
         *iids = (Guid*)Marshal.AllocCoTaskMem(sizeof(Guid));
@@ -204,13 +224,21 @@ internal sealed unsafe partial class PlayReadyProtectionManager : IContentProtec
         return 0;
     }
 
+    /// <inheritdoc/>
     public int GetRuntimeClassName(nint* value) { *value = 0; return 0; }
+    /// <inheritdoc/>
     public int GetTrustLevel(int* value) { *value = 0; return 0; }
+    /// <inheritdoc/>
     public int AddServiceRequested(nint handler, long* token) => NotImplemented;
+    /// <inheritdoc/>
     public int RemoveServiceRequested(long token) => 0;
+    /// <inheritdoc/>
     public int AddRebootNeeded(nint handler, long* token) => NotImplemented;
+    /// <inheritdoc/>
     public int RemoveRebootNeeded(long token) => 0;
+    /// <inheritdoc/>
     public int AddComponentLoadFailed(nint handler, long* token) => NotImplemented;
+    /// <inheritdoc/>
     public int RemoveComponentLoadFailed(long token) => 0;
 }
 
@@ -220,6 +248,7 @@ internal sealed partial class PlayReadyEngineEvents : IMediaEngineNotify, IAgile
     private Exception? failure;
     internal Exception? Failure => Volatile.Read(ref failure);
 
+    /// <inheritdoc/>
     public int EventNotify(uint eventCode, nuint first, uint second)
     {
         const uint error = 5, loadedMetadata = 10;

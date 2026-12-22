@@ -7,6 +7,7 @@ internal sealed record ProtectedHlsPlaylist(Uri Initialization, byte[] InitData,
 {
     private const string Widevine = "urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed";
     private const string PlayReady = "urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95";
+    /// <summary>Parses a media playlist and validates segment locations relative to its origin.</summary>
     public static ProtectedHlsPlaylist Parse(string text, Uri origin, Func<Uri, bool> allowed, bool playReady = false)
     {
         if (!text.TrimStart('\uFEFF').StartsWith("#EXTM3U", StringComparison.Ordinal)) throw Invalid();

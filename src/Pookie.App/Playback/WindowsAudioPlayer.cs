@@ -20,6 +20,7 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
     private readonly List<Task> controls = [];
     private Task stopping = Task.CompletedTask;
 
+    /// <inheritdoc/>
     public async Task PlayAsync(AudioSource source, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -105,6 +106,7 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
         _ => UiText.Get("audio.browser.decodeFailed")
     });
 
+    /// <inheritdoc/>
     public Task SeekAsync(double seconds, CancellationToken cancellationToken = default)
     {
         if (!double.IsFinite(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
@@ -114,6 +116,7 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
                 : native.SeekAsync(seconds, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public void Pause(bool paused)
     {
         lock (sync)
@@ -127,6 +130,7 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
         }
     }
 
+    /// <inheritdoc/>
     public void Volume(double percent)
     {
         if (!double.IsFinite(percent)) throw new ArgumentOutOfRangeException(nameof(percent));
@@ -138,6 +142,7 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
         }
     }
 
+    /// <inheritdoc/>
     public AudioState Poll()
     {
         lock (sync)
@@ -150,11 +155,13 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
         }
     }
 
+    /// <inheritdoc/>
     public void Stop()
     {
         ClearBrowser();
         native.Stop();
     }
+    /// <inheritdoc/>
     public Task StopAsync()
     {
         ClearBrowser();
@@ -203,7 +210,9 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
         await connected.SendAudioAsync(command, timeout.Token);
     }
 
+    /// <inheritdoc/>
     public void Dispose() { if (disposed) return; disposed = true; Stop(); native.Dispose(); }
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         Dispose();

@@ -41,6 +41,7 @@ internal sealed partial class WebKitLoginWindow
             pump.Tick += Pump;
         }
 
+        /// <inheritdoc/>
         public Task InitializeAsync(nint parent, string profile, string script, bool isolated)
         {
             parentWindow = parent;
@@ -146,12 +147,15 @@ internal sealed partial class WebKitLoginWindow
             if (disposed) return;
             for (var count = 0; count < 32 && Native.g_main_context_pending(0) != 0; count++) Native.g_main_context_iteration(0, 0);
         }
+        /// <inheritdoc/>
         public void Navigate(string url) => Native.webkit_web_view_load_uri(pages[^1], url);
+        /// <inheritdoc/>
         public Task ExecuteAsync(string script)
         {
             Native.webkit_web_view_run_javascript(pages[0], script, 0, 0, 0);
             return Task.CompletedTask;
         }
+        /// <inheritdoc/>
         public void SetBounds(Rect bounds, double scale)
         {
             if (plug == 0 || disposed) return;
@@ -172,6 +176,7 @@ internal sealed partial class WebKitLoginWindow
                 (uint)Math.Max(1, Math.Round(bounds.Width * scale)), (uint)Math.Max(1, Math.Round(bounds.Height * scale)));
             Native.XFlush(display);
         }
+        /// <inheritdoc/>
         public void SetVisible(bool visible)
         {
             if (plug == 0 || disposed) return;
@@ -188,6 +193,7 @@ internal sealed partial class WebKitLoginWindow
             Native.XFlush(display);
         }
 
+        /// <inheritdoc/>
         public bool TryParkWithSnapshot(Rect bounds, double scale, byte[] bgra, int pixelWidth, int pixelHeight)
         {
             if (disposed || xid == 0 || parentWindow == 0 || !BitConverter.IsLittleEndian || bounds.X < 0 || bounds.Y < 0 ||
@@ -223,6 +229,7 @@ internal sealed partial class WebKitLoginWindow
 
 
 
+        /// <inheritdoc/>
         public Task<byte[]> CaptureAsync()
         {
             var result = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -255,6 +262,7 @@ internal sealed partial class WebKitLoginWindow
             catch (Exception error) { result.TrySetException(error); }
             finally { if (surface != 0) Native.cairo_surface_destroy(surface); handle.Free(); }
         };
+        /// <inheritdoc/>
         public void Dispose()
         {
             if (disposed) return;
@@ -266,26 +274,43 @@ internal sealed partial class WebKitLoginWindow
 
     private static partial class Native
     {
+        /// <summary>Selects the rendering acceleration policy for a WebKit view.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_settings_set_hardware_acceleration_policy(nint settings, int policy);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int PolicyCallback(nint view, nint decision, int kind, nint data);
+        /// <summary>Borrows the navigation action associated with a policy decision.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_navigation_policy_decision_get_navigation_action(nint decision);
+        /// <summary>Borrows the request associated with a navigation action.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_navigation_action_get_request(nint action);
+        /// <summary>Gets the request's borrowed UTF-8 address.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_uri_request_get_uri(nint request);
+        /// <summary>Rejects the pending navigation or response.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_policy_decision_ignore(nint decision);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void LoadCallback(nint view, int stage, nint data);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void SnapshotCallback(nint view, nint operation, nint data);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int PngWriteCallback(nint data, nint bytes, uint length);
+        /// <summary>Starts an asynchronous capture of the WebKit surface.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_web_view_get_snapshot(nint view, int region, int options, nint cancel, SnapshotCallback callback, nint data);
+        /// <summary>Retrieves the captured Cairo surface or an error from the pending snapshot.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_web_view_get_snapshot_finish(nint view, nint operation, out nint error);
+        /// <summary>Releases a GLib error returned by a native operation.</summary>
         [LibraryImport("libglib-2.0.so.0")] public static partial void g_error_free(nint error);
+        /// <summary>Encodes a surface as PNG through the supplied output callback.</summary>
         [LibraryImport("libcairo.so.2")] public static partial int cairo_surface_write_to_png_stream(nint surface, PngWriteCallback callback, nint data);
+        /// <summary>Releases a reference to a Cairo surface.</summary>
         [LibraryImport("libcairo.so.2")] public static partial void cairo_surface_destroy(nint surface);
+        /// <summary>Limits display backends before GTK initialization.</summary>
         [LibraryImport("libgdk-3.so.0")] public static partial void gdk_set_allowed_backends([MarshalAs(UnmanagedType.LPUTF8Str)] string backends);
+        /// <summary>Creates a GTK child embedded in an X11 socket.</summary>
         [LibraryImport(Gtk)] public static partial nint gtk_plug_new(nint socket);
+        /// <summary>Sets minimum widget dimensions in logical pixels.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_widget_set_size_request(nint widget, int width, int height);
+        /// <summary>Requests keyboard focus for the widget.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_widget_grab_focus(nint widget);
+        /// <summary>Gets the integer scale from logical to device pixels.</summary>
         [LibraryImport(Gtk)] public static partial int gtk_widget_get_scale_factor(nint widget);
+        /// <summary>Borrows the native window of a realized widget.</summary>
         [LibraryImport(Gtk)] public static partial nint gtk_widget_get_window(nint widget);
+        /// <summary>Requests new client dimensions for a GTK window.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_window_resize(nint window, int width, int height);
         [StructLayout(LayoutKind.Sequential)] public struct Geometry
         {
@@ -293,31 +318,57 @@ internal sealed partial class WebKitLoginWindow
             public double MinAspect, MaxAspect;
             public int Gravity;
         }
+        /// <summary>Applies window manager constraints to the native window.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_window_set_geometry_hints(nint window, nint widget, ref Geometry geometry, int mask);
+        /// <summary>Borrows the GDK display owning this window.</summary>
         [LibraryImport("libgdk-3.so.0")] public static partial nint gdk_window_get_display(nint window);
+        /// <summary>Borrows the underlying Xlib display handle.</summary>
         [LibraryImport("libgdk-3.so.0")] public static partial nint gdk_x11_display_get_xdisplay(nint display);
+        /// <summary>Returns the X11 identifier for a GDK window.</summary>
         [LibraryImport("libgdk-3.so.0")] public static partial nint gdk_x11_window_get_xid(nint window);
+        /// <summary>Tests whether a main context has work ready to dispatch.</summary>
         [LibraryImport("libglib-2.0.so.0")] public static partial int g_main_context_pending(nint context);
+        /// <summary>Dispatches one main-context iteration, optionally blocking.</summary>
         [LibraryImport("libglib-2.0.so.0")] public static partial int g_main_context_iteration(nint context, int mayBlock);
+        /// <summary>Changes an X11 window's position and dimensions in pixels.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XMoveResizeWindow(nint display, nint window, int x, int y, uint width, uint height);
+        /// <summary>Sends queued X11 requests to the server.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XFlush(nint display);
+        /// <summary>Moves an X11 window relative to its parent.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XMoveWindow(nint display, nint window, int x, int y);
+        /// <summary>Temporarily suspends other clients during a coordinated X11 update.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XGrabServer(nint display);
+        /// <summary>Allows the X server to resume processing other clients.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XUngrabServer(nint display);
+        /// <summary>Returns the default screen number for the display.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XDefaultScreen(nint display);
+        /// <summary>Borrows the screen's default X11 visual.</summary>
         [LibraryImport("libX11.so.6")] public static partial nint XDefaultVisual(nint display, int screen);
+        /// <summary>Creates an X11 image descriptor for caller-supplied pixel storage.</summary>
         [LibraryImport("libX11.so.6")] public static partial nint XCreateImage(nint display, nint visual, uint depth, int format, int offset, nint data, uint width, uint height, int pad, int stride);
+        /// <summary>Allocates a graphics context compatible with the target drawable.</summary>
         [LibraryImport("libX11.so.6")] public static partial nint XCreateGC(nint display, nint window, nuint mask, nint values);
+        /// <summary>Releases a graphics context on its owning display.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XFreeGC(nint display, nint gc);
+        /// <summary>Copies a rectangle of image pixels to the drawable.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XPutImage(nint display, nint window, nint gc, nint image, int sourceX, int sourceY, int x, int y, uint width, uint height);
+        /// <summary>Releases the image descriptor and its attached data.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XDestroyImage(nint image);
+        /// <summary>Queries drawable geometry and pixel depth.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XGetGeometry(nint display, nint window, out nint root, out int x, out int y, out uint width, out uint height, out uint border, out uint depth);
+        /// <summary>Allocates native storage compatible with the X11 image deallocator.</summary>
         [LibraryImport("libc")] public static partial nint malloc(nuint size);
+        /// <summary>Releases native storage whose ownership was retained by the caller.</summary>
         [LibraryImport("libc")] public static partial void free(nint pointer);
+        /// <summary>Maps the window above its siblings.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XMapRaised(nint display, nint window);
+        /// <summary>Removes the window from display without destroying it.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XUnmapWindow(nint display, nint window);
+        /// <summary>Routes keyboard input to the selected X11 window.</summary>
         [LibraryImport("libX11.so.6")] public static partial int XSetInputFocus(nint display, nint window, int revert, nint time);
+        /// <summary>Refuses the pending website permission request.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_permission_request_deny(nint request);
+        /// <summary>Borrows the target frame name of a navigation decision.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_navigation_policy_decision_get_frame_name(nint decision);
     }
 }

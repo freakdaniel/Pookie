@@ -30,6 +30,7 @@ internal sealed class NativeBackdropBlur(IGraphicsFactory graphics, double radiu
         var previous = Result; Result = next; previous?.Dispose();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         Result?.Dispose(); Result = null; context?.Dispose(); context = null;

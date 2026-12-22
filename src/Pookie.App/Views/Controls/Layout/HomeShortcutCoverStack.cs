@@ -208,6 +208,7 @@ internal sealed class HomeShortcutCoverStack : Panel
             context.DrawImage(image!, new Rect(x, y, width / scale, height / scale));
         }
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             image?.Dispose(); renderer?.Dispose(); surface?.Dispose();

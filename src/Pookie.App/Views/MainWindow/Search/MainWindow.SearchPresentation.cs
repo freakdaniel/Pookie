@@ -14,18 +14,27 @@ internal sealed partial class MainWindow
     private sealed record SearchHero(Grid Root, StackPanel BestSection, StackPanel SongsSection, Border Card,
         Image Cover, Image Backdrop, Border Frame, TextBlock Title, TextBlock Subtitle, Image Play, CompactTrackRow[] Tracks)
     {
+        /// <summary>Result currently bound to the featured card.</summary>
         public LibraryItem? Item { get; set; }
+        /// <summary>Image displayed behind the featured result.</summary>
         public ImageSource? BackgroundArtwork { get; set; }
+        /// <summary>Version used to reject stale background images.</summary>
         public long ArtworkGeneration { get; set; }
+        /// <summary>Version of the current featured result binding.</summary>
         public long BindingGeneration { get; set; }
     }
     private sealed record SearchResultView(StackPanel Root, StackPanel HeroHost, StackPanel Cards, TextBlock CardsTitle,
         TextBlock Heading, StackPanel LibraryTrackHost)
     {
+        /// <summary>Search group currently presented by this view.</summary>
         public SearchBlock? Block { get; set; }
+        /// <summary>Optional grid for collection or profile results.</summary>
         public ItemsControl? CardGrid { get; set; }
+        /// <summary>Compact track presentation when selected by the block.</summary>
         public CompactTrackRow? Track { get; set; }
+        /// <summary>Featured result presentation for the top match.</summary>
         public SearchHero? Hero { get; set; }
+        /// <summary>Full library-style track row when required.</summary>
         public LikedTrackRow? LibraryTrack { get; set; }
     }
 

@@ -34,6 +34,7 @@ internal sealed class HoverReveal : IDisposable
         if (!owner.IsMouseOver) reveal(false);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         timer.Dispose();

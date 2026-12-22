@@ -69,6 +69,7 @@ internal sealed class DecorationRaster : IDisposable
         catch { bitmap.Dispose(); throw; }
     }
 
+    /// <inheritdoc/>
     public void Dispose() { Image.Dispose(); storage.Dispose(); }
 }
 
@@ -122,6 +123,7 @@ internal sealed class GlassSheenRaster : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose() { patch.Dispose(); }
 }
 
@@ -197,6 +199,7 @@ internal sealed class SharedGlassSheenRaster : IDisposable
         entry.Waiting.Clear();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         disposed = true;

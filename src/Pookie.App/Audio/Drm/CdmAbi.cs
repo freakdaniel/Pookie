@@ -51,10 +51,12 @@ internal static unsafe class CdmAbi
     [StructLayout(LayoutKind.Sequential)]
     internal struct BlockObject { public nint Vtable, Buffer; public long Timestamp; }
 
+    /// <summary>Returns the native method at the indicated interface slot.</summary>
     public static nint Method(nint instance, int slot) => (*(nint**)instance)[slot];
 
     // The two zero prefix words reserve Itanium's offset-to-top/RTTI locations.
     // MSVC uses the address point directly. No RTTI casts cross this boundary.
+    /// <summary>Allocates a table for the requested number of native entries.</summary>
     public static nint Vtable(ReadOnlySpan<nint> entries)
     {
         var memory = (nint*)NativeMemory.AllocZeroed((nuint)(entries.Length + 2), (nuint)sizeof(nint));
@@ -147,6 +149,7 @@ internal static unsafe class CdmAbi
     [UnmanagedCallersOnly] private static void BlockSetTimestamp(nint self, long timestamp) => ((BlockObject*)self)->Timestamp = timestamp;
     [UnmanagedCallersOnly] private static long BlockGetTimestamp(nint self) => ((BlockObject*)self)->Timestamp;
 
+    /// <summary>Supplies a compatible native host for the requested interface version.</summary>
     [UnmanagedCallersOnly]
     public static nint GetHost(int version, nint data) => version == Version ? data : 0;
 }

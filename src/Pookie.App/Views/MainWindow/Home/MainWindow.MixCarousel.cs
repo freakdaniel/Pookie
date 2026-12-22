@@ -41,6 +41,7 @@ internal sealed partial class MainWindow
         }
         private readonly record struct Projection(int Index, double Depth, double Shade, double Opacity, Matrix3x2 Transform) : IComparable<Projection>
         {
+            /// <inheritdoc/>
             public int CompareTo(Projection other) => Depth.CompareTo(other.Depth);
         }
 

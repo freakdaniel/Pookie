@@ -17,6 +17,7 @@ internal sealed unsafe partial class MacEmbeddedBrowser(EmbeddedBrowserEvents ev
     private NativeRect frame;
     private bool visible, disposed;
 
+    /// <inheritdoc/>
     public Task InitializeAsync(nint parent, string profile, string script, bool isolated)
     {
         if (Class("WKWebView") == 0) NativeLibrary.Load("/System/Library/Frameworks/WebKit.framework/WebKit");
@@ -52,17 +53,20 @@ internal sealed unsafe partial class MacEmbeddedBrowser(EmbeddedBrowserEvents ev
         return view;
     }
 
+    /// <inheritdoc/>
     public void Navigate(string url)
     {
         var address = SendArg(Class("NSURL"), Sel("URLWithString:"), Text(url));
         SendArg(pages[^1], Sel("loadRequest:"), SendArg(Class("NSURLRequest"), Sel("requestWithURL:"), address));
         events.SourceChanged(url);
     }
+    /// <inheritdoc/>
     public Task ExecuteAsync(string script)
     {
         SendTwo(pages[0], Sel("evaluateJavaScript:completionHandler:"), Text(script), 0);
         return Task.CompletedTask;
     }
+    /// <inheritdoc/>
     public void SetBounds(Rect area, double scale)
     {
         var parentBounds = ReadRect(parent, Sel("bounds"));
@@ -70,11 +74,13 @@ internal sealed unsafe partial class MacEmbeddedBrowser(EmbeddedBrowserEvents ev
         frame = new(area.X, y, Math.Max(1, area.Width), Math.Max(1, area.Height));
         if (pages.Count > 0) SendRect(pages[^1], Sel("setFrame:"), frame);
     }
+    /// <inheritdoc/>
     public void SetVisible(bool value)
     {
         visible = value;
         if (pages.Count > 0) SendBool(pages[^1], Sel("setHidden:"), !value);
     }
+    /// <inheritdoc/>
     public Task<byte[]> CaptureAsync()
     {
         var result = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -122,6 +128,7 @@ internal sealed unsafe partial class MacEmbeddedBrowser(EmbeddedBrowserEvents ev
         Send(page, Sel("stopLoading")); SendVoid(page, Sel("setNavigationDelegate:"), 0); SendVoid(page, Sel("setUIDelegate:"), 0);
         Send(page, Sel("removeFromSuperview")); Release(page);
     }
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (disposed) return;

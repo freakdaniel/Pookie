@@ -15,6 +15,7 @@ internal sealed record ChatVoiceMetadata(double Duration, byte[] Peaks)
 internal sealed record ChatEnvelope(int Version, string Type, string EventId, long PeerId,
     string TargetId, string? Text = null, string? Preview = null, string? Emoji = null, long ParticipantId = 0)
 {
+    /// <summary>Identifies an envelope without including its payload.</summary>
     public override string ToString() => "Pookie message envelope (content redacted)";
 }
 internal sealed record ChatMessageProjection(ChatMessage Source, string Text, ChatReplyReference? Reply,

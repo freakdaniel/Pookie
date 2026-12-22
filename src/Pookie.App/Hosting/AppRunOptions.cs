@@ -6,16 +6,26 @@ internal sealed record AppRunOptions
     // Widevine installation and consent belong to the Linux/macOS startup path.
     internal bool RequireWidevineSetup { get; init; } = !OperatingSystem.IsWindows();
     internal Pookie.Audio.WidevineSetup? WidevineSetupOverride { get; init; }
+    /// <summary>Enables the demo presentation without a live account.</summary>
     public bool Preview { get; init; }
+    /// <summary>Whether startup requires an authenticated account.</summary>
     public bool RequireSignIn { get; init; } = true;
+    /// <summary>Suppresses restoration of the previous login in guest mode.</summary>
     public bool SkipSessionRestore { get; init; }
+    /// <summary>Requests login as soon as the application starts.</summary>
     public bool SignInImmediately { get; init; }
+    /// <summary>Enables the audio backend for this run.</summary>
     public bool AudioEnabled { get; init; } = true;
+    /// <summary>Uses a silent output backend for isolated playback checks.</summary>
     public bool SilentAudio { get; init; }
+    /// <summary>Enables Discord integration for this run.</summary>
     public bool DiscordPresence { get; init; } = true;
+    /// <summary>Exposes playback controls to the operating system.</summary>
     public bool SystemMediaSession { get; init; } = true;
+    /// <summary>Keeps temporary run data separate from the user's profile.</summary>
     public bool IsolatedData { get; init; }
 
+    /// <summary>Maps command-line switches to startup options without opening platform services.</summary>
     public static AppRunOptions FromArgs(string[] args) => new()
     {
         Preview = args.Contains("--demo"),

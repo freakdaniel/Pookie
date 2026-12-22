@@ -26,16 +26,27 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
     [StructLayout(LayoutKind.Sequential)] private struct InputInfo { public long Latency; public uint Flags, Size, Lookahead, Alignment; }
     [StructLayout(LayoutKind.Sequential)] private struct OutputInfo { public uint Flags, Size, Alignment; }
     [StructLayout(LayoutKind.Sequential)] private struct OutputBuffer { public uint Stream; public nint Sample; public uint Status; public nint Events; }
+    /// <inheritdoc/>
     public int GetStreamLimits(out uint a, out uint b, out uint c, out uint d) { a = b = c = d = 1; return 0; }
+    /// <inheritdoc/>
     public int GetStreamCount(out uint inputs, out uint outputs) { inputs = outputs = 1; return 0; }
+    /// <inheritdoc/>
     public int GetStreamIDs(uint a, nint b, uint c, nint d) => NotImplemented;
+    /// <inheritdoc/>
     public int GetInputStreamInfo(uint id, nint info) { if (id != 0 || info == 0) return InvalidArgument; *(InputInfo*)info = new() { Flags = 1 | 2 | 8 | 0x800 }; return 0; }
+    /// <inheritdoc/>
     public int GetOutputStreamInfo(uint id, nint info) { if (id != 0 || info == 0) return InvalidArgument; *(OutputInfo*)info = new() { Flags = 1 | 2 | 0x100 }; return 0; }
+    /// <inheritdoc/>
     public int GetAttributes(out nint value) { value = 0; return NotImplemented; }
+    /// <inheritdoc/>
     public int GetInputStreamAttributes(uint id, out nint value) { value = 0; return NotImplemented; }
+    /// <inheritdoc/>
     public int GetOutputStreamAttributes(uint id, out nint value) { value = 0; return NotImplemented; }
+    /// <inheritdoc/>
     public int DeleteInputStream(uint id) => NotImplemented;
+    /// <inheritdoc/>
     public int AddInputStreams(uint count, nint ids) => NotImplemented;
+    /// <inheritdoc/>
     public int GetInputAvailableType(uint id, uint index, out nint type)
     {
         type = 0;
@@ -47,8 +58,10 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
             SetAttribute(type, new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669"), index == 0 ? 32u : 16u); return 0; }
         catch (COMException error) { Release(ref type); return error.HResult; }
     }
+    /// <inheritdoc/>
     public int GetOutputAvailableType(uint id, uint index, out nint type)
     { lock (gate) { type = 0; if (id != 0) return InvalidArgument; if (index != 0) return NoTypes; if (inputType == 0) return TypeNotSet; type = inputType; Marshal.AddRef(type); return 0; } }
+    /// <inheritdoc/>
     public int SetInputType(uint id, nint type, uint flags)
     {
         lock (gate)
@@ -61,6 +74,7 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
             return 0;
         }
     }
+    /// <inheritdoc/>
     public int SetOutputType(uint id, nint type, uint flags)
     {
         lock (gate)
@@ -71,14 +85,22 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
             return 0;
         }
     }
+    /// <inheritdoc/>
     public int GetInputCurrentType(uint id, out nint type) { lock (gate) { type = inputType; return CurrentType(id, ref type); } }
+    /// <inheritdoc/>
     public int GetOutputCurrentType(uint id, out nint type) { lock (gate) { type = outputType; return CurrentType(id, ref type); } }
     private static int CurrentType(uint id, ref nint type) { if (id != 0) { type = 0; return InvalidArgument; } if (type == 0) return TypeNotSet; Marshal.AddRef(type); return 0; }
+    /// <inheritdoc/>
     public int GetInputStatus(uint id, out uint flags) { lock (gate) { flags = sample == 0 ? 1u : 0; return id == 0 ? 0 : InvalidArgument; } }
+    /// <inheritdoc/>
     public int GetOutputStatus(out uint flags) { lock (gate) { flags = sample != 0 ? 1u : 0; return 0; } }
+    /// <inheritdoc/>
     public int SetOutputBounds(long lower, long upper) => NotImplemented;
+    /// <inheritdoc/>
     public int ProcessEvent(uint id, nint value) => NotImplemented;
+    /// <inheritdoc/>
     public int ProcessMessage(uint message, nuint parameter) { lock (gate) { if (message == 0) Release(ref sample); return 0; } }
+    /// <inheritdoc/>
     public int ProcessInput(uint id, nint value, uint flags)
     {
         lock (gate)
@@ -89,6 +111,7 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
             sample = value; Marshal.AddRef(sample); Volatile.Write(ref receivedSamples, 1); return 0;
         }
     }
+    /// <inheritdoc/>
     public int ProcessOutput(uint flags, uint count, nint buffers, out uint status)
     {
         lock (gate)
@@ -144,6 +167,7 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
     private static int GetGuid(nint type, Guid key, out Guid value)
     { value = default; fixed (Guid* output = &value) return ((delegate* unmanaged[Stdcall]<nint, Guid*, Guid*, int>)Slot(type, 10))(type, &key, output); }
     private static void Release(ref nint value) { if (value != 0) { Marshal.Release(value); value = 0; } }
+    /// <inheritdoc/>
     public void Dispose() { lock (gate) { Release(ref sample); Release(ref inputType); Release(ref outputType); } }
     [LibraryImport("mfplat.dll")] private static partial int MFCreateMediaType(out nint type);
 }
@@ -151,28 +175,51 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
 [GeneratedComInterface, Guid("bf94c121-5b05-4e6f-8000-ba598961414d")]
 internal partial interface IVolumeTransform
 {
+    /// <summary>Reports the supported range of input and output stream counts.</summary>
     [PreserveSig] int GetStreamLimits(out uint a, out uint b, out uint c, out uint d);
+    /// <summary>Returns the number of active inputs and outputs.</summary>
     [PreserveSig] int GetStreamCount(out uint inputs, out uint outputs);
+    /// <summary>Requests explicit stream identifiers for the transform.</summary>
     [PreserveSig] int GetStreamIDs(uint a, nint b, uint c, nint d);
+    /// <summary>Reports sample requirements for the input stream.</summary>
     [PreserveSig] int GetInputStreamInfo(uint id, nint info);
+    /// <summary>Reports allocation requirements for the output stream.</summary>
     [PreserveSig] int GetOutputStreamInfo(uint id, nint info);
+    /// <summary>Requests transform-wide attributes.</summary>
     [PreserveSig] int GetAttributes(out nint attributes);
+    /// <summary>Requests attributes for one input stream.</summary>
     [PreserveSig] int GetInputStreamAttributes(uint id, out nint attributes);
+    /// <summary>Requests attributes for one output stream.</summary>
     [PreserveSig] int GetOutputStreamAttributes(uint id, out nint attributes);
+    /// <summary>Requests removal of a dynamic input stream.</summary>
     [PreserveSig] int DeleteInputStream(uint id);
+    /// <summary>Requests additional input streams.</summary>
     [PreserveSig] int AddInputStreams(uint count, nint ids);
+    /// <summary>Enumerates candidate input formats by index.</summary>
     [PreserveSig] int GetInputAvailableType(uint id, uint index, out nint type);
+    /// <summary>Enumerates candidate output formats by index.</summary>
     [PreserveSig] int GetOutputAvailableType(uint id, uint index, out nint type);
+    /// <summary>Tests or selects the input media format according to the flags.</summary>
     [PreserveSig] int SetInputType(uint id, nint type, uint flags);
+    /// <summary>Tests or selects the output media format according to the flags.</summary>
     [PreserveSig] int SetOutputType(uint id, nint type, uint flags);
+    /// <summary>Returns the negotiated input format.</summary>
     [PreserveSig] int GetInputCurrentType(uint id, out nint type);
+    /// <summary>Returns the negotiated output format.</summary>
     [PreserveSig] int GetOutputCurrentType(uint id, out nint type);
+    /// <summary>Reports whether another sample can be accepted.</summary>
     [PreserveSig] int GetInputStatus(uint id, out uint flags);
+    /// <summary>Reports whether a processed sample is available.</summary>
     [PreserveSig] int GetOutputStatus(out uint flags);
+    /// <summary>Requests a time interval for output samples.</summary>
     [PreserveSig] int SetOutputBounds(long lower, long upper);
+    /// <summary>Forwards a media event to an input stream.</summary>
     [PreserveSig] int ProcessEvent(uint id, nint value);
+    /// <summary>Delivers pipeline control messages, including flush requests.</summary>
     [PreserveSig] int ProcessMessage(uint message, nuint parameter);
+    /// <summary>Submits a sample for gain processing.</summary>
     [PreserveSig] int ProcessInput(uint id, nint value, uint flags);
+    /// <summary>Retrieves the processed sample and output status.</summary>
     [PreserveSig] int ProcessOutput(uint flags, uint count, nint buffers, out uint status);
 }
 #endif

@@ -5,6 +5,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    /// <summary>Reads profile comments and their associated tracks when present.</summary>
     public async Task<UserCommentPage> GetUserCommentsAsync(long userId, string? cursor = null, CancellationToken token = default)
     {
         if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId));

@@ -21,12 +21,14 @@ internal sealed class ChatMusicInline : IInlineTextObject, IDisposable
         owner.InvalidateMeasure(); owner.InvalidateVisual();
     }
     internal void Update(LinkPreviewData link) => visual.Update(link);
+    /// <inheritdoc/>
     public InlineMetrics Measure()
     {
         var maximum = owner is MultiLineTextBox editor ? Math.Max(32, editor.ActualWidth - editor.Padding.HorizontalThickness - 8) : MaximumWidth;
         const double height = 18, baseline = 14;
         return metrics = new(visual.Measure(maximum), height, baseline);
     }
+    /// <inheritdoc/>
     public void Draw(ITextRenderContext context, Point origin)
     {
         if (metrics.Width <= 0) Measure();
@@ -34,5 +36,6 @@ internal sealed class ChatMusicInline : IInlineTextObject, IDisposable
         visual.Draw(context.Graphics, Bounds);
     }
     internal void ClearBounds() => Bounds = Rect.Empty;
+    /// <inheritdoc/>
     public void Dispose() { visual.Dispose(); ClearBounds(); }
 }

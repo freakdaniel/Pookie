@@ -45,6 +45,7 @@ internal sealed class QueueRowAnimation(Action redraw) : IDisposable
     }
 
     internal static double Ease(double amount) => amount * amount * (3 - 2 * amount);
+    /// <inheritdoc/>
     public void Dispose() => Begin();
 }
 
@@ -77,8 +78,7 @@ internal sealed class QueueRowMotion : ContentControl
 
     internal void Advance(double amount)
     {
-        // Smoothstep starts and ends at zero velocity. The old curve started
-        // with a steep velocity, exaggerating even a single delayed first frame.
+        // Zero initial velocity limits the jump when the first frame arrives late.
         offset = from * (1 - QueueRowAnimation.Ease(amount));
         if (entering) Opacity = QueueRowAnimation.Ease(Math.Clamp((amount - .18) / .82, 0, 1));
         InvalidateVisual();

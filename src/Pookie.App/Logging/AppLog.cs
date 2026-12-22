@@ -7,19 +7,27 @@ using Serilog.Formatting.Display;
 
 namespace Pookie.Logging;
 
+/// <summary>Independent severity thresholds for each log destination.</summary>
+/// <param name="ConsoleMinimum">Lowest severity printed to the console, or null to disable it.</param>
+/// <param name="FileMinimum">Lowest severity written to disk, or null to disable it.</param>
 public sealed record LoggingOptions(LogEventLevel? ConsoleMinimum = LogEventLevel.Information,
     LogEventLevel? FileMinimum = LogEventLevel.Debug);
 
 // Shared by the application and audio library. Network/account callers log fixed
 // actions and safe metadata, never sessions, query URLs, bodies or exception messages.
 // Local video diagnostics explicitly retain native loader/decoder failure details.
+/// <summary>Process-wide logging for the application and its workers.</summary>
 public static class AppLog
 {
     private static readonly object gate = new();
+    /// <summary>True while the process logger is configured.</summary>
     public static bool IsInitialized { get; private set; }
+    /// <summary>Resolved log directory, or null before a directory has been selected.</summary>
     public static string? DirectoryPath { get; private set; }
+    /// <summary>Returns a logger tagged with the supplied source category.</summary>
     public static ILogger For(string category) => Log.ForContext("SourceContext", category);
 
+    /// <summary>Configures the process logger once. Worker mode suppresses console output.</summary>
     public static void Initialize(string dataRoot, LoggingOptions? options = null, bool worker = false)
     {
         lock (gate)
@@ -63,12 +71,14 @@ public static class AppLog
         }
     }
 
+    /// <summary>Passes the log directory to the child process and disables console logging there.</summary>
     public static void ConfigureChild(ProcessStartInfo start)
     {
         if (DirectoryPath != null) start.Environment["POOKIE_LOG_DIRECTORY"] = DirectoryPath;
         start.Environment["POOKIE_LOG_CONSOLE_LEVEL"] = "None";
     }
 
+    /// <summary>Records failure metadata with an optional HTTP status under the supplied action name.</summary>
     public static void Failure(string category, string action, Exception error, LogEventLevel level = LogEventLevel.Error, int? httpStatus = null)
     {
         var root = error.GetBaseException();
@@ -82,6 +92,7 @@ public static class AppLog
                 action, error.GetType().Name, root.GetType().Name, rootOperation, httpStatus);
     }
 
+    /// <summary>Flushes pending log output and releases the process logger.</summary>
     public static void Shutdown()
     {
         lock (gate)
@@ -100,6 +111,7 @@ public static class AppLog
             "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz}] [{Level:u3}] [{SourceContext}] [pid={ProcessId}] {Message:lj}{NewLine}",
             CultureInfo.InvariantCulture);
 
+        /// <inheritdoc/>
         public void Format(LogEvent logEvent, TextWriter output)
         {
             message.Format(logEvent, output);

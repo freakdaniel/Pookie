@@ -135,5 +135,6 @@ internal sealed class BoxShadowRaster(double blur, double offset, Color color, b
         return new WriteableBitmap(new Bgra32PixelBuffer(width, height, pixels, HasAlpha: true));
     }
 
+    /// <inheritdoc/>
     public void Dispose() { raster?.Dispose(); raster = null; factory = null; }
 }

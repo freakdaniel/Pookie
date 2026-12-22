@@ -5,6 +5,8 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    /// <summary>Creates a playlist and verifies its owner, title, visibility and initial track.</summary>
+    /// <exception cref="PlaylistCreationUnconfirmedException">Creation succeeded but confirmation failed.</exception>
     public async Task<SoundCloudPlaylist> CreatePlaylistAsync(long userId, string title, string sharing, long trackId, CancellationToken token = default)
     {
         var request = new PlaylistCreateRequest(userId, trackId, title.Trim(), sharing);
@@ -15,6 +17,7 @@ public sealed partial class SoundCloudWebClient
         return document.RootElement.Deserialize(SoundCloudJson.Default.SoundCloudPlaylist)!;
     }
 
+    /// <summary>Enumerates the user's playlists across pages, excluding albums and duplicate IDs.</summary>
     public async Task<LibraryItem[]> GetOwnedPlaylistsAsync(long userId, CancellationToken token = default, bool includeTracks = false)
     {
         ValidateDetailTrackId(userId);
@@ -44,6 +47,7 @@ public sealed partial class SoundCloudWebClient
         return items.DistinctBy(item => item.Playlist!.Id).ToArray();
     }
 
+    /// <summary>Resolves owned playlists, fetching missing track IDs when a preview cannot establish membership.</summary>
     public async Task<LibraryItem[]> GetPlaylistChoicesForTrackAsync(long userId, long trackId, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
@@ -68,6 +72,7 @@ public sealed partial class SoundCloudWebClient
         return items;
     }
 
+    /// <summary>Enumerates the IDs of accounts followed by the user.</summary>
     public async Task<HashSet<long>> GetFollowingIdsAsync(long userId, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId);
@@ -95,6 +100,7 @@ public sealed partial class SoundCloudWebClient
         return ids;
     }
 
+    /// <summary>Follows or unfollows the artist on behalf of the specified user.</summary>
     public async Task SetFollowingAsync(long userId, long artistId, bool following, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId); ValidateDetailTrackId(artistId);
@@ -104,6 +110,7 @@ public sealed partial class SoundCloudWebClient
         await browser.SetFollowingAsync(userId, artistId, following, token);
     }
 
+    /// <summary>Appends the track to an owned playlist while preserving its existing order.</summary>
     public async Task AddToPlaylistAsync(long userId, long playlistId, long trackId, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId); ValidateDetailTrackId(playlistId); ValidateDetailTrackId(trackId);
@@ -112,6 +119,7 @@ public sealed partial class SoundCloudWebClient
         await browser.AddToPlaylistAsync(userId, playlistId, trackId, token);
         lock (libraryMetadataGate) libraryMetadata.Remove($"playlists/{playlistId}?representation=full");
     }
+    /// <summary>Collects playlist repost IDs when <paramref name="reposts"/> is true, otherwise playlist like IDs.</summary>
     public async Task<HashSet<long>> GetPlaylistActionIdsAsync(bool reposts, CancellationToken token = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.action"));
@@ -139,6 +147,7 @@ public sealed partial class SoundCloudWebClient
         return ids;
     }
 
+    /// <summary>Sets the requested playlist like state for the specified account.</summary>
     public async Task SetPlaylistLikedAsync(long userId, long playlistId, bool liked, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId); ValidateDetailTrackId(playlistId);
@@ -147,6 +156,7 @@ public sealed partial class SoundCloudWebClient
         await browser.SetPlaylistLikedAsync(userId, playlistId, liked, token);
     }
 
+    /// <summary>Adds or removes the signed-in user's playlist repost.</summary>
     public async Task SetPlaylistRepostedAsync(long playlistId, bool reposted, CancellationToken token = default)
     {
         ValidateDetailTrackId(playlistId);

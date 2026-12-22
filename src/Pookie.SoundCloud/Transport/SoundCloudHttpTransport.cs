@@ -6,21 +6,54 @@ using System.Text.Json;
 
 namespace Pookie.SoundCloud;
 
+/// <summary>Result of one observed request without its body or credentials.</summary>
+/// <param name="Method">HTTP method.</param>
+/// <param name="Path">Observed request path.</param>
+/// <param name="Status">HTTP status observed for this request.</param>
+/// <param name="BrowserRecovery">Whether the request involved browser recovery.</param>
 public sealed record SoundCloudHttpObservation(string Method, string Path, int Status, bool BrowserRecovery = false)
 {
+    /// <summary>Origin host when supplied by the observer.</summary>
     public string? Host { get; init; }
 }
-public enum SoundCloudRecoveryStage { PreparingSession, SessionPrepared, NativeRetry, NativeAccepted, NativeRejected, BrowserOperation, BrowserCompleted }
+/// <summary>Progress of an operation requiring browser verification.</summary>
+public enum SoundCloudRecoveryStage
+{
+    /// <summary>Website verification has started.</summary>
+    PreparingSession,
+    /// <summary>The website session is ready for another request.</summary>
+    SessionPrepared,
+    /// <summary>Retrying the request using the prepared session.</summary>
+    NativeRetry,
+    /// <summary>The native retry succeeded.</summary>
+    NativeAccepted,
+    /// <summary>The native retry was rejected.</summary>
+    NativeRejected,
+    /// <summary>Execution moved to the browser.</summary>
+    BrowserOperation,
+    /// <summary>The browser finished the requested operation.</summary>
+    BrowserCompleted
+}
+/// <summary>Progress of a request through session recovery.</summary>
+/// <param name="Method">HTTP method.</param>
+/// <param name="Path">Observed request path.</param>
+/// <param name="Stage">Current processing stage.</param>
 public sealed record SoundCloudRecoveryObservation(string Method, string Path, SoundCloudRecoveryStage Stage);
 
-// Native web requests recover through the same website session when verification is required.
+/// <summary>Executes native requests and coordinates browser verification when needed.</summary>
+/// <param name="http">HTTP client used for service requests.</param>
+/// <param name="session">Supplies the current session at request time.</param>
+/// <param name="verification">Optional browser adapter for website checks.</param>
+/// <param name="timeProvider">Optional clock for time-dependent behavior.</param>
 public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSession> session,
     ISoundCloudBrowserTransport? verification = null, TimeProvider? timeProvider = null) : ISoundCloudTransport, IDisposable
 {
+    /// <inheritdoc/>
     public SoundCloudTransportCapabilities Capabilities =>
         (SoundCloudTransportCapabilities.All & ~(SoundCloudTransportCapabilities.FollowSigning | SoundCloudTransportCapabilities.Following)) |
         (verification?.Supports(SoundCloudTransportCapabilities.FollowSigning) == true
             ? SoundCloudTransportCapabilities.FollowSigning | SoundCloudTransportCapabilities.Following : SoundCloudTransportCapabilities.None);
+    /// <inheritdoc/>
     public Task<string> GetFollowSignatureAsync(long userId, long artistId, CancellationToken cancellationToken = default)
     {
         if (verification == null) throw new SoundCloudException(UiText.Get("soundcloud.follow.browserRequired"));
@@ -42,10 +75,14 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
     private string? preparedProtection;
     private string? preparedToken;
     private long preparationGeneration;
+    /// <summary>Raised for HTTP results with the request method, path and status.</summary>
     public event Action<SoundCloudHttpObservation>? Observed;
+    /// <summary>Raised as verification progresses through preparation, retry or browser execution.</summary>
     public event Action<SoundCloudRecoveryObservation>? RecoveryObserved;
+    /// <summary>Signals that consumers should re-read the current session.</summary>
     public event Action? SessionChanged;
 
+    /// <inheritdoc/>
     public async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -383,5 +420,6 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
         return output.ToArray();
     }
 
+    /// <inheritdoc/>
     public void Dispose() { lifetime.Cancel(); }
 }

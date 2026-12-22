@@ -7,6 +7,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.Audio;
 
+/// <summary>Streams decoded audio through the SoundFlow output device.</summary>
 public sealed class SoundFlowPlayer : IAudioPlayer
 {
     private readonly MiniAudioEngine engine;
@@ -30,6 +31,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
     private bool disposed;
     private Task? release;
 
+    /// <summary>Opens the audio engine, optionally using a silent device and a custom media URL policy.</summary>
     public SoundFlowPlayer(bool silent = false, Func<Uri, bool>? allowedUri = null)
     {
         http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan };
@@ -45,6 +47,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
         }
     }
 
+    /// <inheritdoc/>
     public Task PlayAsync(AudioSource source, CancellationToken cancellationToken = default) => StartAsync(source, 0, false, cancellationToken);
 
     private Task StartAsync(AudioSource target, double position, bool startPaused, CancellationToken token, bool reuseCache = false)
@@ -120,6 +123,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
         finally { operations.Release(); }
     }
 
+    /// <inheritdoc/>
     public Task SeekAsync(double seconds, CancellationToken cancellationToken = default)
     {
         lock (stateSync)
@@ -132,6 +136,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
         }
     }
 
+    /// <inheritdoc/>
     public void Pause(bool value)
     {
         lock (stateSync)
@@ -140,6 +145,9 @@ public sealed class SoundFlowPlayer : IAudioPlayer
             if (value) player?.Pause(); else player?.Play();
         }
     }
+    /// <inheritdoc/>
+    /// <remarks>Finite input is clamped to 0–200 percent.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The supplied percentage is not finite.</exception>
     public void Volume(double percent)
     {
         lock (stateSync)
@@ -149,6 +157,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
             if (player != null) player.Volume = volume;
         }
     }
+    /// <inheritdoc/>
     public AudioState Poll()
     {
         lock (stateSync)
@@ -171,6 +180,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
         Interlocked.Increment(ref generation);
         lock (preparationSync) pending?.Cancel();
     }
+    /// <inheritdoc/>
     public async Task StopAsync()
     {
         CancelPreparation();
@@ -178,6 +188,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
         try { await Task.Run(() => StopCore()).ConfigureAwait(false); }
         finally { operations.Release(); }
     }
+    /// <inheritdoc/>
     public void Stop()
     {
         CancelPreparation();
@@ -206,6 +217,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
         if (oldCache != null) { oldCache.Dispose(); decoding.Add(oldCache.Completion); }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (stateSync)
@@ -216,6 +228,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
             release = Task.Run(async () => { await StopAsync().ConfigureAwait(false); await ReleaseAsync().ConfigureAwait(false); });
         }
     }
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync() { Dispose(); await release!.ConfigureAwait(false); }
     private async Task ReleaseAsync()
     {

@@ -20,5 +20,6 @@ internal sealed class TintedGlassRaster : IDisposable
         patch.Draw(context, bounds, new CornerRadius(radius), minimumScale, color);
     }
 
+    /// <inheritdoc/>
     public void Dispose() { patch.Dispose(); shadow.Dispose(); }
 }

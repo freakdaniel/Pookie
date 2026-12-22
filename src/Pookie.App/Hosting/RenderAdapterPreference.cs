@@ -100,6 +100,7 @@ internal sealed partial class RenderAdapterPreference : IDisposable
     }
 #endif
 
+    /// <inheritdoc/>
     public void Dispose()
     {
 #if WINDOWS

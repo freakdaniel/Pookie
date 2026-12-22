@@ -5,6 +5,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudHttpTransport
 {
+    /// <inheritdoc/>
     public async Task RecordPlaybackAsync(long trackId, string? contextUrn = null, CancellationToken cancellationToken = default)
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);

@@ -23,6 +23,7 @@ internal sealed class BufferedTrack : Control
         };
     }
 
+    /// <summary>Positions the visible buffer interval relative to the track duration.</summary>
     public void SetBuffer(double start, double end, double duration)
     {
         var valid = double.IsFinite(start) && double.IsFinite(end) && double.IsFinite(duration) &&
@@ -35,6 +36,7 @@ internal sealed class BufferedTrack : Control
         animation.Start();
     }
 
+    /// <summary>Clears the previous track's buffer display.</summary>
     public void Reset()
     {
         animation.Stop();

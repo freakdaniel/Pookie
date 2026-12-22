@@ -17,7 +17,9 @@ internal sealed partial class MainWindow
         internal string Key = key;
         internal LibraryItem[] Items = items;
         internal int Columns = columns;
+        /// <inheritdoc/>
         public override bool Equals(object? other) => other is TrackSectionCardRow row && row.Key == Key;
+        /// <inheritdoc/>
         public override int GetHashCode() => Key.GetHashCode(StringComparison.Ordinal);
     }
     private sealed class TrackSectionCardView(Grid root)

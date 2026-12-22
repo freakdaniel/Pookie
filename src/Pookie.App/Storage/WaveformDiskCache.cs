@@ -7,6 +7,7 @@ internal sealed class WaveformDiskCache(AppDataPaths paths)
 {
     public const int MaxEntrySize = 256 * 1024;
     private string FileFor(string url) => Path.Combine(paths.Waveforms, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url))) + ".json");
+    /// <summary>Looks up cached data for the source URL without contacting the remote service.</summary>
     public async Task<byte[]?> ReadAsync(string url, CancellationToken token)
     {
         using var lease = await CacheDirectoryGate.EnterAsync(paths.Waveforms, token).ConfigureAwait(false);
@@ -18,6 +19,7 @@ internal sealed class WaveformDiskCache(AppDataPaths paths)
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
+    /// <summary>Stores the supplied bytes under the source URL's cache key.</summary>
     public async Task WriteAsync(string url, byte[] bytes, CancellationToken token)
     {
         if (bytes.Length is <= 0 or > MaxEntrySize) return;

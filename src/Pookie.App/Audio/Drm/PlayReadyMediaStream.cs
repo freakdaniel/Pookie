@@ -14,6 +14,7 @@ internal sealed unsafe partial class PlayReadyMediaStream(PlayReadyHlsStream med
     private readonly object gate = new();
     private long offset = position;
 
+    /// <inheritdoc/>
     public int Read(void* destination, uint count, uint* read)
     {
         if (read != null) *read = 0;
@@ -52,6 +53,7 @@ internal sealed unsafe partial class PlayReadyMediaStream(PlayReadyHlsStream med
         }
     }
 
+    /// <inheritdoc/>
     public int Seek(long move, uint origin, long* result)
     {
         lock (gate)
@@ -64,12 +66,14 @@ internal sealed unsafe partial class PlayReadyMediaStream(PlayReadyHlsStream med
         }
     }
 
+    /// <inheritdoc/>
     public int Stat(StreamStat* stat, uint flags)
     {
         *stat = new() { Type = 2, Size = media.Length }; // STGTY_STREAM, STGM_READ
         return 0;
     }
 
+    /// <inheritdoc/>
     public int Clone(nint* stream)
     {
         lock (gate)
@@ -80,12 +84,19 @@ internal sealed unsafe partial class PlayReadyMediaStream(PlayReadyHlsStream med
         }
     }
 
+    /// <inheritdoc/>
     public int Write(void* buffer, uint count, uint* written) => StreamAccessDenied;
+    /// <inheritdoc/>
     public int SetSize(ulong size) => StreamAccessDenied;
+    /// <inheritdoc/>
     public int CopyTo(nint stream, ulong count, ulong* read, ulong* written) => NotImplemented;
+    /// <inheritdoc/>
     public int Commit(uint flags) => StreamAccessDenied;
+    /// <inheritdoc/>
     public int Revert() => StreamAccessDenied;
+    /// <inheritdoc/>
     public int LockRegion(ulong offset, ulong count, uint flags) => InvalidStreamOperation;
+    /// <inheritdoc/>
     public int UnlockRegion(ulong offset, ulong count, uint flags) => InvalidStreamOperation;
 }
 #endif

@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
     <OutputType>Exe</OutputType>
     <AssemblyName>Pookie</AssemblyName>
     <ApplicationIcon>Assets/Branding/app-icon.ico</ApplicationIcon>

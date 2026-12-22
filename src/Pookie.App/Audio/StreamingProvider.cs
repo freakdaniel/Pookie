@@ -29,24 +29,40 @@ internal sealed class StreamingProvider : ISoundDataProvider
     private Exception? error;
     private readonly double gainDb;
     private FixedTrackGain? trackGain;
+    /// <summary>Fixed correction applied to decoded audio in decibels.</summary>
     public double NormalizationGainDb => gainDb;
+    /// <summary>Decoded channel layout, sample rate and sample representation.</summary>
     public AudioFormat Format { get; private set; }
+    /// <summary>Completes when the decoder reports its output format.</summary>
     public Task<AudioFormat> Ready => ready.Task;
+    /// <summary>Tracks the lifetime of the background decoding worker.</summary>
     public Task Completion { get; }
+    /// <summary>Known track length in seconds.</summary>
     public double Duration { get; private set; }
+    /// <summary>Current playback position in seconds, including the initial seek offset.</summary>
     public double Seconds => Format.SampleRate == 0 ? 0 : (Interlocked.Read(ref samplesPlayed) + startingSample) / (double)(Format.SampleRate * Format.Channels);
+    /// <summary>Furthest contiguous position prepared for playback, in seconds.</summary>
     public double BufferedEnd => Format.SampleRate == 0 ? 0 : Math.Min(Duration > 0 ? Duration : double.MaxValue,
         Math.Max(Math.Max(Volatile.Read(ref downloadedEnd), cachedEnd?.Invoke() ?? 0), (Interlocked.Read(ref samplesPrepared) + startingSample) / (double)(Format.SampleRate * Format.Channels)));
+    /// <summary>Indicates a temporary shortage of decoded samples.</summary>
     public bool Buffering => buffering;
+    /// <summary>Indicates that playback has consumed the end of the source.</summary>
     public bool Ended => ended;
+    /// <summary>Terminal decoder error, or null during normal playback.</summary>
     public Exception? Error => error;
+    /// <summary>Playback position in interleaved samples, saturated at the largest signed integer.</summary>
     public int Position => (int)Math.Min(int.MaxValue, Interlocked.Read(ref samplesPlayed) + startingSample);
-    // SoundPlayer must not mistake a temporary underrun for the end of a finite track.
+    /// <summary>Always -1 so a temporary underrun cannot be mistaken for a finite stream ending.</summary>
     public int Length => -1;
+    /// <summary>Always false because repositioning requires a new decoder.</summary>
     public bool CanSeek => false;
+    /// <summary>Floating-point PCM sample representation supplied to SoundFlow.</summary>
     public SampleFormat SampleFormat => SampleFormat.F32;
+    /// <summary>Decoded samples per second per channel.</summary>
     public int SampleRate => Format.SampleRate;
+    /// <summary>Whether the provider has released its resources.</summary>
     public bool IsDisposed { get; private set; }
+    /// <summary>No additional container metadata is exposed to SoundFlow.</summary>
     public SoundFormatInfo? FormatInfo => null;
     public event EventHandler<EventArgs>? EndOfStreamReached;
     public event EventHandler<PositionChangedEventArgs>? PositionChanged;
@@ -250,6 +266,7 @@ internal sealed class StreamingProvider : ISoundDataProvider
     internal ValueTask<bool> WaitForDataAsync(CancellationToken token) =>
         chunk != null ? ValueTask.FromResult(true) : chunks.Reader.WaitToReadAsync(token);
 
+    /// <summary>Drains decoded samples into the caller's buffer without waiting for network reads.</summary>
     public int ReadBytes(Span<float> buffer)
     {
         if (IsDisposed) return 0;
@@ -273,7 +290,9 @@ internal sealed class StreamingProvider : ISoundDataProvider
         buffer[copied..].Clear();
         return buffer.Length;
     }
+    /// <summary>Direct seeking is unsupported. Restart decoding at the requested timestamp.</summary>
     public void Seek(int sampleOffset) => throw new NotSupportedException("Restart the provider at the requested time.");
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (IsDisposed) return;

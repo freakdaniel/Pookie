@@ -5,6 +5,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    /// <summary>Posts a comment, optionally anchored at a track offset in milliseconds.</summary>
     public async Task<SoundCloudComment> CreateTrackCommentAsync(long trackId, string body, double? timestamp = null, CancellationToken token = default)
     {
         var request = new CommentWriteRequest("create", trackId, body.Trim(), timestamp);
@@ -18,6 +19,7 @@ public sealed partial class SoundCloudWebClient
         return comment;
     }
 
+    /// <summary>Deletes a comment after checking the viewer's identity.</summary>
     public async Task DeleteTrackCommentAsync(long trackId, SoundCloudComment comment, long viewerId, CancellationToken token = default)
     {
         if (viewerId <= 0 || comment.User?.Id != viewerId)

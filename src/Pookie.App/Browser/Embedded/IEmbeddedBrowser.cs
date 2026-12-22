@@ -7,15 +7,21 @@ namespace Pookie.App.Browser;
 // their renderer processes; no second application window or message loop is run.
 internal interface IEmbeddedBrowser : IDisposable
 {
+    /// <summary>Creates a browser for the native parent and installs the supplied document script.</summary>
     Task InitializeAsync(nint parent, string profile, string script, bool isolated);
+    /// <summary>Starts loading a new top-level document.</summary>
     void Navigate(string url);
+    /// <summary>Evaluates a script in the current document on the UI thread.</summary>
     Task ExecuteAsync(string script);
+    /// <summary>Positions the native view using logical bounds and the current display scale.</summary>
     void SetBounds(Rect bounds, double scale);
+    /// <summary>Shows or hides the native browser surface.</summary>
     void SetVisible(bool visible);
+    /// <summary>Captures the current browser frame as encoded image bytes.</summary>
     Task<byte[]> CaptureAsync();
-    // Platforms with native child expose events may atomically replace the
-    // child with this already decoded frame while moving it offscreen.
+    /// <summary>Attempts to replace the native child with a decoded BGRA frame while moving it offscreen.</summary>
     bool TryParkWithSnapshot(Rect bounds, double scale, byte[] bgra, int width, int height) => false;
+    /// <summary>Releases the native surface and waits for platform shutdown where required.</summary>
     Task ShutdownAsync() { Dispose(); return Task.CompletedTask; }
 }
 

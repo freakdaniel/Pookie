@@ -20,6 +20,7 @@ internal static class StartupLog
     private static bool childOutput;
     private static bool consoleUnavailable;
 
+    /// <summary>Enables startup diagnostics under the supplied application paths.</summary>
     public static void Initialize(AppDataPaths paths)
     {
         AppLog.Initialize(paths.Root);
@@ -30,17 +31,20 @@ internal static class StartupLog
         }
     }
 
+    /// <summary>Initializes startup logging on first use.</summary>
     public static void EnsureInitialized()
     {
         if (!AppLog.IsInitialized) Initialize(new AppDataPaths());
     }
 
+    /// <summary>Selects the child process output channel for startup events.</summary>
     public static void UseChildOutput()
     {
         childOutput = true;
         AppLog.Initialize(AppDataPaths.DefaultRoot(), worker: true);
     }
 
+    /// <summary>Records a named startup milestone.</summary>
     public static void Event(string stage)
     {
         if (childOutput)
@@ -55,6 +59,7 @@ internal static class StartupLog
             AppLog.For("Pookie").Information("Приложение готово; запуск занял {StartupDurationMs} мс", ElapsedMilliseconds(started));
     }
 
+    /// <summary>Forwards recognized child-process milestones with the originating process ID.</summary>
     public static void ForwardChild(string line, int pid)
     {
         var parts = line.Split('|');
@@ -66,6 +71,7 @@ internal static class StartupLog
         Write(new(parts[2], "event", ElapsedMilliseconds(started), ChildPid: pid, ChildElapsed: elapsed));
     }
 
+    /// <summary>Measures the synchronous operation under the supplied startup stage.</summary>
     public static T Run<T>(string stage, Func<T> operation)
     {
         var at = Begin(stage);
@@ -73,6 +79,7 @@ internal static class StartupLog
         catch (Exception error) { Fail(stage, at, error); throw; }
     }
 
+    /// <summary>Measures the asynchronous operation under the supplied startup stage.</summary>
     public static async Task<T> RunAsync<T>(string stage, Func<Task<T>> operation)
     {
         var at = Begin(stage);
@@ -80,6 +87,7 @@ internal static class StartupLog
         catch (Exception error) { Fail(stage, at, error); throw; }
     }
 
+    /// <summary>Measures the asynchronous operation under the supplied startup stage.</summary>
     public static async Task RunAsync(string stage, Func<Task> operation)
     {
         var at = Begin(stage);
@@ -87,9 +95,11 @@ internal static class StartupLog
         catch (Exception error) { Fail(stage, at, error); throw; }
     }
 
+    /// <summary>Records a numeric HTTP result for a startup stage.</summary>
     public static void HttpStatus(string stage, int status) => Write(new(stage, "response", ElapsedMilliseconds(started),
         status is >= 400 and not (401 or 404) ? LogEventLevel.Warning : LogEventLevel.Debug, HttpStatus: status));
 
+    /// <summary>Reports the browser verification stage without including request data.</summary>
     public static void BrowserChallenge(BrowserRequestEvent message)
     {
         if (message.Kind is not ("checking" or "blocked" or "passed" or "challenge-error")) return;

@@ -13,6 +13,7 @@ internal static class BrowserContentBlocker
     private static readonly Rule[] rules = ReadRules();
 
 #if !POOKIE_NATIVE_AOT
+    /// <summary>Installs request filtering for the browser window.</summary>
     public static void Attach(IInfiniFrameWindow window)
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -28,6 +29,7 @@ internal static class BrowserContentBlocker
             ? (new MemoryStream("[]"u8.ToArray(), writable: false), "application/json") : (null, null);
 #endif
 
+    /// <summary>Tests a resource address against the configured blocking rules.</summary>
     public static bool ShouldBlock(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")) return false;
@@ -38,6 +40,7 @@ internal static class BrowserContentBlocker
     }
 
     // One reviewed rule set drives both platform transports; it never downloads at startup.
+    /// <summary>Builds the content filter rules consumed by WebKit.</summary>
     public static byte[] CreateWebKitRules()
     {
         using var output = new MemoryStream();

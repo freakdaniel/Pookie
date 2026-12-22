@@ -28,15 +28,22 @@ internal sealed class RimPixels : IPixelBufferSource, IDisposable
     }
 
     internal byte[] Buffer => pixels ?? throw new ObjectDisposedException(nameof(RimPixels));
+    /// <inheritdoc/>
     public int PixelWidth { get; }
+    /// <inheritdoc/>
     public int PixelHeight { get; }
+    /// <inheritdoc/>
     public int Version => 0;
+    /// <inheritdoc/>
     public int StrideBytes => PixelWidth * 4;
+    /// <inheritdoc/>
     public bool IsPremultiplied => true;
+    /// <inheritdoc/>
     public PixelBufferLock Lock() => new(Buffer, PixelWidth, PixelHeight, StrideBytes, 0, null, null);
 
     // Direct2D holds on to this array after Lock.Dispose. The owning image
     // must release it before the backing store can re-enter the pool.
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (pixels == null) return;

@@ -3,9 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const script = fs.readFileSync(path.join(__dirname, '../src/Pookie.App/Browser/Scripts/browser-audio.js'), 'utf8')
-  .replace('__POOKIE_NORMALIZATION_MODULE__', JSON.stringify(fs.readFileSync(path.join(__dirname,
-    '../src/Pookie.App/Browser/Scripts/audio-normalization.js'), 'utf8')));
+const readScript = name => fs.readFileSync(path.join(__dirname, '../src/Pookie.App/Browser/Scripts', name), 'utf8');
+const script = readScript('browser-audio.js')
+  .replace('__POOKIE_MEDIA__', () => readScript('browser-media.js'))
+  .replace('__POOKIE_NORMALIZATION_MODULE__', () => JSON.stringify(readScript('audio-normalization.js')));
 
 test('audio events report the actual buffered interval at the playhead, including seek gaps and removal', async () => {
   const messages = [];

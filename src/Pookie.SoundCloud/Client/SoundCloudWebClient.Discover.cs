@@ -12,6 +12,7 @@ public sealed partial class SoundCloudWebClient
         return "system-playlists/" + Uri.EscapeDataString(urn);
     }
 
+    /// <summary>Loads a system mix by URN to determine whether a share link is available.</summary>
     public async Task<SoundCloudPlaylist> GetMixForSharingAsync(string urn, CancellationToken token = default)
     {
         using var json = await GetJsonAsync(Api(SystemPlaylistPath(urn)), token).ConfigureAwait(false);
@@ -20,6 +21,7 @@ public sealed partial class SoundCloudWebClient
         return mix;
     }
 
+    /// <summary>Returns the current Buzzing discovery playlists.</summary>
     public async Task<LibraryItem[]> GetBuzzingPlaylistsAsync(CancellationToken token = default)
     {
         var profile = await ResolveLinkAsync("https://soundcloud.com/buzzing-playlists", token).ConfigureAwait(false);
@@ -29,6 +31,7 @@ public sealed partial class SoundCloudWebClient
             (playlist.TrackCount > 0 || playlist.Tracks.Length > 0)).Take(8).ToArray();
     }
 
+    /// <summary>Loads grouped discovery recommendations for the user.</summary>
     public async Task<SoundCloudDiscoverShelves> GetDiscoverShelvesAsync(long userId, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId);
@@ -36,6 +39,7 @@ public sealed partial class SoundCloudWebClient
         return DiscoverData.Shelves(document.RootElement, userId);
     }
 
+    /// <summary>Retrieves the personalized mix items for this user.</summary>
     public async Task<LibraryItem[]> GetPersonalMixesAsync(long userId, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId);

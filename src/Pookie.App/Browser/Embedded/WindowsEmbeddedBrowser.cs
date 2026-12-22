@@ -24,6 +24,7 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
     private System.Diagnostics.Process? browserProcess;
     internal bool HasBeenShown { get; private set; }
 
+    /// <inheritdoc/>
     public async Task InitializeAsync(nint parent, string profile, string script, bool isolated)
     {
         this.parent = parent; this.script = script;
@@ -123,9 +124,12 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
         catch (ArgumentException) { /* The paired protocol accepts string messages only. */ }
     }
 
+    /// <inheritdoc/>
     public void Navigate(string url) => active?.CoreWebView2.Navigate(url);
+    /// <inheritdoc/>
     public async Task ExecuteAsync(string script) => await controllers[0].CoreWebView2.ExecuteScriptAsync(script);
 
+    /// <inheritdoc/>
     public void SetBounds(Rect area, double scale)
     {
         bounds = new((int)Math.Round(area.X * scale), (int)Math.Round(area.Y * scale),
@@ -133,6 +137,7 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
         UpdatePresentation();
         active?.NotifyParentWindowPositionChanged();
     }
+    /// <inheritdoc/>
     public void SetVisible(bool value)
     {
         visible = value;
@@ -156,6 +161,7 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
         active.Bounds = offscreen ? new BrowserBounds(-32000, -32000, 900, 700) : bounds;
         active.IsVisible = visible || offscreen;
     }
+    /// <inheritdoc/>
     public async Task<byte[]> CaptureAsync()
     {
         using var buffer = new MemoryStream();
@@ -167,6 +173,7 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
 #endif
         return buffer.ToArray();
     }
+    /// <inheritdoc/>
     public void Dispose()
     {
         disposed = true;
@@ -175,6 +182,7 @@ internal sealed class WindowsEmbeddedBrowser(EmbeddedBrowserEvents events) : IEm
         environment = null;
     }
 
+    /// <inheritdoc/>
     public async Task ShutdownAsync()
     {
         Dispose();

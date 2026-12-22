@@ -58,5 +58,6 @@ internal sealed class LiquidGlassSnapshot : IDisposable
     internal void Draw(LiquidGlassLens lens, IGraphicsContext context, Rect bounds, double radius) =>
         lens.Draw(context, graphics, backdrop, Bounds, bounds, new CornerRadius(radius));
 
+    /// <inheritdoc/>
     public void Dispose() { backdrop.Dispose(); renderer.Dispose(); surface.Dispose(); }
 }

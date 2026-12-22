@@ -48,6 +48,7 @@ internal sealed class MacMediaSession : IMediaSession
         ObjC.SetBool(command, ObjC.S("setEnabled:"), false);
         targets.Add((command, target, block));
     }
+    /// <inheritdoc/>
     public void Update(MediaSnapshot state)
     {
         if (disposed) return;
@@ -128,6 +129,7 @@ internal sealed class MacMediaSession : IMediaSession
         artworkBlock?.Dispose(); artworkBlock = null;
         ObjC.Release(image); image = 0;
     }
+    /// <inheritdoc/>
     public void Clear()
     {
         if (disposed) return;
@@ -138,6 +140,7 @@ internal sealed class MacMediaSession : IMediaSession
         foreach (var target in targets) ObjC.SetBool(target.Command, ObjC.S("setEnabled:"), false);
         ResetArtwork();
     }
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (disposed) return;

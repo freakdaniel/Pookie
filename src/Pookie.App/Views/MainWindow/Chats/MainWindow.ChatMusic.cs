@@ -251,6 +251,7 @@ internal sealed partial class MainWindow
         internal SoundCloudTrack? PreviewTrack;
         internal ChatMusicGroup Group = null!;
         internal Func<bool> IsCurrent = () => false;
+        /// <inheritdoc/>
         public void ReserveFooter(double width) => Row.ReserveFooter(width);
         internal ChatMusicView Initialize() { Add(Loading); return this; }
         protected override Size MeasureContent(Size availableSize)

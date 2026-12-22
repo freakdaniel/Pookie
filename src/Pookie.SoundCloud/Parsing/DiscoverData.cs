@@ -2,13 +2,16 @@ using System.Text.Json;
 
 namespace Pookie.SoundCloud;
 
+/// <summary>Selects discovery collections for the current account.</summary>
 public static class DiscoverData
 {
 
 
+    /// <summary>Selects the user's personalized mixes from discovery data.</summary>
     public static LibraryItem[] PersonalMixes(JsonElement root, long userId) =>
         SelectionPlaylists(root, userId).Where(item => Kind(item) is Shelf.Mixes or Shelf.MadeForYou).ToArray();
 
+    /// <summary>Groups discovery items into the shelves displayed on the home page.</summary>
     public static SoundCloudDiscoverShelves Shelves(JsonElement root, long userId) =>
         GroupShelves(SelectionPlaylists(root, userId));
 

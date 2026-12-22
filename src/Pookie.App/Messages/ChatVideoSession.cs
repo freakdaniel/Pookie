@@ -236,6 +236,7 @@ internal sealed unsafe class ChatVideoSession : IAsyncDisposable
     internal bool Rate(double rate) { lock (nativeSync) return !disposed && player != null && player.SetRate((float)Math.Clamp(rate, .25, 2)) == 0; }
     internal (int Volume, double Rate) PlaybackSettings() { lock (nativeSync) return player == null || disposed ? default : (player.Volume, player.Rate); }
     internal void Mute(bool muted) { lock (nativeSync) { if (!disposed && player != null) player.Mute = muted; } }
+    /// <inheritdoc/>
     public ValueTask DisposeAsync() => new(Task.Run(DisposeCore));
     private void DisposeCore()
     {

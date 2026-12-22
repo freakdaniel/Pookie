@@ -167,6 +167,7 @@ internal sealed class DescriptionLinks : IDisposable
         OpenLink(link.Uri);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         loading?.Cancel(); loading?.Dispose(); loading = null; motion.Stop();

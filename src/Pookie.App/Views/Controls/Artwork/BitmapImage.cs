@@ -19,14 +19,23 @@ internal static class BitmapImage
     // completed transparent capture with another target.
     private sealed class PremultipliedView(IPixelBufferSource source) : IPixelBufferSource
     {
+        /// <inheritdoc/>
         public int PixelWidth => source.PixelWidth;
+        /// <inheritdoc/>
         public int PixelHeight => source.PixelHeight;
+        /// <inheritdoc/>
         public int Version => source.Version;
+        /// <inheritdoc/>
         public int StrideBytes => source.StrideBytes;
+        /// <inheritdoc/>
         public bool HasAlpha => source.HasAlpha;
+        /// <inheritdoc/>
         public bool IsPremultiplied => true;
+        /// <inheritdoc/>
         public LockMode LockMode => source.LockMode;
+        /// <inheritdoc/>
         public bool IsStreaming => source.IsStreaming;
+        /// <inheritdoc/>
         public PixelBufferLock Lock() => source.Lock();
     }
 
@@ -41,13 +50,20 @@ internal static class BitmapImage
         private byte[] pixels = [];
         private int version = -1;
         private Action? release;
+        /// <inheritdoc/>
         public int PixelWidth => bitmap.PixelWidth;
+        /// <inheritdoc/>
         public int PixelHeight => bitmap.PixelHeight;
+        /// <inheritdoc/>
         public int StrideBytes => bitmap.StrideBytes;
+        /// <inheritdoc/>
         public int Version => bitmap.Version;
+        /// <inheritdoc/>
         public bool HasAlpha => bitmap.HasAlpha;
+        /// <inheritdoc/>
         public bool IsPremultiplied => true;
 
+        /// <inheritdoc/>
         public PixelBufferLock Lock()
         {
             Monitor.Enter(gate);

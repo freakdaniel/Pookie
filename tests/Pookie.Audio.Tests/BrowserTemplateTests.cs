@@ -19,6 +19,18 @@ public sealed class BrowserTemplateTests
     }
 
     [Fact]
+    public void FixtureOriginsAreSubstitutedIndependentlyOfScriptFormatting()
+    {
+        const string origin = "https://fixture.invalid";
+        var requests = BrowserRequestScript.Read(new("fixture", "fixture-token", "Fixture"), origin);
+        var login = LoginCaptureScript.Read(origin);
+        Assert.Equal(3, Regex.Matches(requests, Regex.Escape(origin)).Count);
+        Assert.Equal(2, Regex.Matches(login, Regex.Escape(origin)).Count);
+        Assert.DoesNotContain("__POOKIE_", requests);
+        Assert.DoesNotContain("__POOKIE_", login);
+    }
+
+    [Fact]
     public void MacWebsiteProfilesHaveStableDistinctIdentifiersWithoutLoadingWebKit()
     {
         var profile = Path.Combine(Path.GetTempPath(), "pookie-profile-identity", "A");

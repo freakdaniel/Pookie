@@ -12,6 +12,7 @@ internal readonly record struct DisplayMetrics(Size ClientDip, double RenderScal
     internal Size DesktopDip => new(Monitor.Desktop.Width / RenderScale, Monitor.Desktop.Height / RenderScale);
     internal double? OutputScale => Monitor.Desktop.IsEmpty || Monitor.Output.IsEmpty ? null : Monitor.Output.Width / DesktopDip.Width;
 
+    /// <summary>Formats logical, render and monitor dimensions with their scales for diagnostics.</summary>
     public override string ToString()
     {
         static string Format(Size size) => size.IsEmpty ? "unknown" : FormattableString.Invariant($"{size.Width:0.##}x{size.Height:0.##}");

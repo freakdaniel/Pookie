@@ -24,6 +24,7 @@ internal sealed class PlayReadyHlsStream : IAsyncDisposable
         this.offsets = offsets;
     }
 
+    /// <summary>Opens a protected media stream for the platform playback engine.</summary>
     public static async Task<PlayReadyHlsStream> OpenAsync(HttpClient http, Uri manifest, Func<Uri, bool> allowed, CancellationToken token)
     {
         var text = System.Text.Encoding.UTF8.GetString(await AudioHttp.ReadAsync(http, manifest, 1024 * 1024, token).ConfigureAwait(false));
@@ -116,6 +117,7 @@ internal sealed class PlayReadyHlsStream : IAsyncDisposable
         return index < 0 ? playlist.Segments.Length - 1 : index;
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         cache.Dispose();

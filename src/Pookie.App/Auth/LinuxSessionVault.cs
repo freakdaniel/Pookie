@@ -39,6 +39,7 @@ internal sealed class LinuxSessionVault : ISessionVault
         freeError(error);
         throw new InvalidOperationException(UiText.Get("vault.passwordStore.locked"));
     }
+    /// <inheritdoc/>
     public WebSession? Load()
     {
         var value = lookup(schema, 0, out var error, "application", application, 0);
@@ -51,13 +52,16 @@ internal sealed class LinuxSessionVault : ISessionVault
         }
         finally { freePassword(value); }
     }
+    /// <inheritdoc/>
     public void Save(WebSession session)
     {
         var success = store(schema, "default", "Pookie SoundCloud session", JsonSerializer.Serialize(session, SoundCloudJson.Default.WebSession), 0, out var error, "application", application, 0);
         Check(error);
         if (success == 0) throw new InvalidOperationException(UiText.Get("vault.passwordStore.saveFailed"));
     }
+    /// <inheritdoc/>
     public void Delete() { clear(schema, 0, out var error, "application", application, 0); Check(error); }
+    /// <inheritdoc/>
     public void Dispose() { if (disposed) return; disposed = true; unrefSchema(schema); NativeLibrary.Free(library); }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate nint NewSchema([MarshalAs(UnmanagedType.LPUTF8Str)] string name, int flags, [MarshalAs(UnmanagedType.LPUTF8Str)] string attribute, int type, nint end);

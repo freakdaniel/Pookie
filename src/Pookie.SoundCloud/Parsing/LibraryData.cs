@@ -3,8 +3,10 @@ using System.Text.Json;
 
 namespace Pookie.SoundCloud;
 
+/// <summary>Parses mixed API collections into library entries.</summary>
 public static class LibraryData
 {
+    /// <summary>Reads a mixed library page and its continuation link.</summary>
     public static LibraryPage Parse(JsonElement root)
     {
         var collection = root.ValueKind == JsonValueKind.Array ? root : root.GetProperty("collection");
@@ -14,6 +16,7 @@ public static class LibraryData
         var next = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("next_href", out var href) && href.ValueKind == JsonValueKind.String ? href.GetString() : null;
         return new(items.DistinctBy(item => item.Key).ToArray(), next);
     }
+    /// <summary>Converts one recognized library entry, returning null for unsupported data.</summary>
     public static LibraryItem? ParseItem(JsonElement entry)
     {
         if (entry.ValueKind != JsonValueKind.Object) return null;
@@ -52,6 +55,7 @@ public static class LibraryData
         return null;
     }
 
+    /// <summary>Parses ordinary or system playlist metadata with optional owner and context hints.</summary>
     public static SoundCloudPlaylist ParsePlaylist(JsonElement item, string? contextUrn = null, SoundCloudUser? knownOwner = null)
     {
         // System playlists put a URN in `id`, unlike numeric ordinary playlists.
@@ -82,6 +86,7 @@ public static class LibraryData
                 tracks.Length == playlist.TrackCount && tracks.All(track => track.Id > 0) };
     }
 
+    /// <summary>Builds a library entry with the playlist's identity and display metadata.</summary>
     public static LibraryItem FromPlaylist(SoundCloudPlaylist playlist) => new(
         "playlist:" + (!string.IsNullOrEmpty(playlist.Urn) ? playlist.Urn : playlist.Id.ToString()), playlist.Title,
         playlist.ShortDescription ?? playlist.User?.Username ?? (playlist.MadeFor != null ? UiText.Compose($"{UiText.Get("mixes.madeForPrefix")}{playlist.MadeFor.Username}") :

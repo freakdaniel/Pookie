@@ -46,6 +46,7 @@ public sealed partial class SoundCloudWebClient
             try { return new DateOnly(year, month, day).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture); } catch (ArgumentOutOfRangeException) { }
         return "";
     }
+    /// <summary>Refreshes playlist metadata, retaining an existing private token when omitted by the response.</summary>
     public async Task<SoundCloudPlaylist> GetPlaylistForSharingAsync(long playlistId, CancellationToken token = default, string? secretToken = null)
     {
         ValidateDetailTrackId(playlistId);
@@ -54,15 +55,20 @@ public sealed partial class SoundCloudWebClient
         if (playlist.Id != playlistId) throw new SoundCloudException(UiText.Get("soundcloud.playlist.mismatchedId"));
         return playlist.IsPrivate && PlaylistSharing.Token(playlist) == null ? playlist with { SecretToken = secretToken } : playlist;
     }
+    /// <summary>Replaces a private playlist link and returns the confirmed playlist.</summary>
     public Task<SoundCloudPlaylist> ResetPlaylistSecretAsync(long userId, long playlistId, CancellationToken token = default) =>
         EditWebPlaylistAsync(new("reset-secret", userId, playlistId), token);
 
+    /// <summary>Removes the track and verifies that the refreshed playlist no longer contains it.</summary>
     public async Task RemovePlaylistTrackAsync(long userId, long playlistId, long trackId, CancellationToken token = default) =>
         _ = await EditWebPlaylistAsync(new("remove", userId, playlistId, TrackId: trackId), token);
+    /// <summary>Applies an owned playlist update and verifies the returned metadata and requested track order.</summary>
     public Task<SoundCloudPlaylist> UpdatePlaylistAsync(PlaylistUpdateRequest request, CancellationToken token = default) =>
         EditWebPlaylistAsync(new("update", request.UserId, request.PlaylistId, request), token);
+    /// <summary>Deletes the owned playlist and invalidates local metadata.</summary>
     public async Task DeletePlaylistAsync(long userId, long playlistId, CancellationToken token = default) =>
         _ = await EditWebPlaylistAsync(new("delete", userId, playlistId), token);
+    /// <summary>Uploads a JPEG cover and refreshes the owned playlist.</summary>
     public Task<SoundCloudPlaylist> SetPlaylistArtworkAsync(long userId, long playlistId, byte[] jpeg, CancellationToken token = default) =>
         EditWebPlaylistAsync(new("artwork", userId, playlistId, Artwork: Convert.ToBase64String(jpeg)), token);
 }

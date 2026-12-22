@@ -7,13 +7,17 @@ namespace Pookie.App.Auth;
 
 internal interface ISessionVault : IDisposable
 {
+    /// <summary>Restores the saved session when the platform credential store has one.</summary>
     WebSession? Load();
+    /// <summary>Persists a session in the platform credential store.</summary>
     void Save(WebSession session);
+    /// <summary>Removes the saved session for this application.</summary>
     void Delete();
 }
 
 internal static class SessionVault
 {
+    /// <summary>Selects the platform credential store for the application data paths.</summary>
     public static ISessionVault Open(AppDataPaths paths) => OperatingSystem.IsWindows()
         ? new WindowsSessionVault(paths) : OperatingSystem.IsMacOS() ? new MacSessionVault(Scope(paths)) : new LinuxSessionVault(Scope(paths));
 

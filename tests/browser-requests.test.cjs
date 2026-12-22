@@ -3,7 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const querySource = fs.readFileSync(require('node:path').join(__dirname, '../src/Pookie.SoundCloud/Requests/TrackReadRequest.cs'), 'utf8');
-let script = fs.readFileSync(require('node:path').join(__dirname, '../src/Pookie.App/Browser/Scripts/browser-requests.js'), 'utf8');
+const loadScript = name => fs.readFileSync(require('node:path').join(__dirname, '../src/Pookie.App/Browser/Scripts', name + '.js'), 'utf8');
+let script = loadScript('browser-requests')
+  .replace('__POOKIE_SITE_ORIGIN__', JSON.stringify('https://soundcloud.com'))
+  .replace('__POOKIE_API_ORIGIN__', JSON.stringify('https://api-v2.soundcloud.com'))
+  .replace('__POOKIE_GRAPH_ORIGIN__', JSON.stringify('https://graph.soundcloud.com'))
+  .replace('__POOKIE_VALIDATORS__', () => loadScript('browser-validation'))
+  .replace('__POOKIE_OPERATIONS__', () => loadScript('browser-operations'));
 for (const [, name, query] of querySource.matchAll(/public const string (\w+) = """([\s\S]*?)"""/g))
   script = script.replace(`__POOKIE_TRACK_${name.toUpperCase()}__`, JSON.stringify(query));
 const commentQuerySource = fs.readFileSync(require('node:path').join(__dirname, '../src/Pookie.SoundCloud/Requests/CommentWriteRequest.cs'), 'utf8');
@@ -831,15 +837,19 @@ test('follow delegates signature to the current website helper and uses POST/DEL
 });
 test('follow signing returns only a bounded signature without making an API request', async () => {
   const h=harness(()=>{throw Error('Signing must not make an API request');});
+  const signature = 'x'.repeat(1023 - '{"signature":"'.length) + '🎧';
   const modules={
-    signer(module){module.exports={__FOLLOWS_SIGNATURE_VERSION__:'fixture',sign:()=> 'fixture-signature'};},
+    signer(module){module.exports={__FOLLOWS_SIGNATURE_VERSION__:'fixture',sign:()=>signature};},
     secret(module){module.exports={__FOLLOWS_SIGNATURE_SECRET__:'fixture-secret'};}
   };
   const require=id=>{const module={exports:{}};modules[id](module,{},require);return module.exports;};require.m=modules;
   h.window.webpackJsonp={push:entry=>Object.values(entry[1])[0]({}, {}, require)};
   h.window.__pookieRequest({id:command(1150).id,operation:'follow-signature',user_id:42,artist_id:7});await tick();
-  const text=h.messages.filter(message=>message.kind==='json-chunk').map(message=>message.chunk).join('');
-  assert.equal(JSON.parse(text).signature,'fixture-signature');assert.equal(h.calls.length,0);
+  const chunks = h.messages.filter(message => message.kind === 'json-chunk').map(message => message.chunk);
+  assert.equal(chunks.length, 2);
+  assert.ok(chunks.every(chunk => chunk.isWellFormed() && chunk.length <= 1024));
+  assert.equal(JSON.parse(chunks.join('')).signature, signature);
+  assert.equal(h.calls.length, 0);
   assert.equal(h.messages.at(-1).status,200);assert.equal(JSON.stringify(h.messages).includes('fixture-secret'),false);
   const before=h.messages.length;
   h.window.__pookieRequest({id:command(1151).id,operation:'follow-signature',user_id:42,artist_id:42});await tick();
@@ -1075,4 +1085,47 @@ test('private playlist secret reset checks owner and privacy and never replays a
     assert.equal(h.calls.filter(([, options]) => options.method === 'POST').length, ['public', 'foreign'].includes(mode) ? 0 : 1);
     assert.equal(h.messages.at(-1).status === 200, mode === 'success');
   }
+});
+
+test('browser and host agree on command envelopes', async () => {
+  for (const {valid, command: input} of require('./Fixtures/browser-commands.json')) {
+    const h = harness(() => response(200, {id: 42}));
+    h.window.__pookieRequest({id: command(1).id, ...input});
+    await tick();
+    assert.equal(h.calls.length > 0, valid, JSON.stringify(input));
+  }
+});
+
+test('chat and playlist responses preserve character pairs on chunk boundaries', async () => {
+  const title = 'x'.repeat(1023 - '{"title":"'.length) + '🎵';
+  const body = {title, id: 77, user: {id: 42}, tracks: [], track_count: 0};
+  for (const input of [
+    {operation: 'chat', chat: {kind: 'list', user_id: 42}},
+    {operation: 'playlist-edit', edit: {kind: 'remove', user_id: 42, playlist_id: 77, track_id: 9}},
+  ]) {
+    const h = harness(url => response(200, new URL(url).pathname === '/me' ? {id: 42} : body));
+    h.window.__pookieRequest({id: command(1).id, ...input});
+    await tick();
+    const chunks = h.messages.filter(m => m.kind === 'json-chunk');
+    assert.deepEqual(chunks.map(m => m.chunk_index), [0, 1]);
+    assert.equal(chunks[0].chunk.length, 1023);
+    assert.deepEqual(JSON.parse(chunks.map(m => m.chunk).join('')), body);
+  }
+});
+
+test('opening a session still reads GET /me once the page is ready', async () => {
+  const h = harness(() => response(200, {id: 42, username: 'Fixture'}), 'https://soundcloud.com', false, false);
+  const id = command(1).id;
+  h.window.__pookieRequest({id, operation: 'me'});
+  await tick();
+  assert.equal(h.calls.length, 0);
+  h.document.readyState = 'complete';
+  h.emit('load');
+  await tick();
+  assert.equal(h.calls.length, 1);
+  const [url, options] = h.calls[0];
+  assert.equal(options.method, 'GET');
+  assert.equal(new URL(url).pathname, '/me');
+  assert.equal(h.messages.at(-1).user.id, 42);
+  assert.equal(h.messages.at(-1).request_id, id);
 });

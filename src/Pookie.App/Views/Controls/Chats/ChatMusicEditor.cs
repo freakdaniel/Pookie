@@ -44,11 +44,13 @@ internal sealed class ChatMusicEditor : ITextElementGenerator, IDisposable
 
     private static bool Matches(Span span, IReadOnlyTextDocument document) => span.Chip.IsInline && span.End <= document.TextLength &&
         document.GetText(span.Start, span.Length) == span.Chip.Link.Url;
+    /// <inheritdoc/>
     public int GetFirstInterestedOffset(in TextElementScanContext context, int startOffset)
     {
         foreach (var span in spans) if (span.Start >= startOffset && Matches(span, context.Document)) return span.Start;
         return -1;
     }
+    /// <inheritdoc/>
     public GeneratedTextElement? ConstructElement(in TextElementScanContext context, int offset)
     {
         foreach (var span in spans) if (span.Start == offset && Matches(span, context.Document)) return new(span.Length, span.Length, span.Chip, true);
@@ -148,6 +150,7 @@ internal sealed class ChatMusicEditor : ITextElementGenerator, IDisposable
         width = editor.ActualWidth;
         if (spans.Count > 0) { foreach (var span in spans) span.Chip.ClearBounds(); editor.InvalidateTextView(); editor.InvalidateMeasure(); }
     }
+    /// <inheritdoc/>
     public void Dispose()
     {
         editor.Extensions.ElementGenerators.Remove(this);

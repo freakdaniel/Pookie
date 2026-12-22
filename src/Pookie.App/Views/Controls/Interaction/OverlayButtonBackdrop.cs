@@ -55,6 +55,7 @@ internal sealed class OverlayButtonBackdrop(FrameworkElement button, FrameworkEl
         if (sample is { Ready: true }) sample.Draw(lens, context, bounds, radius);
     }
     private void Clear() { lens.Dispose(); sample?.Dispose(); sample = null; presenting = false; }
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (window != null) window.FrameRendered -= Prepare;

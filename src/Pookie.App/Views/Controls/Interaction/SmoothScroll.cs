@@ -188,6 +188,7 @@ internal sealed class SmoothScroll : IDisposable
 
     internal void Stop()
     { motion.Stop(); running = false; frequency = DefaultFrequency; velocity = 0; target = last = viewer.VerticalOffset; timestamp = precisionTimestamp = 0; }
+    /// <inheritdoc/>
     public void Dispose()
     {
         Stop(); viewer.MouseWheel -= OnWheel; viewer.ScrollChanged -= OnChanged; viewer.MouseDown -= OnPointerDown; viewer.KeyDown -= OnKeyDown;

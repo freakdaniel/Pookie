@@ -38,6 +38,7 @@ internal static partial class ObjC
     internal sealed class Pool : IDisposable
     {
         private readonly nint pool = Send(Send(objc_getClass("NSAutoreleasePool"), S("alloc")), S("init"));
+        /// <inheritdoc/>
         public void Dispose() => Release(pool);
     }
     // Copy/dispose helpers root the managed callback until the last native block copy dies.
@@ -83,6 +84,7 @@ internal static partial class ObjC
             }
             finally { Marshal.FreeHGlobal(stack); }
         }
+        /// <inheritdoc/>
         public void Dispose()
         { var block = Interlocked.Exchange(ref pointer, 0); if (block != 0) _Block_release(block); }
         internal static Block Create<T>(T callback, Action? release = null) where T : Delegate =>

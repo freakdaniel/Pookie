@@ -18,6 +18,7 @@ internal sealed partial class MacSessionVault : ISessionVault
         service = "io.github.freakdaniel.Pookie." + scope;
     }
 
+    /// <inheritdoc/>
     public WebSession? Load()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -46,6 +47,7 @@ internal sealed partial class MacSessionVault : ISessionVault
         finally { if (value != 0) Keychain.Release(value); }
     }
 
+    /// <inheritdoc/>
     public void Save(WebSession session)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -73,6 +75,7 @@ internal sealed partial class MacSessionVault : ISessionVault
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
+    /// <inheritdoc/>
     public void Delete()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -80,6 +83,7 @@ internal sealed partial class MacSessionVault : ISessionVault
         var status = Keychain.Delete(query.Handle);
         if (status != Keychain.NotFound) Check(status);
     }
+    /// <inheritdoc/>
     public void Dispose() => disposed = true;
     private Keychain.Dictionary Query()
     {
@@ -117,6 +121,7 @@ internal sealed partial class MacSessionVault : ISessionVault
                 var value = CreateData(0, data, data.Length);
                 try { Set(key, value); } finally { Release(value); }
             }
+            /// <inheritdoc/>
             public void Dispose() => Release(Handle);
         }
         [LibraryImport(Security, EntryPoint = "SecItemCopyMatching")] internal static partial int CopyMatching(nint query, out nint result);

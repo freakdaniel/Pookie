@@ -22,8 +22,11 @@ internal sealed class RegionalPlaybackSource : ISoundCloudPlaybackSource, IDispo
             HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         return response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentType?.MediaType == "text/plain";
     }
+    /// <inheritdoc/>
     public Task<SoundCloudTrack> GetTrackAsync(long id, CancellationToken cancellationToken = default) => api.GetTrackAsync(id, cancellationToken);
+    /// <inheritdoc/>
     public Task<SoundCloudStream?> ResolveTranscodingAsync(SoundCloudTrack track, Transcoding transcoding, CancellationToken cancellationToken = default) =>
         api.ResolveTranscodingAsync(track, transcoding, cancellationToken);
+    /// <inheritdoc/>
     public void Dispose() => http.Dispose();
 }

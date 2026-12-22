@@ -113,6 +113,8 @@ jobs:
       - name: Test Windows including native PCM gain
         if: runner.os == 'Windows'
         run: npm test
+      - name: Install lint dependencies
+        run: npm ci --ignore-scripts
       - name: Check JavaScript
         run: npm run lint
       - name: Verify native session storage across processes

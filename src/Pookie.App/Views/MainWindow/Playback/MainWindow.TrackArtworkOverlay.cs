@@ -49,12 +49,14 @@ internal sealed partial class MainWindow
             Transitions = [Transition.Create(UIElement.OpacityProperty, 180, Easing.CubicBezier(.2, 0, 0, 1))];
         }
 
+        /// <summary>Changes hover feedback with optional animation.</summary>
         public void SetHovered(bool value, bool animate = true)
         {
             hovered = value;
             if (animate) Refresh();
             else { SetImmediately(TargetOpacity); QueueGlass(); }
         }
+        /// <summary>Updates the selected track's playback affordance, optionally animating the change.</summary>
         public void SetPlaying(bool selected, bool playing, bool animate = true)
         {
             active = selected;
@@ -65,6 +67,7 @@ internal sealed partial class MainWindow
             else { SetImmediately(TargetOpacity); QueueGlass(); }
         }
 
+        /// <summary>Restores the overlay to its unbound visual state.</summary>
         public void Reset()
         {
             hovered = active = false;

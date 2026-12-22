@@ -54,6 +54,7 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
         VideoSearch = new YandexVideoSearch(candidates, lifetime.Token);
     }
 
+    /// <inheritdoc/>
     public async Task<ResolvedPlayback> ResolveAsync(long trackId, CancellationToken cancellationToken = default, string[]? protocols = null)
     {
         if (trackId <= 0) throw new ArgumentOutOfRangeException(nameof(trackId));
@@ -162,5 +163,6 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
         return cachedClientId;
     }
 
+    /// <inheritdoc/>
     public void Dispose() { lifetime.Cancel(); VideoSearch.CloseConnection(); discoveryHttp?.Dispose(); }
 }

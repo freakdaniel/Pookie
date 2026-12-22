@@ -46,9 +46,11 @@ internal sealed class TrackWaveform : Control
     // storage across detach/rebind; SetSamples invalidates all previous ink.
     internal bool RetainRasterOnDetach { get; set; }
     public event Action<double>? SeekRequested;
+    /// <summary>Whether waveform data is currently bound.</summary>
     public bool HasSamples => samples.Length > 0;
     internal bool IsAnimating => colorMotion.IsRunning || revealMotion.IsRunning;
     internal double RevealProgress => reveal;
+    /// <summary>Played fraction of the track between zero and one.</summary>
     public double Progress
     {
         get => progress;
@@ -63,6 +65,7 @@ internal sealed class TrackWaveform : Control
         AnimateColors(seek);
     }
 
+    /// <summary>Whether the bound track is actively playing.</summary>
     public bool IsPlaying
     {
         get => playing;
@@ -82,6 +85,7 @@ internal sealed class TrackWaveform : Control
         revealMotion.CompletedCallback = () => { reveal = 1; InvalidateVisual(); };
     }
 
+    /// <summary>Binds waveform amplitudes and optionally requests a one-time entrance animation.</summary>
     public void SetSamples(float[] values, Func<bool>? revealOnce = null)
     {
         if (ReferenceEquals(samples, values)) return;

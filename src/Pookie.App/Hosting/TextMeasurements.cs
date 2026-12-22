@@ -120,6 +120,7 @@ internal sealed class TextMeasurements : IDisposable
         largeAdvances = null;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         Direct2DGraphicsFactory.PookieTextAdvances = null!;

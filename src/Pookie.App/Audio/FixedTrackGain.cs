@@ -9,6 +9,7 @@ internal sealed class FixedTrackGain
     private readonly double gain;
     private readonly double release;
     private double limiter = 1;
+    /// <summary>Track correction in decibels before the user's volume adjustment.</summary>
     public double GainDb { get; }
 
     public FixedTrackGain(int sampleRate, int channels, double gainDb)
@@ -20,6 +21,7 @@ internal sealed class FixedTrackGain
         GainDb = gainDb; gain = Math.Pow(10, gainDb / 20);
         release = 1 - Math.Exp(-128d / (sampleRate * .5));
     }
+    /// <summary>Applies fixed gain and peak limiting to the PCM buffer in place.</summary>
     public void Apply(Span<float> pcm)
     {
         if (pcm.Length % channels != 0) throw new ArgumentException("Incomplete PCM frame.", nameof(pcm));

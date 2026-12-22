@@ -18,6 +18,7 @@ internal sealed class DescriptionLinkIcon(DescriptionTextBlock owner,
     internal Rect Bounds { get; private set; }
     internal bool HasSource => source != null;
     internal void SetSource(ImageSource value) { image?.Dispose(); image = null; source = value; }
+    /// <inheritdoc/>
     public InlineMetrics Measure()
     {
         label = Application.Current.GraphicsFactory.TextEngine.CreateLayout(new TextLayoutRequest
@@ -30,6 +31,7 @@ internal sealed class DescriptionLinkIcon(DescriptionTextBlock owner,
         var baseline = label.Lines.Count > 0 ? label.Lines[0].Baseline : owner.FontSize;
         return metrics = new(18 + label.MeasuredSize.Width, Math.Max(16, label.MeasuredSize.Height), Math.Max(13, baseline));
     }
+    /// <inheritdoc/>
     public void Draw(ITextRenderContext context, Point origin)
     {
         if (label == null) Measure();
@@ -56,5 +58,6 @@ internal sealed class DescriptionLinkIcon(DescriptionTextBlock owner,
         finally { graphics.Restore(); }
         context.Draw(label!, new(origin.X + 18, origin.Y + metrics.Baseline - label!.Lines[0].Baseline), new TextDrawOptions(foreground()));
     }
+    /// <inheritdoc/>
     public void Dispose() { image?.Dispose(); image = null; source = null; Bounds = Rect.Empty; }
 }

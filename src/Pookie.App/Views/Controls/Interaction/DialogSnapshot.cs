@@ -137,6 +137,7 @@ internal sealed class DialogSnapshot : IDisposable
         var previous = blurred; blurred = result; previous?.Dispose(); radius = next;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         glass?.Dispose(); glass = null;

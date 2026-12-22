@@ -11,6 +11,7 @@ internal sealed partial class MainWindow
     private sealed record NavigationRoute(Page Page, string? Search = null, LibraryItem? Item = null, SearchSection Section = SearchSection.All, SoundCloudTrack? Track = null, TrackSection TrackSection = TrackSection.Overview, SettingsSection SettingsSection = SettingsSection.General, UserSection UserSection = UserSection.Overview)
     {
         internal ChartOrigin? OriginChart { get; init; }
+        /// <summary>Tests whether another route refers to the same navigation destination.</summary>
         public bool Matches(NavigationRoute other) => Page == other.Page && Search == other.Search && Item?.Key == other.Item?.Key && Section == other.Section && Track?.Id == other.Track?.Id && OriginChart?.Chart.Item.Key == other.OriginChart?.Chart.Item.Key && OriginChart?.Filter == other.OriginChart?.Filter && TrackSection == other.TrackSection && SettingsSection == other.SettingsSection && UserSection == other.UserSection;
     }
     private sealed record NavigationSnapshot(TrackPage Tracks, string Heading, string Eyebrow, string Status,
@@ -19,8 +20,11 @@ internal sealed partial class MainWindow
         bool FeedReposts);
     private sealed class NavigationEntry(NavigationRoute route)
     {
+        /// <summary>Destination represented by this history entry.</summary>
         public NavigationRoute Route { get; } = route;
+        /// <summary>Saved view state for restoring the destination.</summary>
         public NavigationSnapshot? Snapshot { get; set; }
+        /// <summary>Indicates pending restoration work for this entry.</summary>
         public bool Pending { get; set; }
     }
     private readonly List<NavigationEntry> navigationHistory = [new(new(Page.Home))];

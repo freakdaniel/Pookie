@@ -141,11 +141,8 @@ internal sealed class ShellPageScroll : Panel
         // The final breathing room scrolls with the page. Mid-list viewports
         // reach the player, so rows pass through the fade instead of a blank gutter.
         var endShift = inner == null ? 0 : Math.Max(0, offset - prefix - maximum);
-        // Measure only in MeasureContent. At fractional DPI the final rounded
-        // width can differ from the constraint and remeasurement here oscillates.
-        // Refresh reconciles the heading/viewport changes at the frame boundary.
-        // Arrange to the same width used for measurement. Updating Width
-        // after the native resize laid out the old slot and dirtied the tree again.
+        // Keep measurement in MeasureContent. Remeasuring the rounded width here
+        // can oscillate at fractional DPI. Refresh reconciles changes at the frame boundary.
         var width = Math.Min(finalSize.Width, maximumContentWidth());
         // The inner viewer also raises ScrollChanged when Arrange clamps its
         // offset against a new extent. That layout correction must not jump

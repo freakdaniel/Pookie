@@ -6,6 +6,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudHttpTransport
 {
+    /// <inheritdoc/>
     public async Task<JsonDocument> CreatePlaylistAsync(PlaylistCreateRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("playlist.invalidData"));
@@ -22,6 +23,7 @@ public sealed partial class SoundCloudHttpTransport
             validate: root => { if (!request.Confirms(root)) throw new SoundCloudException(UiText.Get("soundcloud.playlist.createUnconfirmed")); }).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public Task SetSystemPlaylistPublicAsync(string urn, bool isPublic, CancellationToken token = default) =>
         ActionAsync(HttpMethod.Put, "/" + SoundCloudWebClient.SystemPlaylistPath(urn) + "/privacy", Json(writer =>
         {
@@ -33,6 +35,7 @@ public sealed partial class SoundCloudHttpTransport
     private Task<long>? identity;
     private readonly string playbackSession = Guid.NewGuid().ToString();
 
+    /// <inheritdoc/>
     public Task SetLikedAsync(long userId, long trackId, bool liked, CancellationToken cancellationToken = default)
     {
         ValidateId(userId); ValidateId(trackId);
@@ -40,6 +43,7 @@ public sealed partial class SoundCloudHttpTransport
                 verification == null ? null : ct => verification.SetLikedAsync(userId, trackId, liked, ct), cancellationToken);
     }
 
+    /// <inheritdoc/>
     public Task SetPlaylistLikedAsync(long userId, long playlistId, bool liked, CancellationToken cancellationToken = default)
     {
         ValidateId(userId); ValidateId(playlistId);
@@ -49,6 +53,7 @@ public sealed partial class SoundCloudHttpTransport
 
 
 
+    /// <inheritdoc/>
     public Task SetRepostedAsync(long trackId, bool reposted, CancellationToken cancellationToken = default)
     {
         ValidateId(trackId);
@@ -56,6 +61,7 @@ public sealed partial class SoundCloudHttpTransport
             verification == null ? null : ct => verification.SetRepostedAsync(trackId, reposted, ct), cancellationToken);
     }
 
+    /// <inheritdoc/>
     public Task SetPlaylistRepostedAsync(long playlistId, bool reposted, CancellationToken cancellationToken = default)
     {
         ValidateId(playlistId);
@@ -67,6 +73,7 @@ public sealed partial class SoundCloudHttpTransport
         ActionAsync(reposted ? HttpMethod.Put : HttpMethod.Delete,
             $"/me/{(kind == "tracks" ? "track" : "playlist")}_reposts/{id}", null, verify, token);
 
+    /// <inheritdoc/>
     public async Task SetFollowingAsync(long userId, long artistId, bool following, CancellationToken cancellationToken = default)
     {
         ValidateId(userId); ValidateId(artistId);
@@ -87,6 +94,7 @@ public sealed partial class SoundCloudHttpTransport
     }
 
     private readonly SemaphoreSlim playlistEdits = new(1, 1);
+    /// <inheritdoc/>
     public async Task AddToPlaylistAsync(long userId, long playlistId, long trackId, CancellationToken cancellationToken = default)
     {
         ValidateId(userId); ValidateId(playlistId); ValidateId(trackId);
@@ -116,6 +124,7 @@ public sealed partial class SoundCloudHttpTransport
             verification == null ? null : ct => verification.AddToPlaylistAsync(userId, playlistId, trackId, ct), cancellationToken).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public async Task<JsonDocument> EditPlaylistAsync(PlaylistEditRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("playlist.edit.invalid"));
@@ -259,6 +268,7 @@ public sealed partial class SoundCloudHttpTransport
         return value.TryGetProperty("urn", out var urn) && urn.ValueKind == JsonValueKind.String && urn.GetString() == $"soundcloud:{kind}:{id}";
     }
 
+    /// <inheritdoc/>
     public Task<JsonDocument> ReadTrackAsync(TrackReadRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("track.page.invalidRequest"));
@@ -275,6 +285,7 @@ public sealed partial class SoundCloudHttpTransport
         }, verification == null ? null : ct => verification.ReadTrackAsync(request, ct), cancellationToken);
     }
 
+    /// <inheritdoc/>
     public Task<JsonDocument> WriteCommentAsync(CommentWriteRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("comments.invalid"));
@@ -299,6 +310,7 @@ public sealed partial class SoundCloudHttpTransport
             variables(writer); writer.WriteEndObject(); writer.WriteEndObject();
         }), verify, token);
 
+    /// <inheritdoc/>
     public async Task<JsonDocument> RequestChatAsync(ChatRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("chats.request.invalid"));

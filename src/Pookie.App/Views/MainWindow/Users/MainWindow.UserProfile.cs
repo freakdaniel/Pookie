@@ -12,7 +12,11 @@ internal sealed partial class MainWindow
     private sealed record UserProfileState(SoundCloudUser User, Dictionary<UserSection, LibraryPage> Sections,
         Dictionary<UserSection, string> Errors, HashSet<UserSection> Loading, UserWebProfile[] Links,
         bool MetadataLoading = true, string MetadataError = "", bool LinksLoaded = false)
-    { public UserCommentPage? Comments { get; init; } }
+    {
+        /// <summary>Loaded profile comments, or null until the first page arrives.</summary>
+        public UserCommentPage? Comments { get; init; }
+    }
+
     // History entries share profile data. Each entry still owns its tab and scroll position.
     private sealed class CachedProfile(UserProfileState state)
     {

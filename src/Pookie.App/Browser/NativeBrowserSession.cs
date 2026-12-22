@@ -13,6 +13,7 @@ namespace Pookie.App.Browser;
 // One live website per account. Secrets travel through stdin, never through argv or logs.
 internal sealed class NativeBrowserSession(WebSession account, string? fixtureUri = null, string? profilePath = null) : IDisposable, IAsyncDisposable, ISoundCloudBrowserTransport, ISoundCloudSessionVerifier, IBrowserAudioSession
 {
+    /// <inheritdoc/>
     public SoundCloudTransportCapabilities Capabilities => SoundCloudTransportCapabilities.All & ~SoundCloudTransportCapabilities.SystemPlaylistPrivacy;
     // A token rotation must preserve the identity used by in-flight UI operations.
     private WebSession account = account.SessionId == null ? account with { SessionId = Guid.NewGuid().ToString("N") } : account;
@@ -33,8 +34,10 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         value.Changed += BrowserChanged;
     }
     public event Action<BrowserRequestEvent>? Changed;
+    /// <summary>Returns the current session snapshot under the session lock.</summary>
     public WebSession Account { get { lock (sync) return account; } }
 
+    /// <summary>Propagates an updated snapshot to the active worker.</summary>
     public void UpdateAccount(WebSession updated)
     {
         if (!updated.IsValid()) throw new ArgumentException(UiText.Get("auth.session.invalid"));
@@ -62,6 +65,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         Changed?.Invoke(message);
     }
 
+    /// <summary>Requests the website profile and rejects an unexpected account change.</summary>
     public async Task<SoundCloudUser> GetMeAsync(CancellationToken token = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "me"), token);
@@ -99,9 +103,11 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         finally { requests.Release(); }
     }
 
+    /// <inheritdoc/>
     public async Task PrepareSessionAsync(CancellationToken cancellationToken = default) =>
         _ = await GetMeAsync(cancellationToken).ConfigureAwait(false);
 
+    /// <inheritdoc/>
     public async Task<string> GetFollowSignatureAsync(long userId, long artistId, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "follow-signature", UserId: userId, ArtistId: artistId), cancellationToken);
@@ -109,44 +115,56 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         return json.RootElement.GetProperty("signature").GetString() ?? throw new SoundCloudException(UiText.Get("soundcloud.subscription.missingSignature"));
     }
 
+    /// <inheritdoc/>
     public async Task SetLikedAsync(long userId, long trackId, bool liked, CancellationToken token = default) =>
         _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "like", userId, trackId, liked), token);
 
+    /// <inheritdoc/>
     public async Task RecordPlaybackAsync(long trackId, string? contextUrn = null, CancellationToken cancellationToken = default) =>
         _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "play-history", TrackId: trackId, ContextUrn: contextUrn), cancellationToken);
 
+    /// <inheritdoc/>
     public async Task SetRepostedAsync(long trackId, bool reposted, CancellationToken token = default) =>
         _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "repost", TrackId: trackId, Reposted: reposted), token);
 
+    /// <inheritdoc/>
     public async Task SetPlaylistLikedAsync(long userId, long playlistId, bool liked, CancellationToken token = default) =>
         _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "playlist-like", UserId: userId, PlaylistId: playlistId, Liked: liked), token);
 
+    /// <inheritdoc/>
     public async Task SetPlaylistRepostedAsync(long playlistId, bool reposted, CancellationToken token = default) =>
         _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "playlist-repost", PlaylistId: playlistId, Reposted: reposted), token);
 
+    /// <inheritdoc/>
     public async Task SetFollowingAsync(long userId, long artistId, bool following, CancellationToken token = default) =>
         _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "follow", UserId: userId, ArtistId: artistId, Following: following), token);
 
+    /// <inheritdoc/>
     public async Task AddToPlaylistAsync(long userId, long playlistId, long trackId, CancellationToken token = default) =>
         _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "playlist-add", UserId: userId, PlaylistId: playlistId, TrackId: trackId), token);
+    /// <inheritdoc/>
     public async Task<JsonDocument> CreatePlaylistAsync(PlaylistCreateRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "playlist-create", Playlist: request), cancellationToken);
         return JsonDocument.Parse(result.Json ?? throw new SoundCloudException(UiText.Get("soundcloud.playlist.missingCreatedPlaylist")));
     }
 
+    /// <inheritdoc/>
     public async Task<JsonDocument> EditPlaylistAsync(PlaylistEditRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new BrowserRequestCommand(Guid.NewGuid().ToString("N"), "playlist-edit") { Edit = request }, cancellationToken);
         return JsonDocument.Parse(result.Json ?? "{}");
     }
 
+    /// <summary>Collects the ordered ID batches from the browser into a set of liked tracks.</summary>
     public async Task<HashSet<long>> GetLikedIdsAsync(CancellationToken token = default) =>
         (await RequestAsync(new(Guid.NewGuid().ToString("N"), "liked-ids"), token)).Ids?.ToHashSet() ?? [];
 
+    /// <inheritdoc/>
     public Task<BrowserRequestEvent> SendAudioAsync(BrowserAudioCommand command, CancellationToken token = default) =>
         RequestAsync(new(Guid.NewGuid().ToString("N"), "audio", Audio: command), token);
 
+    /// <inheritdoc/>
     public async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "api-get", Url: uri.AbsoluteUri), cancellationToken).ConfigureAwait(false);
@@ -154,6 +172,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         catch (JsonException) { throw new SoundCloudException(UiText.Get("soundcloud.response.invalidJson")); }
     }
 
+    /// <inheritdoc/>
     public async Task<JsonDocument> ReadTrackAsync(TrackReadRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "track-read", Detail: request), cancellationToken).ConfigureAwait(false);
@@ -161,6 +180,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         catch (JsonException) { throw new SoundCloudException(UiText.Get("soundcloud.response.invalidJson")); }
     }
 
+    /// <inheritdoc/>
     public async Task<JsonDocument> WriteCommentAsync(CommentWriteRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "comment-write", Comment: request), cancellationToken);
@@ -168,6 +188,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         catch (JsonException) { throw new SoundCloudException(UiText.Get("soundcloud.response.invalidJson")); }
     }
 
+    /// <inheritdoc/>
     public async Task<JsonDocument> RequestChatAsync(ChatRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "chat", Chat: request), cancellationToken);
@@ -286,6 +307,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         UiText.Get("soundcloud.browser.restrictedRetry"), 403)
         { ChallengeKind = SoundCloudChallengeKind.HardBlock };
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (sync)
@@ -297,6 +319,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         Dispose();
@@ -306,6 +329,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         await embeddedClosing.ConfigureAwait(false);
     }
 
+    /// <summary>Runs the browser API worker in a dedicated child process.</summary>
     public static int RunChild(string handle, string profile, string? fixture)
     {
         StartupLog.UseChildOutput();
@@ -356,7 +380,9 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         private readonly SemaphoreSlim input = new(1, 1);
         private int stopped;
         private int blocked;
+        /// <summary>Indicates whether the browser worker has shut down.</summary>
         public bool Stopped => Volatile.Read(ref stopped) != 0;
+        /// <summary>Indicates whether the website denied access for this worker.</summary>
         public bool Blocked => Volatile.Read(ref blocked) != 0;
 
         public Worker(WebSession account, string? fixture, string? profilePath, Action<BrowserRequestEvent> changed)
@@ -398,6 +424,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
             }
         }
 
+        /// <summary>Sends one correlated command to the active browser host.</summary>
         public async Task SendAsync(BrowserRequestCommand command, CancellationToken token)
         {
             await input.WaitAsync(token).ConfigureAwait(false);
@@ -413,14 +440,17 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
             finally { input.Release(); }
         }
 
+        /// <summary>Forwards new account state to the existing host.</summary>
         public void UpdateAccount(WebSession updated) => Volatile.Write(ref account, updated);
 
+        /// <summary>Cancels the pending read identified by its request ID.</summary>
         public async Task CancelReadAsync(string id)
         {
             try { await SendAsync(new(id, "cancel"), CancellationToken.None).ConfigureAwait(false); }
             catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { StartupLog.Event("browser.channel-closed"); }
         }
 
+        /// <summary>Interrupts the current worker and pending operations.</summary>
         public void Abort()
         {
             // Cancelled writes must not survive long enough to replay after a challenge.
@@ -429,6 +459,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
             catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { StartupLog.Event("browser.process-unavailable"); }
         }
 
+        /// <summary>Stops the worker and releases pending waiters.</summary>
         public void Stop()
         {
             if (Interlocked.Exchange(ref stopped, 1) != 0) return;

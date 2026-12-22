@@ -20,6 +20,7 @@ internal sealed partial class GtkClipboardService : IClipboardService
         this.selection = selection;
     }
 
+    /// <summary>Opens the GTK clipboard when a compatible display is available.</summary>
     public static GtkClipboardService? TryCreate(string selectionName = "CLIPBOARD")
     {
         if (!OperatingSystem.IsLinux()) return null;
@@ -36,14 +37,17 @@ internal sealed partial class GtkClipboardService : IClipboardService
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException) { return null; }
     }
 
+    /// <summary>Attempts to publish text to the system clipboard.</summary>
     public bool TrySetText(string text)
     {
         gtk_clipboard_set_text(clipboard, text, Encoding.UTF8.GetByteCount(text));
         return true;
     }
 
+    /// <summary>Checks whether the clipboard advertises a text representation.</summary>
     public bool HasText() => gdk_selection_owner_get(selection) != 0;
 
+    /// <summary>Attempts to obtain the current clipboard text.</summary>
     public bool TryGetText(out string text)
     {
         // Asynchronous requests let us bound an unresponsive clipboard owner.
@@ -82,6 +86,7 @@ internal sealed partial class GtkClipboardService : IClipboardService
         return request.Text;
     }
 
+    /// <summary>Processes pending GTK clipboard events.</summary>
     public void Pump()
     {
         for (var count = 0; count < 32 && g_main_context_iteration(0, 0) != 0; count++) { }

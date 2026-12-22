@@ -3,8 +3,10 @@ using System.Text.RegularExpressions;
 
 namespace Pookie.Lyrics;
 
+/// <summary>Converts LRC timestamps and untimed text into displayable lyrics.</summary>
 public static partial class LrcParser
 {
+    /// <summary>Builds a lyrics document from timed LRC, plain text and instrumental metadata.</summary>
     public static LyricsDocument Parse(string? lrc, string? plain, string source, long? id,
         string title, string artist, bool instrumental = false)
     {

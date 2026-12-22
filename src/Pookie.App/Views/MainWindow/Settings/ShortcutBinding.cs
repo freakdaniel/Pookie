@@ -11,9 +11,12 @@ internal enum ShortcutAction
 
 internal sealed record ShortcutBinding(ShortcutAction Action, string TitleKey, string GroupKey, string Default = "", bool Alternate = false)
 {
+    /// <summary>Localized name of the assigned action.</summary>
     public string Title => UiText.Get(TitleKey);
+    /// <summary>Stable settings key distinguishing primary and alternate gestures.</summary>
     public string Id => Alternate ? Action + ".alternate" : Action.ToString();
 
+    /// <summary>Checks availability in the expanded or standard player layout.</summary>
     public bool Supports(bool expanded) => GroupKey switch
     {
         Expanded => expanded,
@@ -53,6 +56,7 @@ internal sealed record ShortcutBinding(ShortcutAction Action, string TitleKey, s
         new(ShortcutAction.RepaintOverlay, "settings.diagnostics.repaint", "settings.diagnostics.title", new KeySequence(RepaintGesture).ToString())
     ];
 
+    /// <summary>Formats a stored gesture for display in shortcut settings.</summary>
     public static string Display(string binding)
     {
         if (binding.Length == 0) return UiText.Get("shortcuts.assign");

@@ -177,5 +177,6 @@ internal sealed class BackdropBlur : IDisposable
     private static Vector4 Read(byte[] pixels, int index) =>
         new(pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3]);
 
+    /// <inheritdoc/>
     public void Dispose() { Image.Dispose(); bitmap.Dispose(); }
 }

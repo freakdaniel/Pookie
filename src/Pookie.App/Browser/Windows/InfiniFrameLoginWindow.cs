@@ -20,6 +20,7 @@ internal static partial class InfiniFrameLoginWindow
         if (OperatingSystem.IsWindows())
             builder.SetBrowserControlInitParameters("--disable-features=HardwareMediaKeyHandling,MediaSessionService");
     }
+    /// <summary>Runs the browser command worker using the supplied profile and account.</summary>
     public static void RunRequests(WebSession account, Action<BrowserRequestEvent> received, string profilePath, string? fixtureUri)
     {
         var origin = fixtureUri == null ? "https://soundcloud.com" : new Uri(fixtureUri).GetLeftPart(UriPartial.Authority);
@@ -96,6 +97,7 @@ internal static partial class InfiniFrameLoginWindow
         await window.DispatchAsync(window.Close, cancellationToken: token);
     }
 
+    /// <summary>Opens the login host and reports the captured session through the callback.</summary>
     public static bool Run(Action<WebSession> connected, string profilePath, string? fixtureUri = null, bool hidden = false)
     {
         var origin = fixtureUri == null ? "https://soundcloud.com" : new Uri(fixtureUri).GetLeftPart(UriPartial.Authority);

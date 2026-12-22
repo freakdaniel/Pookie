@@ -136,6 +136,7 @@ internal static class WindowPresentation
 
     internal readonly struct CaptureScope(Rect? previous) : IDisposable
     {
+        /// <inheritdoc/>
         public void Dispose()
         {
             CullViewport(null) = previous;

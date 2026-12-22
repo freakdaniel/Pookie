@@ -16,42 +16,77 @@ internal sealed record AppConfiguration
         Shuffle = shuffle; LikesAsList = likesAsList; Repeat = repeat;
     }
 
+    /// <summary>Current output level in percent.</summary>
     public double Volume { get; set; } = 70;
+    /// <summary>Upper volume limit in percent. Supported values are 100, 150 and 200.</summary>
     public int MaximumVolume { get; set; } = 100;
+    /// <summary>Nonzero level restored after unmuting, in percent.</summary>
     public double PreviousVolume { get; set; } = 70;
+    /// <summary>Whether to publish listening activity to Discord.</summary>
     public bool DiscordEnabled { get; set; } = true;
+    /// <summary>Whether the queue uses shuffled playback.</summary>
     public bool Shuffle { get; set; }
+    /// <summary>Legacy layout preference used when migrating earlier settings.</summary>
     public bool LikesAsList { get; set; }
+    /// <summary>Display mode for liked tracks, or null before migration.</summary>
     public TrackViewMode? LikesView { get; set; }
+    /// <summary>Display mode for playlist tracks.</summary>
     public TrackViewMode PlaylistView { get; set; } = TrackViewMode.List;
+    /// <summary>Queue repeat policy.</summary>
     public RepeatMode Repeat { get; set; } = RepeatMode.Off;
+    /// <summary>Version of the persisted settings format.</summary>
     public int SchemaVersion { get; set; } = 2;
+    /// <summary>Enables operating system media controls.</summary>
     public bool SystemMediaEnabled { get; set; } = true;
+    /// <summary>Selected catalog code, or an empty string for system preferences.</summary>
     public string InterfaceLanguage { get; set; } = "";
+    /// <summary>Initial destination, either home or library.</summary>
     public string StartupPage { get; set; } = "home";
+    /// <summary>Enables animated scrolling.</summary>
     public bool SmoothScrolling { get; set; } = true;
+    /// <summary>Whether to restore the previous search category.</summary>
     public bool RememberSearchSection { get; set; }
+    /// <summary>Index of the most recently selected search category.</summary>
     public int LastSearchSection { get; set; }
+    /// <summary>Server sort order for track comments.</summary>
     public string CommentSort { get; set; } = "NEWEST";
+    /// <summary>Whether timed comments appear on the waveform.</summary>
     public bool ShowCommentMarkers { get; set; } = true;
+    /// <summary>Whether to restore the last paused track on startup.</summary>
     public bool RestoreLastTrack { get; set; } = true;
+    /// <summary>Metadata used to restore the paused player, when available.</summary>
     public LastPlayerTrack? LastTrack { get; set; }
+    /// <summary>Allows playback to continue past the source queue.</summary>
     public bool AutoContinue { get; set; } = true;
+    /// <summary>Enables per-track loudness correction.</summary>
     public bool NormalizeVolume { get; set; } = true;
+    /// <summary>Enables automatic lyric lookup and display.</summary>
     public bool LyricsEnabled { get; set; } = true;
+    /// <summary>Keeps the active lyric line in view during playback.</summary>
     public bool LyricsAutoScroll { get; set; } = true;
+    /// <summary>Whether qualifying listens can be reported to the account history.</summary>
     public bool SendPlaybackHistory { get; set; } = true;
+    /// <summary>User-defined key gestures indexed by stable binding ID.</summary>
     public Dictionary<string, string> ShortcutOverrides { get; set; } = [];
+    /// <summary>Whether Enter submits the current draft.</summary>
     public bool ChatSendOnEnter { get; set; } = true;
+    /// <summary>Enables automatic loading of chat media.</summary>
     public bool ChatAutoLoad { get; set; } = true;
+    /// <summary>Allows animated GIFs in conversations.</summary>
     public bool ChatAnimateGifs { get; set; } = true;
+    /// <summary>Allows automatic playback of chat video.</summary>
     public bool ChatAutoPlayVideo { get; set; } = true;
+    /// <summary>Whether unsent drafts are persisted.</summary>
     public bool ChatSaveDrafts { get; set; } = true;
+    /// <summary>Enables background conversation refresh.</summary>
     public bool ChatBackgroundRefresh { get; set; } = true;
+    /// <summary>Enables the external GIF search provider.</summary>
     public bool KlipyEnabled { get; set; } = true;
+    /// <summary>Unrecognized settings retained during JSON round trips.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? AdditionalProperties { get; set; }
 
+    /// <summary>Returns a migrated copy with supported enum values, language and volume limits.</summary>
     public AppConfiguration Normalize() => this with
     {
         ShortcutOverrides = ShortcutOverrides ?? [],
@@ -82,6 +117,7 @@ internal sealed class ConfigurationStore(AppDataPaths paths)
     private SnapshotWriter<AppConfiguration>? writer;
     internal Task SaveAsync(AppConfiguration configuration) => (writer ??= new(Save)).SaveAsync(configuration.Normalize());
     internal Task FlushAsync() => writer?.FlushAsync() ?? Task.CompletedTask;
+    /// <summary>Reads the user's saved application settings.</summary>
     public AppConfiguration Load() => Read(file);
 
     internal static AppConfiguration Read(string file)
@@ -94,6 +130,7 @@ internal sealed class ConfigurationStore(AppDataPaths paths)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return new(); }
     }
 
+    /// <summary>Persists a snapshot of the supplied application settings.</summary>
     public void Save(AppConfiguration configuration)
     {
         var temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";

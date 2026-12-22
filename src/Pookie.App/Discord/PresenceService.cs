@@ -1,9 +1,19 @@
 
 namespace Pookie.Discord;
 
+/// <summary>Playback information used to update Discord activity.</summary>
+/// <param name="Title">Display title.</param>
+/// <param name="Artist">Artist credit.</param>
+/// <param name="Artwork">Address of the cover image, when available.</param>
+/// <param name="Url">Destination address for the associated link.</param>
+/// <param name="Position">Playback offset in seconds.</param>
+/// <param name="Duration">Recording length in seconds.</param>
+/// <param name="Playing">Whether playback is advancing.</param>
+/// <param name="ArtistUrl">Link to the artist profile.</param>
 public sealed record PresenceTrack(string Title, string Artist, string? Artwork, string? Url,
     double Position, double Duration, bool Playing, string? ArtistUrl = null);
 
+/// <summary>Publishes the currently playing track to the local Discord client.</summary>
 public sealed class PresenceService : IDisposable
 {
     // Retain the existing Discord application's registered assets and client identity.
@@ -11,14 +21,17 @@ public sealed class PresenceService : IDisposable
     private readonly PresenceRpcClient client = new(ApplicationId);
     private string? lastTrack;
     private bool enabled = true;
+    /// <summary>Initializes the connection to the local Discord client.</summary>
     public PresenceService() => client.Initialize();
 
+    /// <summary>Controls activity publishing. Disabling it clears the current activity.</summary>
     public bool Enabled
     {
         get => enabled;
         set { enabled = value; if (!value) Clear(); }
     }
 
+    /// <summary>Publishes changed listening activity and clears it when playback is paused or unavailable.</summary>
     public void Update(PresenceTrack track)
     {
         if (!enabled || !track.Playing) { Clear(); return; }
@@ -33,6 +46,7 @@ public sealed class PresenceService : IDisposable
         lastTrack = identity;
     }
 
+    /// <summary>Removes the last published activity and resets duplicate detection.</summary>
     public void Clear() { if (lastTrack == null) return; client.ClearPresence(); lastTrack = null; }
 
     internal static PresenceActivity? CreatePresence(PresenceTrack track, DateTime now)
@@ -71,5 +85,6 @@ public sealed class PresenceService : IDisposable
         var clean = new string(text.Where(c => !char.IsControl(c)).ToArray()).Trim();
         return clean.Length < 2 ? clean + "⠀⠀" : clean[..Math.Min(clean.Length, 128)];
     }
+    /// <inheritdoc/>
     public void Dispose() => client.Dispose();
 }

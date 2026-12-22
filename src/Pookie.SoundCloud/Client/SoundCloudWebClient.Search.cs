@@ -3,6 +3,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    /// <summary>Searches the specified section and returns matching library items.</summary>
     public async Task<LibraryPage> SearchResultsAsync(string query, SearchSection section = SearchSection.All,
         CancellationToken cancellationToken = default)
     {
@@ -17,6 +18,7 @@ public sealed partial class SoundCloudWebClient
         return LibraryData.Parse(document.RootElement);
     }
 
+    /// <summary>Follows the next page link of a sectioned search.</summary>
     public async Task<LibraryPage> GetSearchNextAsync(string url, CancellationToken cancellationToken = default)
     {
         if (!BrowserRequestCommand.IsReadUrl(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||

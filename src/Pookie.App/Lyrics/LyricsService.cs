@@ -6,6 +6,7 @@ using Pookie.App.Storage;
 namespace Pookie.Lyrics;
 
 // Automatic resolution is independent of the audio player and UI dispatcher.
+/// <summary>Coordinates provider searches, matching and persistent caching.</summary>
 public sealed class LyricsService : IDisposable
 {
     private const int SelectionVersion = 5;
@@ -15,6 +16,7 @@ public sealed class LyricsService : IDisposable
     private readonly TimeProvider time;
     private readonly CancellationTokenSource lifetime = new();
     private readonly ConcurrentDictionary<string, (CancellationToken Token, Lazy<Task<LyricsResult>> Request)> pending = new();
+    /// <summary>Opens the lyrics cache and configures the provider and optional clock.</summary>
     public LyricsService(ILyricsProvider provider, string cacheDirectory, TimeProvider? timeProvider = null)
         : this(provider, cacheDirectory, null, timeProvider) { }
 
@@ -28,6 +30,7 @@ public sealed class LyricsService : IDisposable
         Prune();
     }
 
+    /// <summary>Resolves lyrics for a recording, sharing matching in-flight requests and allowing a forced refresh.</summary>
     public async Task<LyricsResult> ResolveAsync(LyricsIdentity identity, CancellationToken token, bool force = false)
     {
         var key = identity.TrackId + ":" + identity.Fingerprint + ":" + identity.Isrc + (force ? ":force" : "");
@@ -276,5 +279,6 @@ public sealed class LyricsService : IDisposable
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
+    /// <inheritdoc/>
     public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
 }

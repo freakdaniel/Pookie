@@ -35,6 +35,7 @@ internal sealed partial class WindowsMediaSession : IMediaSession
     private void Send(MediaAction action, double value = 0)
     { if (!disposed) Command?.Invoke(new(action, value)); }
 
+    /// <inheritdoc/>
     public void Update(MediaSnapshot state)
     {
         if (disposed) return;
@@ -75,12 +76,14 @@ internal sealed partial class WindowsMediaSession : IMediaSession
         }
     }
 
+    /// <inheritdoc/>
     public void Clear()
     {
         if (disposed) return;
         metadata = null; buttons = null; shuffle = null; playback = null; timeline = null;
         controller.SetMusicMetadata("", ""); controller.ClearThumbnail(); controller.Close();
     }
+    /// <inheritdoc/>
     public void Dispose()
     { if (disposed) return; Clear(); disposed = true; controller.Dispose(); }
 

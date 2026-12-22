@@ -10,15 +10,24 @@ internal sealed partial class MainWindow
 {
     private sealed class LikedTrackRow
     {
+        /// <summary>Recording currently bound to this reusable control.</summary>
         public SoundCloudTrack? Track { get; private set; }
+        /// <summary>Container presented by the parent items control.</summary>
         public Grid Root { get; }
+        /// <summary>Image control displaying the recording's cover.</summary>
         public Image Cover { get; } = new Image().Width(TrackRowLayout.CoverSize).Height(TrackRowLayout.CoverSize).StretchMode(Stretch.UniformToFill);
+        /// <summary>Label for the recording title.</summary>
         public TextBlock Title { get; } = new TextBlock().FontSize(TrackRowLayout.TitleFontSize).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);
+        /// <summary>Label for the uploader or artist.</summary>
         public TextBlock Author { get; } = new TextBlock().FontSize(TrackRowLayout.AuthorFontSize).SemiBold().Foreground(Muted).TextTrimming(TextTrimming.CharacterEllipsis);
+        /// <summary>Interactive track timeline shown in this row.</summary>
         public TrackWaveform Waveform { get; } = new TrackWaveform().Height(TrackRowLayout.WaveformHeight);
+        /// <summary>Optional track visual behind the row content.</summary>
         public Image TrackArt { get; } = new Image().StretchMode(Stretch.UniformToFill).IsHitTestVisible(false);
         private readonly Border trackArtFrame;
+        /// <summary>Backdrop sampled from the track visual.</summary>
         public CoverGlassBackdrop TrackArtGlass { get; }
+        /// <summary>Button that starts or pauses the bound recording.</summary>
         public Button PlayButton { get; }
         private readonly Image play = Icons.View("play-solid", 20, TrackButtons.OnSurface).CenterHorizontal().CenterVertical();
         private readonly Image pause = Icons.View("pause-solid", 20, TrackButtons.OnSurface).CenterHorizontal().CenterVertical().IsVisible(false);
@@ -52,7 +61,9 @@ internal sealed partial class MainWindow
         private readonly Image repostIcon = Icons.View("repeat", 18, TrackButtons.OnSurface);
         private readonly TextBlock repostCount = new TextBlock().FontSize(13).Bold().CenterVertical();
         private bool snapActionColors = true, embedded;
+        /// <summary>Whether scrolling should suspend pointer feedback.</summary>
         public bool PauseHoverOnScroll { get; set; }
+        /// <summary>True when the pause glyph is displayed instead of the play glyph.</summary>
         public bool ShowsPause => pause.IsVisible && !play.IsVisible;
 
         public LikedTrackRow(Action<SoundCloudTrack> select, Action<SoundCloudTrack> open, Action<SoundCloudTrack> like,
@@ -127,12 +138,14 @@ internal sealed partial class MainWindow
             ReserveFooter(0);
         }
 
+        /// <summary>Suspends or resumes hover effects during scrolling.</summary>
         public void SetHoverPaused(bool paused)
         {
             artworkZoom.SetHoverPaused(paused);
             Waveform.SetHoverPaused(paused);
         }
 
+        /// <summary>Reuses the supplied highlight raster for row buttons.</summary>
         public void ShareButtonSheen(SharedGlassSheenRaster sheen)
         {
             ((MaterialTrackButton)PlayButton).SharedSheen = sheen;
@@ -144,6 +157,7 @@ internal sealed partial class MainWindow
 
         // Embedded rows keep the library's waveform and controls, while allowing
         // their artwork and secondary metadata to fit a narrower conversation.
+        /// <summary>Adapts the row to the available embedded width.</summary>
         public void FitEmbedded(double width)
         {
             embedded = true; positionLabel.Background = durationLabel.Background = Color.Transparent;
@@ -194,6 +208,7 @@ internal sealed partial class MainWindow
             commentsStat.IsVisible = width >= 480 && Track?.CommentCount != null;
         }
 
+        /// <summary>Attaches a command for adding the bound track to the queue.</summary>
         public void AddQueueAction(Action<SoundCloudTrack> enqueue)
         {
             var button = TrackButtons.Icon(Icons.View("queue", 18, TrackButtons.OnSurface),
@@ -204,15 +219,18 @@ internal sealed partial class MainWindow
             actionButtons.Add(button);
         }
 
+        /// <summary>Reserves horizontal space for the message footer beside the track.</summary>
         public void ReserveFooter(double width)
         {
             footerReserve = width;
             actions.Margin = collectionTrack.Margin = new Thickness(0, 0, width, 0);
         }
 
+        /// <summary>Updates the optional collection label accompanying the track.</summary>
         public void SetCollectionContext(string? text)
         { actions.IsVisible = text == null; collectionTrack.IsVisible = text != null; collectionTrack.Text = text ?? ""; }
 
+        /// <summary>Assigns track metadata to this reusable row.</summary>
         public void Bind(SoundCloudTrack track)
         {
             var sameTrack = Track != null && Track.Id == track.Id;
@@ -243,6 +261,7 @@ internal sealed partial class MainWindow
             FitPublicationActions();
         }
 
+        /// <summary>Updates selection, playback and pending like controls together.</summary>
         public void Refresh(bool selected, bool playing, bool liked, bool canLike, double seconds, bool pending = false)
         {
             play.IsVisible = !selected || !playing;
@@ -258,6 +277,7 @@ internal sealed partial class MainWindow
             RefreshPosition(selected, seconds);
         }
 
+        /// <summary>Updates the selected row's position in seconds.</summary>
         public void RefreshPosition(bool selected, double seconds)
         {
             positionLabel.IsVisible = selected;
@@ -270,6 +290,7 @@ internal sealed partial class MainWindow
             if (Root.IsFocusWithin && Root.FindVisualRoot() is Window window) window.FocusManager.ClearFocus();
         }
 
+        /// <summary>Updates availability, selection and pending state of the repost action.</summary>
         public void RefreshRepost(bool reposted, bool available, bool pending = false)
         {
             TrackButtons.SetReposted(repostButton, reposted, actionVariant);
@@ -279,6 +300,7 @@ internal sealed partial class MainWindow
             repostButton.Hint(reposted ? UiText.Get("reposts.actions.undo") : UiText.Get("reposts.action.repost"));
         }
 
+        /// <summary>Replaces or clears the background track visual.</summary>
         public void SetTrackArt(ImageSource? source)
         {
             if (ReferenceEquals(TrackArt.Source, source)) return;
@@ -293,6 +315,7 @@ internal sealed partial class MainWindow
             });
         }
 
+        /// <summary>Prepares the visual backdrop for the visible viewport.</summary>
         public bool PrepareTrackArtGlass(Rect viewport)
         {
             if (TrackArt.Source == null || !Root.Bounds.IntersectsWith(viewport) || Root.FindVisualRoot() is not Aprillz.MewUI.Window) return false;
@@ -302,8 +325,10 @@ internal sealed partial class MainWindow
             return TrackArtGlass.Prepare();
         }
 
+        /// <summary>Clears track-specific state before the next binding.</summary>
         public void Reset() { ClearActionFocus(); Track = null; SetTrackArt(null); Waveform.SetSamples([]); Waveform.IsPlaying = false; Waveform.Progress = 0; positionLabel.IsVisible = false; }
 
+        /// <summary>Releases cached rendering data when the row leaves use.</summary>
         public void ReleaseRenderingResources()
         {
             TrackArtGlass.Dispose();

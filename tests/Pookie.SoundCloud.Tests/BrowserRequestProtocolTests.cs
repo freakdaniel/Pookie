@@ -10,6 +10,20 @@ public sealed class BrowserRequestProtocolTests
     private static string Message(string data, string pairing = "pair") => "{\"id\":\"pookie:web-api\",\"version\":1,\"pookie_pairing\":\"" + pairing + "\",\"data\":" + data + "}";
 
     [Fact]
+    public void BrowserAndHostAgreeOnCommandEnvelopes()
+    {
+        using var stream = typeof(BrowserRequestProtocolTests).Assembly
+            .GetManifestResourceStream("Pookie.TestFixtures.browser-commands.json")!;
+        using var cases = JsonDocument.Parse(stream);
+        foreach (var sample in cases.RootElement.EnumerateArray())
+        {
+            var command = sample.GetProperty("command").Deserialize(SoundCloudJson.Default.BrowserRequestCommand)!;
+            var valid = (command with { Id = Guid.NewGuid().ToString("N") }).IsValid();
+            Assert.True(valid == sample.GetProperty("valid").GetBoolean(), sample.ToString());
+        }
+    }
+
+    [Fact]
     public void EventsRequireExactOriginAndPairing()
     {
         var raw = Message("{\"kind\":\"checking\",\"interactive\":true}");

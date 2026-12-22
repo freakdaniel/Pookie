@@ -29,6 +29,7 @@ internal sealed class ChatLoadingView : IDisposable
         content.Opacity = 1; content.IsHitTestVisible = true;
     }
     internal void Pause() => Skeleton.SetActive(false);
+    /// <inheritdoc/>
     public void Dispose() => Skeleton.SetActive(false);
 }
 

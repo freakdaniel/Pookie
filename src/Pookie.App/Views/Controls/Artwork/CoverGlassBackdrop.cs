@@ -346,6 +346,7 @@ internal sealed class CoverGlassBackdrop(Image artwork, TrackPageColumns? card =
         source = null; factory = null;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         failedCrop = null; observedSource = null; observedOpacity = double.NaN;

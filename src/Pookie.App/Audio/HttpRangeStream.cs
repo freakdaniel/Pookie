@@ -11,16 +11,24 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
     private const int BlockSize = 256 * 1024;
     private readonly Dictionary<long, byte[]> blocks = new() { [0] = firstBlock };
     private long position;
+    /// <summary>Last failure encountered while reading media, when available.</summary>
     public Exception? ReadError { get; private set; }
+    /// <inheritdoc/>
     public override bool CanRead => true;
+    /// <inheritdoc/>
     public override bool CanSeek => true;
+    /// <inheritdoc/>
     public override bool CanWrite => false;
+    /// <inheritdoc/>
     public override long Length => length;
+    /// <inheritdoc/>
     public override long Position { get => position; set => Seek(value, SeekOrigin.Begin); }
+    /// <summary>Supplies the track length in seconds for buffer estimates.</summary>
     public void SetDuration(double seconds) => duration = seconds;
 
     // Decoder-worker only. A cached metadata block at EOF must not imply that
     // the intervening audio was downloaded: walk only adjacent cached blocks.
+    /// <summary>Fraction of the encoded source available for contiguous playback.</summary>
     public double BufferedFraction
     {
         get
@@ -35,6 +43,7 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
         }
     }
 
+    /// <summary>Opens a range-backed stream, falling back to sequential reads when required.</summary>
     public static Task<Stream> OpenAsync(HttpClient http, Uri uri, CancellationToken token, EncodedTrackCache? cache = null, double duration = 0) =>
         AudioHttp.RetryAsync(stop => OpenCoreAsync(http, uri, stop, token, cache, duration), token);
 
@@ -86,6 +95,7 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
         return memory.ToArray();
     }
 
+    /// <inheritdoc/>
     public override int Read(Span<byte> buffer)
     {
         try
@@ -118,28 +128,41 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
         catch (Exception error) { ReadError = error; throw; }
     }
 
+    /// <inheritdoc/>
     public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+    /// <inheritdoc/>
     public override long Seek(long offset, SeekOrigin origin)
     {
         var target = checked((origin switch { SeekOrigin.Begin => 0, SeekOrigin.Current => position, SeekOrigin.End => length, _ => throw new ArgumentOutOfRangeException(nameof(origin)) }) + offset);
         if (target < 0) throw new IOException("Cannot seek before the start.");
         return position = target;
     }
+    /// <inheritdoc/>
     public override void Flush() { }
+    /// <inheritdoc/>
     public override void SetLength(long value) => throw new NotSupportedException();
+    /// <inheritdoc/>
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
     internal sealed class ResponseStream(Stream stream, HttpResponseMessage response, CancellationToken token) : Stream
     {
         private long bytesRead;
+        /// <summary>Fraction of the encoded source available for contiguous playback.</summary>
         public double BufferedFraction => response.Content.Headers.ContentLength is > 0 and var total
             ? Math.Min(1, bytesRead / (double)total) : 0;
+        /// <summary>Last failure encountered while reading media, when available.</summary>
         public Exception? ReadError { get; private set; }
+        /// <inheritdoc/>
         public override bool CanRead => true;
+        /// <inheritdoc/>
         public override bool CanSeek => false;
+        /// <inheritdoc/>
         public override bool CanWrite => false;
+        /// <inheritdoc/>
         public override long Length => throw new NotSupportedException();
+        /// <inheritdoc/>
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <inheritdoc/>
         public override int Read(Span<byte> buffer)
         {
             try
@@ -152,11 +175,16 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
             }
             catch (Exception error) { ReadError = error; throw; }
         }
+        /// <inheritdoc/>
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
         protected override void Dispose(bool disposing) { if (disposing) { stream.Dispose(); response.Dispose(); } base.Dispose(disposing); }
+        /// <inheritdoc/>
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <inheritdoc/>
         public override void Flush() { }
+        /// <inheritdoc/>
         public override void SetLength(long value) => throw new NotSupportedException();
+        /// <inheritdoc/>
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

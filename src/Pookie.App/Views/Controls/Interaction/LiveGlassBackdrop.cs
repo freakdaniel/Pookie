@@ -433,6 +433,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
         filter = null;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (active.Remove(this)) ReleaseHooksIfIdle();

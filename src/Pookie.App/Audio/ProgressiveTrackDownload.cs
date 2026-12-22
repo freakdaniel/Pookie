@@ -93,11 +93,17 @@ internal sealed class ProgressiveTrackDownload
         }
         internal double BufferedFraction => Volatile.Read(ref owner.total) > 0 ? Math.Min(1, Volatile.Read(ref owner.available) / (double)Volatile.Read(ref owner.total)) : 0;
         internal Exception? ReadError { get; private set; }
+        /// <inheritdoc/>
         public override bool CanRead => true;
+        /// <inheritdoc/>
         public override bool CanSeek => Volatile.Read(ref owner.total) > 0;
+        /// <inheritdoc/>
         public override bool CanWrite => false;
+        /// <inheritdoc/>
         public override long Length => CanSeek ? Volatile.Read(ref owner.total) : throw new NotSupportedException();
+        /// <inheritdoc/>
         public override long Position { get => input.Position; set => Seek(value, SeekOrigin.Begin); }
+        /// <inheritdoc/>
         public override int Read(Span<byte> buffer)
         {
             if (buffer.IsEmpty) return 0;
@@ -123,15 +129,20 @@ internal sealed class ProgressiveTrackDownload
             }
             catch (Exception failure) { ReadError = failure; throw; }
         }
+        /// <inheritdoc/>
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        /// <inheritdoc/>
         public override long Seek(long offset, SeekOrigin origin)
         {
             if (!CanSeek) throw new NotSupportedException();
             return origin == SeekOrigin.End ? input.Seek(checked(Length + offset), SeekOrigin.Begin) : input.Seek(offset, origin);
         }
         protected override void Dispose(bool disposing) { if (disposing) input.Dispose(); base.Dispose(disposing); }
+        /// <inheritdoc/>
         public override void Flush() { }
+        /// <inheritdoc/>
         public override void SetLength(long value) => throw new NotSupportedException();
+        /// <inheritdoc/>
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

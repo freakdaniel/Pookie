@@ -42,7 +42,6 @@ internal sealed partial class MainWindow
         var wasVisible = showsTabs?.Invoke(selected.Value) ?? true;
         selected.Changed += () =>
         {
-            // Only animate between two pages that display the same tab strip.
             var visible = showsTabs?.Invoke(selected.Value) ?? true;
             if (!wasVisible && !visible) return;
             var animate = animateSelection && wasVisible && visible;

@@ -49,6 +49,7 @@ internal sealed partial class WebKitLoginWindow
             scriptBody + "})(); }";
     }
 
+    /// <summary>Opens the login host and reports the captured session through the callback.</summary>
     public static bool Run(Action<WebSession> connected, string profilePath, string? fixtureUri, bool hidden = false)
     {
         var origin = fixtureUri == null ? "https://soundcloud.com" : new Uri(fixtureUri).GetLeftPart(UriPartial.Authority);
@@ -57,6 +58,7 @@ internal sealed partial class WebKitLoginWindow
         return RunCore(app, fixtureUri ?? "https://soundcloud.com/you/likes", profilePath);
     }
 
+    /// <summary>Runs the browser command worker using the supplied profile and account.</summary>
     public static void RunRequests(WebSession account, Action<BrowserRequestEvent> received, string profilePath, string? fixtureUri)
     {
         var origin = fixtureUri == null ? "https://soundcloud.com" : new Uri(fixtureUri).GetLeftPart(UriPartial.Authority);
@@ -284,54 +286,100 @@ internal sealed partial class WebKitLoginWindow
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate nint CreateCallback(nint view, nint action, nint data);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate void CloseCallback(nint view, nint data);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int IdleCallback(nint data);
+        /// <summary>Attempts to initialize GTK for the current display.</summary>
         [LibraryImport(Gtk)] public static partial int gtk_init_check(nint argc, nint argv);
+        /// <summary>Creates a GTK window of the requested type.</summary>
         [LibraryImport(Gtk)] public static partial nint gtk_window_new(int type);
+        /// <summary>Sets initial window dimensions in logical pixels.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_window_set_default_size(nint window, int width, int height);
+        /// <summary>Sets the window manager title from UTF-8 text.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_window_set_title(nint window, [MarshalAs(UnmanagedType.LPUTF8Str)] string title);
+        /// <summary>Requests restoration of a minimized window.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_window_deiconify(nint window);
+        /// <summary>Requests activation and presentation of the window.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_window_present(nint window);
+        /// <summary>Controls the taskbar visibility hint for this window.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_window_set_skip_taskbar_hint(nint window, int skip);
+        /// <summary>Controls whether the window appears in the workspace pager.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_window_set_skip_pager_hint(nint window, int skip);
+        /// <summary>Creates a GTK container with the given orientation and spacing.</summary>
         [LibraryImport(Gtk)] public static partial nint gtk_box_new(int orientation, int spacing);
+        /// <summary>Creates a label from UTF-8 text.</summary>
         [LibraryImport(Gtk)] public static partial nint gtk_label_new([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
+        /// <summary>Changes the displayed label text.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_label_set_text(nint label, [MarshalAs(UnmanagedType.LPUTF8Str)] string text);
+        /// <summary>Controls whether the user can select label text.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_label_set_selectable(nint label, int selectable);
+        /// <summary>Adds a child at the leading end of a GTK box.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_box_pack_start(nint box, nint child, int expand, int fill, uint padding);
+        /// <summary>Attaches a child to its native container.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_container_add(nint container, nint child);
+        /// <summary>Shows the widget and its descendants.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_widget_show_all(nint widget);
+        /// <summary>Hides a widget without destroying it.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_widget_hide(nint widget);
+        /// <summary>Creates the native resources needed by the widget.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_widget_realize(nint widget);
         [StructLayout(LayoutKind.Sequential)] public struct Allocation { public int X, Y, Width, Height; }
+        /// <summary>Applies a layout rectangle to a realized widget.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_widget_size_allocate(nint widget, ref Allocation allocation);
+        /// <summary>Destroys the widget and disconnects it from its parent.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_widget_destroy(nint widget);
+        /// <summary>Enters the GTK event loop for the browser process.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_main();
+        /// <summary>Requests exit from the current GTK event loop.</summary>
         [LibraryImport(Gtk)] public static partial void gtk_main_quit();
+        /// <summary>Releases one reference to a GLib object.</summary>
         [LibraryImport(GObject)] public static partial void g_object_unref(nint obj);
+        /// <summary>Attaches a native callback and its data to a named signal.</summary>
         [LibraryImport(GObject)] public static partial ulong g_signal_connect_data(nint instance, [MarshalAs(UnmanagedType.LPUTF8Str)] string signal, nint callback, nint data, nint destroy, int flags);
+        /// <summary>Releases a buffer allocated by GLib.</summary>
         [LibraryImport("libglib-2.0.so.0")] public static partial void g_free(nint value);
+        /// <summary>Schedules a callback on the default GLib context when idle.</summary>
         [LibraryImport("libglib-2.0.so.0")] public static partial uint g_idle_add(IdleCallback callback, nint data);
+        /// <summary>Creates the storage manager for a website profile.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_website_data_manager_new(
             [MarshalAs(UnmanagedType.LPUTF8Str)] string firstProperty, [MarshalAs(UnmanagedType.LPUTF8Str)] string dataPath,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string secondProperty, [MarshalAs(UnmanagedType.LPUTF8Str)] string cachePath, nint end);
+        /// <summary>Creates a WebKit context backed by the supplied storage manager.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_web_context_new_with_website_data_manager(nint manager);
+        /// <summary>Borrows the cookie manager belonging to this website profile.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_website_data_manager_get_cookie_manager(nint manager);
+        /// <summary>Configures the cookie database location and format.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_cookie_manager_set_persistent_storage(nint manager, [MarshalAs(UnmanagedType.LPUTF8Str)] string filename, int storage);
+        /// <summary>Creates a view using the specified WebKit context.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_web_view_new_with_context(nint context);
+        /// <summary>Creates a related view for a website popup.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_web_view_new_with_related_view(nint view);
+        /// <summary>Borrows the view's active WebKit settings.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_web_view_get_settings(nint view);
+        /// <summary>Controls the media stream feature for this view.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_settings_set_enable_media_stream(nint settings, int enabled);
+        /// <summary>Controls WebRTC availability for this view.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_settings_set_enable_webrtc(nint settings, int enabled);
+        /// <summary>Sets the user agent advertised to the website.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_settings_set_user_agent(nint settings, [MarshalAs(UnmanagedType.LPUTF8Str)] string? userAgent);
+        /// <summary>Borrows the view's script and message manager.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_web_view_get_user_content_manager(nint view);
+        /// <summary>Borrows the current document address.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_web_view_get_uri(nint view);
+        /// <summary>Starts navigating the view to the supplied address.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_web_view_load_uri(nint view, [MarshalAs(UnmanagedType.LPUTF8Str)] string uri);
+        /// <summary>Schedules JavaScript evaluation in the current document.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_web_view_run_javascript(nint view, [MarshalAs(UnmanagedType.LPUTF8Str)] string script, nint cancellable, nint callback, nint data);
+        /// <summary>Registers a named channel for page messages.</summary>
         [LibraryImport(WebKit)] public static partial int webkit_user_content_manager_register_script_message_handler(nint manager, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+        /// <summary>Creates an injected script with the given frame and timing restrictions.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_user_script_new([MarshalAs(UnmanagedType.LPUTF8Str)] string source, int frames, int injectionTime, nint allowList, nint denyList);
+        /// <summary>Adds a script to future documents managed by this view.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_user_content_manager_add_script(nint manager, nint script);
+        /// <summary>Releases the caller's reference to the injected script.</summary>
         [LibraryImport(WebKit)] public static partial void webkit_user_script_unref(nint script);
+        /// <summary>Borrows the JavaScriptCore value carried by a script result.</summary>
         [LibraryImport(WebKit)] public static partial nint webkit_javascript_result_get_js_value(nint result);
+        /// <summary>Checks whether a JavaScriptCore value is a string.</summary>
         [LibraryImport(Jsc)] public static partial int jsc_value_is_string(nint value);
+        /// <summary>Converts the value to an allocated UTF-8 string.</summary>
         [LibraryImport(Jsc)] public static partial nint jsc_value_to_string(nint value);
     }
 }

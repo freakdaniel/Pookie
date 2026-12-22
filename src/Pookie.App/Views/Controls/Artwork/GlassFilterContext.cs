@@ -14,11 +14,17 @@ internal sealed class GlassFilterContext(DefaultFilterContext source, IImageFilt
     private readonly List<(ScratchSurfaceLease Lease, IImage View)> targets = [];
     private int next;
     private bool blurReady;
+    /// <inheritdoc/>
     public FilterResult Source => source.Source;
+    /// <inheritdoc/>
     public Rect SourceBounds => source.SourceBounds;
+    /// <inheritdoc/>
     public IGraphicsFactory Factory => source.Factory;
+    /// <inheritdoc/>
     public double LogicalToPixelScaleX => source.LogicalToPixelScaleX;
+    /// <inheritdoc/>
     public double LogicalToPixelScaleY => source.LogicalToPixelScaleY;
+    /// <inheritdoc/>
     public IImageFilterContext WithSource(FilterResult replacement) => source.WithSource(replacement);
     internal int Allocations => targets.Count;
     internal void BeginPass() => next = 0;
@@ -37,6 +43,7 @@ internal sealed class GlassFilterContext(DefaultFilterContext source, IImageFilt
         return result;
     }
 
+    /// <inheritdoc/>
     public ScratchFilterResult AcquireScratch(int pixelWidth, int pixelHeight, Rect bounds)
     {
         if (next == targets.Count)
@@ -51,6 +58,7 @@ internal sealed class GlassFilterContext(DefaultFilterContext source, IImageFilt
         return new(target, image, bounds, static _ => { }); // Owned until this capture is detached.
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         foreach (var (lease, image) in targets) { image.Dispose(); lease.Dispose(); }

@@ -22,6 +22,7 @@ internal sealed unsafe class NativeWidevine : IDisposable
     private nint host, cdm;
     private int disposed;
     private readonly Action releaseModule;
+    /// <summary>Current media session identifier.</summary>
     public byte[] Session { get; set; } = [];
 
     public NativeWidevine(string path) : this(LoadModule(path), CdmModule.ReleaseInstance) { }
@@ -109,6 +110,7 @@ internal sealed unsafe class NativeWidevine : IDisposable
         return completed.Task.GetAwaiter().GetResult();
     }
 
+    /// <summary>Checks for a pending native session event without blocking.</summary>
     public bool TryPoll(out CdmEvent message) => events.TryDequeue(out message!);
     internal void Emit(int kind, uint promise, int code, byte[]? payload = null)
     {
@@ -116,6 +118,7 @@ internal sealed unsafe class NativeWidevine : IDisposable
         else if (payload != null) CryptographicOperations.ZeroMemory(payload);
     }
 
+    /// <summary>Submits a server certificate to the media module.</summary>
     public void SetServerCertificate(uint promise, byte[] certificate)
     {
         if (certificate.Length is < 1 or > 65536) throw new DrmPlaybackException(UiText.Get("drm.widevine.invalidCertificate"));
@@ -133,6 +136,7 @@ internal sealed unsafe class NativeWidevine : IDisposable
         });
     }
 
+    /// <summary>Starts the native session request.</summary>
     public void Begin(uint promise, byte[] initData)
     {
         if (initData.Length is < 1 or > 65536) throw new DrmPlaybackException(UiText.Get("drm.widevine.invalidInitData"));
@@ -146,6 +150,7 @@ internal sealed unsafe class NativeWidevine : IDisposable
         });
     }
 
+    /// <summary>Forwards a license response to the active session.</summary>
     public void Update(uint promise, byte[] license)
     {
         if (license.Length is < 1 or > 2 * 1024 * 1024) throw new DrmPlaybackException(UiText.Get("drm.widevine.invalidLicenseLength"));
@@ -164,6 +169,7 @@ internal sealed unsafe class NativeWidevine : IDisposable
         });
     }
 
+    /// <summary>Processes a protected sample through the media module.</summary>
     public byte[] Decrypt(byte[] data, byte[] kid, byte[] iv, CencSubsample[] subsamples) => Invoke(() =>
     {
         if (cdm == 0 || data.Length is < 1 or > 32 * 1024 * 1024 || kid.Length != 16 || iv.Length is not (8 or 16) || subsamples.Length > 65536 ||
@@ -235,6 +241,7 @@ internal sealed unsafe class NativeWidevine : IDisposable
         if (cdm != 0) ((delegate* unmanaged<nint, uint, nint, uint, void>)CdmAbi.Method(cdm, CdmAbi.StorageId))(cdm, version, 0, 0);
     });
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
@@ -250,6 +257,7 @@ internal static unsafe class CdmModule
     private static string? loadedPath;
     private static int instances;
 
+    /// <summary>Loads the media module from the given application path.</summary>
     public static nint Load(string path)
     {
         path = Path.GetFullPath(path);
@@ -272,6 +280,7 @@ internal static unsafe class CdmModule
             instances++; return create;
         }
     }
+    /// <summary>Releases the reference held by one module instance.</summary>
     public static void ReleaseInstance() { lock (gate) instances--; }
     private static void UnloadAtExit()
     {

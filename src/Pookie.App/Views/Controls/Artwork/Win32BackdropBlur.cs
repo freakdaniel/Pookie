@@ -105,6 +105,7 @@ internal sealed unsafe partial class Win32BackdropBlur : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         using var rendering = factory.AcquireBackgroundRenderScope();

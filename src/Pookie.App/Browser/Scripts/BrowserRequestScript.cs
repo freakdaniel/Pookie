@@ -4,30 +4,44 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Browser;
 
+internal static class BrowserScript
+{
+    internal static string Load(string name)
+    {
+        using var input = Assembly.GetExecutingAssembly().GetManifestResourceStream($"Pookie.App.Browser.Scripts.{name}.js")
+            ?? throw new InvalidOperationException($"Missing browser script: {name}");
+        using var reader = new StreamReader(input);
+        return reader.ReadToEnd();
+    }
+
+    internal static string Quote(string value) => JsonSerializer.Serialize(value, SoundCloudJson.Default.String);
+
+    internal static string WithOrigins(string name, string origin) => Load(name)
+        .Replace("__POOKIE_SITE_ORIGIN__", Quote(origin))
+        .Replace("__POOKIE_API_ORIGIN__", Quote(origin == "https://soundcloud.com" ? "https://api-v2.soundcloud.com" : origin));
+}
+
 internal static class BrowserRequestScript
 {
+    /// <summary>Assembles a standalone WebView worker for the supplied origin, optionally including audio playback.</summary>
     public static string Read(WebSession? account, string origin, bool includeAudio = true)
     {
-        using var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("Pookie.App.Browser.Scripts.browser-requests.js")!;
-        using var reader = new StreamReader(input);
-        return (includeAudio ? ReadAudio() + "\n" : "") + reader.ReadToEnd().Replace("const siteOrigin = 'https://soundcloud.com';", "const siteOrigin = " + JsonSerializer.Serialize(origin, Pookie.SoundCloud.SoundCloudJson.Default.String) + ";")
-            .Replace("const apiOrigin = 'https://api-v2.soundcloud.com';", "const apiOrigin = " + JsonSerializer.Serialize(origin == "https://soundcloud.com" ? "https://api-v2.soundcloud.com" : origin, Pookie.SoundCloud.SoundCloudJson.Default.String) + ";")
-            .Replace("__POOKIE_TRACK_COMMENTS__", JsonSerializer.Serialize(TrackReadQueries.Comments, Pookie.SoundCloud.SoundCloudJson.Default.String))
-            .Replace("__POOKIE_TRACK_REPLIES__", JsonSerializer.Serialize(TrackReadQueries.Replies, Pookie.SoundCloud.SoundCloudJson.Default.String))
-            .Replace("__POOKIE_TRACK_SIDEBAR__", JsonSerializer.Serialize(TrackReadQueries.Sidebar, Pookie.SoundCloud.SoundCloudJson.Default.String))
-            .Replace("__POOKIE_TRACK_QUALITY__", JsonSerializer.Serialize(TrackReadQueries.Quality, Pookie.SoundCloud.SoundCloudJson.Default.String))
-            .Replace("__POOKIE_WRITE_OPERATIONS__", JsonSerializer.Serialize(BrowserOperationPolicy.WriteOperations, SoundCloudJson.Default.String))
-            .Replace("__POOKIE_COMMENT_CREATE__", JsonSerializer.Serialize(CommentWriteQueries.Create, Pookie.SoundCloud.SoundCloudJson.Default.String))
-            .Replace("__POOKIE_COMMENT_DELETE__", JsonSerializer.Serialize(CommentWriteQueries.Delete, Pookie.SoundCloud.SoundCloudJson.Default.String))
-            .Replace("const graphOrigin = 'https://graph.soundcloud.com';", "const graphOrigin = " + JsonSerializer.Serialize(origin == "https://soundcloud.com" ? "https://graph.soundcloud.com" : origin, Pookie.SoundCloud.SoundCloudJson.Default.String) + ";")
+        var requests = BrowserScript.WithOrigins("browser-requests", origin)
+            .Replace("__POOKIE_GRAPH_ORIGIN__", BrowserScript.Quote(origin == "https://soundcloud.com" ? "https://graph.soundcloud.com" : origin))
+            .Replace("__POOKIE_VALIDATORS__", BrowserScript.Load("browser-validation"))
+            .Replace("__POOKIE_OPERATIONS__", BrowserScript.Load("browser-operations"))
+            .Replace("__POOKIE_TRACK_COMMENTS__", BrowserScript.Quote(TrackReadQueries.Comments))
+            .Replace("__POOKIE_TRACK_REPLIES__", BrowserScript.Quote(TrackReadQueries.Replies))
+            .Replace("__POOKIE_TRACK_SIDEBAR__", BrowserScript.Quote(TrackReadQueries.Sidebar))
+            .Replace("__POOKIE_TRACK_QUALITY__", BrowserScript.Quote(TrackReadQueries.Quality))
+            .Replace("__POOKIE_WRITE_OPERATIONS__", BrowserScript.Quote(BrowserOperationPolicy.WriteOperations))
+            .Replace("__POOKIE_COMMENT_CREATE__", BrowserScript.Quote(CommentWriteQueries.Create))
+            .Replace("__POOKIE_COMMENT_DELETE__", BrowserScript.Quote(CommentWriteQueries.Delete))
             .Replace("__POOKIE_ACCOUNT__", account == null ? "__POOKIE_ACCOUNT__" : JsonSerializer.Serialize(account.BrowserSnapshot(), SoundCloudJson.Default.WebSession));
+        return includeAudio ? ReadAudio() + "\n" + requests : requests;
     }
-    internal static string ReadAudio()
-    {
-        using var audioInput = Assembly.GetExecutingAssembly().GetManifestResourceStream("Pookie.App.Browser.Scripts.browser-audio.js")!;
-        using var audioReader = new StreamReader(audioInput);
-        using var normalizationInput = Assembly.GetExecutingAssembly().GetManifestResourceStream("Pookie.App.Browser.Scripts.audio-normalization.js")!;
-        using var normalizationReader = new StreamReader(normalizationInput);
-        return audioReader.ReadToEnd().Replace("__POOKIE_NORMALIZATION_MODULE__", JsonSerializer.Serialize(normalizationReader.ReadToEnd(), Pookie.SoundCloud.SoundCloudJson.Default.String));
-    }
+
+    internal static string ReadAudio() => BrowserScript.Load("browser-audio")
+        .Replace("__POOKIE_MEDIA__", BrowserScript.Load("browser-media"))
+        .Replace("__POOKIE_NORMALIZATION_MODULE__", BrowserScript.Quote(BrowserScript.Load("audio-normalization")));
 }

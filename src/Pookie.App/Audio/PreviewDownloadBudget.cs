@@ -51,12 +51,19 @@ internal sealed class PreviewBudgetHandler(PreviewDownloadBudget budget, HttpMes
 
     private sealed class BudgetStream(Stream inner, PreviewDownloadBudget budget) : Stream
     {
+        /// <inheritdoc/>
         public override bool CanRead => inner.CanRead;
+        /// <inheritdoc/>
         public override bool CanSeek => false;
+        /// <inheritdoc/>
         public override bool CanWrite => false;
+        /// <inheritdoc/>
         public override long Length => throw new NotSupportedException();
+        /// <inheritdoc/>
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <inheritdoc/>
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        /// <inheritdoc/>
         public override int Read(Span<byte> buffer)
         {
             var reserved = budget.Reserve(buffer.Length);
@@ -64,6 +71,7 @@ internal sealed class PreviewBudgetHandler(PreviewDownloadBudget budget, HttpMes
             try { read = inner.Read(buffer[..reserved]); return read; }
             finally { budget.Refund(reserved - read); }
         }
+        /// <inheritdoc/>
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
         {
             var reserved = budget.Reserve(buffer.Length);
@@ -71,11 +79,16 @@ internal sealed class PreviewBudgetHandler(PreviewDownloadBudget budget, HttpMes
             try { read = await inner.ReadAsync(buffer[..reserved], token).ConfigureAwait(false); return read; }
             finally { budget.Refund(reserved - read); }
         }
+        /// <inheritdoc/>
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token) => ReadAsync(buffer.AsMemory(offset, count), token).AsTask();
         protected override void Dispose(bool disposing) { if (disposing) inner.Dispose(); base.Dispose(disposing); }
+        /// <inheritdoc/>
         public override void Flush() => throw new NotSupportedException();
+        /// <inheritdoc/>
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <inheritdoc/>
         public override void SetLength(long value) => throw new NotSupportedException();
+        /// <inheritdoc/>
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

@@ -107,6 +107,7 @@ internal static unsafe partial class OpenGlBackdropCopy
         // Blend, depth, stencil, scissor and face culling.
         private static ReadOnlySpan<uint> Capabilities => [0x0BE2, 0x0B71, 0x0B90, 0x0C11, 0x0B44];
 
+        /// <summary>Restores the OpenGL bindings and render state captured on entry.</summary>
         public void Dispose()
         {
             if (!active) return;

@@ -20,6 +20,7 @@ internal sealed partial class MainWindow
         internal LibraryItem? Item;
         internal Func<bool> IsCurrent = () => false;
         private double footerReserve;
+        /// <inheritdoc/>
         public void ReserveFooter(double width) { footerReserve = width; Row.Root.Padding = new Thickness(8, 6, 8 + width, 6); }
         internal ChatCompactMusicView Initialize() { Add(Loading); return this; }
         protected override Size MeasureContent(Size availableSize)

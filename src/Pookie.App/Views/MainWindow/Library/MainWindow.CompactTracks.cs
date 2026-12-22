@@ -13,25 +13,45 @@ internal sealed partial class MainWindow
     private sealed record CompactTrackRow(Grid Root, Image Cover, TrackArtworkOverlay Overlay, Button Like,
         Image Heart, TextBlock Title, TextBlock Author, TextBlock Duration, InkBorder HoverFill)
     {
+        /// <summary>Recording currently bound to this reusable control.</summary>
         public SoundCloudTrack? Track { get; set; }
+        /// <summary>Whether the pointer is over the current row.</summary>
         public bool Hovered { get; set; }
+        /// <summary>Queue occurrence ID, distinguishing repeated tracks.</summary>
         public long? EntryId { get; set; }
+        /// <summary>Whether to use the collection-specific row layout.</summary>
         public bool CollectionRow { get; init; }
+        /// <summary>Position of this occurrence in the source collection.</summary>
         public int SourceIndex { get; set; }
+        /// <summary>Optional button opening the row action menu.</summary>
         public Button? More { get; set; }
+        /// <summary>Menu item reflecting the current repost state.</summary>
         public MenuItem? RepostMenu { get; set; }
+        /// <summary>Play or pause control on the cover overlay.</summary>
         public Button PlaybackButton => Overlay.PlaybackButton!;
+        /// <summary>Container for track metadata.</summary>
         public InkBorder Summary { get; init; } = null!;
+        /// <summary>Container for row actions.</summary>
         public InkBorder Actions { get; init; } = null!;
+        /// <summary>Layout for the controls at the end of the row.</summary>
         public CompactTrackTail Trailing { get; init; } = null!;
+        /// <summary>Optional panel for context-specific actions.</summary>
         public StackPanel? ExtraActions { get; set; }
+        /// <summary>Container for the play count and its icon.</summary>
         public StackPanel PlayCountLine { get; init; } = null!;
+        /// <summary>Formatted play count label.</summary>
         public TextBlock Plays { get; init; } = null!;
+        /// <summary>Optional inline repost action.</summary>
         public Button? Repost { get; set; }
+        /// <summary>Image reflecting the current repost state.</summary>
         public Image? RepostIcon { get; set; }
+        /// <summary>Enables the smallest compact layout.</summary>
         public bool Miniature { get; init; }
+        /// <summary>Buttons participating in row action visibility changes.</summary>
         public Button[] ActionButtons { get; set; } = [];
+        /// <summary>Image address, fallback and target size for the latest cover request.</summary>
         public (string? Url, string Fallback, int Side)? ArtworkRequest { get; set; }
+        /// <summary>Version used to discard outdated artwork callbacks.</summary>
         public long ArtworkGeneration { get; set; }
     }
     private static StackPanel PlayCountLine(TextBlock count, double iconSize, Color color) =>

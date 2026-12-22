@@ -2,13 +2,20 @@ using System.Text.Json;
 
 namespace Pookie.SoundCloud;
 
+/// <summary>Normalizes waveform envelopes and selects display bars.</summary>
 public static class WaveformData
 {
-    // SoundCloud draws one source sample at each bar's time position. Averaging
-    // an interval removes the short peaks and dips that define its silhouette.
+    /// <summary>Samples one source value per bar to retain short peaks. Empty input produces no bars.</summary>
+    /// <param name="samples">Amplitudes in timeline order.</param>
+    /// <param name="count">Number of output bars, from 1 to 20,000.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The bar count is outside the supported range.</exception>
     public static float[] Resample(ReadOnlySpan<float> samples, int count) => Resample(samples, count, null);
 
-    // Reuse a caller-owned buffer only when writing cannot change the input.
+    /// <summary>Samples one source value per bar to retain short peaks. Empty input produces no bars.</summary>
+    /// <param name="samples">Amplitudes in timeline order.</param>
+    /// <param name="count">Number of output bars, from 1 to 20,000.</param>
+    /// <param name="buffer">Reused only when its length matches and it does not overlap the input.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The bar count is outside the supported range.</exception>
     public static float[] Resample(ReadOnlySpan<float> samples, int count, float[]? buffer)
     {
         if (count is < 1 or > 20000) throw new ArgumentOutOfRangeException(nameof(count));
@@ -19,6 +26,8 @@ public static class WaveformData
         return bars;
     }
 
+    /// <summary>Converts the API envelope to normalized bar heights between zero and one.</summary>
+    /// <exception cref="JsonException">The waveform has invalid samples or dimensions.</exception>
     public static float[] Parse(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("samples", out var values) || values.ValueKind != JsonValueKind.Array ||

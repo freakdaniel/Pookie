@@ -25,6 +25,7 @@ internal sealed class WidevineSession : IDisposable
         this.reportVerification = reportVerification;
     }
 
+    /// <summary>Initializes a temporary licensed playback session.</summary>
     public static Task<WidevineSession> OpenAsync(HttpClient http, string authorization, byte[] initData, CancellationToken token, byte[]? serverCertificate = null)
     {
         if (authorization is not { Length: > 0 and <= 16384 } || authorization.Any(c => c < 32 || c == 127))
@@ -112,6 +113,7 @@ internal sealed class WidevineSession : IDisposable
         finally { CryptographicOperations.ZeroMemory(challenge); }
     }
 
+    /// <summary>Requests renewal of the current licensed playback session.</summary>
     public async Task RenewAsync(CancellationToken token)
     {
         while (TryNext(out var message))
@@ -128,6 +130,7 @@ internal sealed class WidevineSession : IDisposable
         }
     }
 
+    /// <summary>Processes the current media sample through the licensed session.</summary>
     public byte[] Decrypt(byte[] data, byte[] kid, byte[] iv, CencSubsample[] subsamples)
     {
         if (!licensed) throw new DrmPlaybackException(UiText.Get("drm.widevine.licenseMissing"));
@@ -151,6 +154,7 @@ internal sealed class WidevineSession : IDisposable
         return handle.TryPoll(out result);
     }
 
+    /// <inheritdoc/>
     public void Dispose() => handle.Dispose();
 }
 

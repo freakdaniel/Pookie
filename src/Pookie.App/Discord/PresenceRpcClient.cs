@@ -21,6 +21,7 @@ internal sealed class PresenceRpcClient(string applicationId, Func<CancellationT
     internal void SetPresence(PresenceActivity? activity) { Volatile.Write(ref current, activity); changed.Writer.TryWrite(true); }
     internal void ClearPresence() => SetPresence(null);
     internal Task Completion => worker ?? Task.CompletedTask;
+    /// <inheritdoc/>
     public void Dispose() { if (Interlocked.Exchange(ref disposed, 1) != 0) return; lifetime.Cancel(); changed.Writer.TryComplete(); }
 
     private async Task RunAsync()

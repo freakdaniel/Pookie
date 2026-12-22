@@ -18,6 +18,7 @@ internal sealed class LoadingSpinner : Control
     internal bool Running => motion.IsRunning;
     internal Func<bool>? CanAnimate { get; init; }
 
+    /// <summary>Controls whether the spinner advances its animation.</summary>
     public bool IsActive { get => GetValue(IsActiveProperty); set => SetValue(IsActiveProperty, value); }
 
     public LoadingSpinner()

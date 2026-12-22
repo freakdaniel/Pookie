@@ -8,6 +8,7 @@ namespace Pookie.App;
 
 internal interface IChatMusicFooter
 {
+    /// <summary>Reserves horizontal space for the message footer beside the track.</summary>
     void ReserveFooter(double width);
 }
 

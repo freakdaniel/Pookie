@@ -9,7 +9,7 @@
     "dev": "dotnet run --project src/Pookie.App",
     "build": "dotnet build Pookie.slnx",
     "test": "dotnet test Pookie.slnx && node --test tests/*.test.cjs",
-    "lint": "node scripts/check-js.cjs",
+    "lint": "node scripts/check-js.cjs && eslint --config scripts/eslint.config.cjs src/Pookie.App/Browser/Scripts scripts tools tests/*.test.cjs",
     "license:check": "node scripts/check-licenses.cjs",
     "build-linux": "dotnet publish src/Pookie.App -c Release -r linux-x64 --self-contained true -o artifacts/linux-x64",
     "build-win": "dotnet publish src/Pookie.App -c Release -r win-x64 --self-contained true -o artifacts/win-x64",
@@ -20,5 +20,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0"
   }
 }

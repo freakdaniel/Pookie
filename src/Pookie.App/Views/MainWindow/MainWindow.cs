@@ -82,6 +82,7 @@ internal sealed partial class MainWindow : IDisposable
     private readonly ObservableValue<bool> playbackLoading = new(false);
     private volatile bool disposed;
     private long playGeneration;
+    /// <summary>Native application window that owns the player UI.</summary>
     public Window Window { get; }
 
     public MainWindow(AppRunOptions options, string brandFontFamily)
@@ -938,6 +939,7 @@ internal sealed partial class MainWindow : IDisposable
     private static string FriendlyError(Exception error) => error is SoundCloudException or InvalidOperationException ? error.Message :
         error is HttpRequestException ? UiText.Get("soundcloud.connection.networkError") : UiText.Get("common.error.retry");
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (disposed) return;

@@ -9,6 +9,7 @@ internal sealed class ImageDiskCache(AppDataPaths paths)
     private const int MaxImageSize = 4 * 1024 * 1024;
     private string FileFor(string url) => Path.Combine(paths.Images, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url))) + ".image");
 
+    /// <summary>Looks up cached data for the source URL without contacting the remote service.</summary>
     public async Task<byte[]?> ReadAsync(string url, CancellationToken token)
     {
         using var lease = await CacheDirectoryGate.EnterAsync(paths.Images, token).ConfigureAwait(false);
@@ -21,6 +22,7 @@ internal sealed class ImageDiskCache(AppDataPaths paths)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>Stores the supplied bytes under the source URL's cache key.</summary>
     public async Task WriteAsync(string url, byte[] bytes, CancellationToken token)
     {
         if (bytes.Length is <= 0 or > MaxImageSize) return;
@@ -37,6 +39,7 @@ internal sealed class ImageDiskCache(AppDataPaths paths)
         finally { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 
+    /// <summary>Removes cached images to enforce disk retention limits.</summary>
     public void Prune()
     {
         using var lease = CacheDirectoryGate.Enter(paths.Images);

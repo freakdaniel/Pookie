@@ -15,6 +15,7 @@ internal sealed class BrowserProtectionStore(string profilePath)
     private static string Binding(WebSession account) => Convert.ToHexStringLower(SHA256.HashData(
         Encoding.UTF8.GetBytes(account.ClientId + "\n" + account.UserAgent + "\n" + account.AccessToken)));
 
+    /// <summary>Reads the stored browser protection snapshot for the given account.</summary>
     public void Restore(WebSession account)
     {
         try
@@ -27,6 +28,7 @@ internal sealed class BrowserProtectionStore(string profilePath)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
     }
 
+    /// <summary>Saves the latest protection snapshot scoped to the supplied account.</summary>
     public void Save(WebSession account, string value)
     {
         if (!(account with { DataDomeClientId = value }).IsValid()) return;

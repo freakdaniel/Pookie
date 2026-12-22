@@ -90,5 +90,6 @@ internal sealed class EmbeddedWebWorker(Window window, WebSession account, strin
         return result.Task.WaitAsync(token);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync() { disposed = true; await ResetAsync().ConfigureAwait(false); }
 }

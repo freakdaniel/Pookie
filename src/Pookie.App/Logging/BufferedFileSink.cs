@@ -13,6 +13,7 @@ internal sealed class BufferedFileSink(ILogger target) : ILogEventSink, IDisposa
     private readonly Channel<LogEvent> queue = Channel.CreateBounded<LogEvent>(new BoundedChannelOptions(1024) { SingleReader=true, FullMode=BoundedChannelFullMode.Wait });
     private Task? worker;
     private readonly object sync=new();
+    /// <inheritdoc/>
     public void Emit(LogEvent item)
     {
         lock(sync) worker ??= Task.Run(DrainAsync);
@@ -23,6 +24,7 @@ internal sealed class BufferedFileSink(ILogger target) : ILogEventSink, IDisposa
         try { await foreach(var item in queue.Reader.ReadAllAsync()) target.Write(item); }
         finally { (target as IDisposable)?.Dispose(); }
     }
+    /// <inheritdoc/>
     public void Dispose()
     {
         Task? finishing;

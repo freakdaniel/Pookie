@@ -58,7 +58,8 @@ On Linux x64, first download the `libvlc-linux-x64` artifact from a successful *
 dotnet run --project src/Pookie.App
 ```
 
-To run the .NET and JavaScript test suites, install Node.js 22 or newer and run `npm test`
+To run the .NET and JavaScript test suites, install Node.js 22 or newer and run `npm test`.
+For JavaScript linting, use Node.js 22.13+ (22.x) or 24+, then run `npm ci --ignore-scripts` and `npm run lint`.
 
 ## License
 

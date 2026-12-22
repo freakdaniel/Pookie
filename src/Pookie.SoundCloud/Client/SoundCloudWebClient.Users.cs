@@ -5,6 +5,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    /// <summary>Retrieves the profile for a numeric SoundCloud user ID.</summary>
     public async Task<SoundCloudUser> GetUserAsync(long userId, CancellationToken token = default)
     {
         if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId));
@@ -13,6 +14,7 @@ public sealed partial class SoundCloudWebClient
             is { Id: > 0 } user && user.Id == userId ? user : throw new SoundCloudException(UiText.Get("profile.unavailable"));
     }
 
+    /// <summary>Retrieves external profiles linked by the user.</summary>
     public async Task<UserWebProfile[]> GetUserLinksAsync(long userId, CancellationToken token = default)
     {
         if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId));
@@ -25,6 +27,7 @@ public sealed partial class SoundCloudWebClient
                 row.TryGetProperty("service", out var service) && service.ValueKind == JsonValueKind.String ? service.GetString() : null)).DistinctBy(link => link.Url).ToArray();
     }
 
+    /// <summary>Reads a page from the selected profile section.</summary>
     public async Task<LibraryPage> GetUserSectionAsync(long userId, string section, string? cursor = null, CancellationToken token = default)
     {
         if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId));

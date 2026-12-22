@@ -100,5 +100,6 @@ internal sealed class FaviconLoader(ImageDiskCache disk, HttpMessageHandler? han
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException or OverflowException) { return null; }
     }
+    /// <inheritdoc/>
     public void Dispose() => client.Dispose();
 }

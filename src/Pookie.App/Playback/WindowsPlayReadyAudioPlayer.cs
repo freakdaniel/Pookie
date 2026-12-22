@@ -52,6 +52,7 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
     }
 #endif
 
+    /// <inheritdoc/>
     public async Task PlayAsync(AudioSource source, CancellationToken cancellationToken = default)
     {
         long selection;
@@ -153,12 +154,14 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
         await StartPlayReadyAsync(withEffect: false).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public Task SeekAsync(double seconds, CancellationToken cancellationToken = default)
     {
         if (!double.IsFinite(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
         lock (gate) return active?.SeekAsync(seconds, cancellationToken) ?? native.SeekAsync(seconds, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public void Pause(bool paused)
     {
         lock (gate)
@@ -168,6 +171,7 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
         }
     }
 
+    /// <inheritdoc/>
     public void Volume(double percent)
     {
         if (!double.IsFinite(percent)) throw new ArgumentOutOfRangeException(nameof(percent));
@@ -179,11 +183,13 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
         }
     }
 
+    /// <inheritdoc/>
     public AudioState Poll()
     {
         lock (gate) return active?.Poll() ?? native.Poll();
     }
 
+    /// <inheritdoc/>
     public void Stop()
     {
         lock (gate)
@@ -194,6 +200,7 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
         }
     }
 
+    /// <inheritdoc/>
     public Task StopAsync()
     {
         lock (gate) { generation++; return StopCoreAsync(); }
@@ -213,6 +220,7 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
         closing = closing.IsCompletedSuccessfully ? playback.Completion : Task.WhenAll(closing, playback.Completion);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (gate)
@@ -224,6 +232,7 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
         }
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         Dispose();

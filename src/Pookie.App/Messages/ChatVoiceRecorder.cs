@@ -13,15 +13,25 @@ internal sealed record ChatVoiceRecording(byte[] Data, string Extension, string 
 internal sealed record ChatVoiceMeter(long FirstFrame, float[] Peaks);
 internal interface IChatVoiceRecorder : IAsyncDisposable
 {
+    /// <summary>Whether the recorder is currently capturing microphone samples.</summary>
     bool Recording { get; }
+    /// <summary>Whether capture is suspended with recorded audio retained.</summary>
     bool Paused { get; }
+    /// <summary>Accumulated audio length in seconds.</summary>
     double Duration { get; }
+    /// <summary>Compact amplitude envelope for the voice message preview.</summary>
     byte[] Peaks { get; }
+    /// <summary>Recent capture peaks with their starting frame.</summary>
     ChatVoiceMeter Meter { get; }
+    /// <summary>Starts microphone capture for a voice draft.</summary>
     Task StartAsync(CancellationToken token = default);
+    /// <summary>Suspends capture while retaining the recorded draft.</summary>
     void Pause();
+    /// <summary>Opens or resumes capture for the current draft.</summary>
     Task ResumeAsync(CancellationToken token = default);
+    /// <summary>Stops capture and encodes the retained audio for sending.</summary>
     Task<ChatVoiceRecording> FinishAsync(CancellationToken token = default);
+    /// <summary>Stops capture and discards the current draft.</summary>
     Task CancelAsync();
 }
 /// <summary>Capture callback only copies into bounded PCM memory. Encoding and file IO run on workers.</summary>
@@ -35,12 +45,19 @@ internal sealed class ChatVoiceRecorder : IChatVoiceRecorder
     private readonly SemaphoreSlim operations = new(1, 1);
     private volatile bool recording, paused;
     internal static AudioFormat Format => new() { SampleRate = 16000, Channels = 1, Layout = ChannelLayout.Mono, Format = SampleFormat.F32 };
+    /// <inheritdoc/>
     public bool Recording => recording;
+    /// <inheritdoc/>
     public bool Paused => paused;
+    /// <inheritdoc/>
     public double Duration => pcm.Duration;
+    /// <inheritdoc/>
     public byte[] Peaks => pcm.Peaks();
+    /// <inheritdoc/>
     public ChatVoiceMeter Meter => pcm.Meter();
+    /// <inheritdoc/>
     public Task StartAsync(CancellationToken token = default) => ResumeAsync(token);
+    /// <inheritdoc/>
     public async Task ResumeAsync(CancellationToken token = default)
     {
         await operations.WaitAsync(token).ConfigureAwait(false);
@@ -65,7 +82,9 @@ internal sealed class ChatVoiceRecorder : IChatVoiceRecorder
         }
         finally { operations.Release(); }
     }
+    /// <inheritdoc/>
     public void Pause() { if (recorder != null && !recorder.PauseRecording().IsSuccess) throw new InvalidOperationException(UiText.Get("chats.voice.pauseFailed")); paused = true; }
+    /// <inheritdoc/>
     public async Task<ChatVoiceRecording> FinishAsync(CancellationToken token = default)
     {
         await operations.WaitAsync(token).ConfigureAwait(false);
@@ -81,7 +100,9 @@ internal sealed class ChatVoiceRecorder : IChatVoiceRecorder
         if (recorder != null) await recorder.StopRecordingAsync().ConfigureAwait(false);
         await Task.Run(() => { device?.Stop(); device?.Dispose(); device = null; engine?.Dispose(); engine = null; recorder = null; recording = false; paused = false; }).ConfigureAwait(false);
     }
+    /// <inheritdoc/>
     public async Task CancelAsync() { await operations.WaitAsync().ConfigureAwait(false); try { await StopCoreAsync().ConfigureAwait(false); pcm.Clear(); } finally { operations.Release(); } }
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync() => await CancelAsync().ConfigureAwait(false);
 }
 internal sealed class ChatVoicePcm

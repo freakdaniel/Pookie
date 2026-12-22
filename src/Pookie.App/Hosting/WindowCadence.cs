@@ -73,6 +73,7 @@ internal sealed partial class WindowCadence : IDisposable
         GC.KeepAlive(timer);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         Win32PlatformHost.PookieSchedule = null!;

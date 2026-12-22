@@ -84,5 +84,6 @@ internal sealed class KlipyClient : IDisposable
         if (!Available || slug.Length > 256) return;
         using var response = await http.PostAsync($"https://api.klipy.com/api/v1/{Uri.EscapeDataString(ApiKey!)}/gifs/share/{Uri.EscapeDataString(slug)}?customer_id={customer}", null, token);
     }
+    /// <inheritdoc/>
     public void Dispose() => http.Dispose();
 }

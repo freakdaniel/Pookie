@@ -77,6 +77,70 @@ function launchLogged(command, args, env, log) {
     finally { fs.closeSync(output); }
 }
 
+/** Isolate settings and display sockets from the invoking desktop. */
+function fixtureEnvironment(root) {
+    const env = { ...process.env };
+    for (const key of ['DISPLAY', 'XAUTHORITY', 'SESSION_MANAGER', 'AT_SPI_BUS_ADDRESS']) delete env[key];
+    for (const [key, name] of Object.entries({ XDG_RUNTIME_DIR: 'run', XDG_DATA_HOME: 'data', XDG_CONFIG_HOME: 'config', XDG_CACHE_HOME: 'cache' })) {
+        const directory = path.join(root, name);
+        fs.mkdirSync(directory, { mode: 0o700 });
+        env[key] = directory;
+    }
+    Object.assign(env, {
+        GDK_BACKEND: 'x11', GIO_USE_VFS: 'local', GTK_IM_MODULE: 'simple', NO_AT_BRIDGE: '1',
+        XDG_CURRENT_DESKTOP: 'GNOME', XDG_SESSION_TYPE: 'wayland', WAYLAND_DISPLAY: 'pookie-ui-ci',
+        POOKIE_LIBRARY_SCROLL_PERF: '0', POOKIE_VIDEO_SILENT: '1', LIBGL_ALWAYS_SOFTWARE: '1',
+    });
+    return env;
+}
+
+/** Populate DISPLAY and XAUTHORITY only after the private Xwayland server starts. */
+async function waitForDisplay(compositor, env, log) {
+    const deadline = performance.now() + 30000;
+    while (true) {
+        if (interruption) return;
+        if (compositor.finished) throw compositor.result.error ?? new Error('Private compositor exited; see compositor.log');
+        const display = fs.readFileSync(log, 'utf8').match(/Using public X11 display (:\d+)/);
+        const authentication = fs.readdirSync(env.XDG_RUNTIME_DIR).find(name => name.includes('Xwaylandauth'));
+        if (display && authentication && fs.existsSync(path.join(env.XDG_RUNTIME_DIR, env.WAYLAND_DISPLAY))) {
+            Object.assign(env, { DISPLAY: display[1], XAUTHORITY: path.join(env.XDG_RUNTIME_DIR, authentication) });
+            return;
+        }
+        if (performance.now() >= deadline) throw new Error('Private compositor did not start within 30 seconds.');
+        await delay(100);
+    }
+}
+
+/**
+ * Run one case in its own process group and verify its success marker.
+ * @param {string} name Key in the fixture table.
+ * @param {number} timeout Seconds allowed before stopping the process group.
+ * @returns {Promise<number>} Exit code, including interruption and missing-marker failures.
+ */
+async function runFixture(name, executable, env, logs, timeout) {
+    const [command, overrides, marker] = cases[name];
+    // llvmpipe's linear rasterizer can drop tiles from translucent fills
+    // such as the chat video backdrop. Keep the native pixel checks intact.
+    const runEnv = { ...env, LP_PERF: 'no_rast_linear' };
+    for (const flag of caseFlags) delete runEnv[flag];
+    Object.assign(runEnv, overrides);
+    const log = path.join(logs, `${name}.log`);
+    const fixture = launchLogged(executable, [command, '--no-audio'], runEnv, log);
+    let result;
+    try { result = await wait(fixture, timeout * 1000); }
+    finally { await stop(fixture); }
+    if (interruption) return interruption;
+    if (!result) throw new Error(`${name} did not complete within ${timeout}s; see ${log}`);
+    if (result.error) throw result.error;
+    const output = fs.readFileSync(log, 'utf8');
+    console.log(`UI_FIXTURE ${name}: exit=${result.code} confirmed=${output.includes(marker)}`);
+    if (result.code !== 0 || !output.includes(marker)) {
+        console.error(output);
+        return result.code || 1;
+    }
+    return 0;
+}
+
 async function main() {
     const { values, positionals } = parseArgs({
         allowPositionals: true,
@@ -113,58 +177,17 @@ async function main() {
     fs.mkdirSync(logs, { recursive: true });
     const root = fs.mkdtempSync(path.join(tmpdir(), 'pookie-ui-ci-'));
     temporaryRoots.add(root);
-    const env = { ...process.env };
-    for (const key of ['DISPLAY', 'XAUTHORITY', 'SESSION_MANAGER', 'AT_SPI_BUS_ADDRESS']) delete env[key];
-    for (const [key, name] of Object.entries({ XDG_RUNTIME_DIR: 'run', XDG_DATA_HOME: 'data', XDG_CONFIG_HOME: 'config', XDG_CACHE_HOME: 'cache' })) {
-        const directory = path.join(root, name);
-        fs.mkdirSync(directory, { mode: 0o700 });
-        env[key] = directory;
-    }
-    Object.assign(env, {
-        GDK_BACKEND: 'x11', GIO_USE_VFS: 'local', GTK_IM_MODULE: 'simple', NO_AT_BRIDGE: '1',
-        XDG_CURRENT_DESKTOP: 'GNOME', XDG_SESSION_TYPE: 'wayland', WAYLAND_DISPLAY: 'pookie-ui-ci',
-        POOKIE_LIBRARY_SCROLL_PERF: '0', POOKIE_VIDEO_SILENT: '1', LIBGL_ALWAYS_SOFTWARE: '1',
-    });
+    const env = fixtureEnvironment(root);
     let compositor;
     try {
         const log = path.join(logs, 'compositor.log');
         compositor = launchLogged('mutter', ['--headless', '--wayland', '--virtual-monitor=1600x1000@60',
             '--wayland-display=pookie-ui-ci'], env, log);
-        const deadline = performance.now() + 30000;
-        while (true) {
-            if (interruption) return interruption;
-            if (compositor.finished) throw compositor.result.error ?? new Error('Private compositor exited; see compositor.log');
-            const display = fs.readFileSync(log, 'utf8').match(/Using public X11 display (:\d+)/);
-            const authentication = fs.readdirSync(env.XDG_RUNTIME_DIR).find(name => name.includes('Xwaylandauth'));
-            if (display && authentication && fs.existsSync(path.join(env.XDG_RUNTIME_DIR, env.WAYLAND_DISPLAY))) {
-                Object.assign(env, { DISPLAY: display[1], XAUTHORITY: path.join(env.XDG_RUNTIME_DIR, authentication) });
-                break;
-            }
-            if (performance.now() >= deadline) throw new Error('Private compositor did not start within 30 seconds.');
-            await delay(100);
-        }
+        await waitForDisplay(compositor, env, log);
         for (const name of values.case ?? Object.keys(cases)) {
             if (interruption) return interruption;
-            const [command, overrides, marker] = cases[name];
-            // llvmpipe's linear rasterizer can drop tiles from translucent fills
-            // such as the chat video backdrop. Keep the native pixel checks intact.
-            const runEnv = { ...env, LP_PERF: 'no_rast_linear' };
-            for (const flag of caseFlags) delete runEnv[flag];
-            Object.assign(runEnv, overrides);
-            const log = path.join(logs, `${name}.log`);
-            const fixture = launchLogged(executable, [command, '--no-audio'], runEnv, log);
-            let result;
-            try { result = await wait(fixture, Number(values.timeout) * 1000); }
-            finally { await stop(fixture); }
-            if (interruption) return interruption;
-            if (!result) throw new Error(`${name} did not complete within ${values.timeout}s; see ${log}`);
-            if (result.error) throw result.error;
-            const output = fs.readFileSync(log, 'utf8');
-            console.log(`UI_FIXTURE ${name}: exit=${result.code} confirmed=${output.includes(marker)}`);
-            if (result.code !== 0 || !output.includes(marker)) {
-                console.error(output);
-                return result.code || 1;
-            }
+            const code = await runFixture(name, executable, env, logs, Number(values.timeout));
+            if (code) return code;
         }
     } finally {
         await stop(compositor);

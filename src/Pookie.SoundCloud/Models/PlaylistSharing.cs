@@ -1,7 +1,9 @@
 namespace Pookie.SoundCloud;
 
+/// <summary>Builds validated website and widget links for public and private playlists.</summary>
 public static class PlaylistSharing
 {
+    /// <summary>Returns a validated private token from metadata or a link, or null if absent.</summary>
     public static string? Token(SoundCloudPlaylist playlist)
     {
         if (ValidToken(playlist.SecretToken)) return playlist.SecretToken;
@@ -24,6 +26,7 @@ public static class PlaylistSharing
         return uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) is [_, "sets", _, var last] && ValidToken(last) ? last : null;
     }
 
+    /// <summary>Builds a shareable link when visibility and any required private token permit it.</summary>
     public static Uri? ShareUri(SoundCloudPlaylist playlist)
     {
         if (playlist.IsSystemMix)
@@ -45,6 +48,7 @@ public static class PlaylistSharing
         return new UriBuilder(uri) { Path = "/" + string.Join('/', parts.Take(3)) + "/" + token, Query = "", Fragment = "" }.Uri;
     }
 
+    /// <summary>Returns a widget target for an ordinary playlist, or null for unsupported or incomplete links.</summary>
     public static Uri? EmbedUri(SoundCloudPlaylist playlist) => playlist.IsSystemMix ? null : !playlist.IsPrivate ? ShareUri(playlist) :
         playlist.Id > 0 && Token(playlist) is { } token
             ? new Uri($"https://api.soundcloud.com/playlists/{playlist.Id}?secret_token={System.Uri.EscapeDataString(token)}") : null;

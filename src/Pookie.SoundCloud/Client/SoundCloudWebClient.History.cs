@@ -3,6 +3,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    /// <summary>Records a qualifying listen, optionally attributing it to a playlist or user context.</summary>
     public Task RecordPlaybackAsync(long trackId, string? contextUrn = null, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);

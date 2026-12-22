@@ -297,6 +297,7 @@ internal sealed class ChatHistoryStore : IAsyncDisposable
             if (estimated < budget / 3 && physical < budget * .85) break;
         }
     }
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync() { work.Writer.TryComplete(); await worker.ConfigureAwait(false); }
 }
 [JsonSerializable(typeof(ChatConversation))]

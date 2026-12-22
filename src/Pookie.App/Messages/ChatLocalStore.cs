@@ -6,6 +6,7 @@ namespace Pookie.App.Messages;
 
 internal sealed record ChatPending(long RecipientId, string Body, string Label, DateTimeOffset CreatedAt, bool Uncertain = false, string[]? BeforeIds = null, string? ClientContent = null)
 {
+    /// <summary>Identifies a queued message without exposing its contents.</summary>
     public override string ToString() => "Pending chat message (content redacted)";
 }
 internal sealed record ChatLocalState(Dictionary<long, string> Drafts, ChatPending[] Pending, Dictionary<long, ChatUnreadState>? Unread = null);

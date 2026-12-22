@@ -279,5 +279,6 @@ internal sealed class GlassRimRaster : IDisposable
         return coverage << 24 | (uint)Channel(color.R) << 16 | (uint)Channel(color.G) << 8 | Channel(color.B);
     }
 
+    /// <inheritdoc/>
     public void Dispose() { raster?.Dispose(); raster = null; factory = null; }
 }

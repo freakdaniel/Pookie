@@ -55,6 +55,7 @@ internal sealed class AsyncResourceStartup<T> : IDisposable where T : class, IAs
         finally { cancellation.Dispose(); }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (sync)

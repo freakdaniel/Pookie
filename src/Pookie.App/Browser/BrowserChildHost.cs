@@ -4,6 +4,7 @@ namespace Pookie.App.Browser;
 // entry thread's STA apartment. Both app and diagnostics use the same dispatch.
 internal static class BrowserChildHost
 {
+    /// <summary>Handles a browser child invocation and reports its exit code when recognized.</summary>
     public static bool TryRun(string[] args, out int exitCode)
     {
         exitCode = 2;

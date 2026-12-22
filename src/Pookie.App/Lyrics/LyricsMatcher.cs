@@ -4,10 +4,12 @@ using System.Text.RegularExpressions;
 
 namespace Pookie.Lyrics;
 
+/// <summary>Compares recording metadata while preserving version-specific differences.</summary>
 public static partial class LyricsMatcher
 {
     // Fold styled Unicode letters before parsing tags or building provider queries.
     private static string CompatibleText(string? text) => (text ?? "").Normalize(NormalizationForm.FormKC);
+    /// <summary>Converts text to the comparison form used for recording matching.</summary>
     public static string Normalize(string? text)
     {
         var value = CompatibleText(text).ToLowerInvariant().Replace('ё', 'е');
@@ -46,7 +48,9 @@ public static partial class LyricsMatcher
         return common >= 8 && 2d * common / (left.Count + right.Count) >= .85;
     }
 
+    /// <summary>Removes production credits and normalizes speed tags for provider queries.</summary>
     public static string SearchTitle(string text) => FoldSpeedTags(Production().Replace(CompatibleText(text), "")).Trim();
+    /// <summary>Removes parenthetical text and collapses whitespace for fallback searches.</summary>
     public static string WithoutParentheses(string text)
     {
         text = CompatibleText(text);
@@ -184,6 +188,7 @@ public static partial class LyricsMatcher
         return folded.ToString();
     }
 
+    /// <summary>Returns a candidate original recording identity when a speed tag can be removed.</summary>
     public static LyricsIdentity? SpedUpOriginal(LyricsIdentity identity)
     {
         // In "Artist - Speed", Speed is the entire song name, not a suffix.
@@ -197,6 +202,7 @@ public static partial class LyricsMatcher
         return Normalize(WithoutParentheses(title)).Length > 0 ? identity with { Title = title } : null;
     }
 
+    /// <summary>Selects a compatible original recording for a sped-up version, or null.</summary>
     public static LyricsCandidate? ChooseSpedUpOriginal(LyricsIdentity identity, IEnumerable<LyricsCandidate> candidates)
     {
         var original = SpedUpOriginal(identity);
@@ -228,6 +234,7 @@ public static partial class LyricsMatcher
         double.IsFinite(candidate.Duration) && document.Status == LyricsStatus.Synced &&
         document.Lines[^1].Start <= candidate.Duration + 2;
 
+    /// <summary>Scales synchronized lines when timing is reliable and falls back to untimed text otherwise.</summary>
     public static LyricsDocument SpedUpDocument(LyricsIdentity identity, LyricsCandidate candidate)
     {
         var document = candidate.ToDocument();
@@ -311,7 +318,9 @@ public static partial class LyricsMatcher
         return Choose(identity, matches);
     }
 
+    /// <summary>Tests whether a provider result meets the minimum recording match requirements.</summary>
     public static bool Matches(LyricsIdentity identity, LyricsCandidate candidate) => Score(identity, candidate) >= 0;
+    /// <summary>Checks the stricter metadata match used to prefer direct results.</summary>
     public static bool IsExact(LyricsIdentity identity, LyricsCandidate candidate)
     {
         candidate = AlignMetadata(identity, candidate);
@@ -320,6 +329,7 @@ public static partial class LyricsMatcher
                 ArtistSimilarity(query.Artist, candidate.ArtistName) == 1) && Math.Abs(identity.Duration - candidate.Duration) <= 2;
     }
 
+    /// <summary>Returns the highest-ranked acceptable candidate, or null when none match.</summary>
     public static LyricsCandidate? Choose(LyricsIdentity identity, IEnumerable<LyricsCandidate> candidates) => candidates
         .Select(candidate => AlignMetadata(identity, candidate))
         .DistinctBy(candidate => candidate.Id)

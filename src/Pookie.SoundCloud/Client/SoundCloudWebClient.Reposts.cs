@@ -3,6 +3,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    /// <summary>Collects the signed-in user's reposted track IDs.</summary>
     public async Task<HashSet<long>> GetRepostedIdsAsync(CancellationToken token = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.reposts"));
@@ -35,6 +36,7 @@ public sealed partial class SoundCloudWebClient
         return ids;
     }
 
+    /// <summary>Adds or removes the signed-in user's track repost.</summary>
     public async Task SetRepostedAsync(long trackId, bool reposted, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);

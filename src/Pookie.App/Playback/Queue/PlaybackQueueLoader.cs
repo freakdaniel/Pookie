@@ -48,5 +48,6 @@ internal sealed class PlaybackQueueLoader(PlaybackQueue queue,
         var page = await fetch(context, cursor, token);
         if (!token.IsCancellationRequested && sourceVersion == queue.SourceVersion && queue.Append(sourceVersion, cursor, page)) changed();
     }
+    /// <inheritdoc/>
     public void Dispose() { cancellation?.Cancel(); cancellation?.Dispose(); cancellation = null; }
 }

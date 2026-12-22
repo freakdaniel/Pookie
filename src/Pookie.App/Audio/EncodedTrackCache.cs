@@ -23,15 +23,18 @@ internal sealed class EncodedTrackCache(HttpClient http) : IDisposable
     private bool disposed;
     private readonly HashSet<string> progressivePrefetch = [];
     internal string DirectoryPath => directory;
+    /// <summary>Tracks outstanding background cache work.</summary>
     public Task Completion { get; private set; } = Task.CompletedTask;
 
     private static Key CacheKey(Request request) => new(request.Uri.AbsoluteUri, request.Offset, request.Length);
 
+    /// <summary>Tests whether the requested encoded data is present in the cache.</summary>
     public bool Contains(Request request)
     {
         lock (gate) return files.TryGetValue(CacheKey(request), out var file) && file.IsCompletedSuccessfully;
     }
 
+    /// <summary>Reads cached encoded bytes for the requested range.</summary>
     public async Task<byte[]> ReadAsync(Request request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -112,6 +115,7 @@ internal sealed class EncodedTrackCache(HttpClient http) : IDisposable
         }
     }
 
+    /// <summary>Persists the initial encoded range for subsequent reads.</summary>
     public async Task StoreFirstAsync(Uri uri, long total, byte[] bytes, CancellationToken token)
     {
         Task<string> file;
@@ -125,6 +129,7 @@ internal sealed class EncodedTrackCache(HttpClient http) : IDisposable
         await file.WaitAsync(token);
     }
 
+    /// <summary>Reads the cached start of the encoded track if present.</summary>
     public async Task<(byte[] Data, long Total)?> ReadFirstAsync(Uri uri, int blockSize, CancellationToken token)
     {
         long total;
@@ -132,6 +137,7 @@ internal sealed class EncodedTrackCache(HttpClient http) : IDisposable
         return (await ReadAsync(new(uri, blockSize, 0, Math.Min(total, blockSize), total), token), total);
     }
 
+    /// <summary>Finds the end of the uninterrupted cached region from the given position.</summary>
     public long ContiguousEnd(Uri uri, long position, long total, int blockSize)
     {
         var start = Math.Max(0, position - 1) / blockSize * blockSize;
@@ -141,6 +147,7 @@ internal sealed class EncodedTrackCache(HttpClient http) : IDisposable
         return end == start ? 0 : end;
     }
 
+    /// <summary>Schedules background downloads of missing byte ranges.</summary>
     public void PrefetchRanges(Uri uri, long position, long total, int blockSize, double duration, CancellationToken token)
     {
         lock (gate) if (disposed || token.IsCancellationRequested || !progressivePrefetch.Add(uri.AbsoluteUri)) return;
@@ -153,6 +160,7 @@ internal sealed class EncodedTrackCache(HttpClient http) : IDisposable
         Prefetch(requests, token);
     }
 
+    /// <summary>Starts background retrieval of encoded track data.</summary>
     public void Prefetch(IReadOnlyList<Request> requests, CancellationToken token, bool seeking = false, int concurrency = 1)
     {
         lock (gate)
@@ -189,6 +197,7 @@ internal sealed class EncodedTrackCache(HttpClient http) : IDisposable
         if (!Contains(request)) await GetFile(request);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (gate)

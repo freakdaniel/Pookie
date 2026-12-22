@@ -10,16 +10,22 @@ namespace Pookie.App.Messages;
 internal sealed record ChatAttachment(string Name, string MediaType, byte[] Data, bool AsFile = false, ChatVideoInfo? Video = null, ChatVoiceMetadata? Voice = null);
 internal sealed record ChatMediaPackage(long SenderId, long RecipientId, string Caption, ChatAttachment[] Attachments, string? GifUrl = null, ChatReplyReference? Reply=null)
 {
+    /// <summary>Identifies a media package without logging the attachment.</summary>
     public override string ToString() => "Chat media package (content redacted)";
 }
 
 // The key travels only in the SoundCloud DM, never in a hosting request.
 internal sealed class ChatMediaReference(char provider, string objectId, byte[] key)
 {
+    /// <summary>Compact identifier for the attachment host.</summary>
     public char Provider { get; } = provider;
+    /// <summary>Opaque file identifier within the selected host.</summary>
     public string ObjectId { get; } = objectId;
+    /// <summary>Attachment key carried only in the conversation.</summary>
     public byte[] Key { get; } = key;
+    /// <summary>Canonical private reference sent to the recipient. Exclude from logs.</summary>
     public string Code => $"p1:{Provider}:{ObjectId}:{Convert.ToBase64String(Key).TrimEnd('=').Replace('+', '-').Replace('/', '_')}";
+    /// <summary>Download location without the conversation key.</summary>
     public Uri Uri => new(Provider switch
     {
         'p' => $"https://pomf2.lain.la/f/{ObjectId}.bin",
@@ -29,8 +35,10 @@ internal sealed class ChatMediaReference(char provider, string objectId, byte[] 
         'z' => $"https://0x0.st/{ObjectId}",
         _ => throw new InvalidDataException(UiText.Get("chats.attachment.unknownHost"))
     });
+    /// <summary>Identifies a media reference without disclosing the key.</summary>
     public override string ToString() => "Chat media reference (key redacted)";
 
+    /// <summary>Returns a canonical attachment reference, or null for malformed or unsupported codes.</summary>
     public static ChatMediaReference? Parse(string? code)
     {
         if (code is not { Length: <= 36 }) return null;
@@ -124,6 +132,7 @@ internal static partial class ChatMediaCrypto
 internal sealed record MediaFile(string Name, string Type, int Length, bool AsFile = false, ChatVideoInfo? Video = null, ChatVoiceMetadata? Voice = null);
 internal sealed record ChatVideoInfo(int Width, int Height, long DurationMs, int ThumbWidth, int ThumbHeight, byte[] Pixels)
 {
+    /// <summary>Checks whether the video metadata fits the supported playback limits.</summary>
     [JsonIgnore] public bool Valid => Width is > 0 and <= 8192 && Height is > 0 and <= 8192 &&
         DurationMs is >= 0 and <= 86400000 && ThumbWidth is > 0 and <= 32 && ThumbHeight is > 0 and <= 32 &&
         Pixels != null && Pixels.Length == ThumbWidth * ThumbHeight * 4;

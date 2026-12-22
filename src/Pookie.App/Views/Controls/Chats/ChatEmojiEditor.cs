@@ -22,11 +22,13 @@ internal sealed class ChatEmojiEditor : ITextElementGenerator, ITextLineTransfor
         spans = ChatEmojiCatalog.Spans(text).Select(span => (span.Start, span.Length, new ChatEmojiInline(editor, span.Value))).ToArray();
         editor.InvalidateTextView();
     }
+    /// <inheritdoc/>
     public int GetFirstInterestedOffset(in TextElementScanContext context, int startOffset)
     {
         var index = LowerBound(startOffset);
         return index < spans.Length ? spans[index].Start : -1;
     }
+    /// <inheritdoc/>
     public GeneratedTextElement? ConstructElement(in TextElementScanContext context, int offset)
     {
         var index = LowerBound(offset);
@@ -34,6 +36,7 @@ internal sealed class ChatEmojiEditor : ITextElementGenerator, ITextLineTransfor
         var span = spans[index];
         return new(span.Length, span.Length, span.Inline, true);
     }
+    /// <inheritdoc/>
     public void Transform(in TextLineTransformContext context, IList<GeometryStyleRun> geometryRuns, IList<InlineRun> inlines)
     {
         // Emoji are already supplied by our generator. Do not rescan/allocate a
@@ -51,6 +54,7 @@ internal sealed class ChatEmojiEditor : ITextElementGenerator, ITextLineTransfor
         }
         return start;
     }
+    /// <inheritdoc/>
     public void Dispose()
     {
         editor.TextChanged -= Update;

@@ -157,7 +157,9 @@ internal static class Icons
         }
 
         private readonly List<(IGraphicsFactory Factory, int Width, int Height, bool Cpu, IRenderSurface Surface, IImage Image)> rasters = [];
+        /// <inheritdoc/>
         public Size IntrinsicSize => source.IntrinsicSize;
+        /// <inheritdoc/>
         public void Render(IGraphicsContext context, Rect destRect)
         {
             if (destRect.Width <= 0 || destRect.Height <= 0) return;
@@ -236,6 +238,7 @@ internal static class Icons
             }
             return false;
         }
+        /// <inheritdoc/>
         public IImage CreateImage(IGraphicsFactory factory) => source.CreateImage(factory);
 
         internal void ReleaseRasters()

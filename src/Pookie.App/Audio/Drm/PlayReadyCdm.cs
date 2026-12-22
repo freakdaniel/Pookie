@@ -185,6 +185,7 @@ internal sealed unsafe partial class CdmSessionCallbacks : ICdmSessionCallbacks,
 {
     internal TaskCompletionSource<byte[]> Challenge { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <inheritdoc/>
     public int KeyMessage(int type, byte* message, uint length, nint url)
     {
         const int licenseRequest = 0;
@@ -195,6 +196,7 @@ internal sealed unsafe partial class CdmSessionCallbacks : ICdmSessionCallbacks,
         return 0;
     }
 
+    /// <inheritdoc/>
     public int KeyStatusChanged() => 0;
 }
 #endif

@@ -9,6 +9,7 @@ namespace Pookie.Audio;
 internal sealed record CencAudioInitialization(uint TrackId, uint DefaultSampleSize, byte[] KeyId, int IvSize,
     int FrequencyIndex, int Channels)
 {
+    /// <summary>Reads and validates the audio container metadata.</summary>
     public static CencAudioInitialization Parse(byte[] bytes)
     {
         var moov = Mp4.One(bytes, 0, bytes.Length, "moov");
@@ -98,6 +99,7 @@ internal sealed record CencAudioSample(byte[] Data, byte[] Iv, CencSubsample[] S
 
 internal static class CencAudioFragment
 {
+    /// <summary>Reads and validates the audio container metadata.</summary>
     public static CencAudioSample[] Parse(byte[] bytes, CencAudioInitialization initialization)
     {
         var moof = Mp4.One(bytes, 0, bytes.Length, "moof");
@@ -178,6 +180,7 @@ internal static class CencAudioFragment
         return samples.ToArray();
     }
 
+    /// <summary>Produces decoder input for a fragment using the current licensed session.</summary>
     public static byte[] DecryptAdts(byte[] bytes, CencAudioInitialization initialization, WidevineSession session, CancellationToken token)
     {
         var samples = Parse(bytes, initialization);
@@ -216,6 +219,7 @@ internal static class CencAudioFragment
 internal readonly record struct Mp4Box(string Type, int Start, int Payload, int End);
 internal static class Mp4
 {
+    /// <summary>Enumerates complete MP4 boxes in the supplied byte range.</summary>
     public static List<Mp4Box> Boxes(byte[] bytes, int start, int end)
     {
         if (start < 0 || end > bytes.Length || start > end) throw Invalid();
@@ -232,18 +236,26 @@ internal static class Mp4
         }
         return boxes;
     }
+    /// <summary>Locates a required box of the specified type within the range.</summary>
     public static Mp4Box One(byte[] bytes, int start, int end, string type)
     {
         var matching = Boxes(bytes, start, end).Where(b => b.Type == type).ToArray();
         return matching.Length == 1 ? matching[0] : throw Invalid();
     }
+    /// <summary>Reads the flag bits of a full box.</summary>
     public static uint Flags(byte[] bytes, Mp4Box box) => U32(bytes, box.Payload, box.End) & 0xffffff;
     private static ReadOnlySpan<byte> Read(byte[] bytes, int position, int size, int end) =>
         position >= 0 && end <= bytes.Length && position <= end - size ? bytes.AsSpan(position, size) : throw Invalid();
+    /// <summary>Reads a bounded unsigned 16-bit big-endian value.</summary>
     public static ushort U16(byte[] bytes, int position, int end) => BinaryPrimitives.ReadUInt16BigEndian(Read(bytes, position, 2, end));
+    /// <summary>Reads a bounded unsigned 32-bit big-endian value.</summary>
     public static uint U32(byte[] bytes, int position, int end) => BinaryPrimitives.ReadUInt32BigEndian(Read(bytes, position, 4, end));
+    /// <summary>Reads a bounded signed 32-bit big-endian value.</summary>
     public static int I32(byte[] bytes, int position, int end) => BinaryPrimitives.ReadInt32BigEndian(Read(bytes, position, 4, end));
+    /// <summary>Reads a bounded unsigned 64-bit big-endian value.</summary>
     public static ulong U64(byte[] bytes, int position, int end) => BinaryPrimitives.ReadUInt64BigEndian(Read(bytes, position, 8, end));
+    /// <summary>Reads the four-character box identifier.</summary>
     public static string Type(byte[] bytes, int position, int end) => System.Text.Encoding.ASCII.GetString(Read(bytes, position, 4, end));
+    /// <summary>Creates the error for malformed container data.</summary>
     public static DrmPlaybackException Invalid() => new(UiText.Get("drm.mp4.invalidProtectedAudio"));
 }

@@ -58,7 +58,6 @@ internal sealed partial class MainWindow
 
     private FrameworkElement Layout()
     {
-        // Background for the startup reveal.
         startupBackdrop = new Border().Background(Surface).Height(96).Top();
 
         startupHeader = Header();

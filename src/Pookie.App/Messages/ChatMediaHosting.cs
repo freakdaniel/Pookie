@@ -255,5 +255,6 @@ internal sealed class ChatMediaHosting : IDisposable
           if (progress != null) await progress(output.GetBuffer().AsMemory(0, (int)Math.Min(output.Length, ChatMediaCrypto.MaxPreviewBytes + 8192))); }
         return output.ToArray();
     }
+    /// <inheritdoc/>
     public void Dispose() => http.Dispose();
 }

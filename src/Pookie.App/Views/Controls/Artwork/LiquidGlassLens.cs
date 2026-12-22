@@ -329,6 +329,7 @@ internal sealed class LiquidGlassLens : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         CancelWorkerFrame();

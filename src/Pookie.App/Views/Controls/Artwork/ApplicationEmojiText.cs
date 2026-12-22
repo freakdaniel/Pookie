@@ -15,7 +15,9 @@ internal static class ApplicationEmojiText
     private static readonly ResourceCache<(string Value, double Size), Inline> objects = new(512, new CacheBudget(128 * 1024), _ => 128);
     private readonly record struct TextKey(string Source, int Start, int Length)
     {
+        /// <inheritdoc/>
         public bool Equals(TextKey other) => ReferenceEquals(Source, other.Source) && Start == other.Start && Length == other.Length;
+        /// <inheritdoc/>
         public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Source), Start, Length);
     }
     private sealed record Scan(IReadOnlyList<(int Start, int Length, string Value)> Matches, IReadOnlyList<(int Start, int Length)> HiddenMarks, long Bytes);
@@ -77,15 +79,19 @@ internal static class ApplicationEmojiText
     private sealed class HiddenMarks : IInlineTextObject
     {
         internal static readonly HiddenMarks Instance = new();
+        /// <inheritdoc/>
         public InlineMetrics Measure() => new(0, 0, 0);
         // These original document characters deliberately contribute no glyphs.
+        /// <inheritdoc/>
         public void Draw(ITextRenderContext context, Point origin) { }
     }
 
     private sealed class Inline(string value, double fontSize) : IInlineTextObject
     {
         private double Size => fontSize * 1.3;
+        /// <inheritdoc/>
         public InlineMetrics Measure() => new(Size, Size, Size * .82);
+        /// <inheritdoc/>
         public void Draw(ITextRenderContext context, Point origin) =>
             ChatEmojiArtwork.Draw(context.Graphics, value, new Rect(origin.X, origin.Y, Size, Size));
     }

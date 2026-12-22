@@ -19,9 +19,13 @@ internal sealed class PaginationItems
     private int loadingCount;
     private readonly Func<object, object, bool> equal;
     private readonly Func<object, object> key;
+    /// <summary>Items exposed to the control, including any loading rows.</summary>
     public ISelectableItemsView View { get; }
+    /// <summary>Layout used for loading rows.</summary>
     public LoadingRowStyle Style { get; set; }
+    /// <summary>Number of placeholder rows appended to loaded data.</summary>
     public int LoadingCount => loadingCount;
+    /// <summary>Number of loaded items excluding placeholders.</summary>
     public int DataCount => data.Length;
 
     public PaginationItems(LoadingRowStyle style, Func<object, object> key, Func<object, object, bool>? equal = null)
@@ -32,7 +36,9 @@ internal sealed class PaginationItems
             item => item is LoadingSlot ? item : this.key(item));
     }
 
+    /// <summary>Replaces the backing collection for the page.</summary>
     public void SetData(IEnumerable<object> value) { data = value.ToArray(); Refresh(); }
+    /// <summary>Updates the number of trailing placeholders.</summary>
     public void SetLoading(int count) { if (loadingCount == count) return; loadingCount = count; Refresh(); }
     private void Refresh()
     {
@@ -67,6 +73,7 @@ internal sealed class PaginationItems
     // incremental notifications so the presenter retains its scroll anchor.
     private sealed class PageCollection : ObservableCollection<object>
     {
+        /// <summary>Appends a group of new page items.</summary>
         public void AddRange(object[] added)
         {
             CheckReentrancy();
@@ -77,6 +84,7 @@ internal sealed class PaginationItems
             OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, added, start));
         }
 
+        /// <summary>Removes items from the specified index to the end of the page.</summary>
         public void RemoveTail(int start)
         {
             CheckReentrancy();
@@ -91,6 +99,7 @@ internal sealed class PaginationItems
 
 internal sealed class PaginationTemplate(IDataTemplate contentTemplate, Func<LibrarySkeleton> createSkeleton) : IDataTemplate
 {
+    /// <inheritdoc/>
     public FrameworkElement Build(TemplateContext context)
     {
         var content = contentTemplate.Build(context);
@@ -98,6 +107,7 @@ internal sealed class PaginationTemplate(IDataTemplate contentTemplate, Func<Lib
         context.Register("page-item-content", content); context.Register("page-item-skeleton", skeleton);
         return new Grid().Columns("*").Rows("Auto").Children(content, skeleton);
     }
+    /// <inheritdoc/>
     public void Bind(FrameworkElement view, object? item, int index, TemplateContext context)
     {
         var content = context.Get<FrameworkElement>("page-item-content");
@@ -106,6 +116,7 @@ internal sealed class PaginationTemplate(IDataTemplate contentTemplate, Func<Lib
         content.IsVisible = !loading; skeleton.IsVisible = loading; skeleton.SetActive(loading);
         if (!loading) contentTemplate.Bind(content, item, index, context);
     }
+    /// <inheritdoc/>
     public void Unbind(FrameworkElement view, object? item, int index, TemplateContext context)
     {
         context.Get<LibrarySkeleton>("page-item-skeleton").SetActive(false);

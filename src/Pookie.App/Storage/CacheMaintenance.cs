@@ -33,6 +33,7 @@ internal static class CacheDirectoryGate
     private sealed class Lease(SemaphoreSlim gate) : IDisposable
     {
         private SemaphoreSlim? owner = gate;
+        /// <inheritdoc/>
         public void Dispose() => Interlocked.Exchange(ref owner, null)?.Release();
     }
 }

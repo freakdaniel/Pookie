@@ -27,6 +27,7 @@ internal sealed class LoadingTrack : Control
         };
     }
 
+    /// <summary>Toggles the track placeholder while content is pending.</summary>
     public void SetLoading(bool loading)
     {
         if (loading && !clock.IsRunning) { Phase = 0; clock.Start(); }

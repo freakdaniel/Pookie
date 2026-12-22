@@ -1,0 +1,13 @@
+[
+  { "valid": true,  "command": { "operation": "me" } },
+  { "valid": false, "command": { "operation": "me", "url": "https://example.invalid/" } },
+  { "valid": false, "command": { "operation": "me", "detail": { "kind": "sidebar", "track_id": 7 } } },
+  { "valid": false, "command": { "operation": "liked-ids", "audio": {} } },
+  { "valid": false, "command": { "operation": "like", "user_id": 4, "track_id": 7, "liked": true, "session": {} } },
+  { "valid": true,  "command": { "operation": "like", "user_id": 4, "track_id": 7, "liked": false } },
+  { "valid": true,  "command": { "operation": "track-read", "detail": { "kind": "sidebar", "track_id": 7 } } },
+  { "valid": false, "command": { "operation": "track-read", "detail": { "kind": "sidebar", "track_id": 7, "cursor": "next" } } },
+  { "valid": false, "command": { "operation": "playlist-add", "user_id": 4, "track_id": 7, "playlist_id": 0 } },
+  { "valid": false, "command": { "operation": "repost", "user_id": 4, "track_id": 7, "reposted": true } },
+  { "valid": false, "command": { "operation": "constructor" } }
+]

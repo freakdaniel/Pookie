@@ -14,6 +14,7 @@ internal sealed class LyricsSkeleton : Control
         IsHitTestVisible = false;
         pulse.TickCallback = value => { amount = value; InvalidateVisual(); };
     }
+    /// <summary>Starts or suspends the lyrics loading animation.</summary>
     public void SetActive(bool active) { if (active) pulse.Start(); else pulse.Stop(); }
     protected override void OnRender(IGraphicsContext context)
     {

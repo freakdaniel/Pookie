@@ -13,6 +13,7 @@ internal static partial class BrowserWindowVisibility
 
     // WebView2 defers MSE attachment in an SW_HIDE window. A visible off-screen
     // service window keeps its media element active without a taskbar item or focus.
+    /// <summary>Configures the native browser window for background playback.</summary>
     public static void UseForPlayback(IInfiniFrameWindow window)
     {
         if (!OperatingSystem.IsWindows()) { Set(window, false); return; }
@@ -26,6 +27,7 @@ internal static partial class BrowserWindowVisibility
         Set(window, false);
     }
 
+    /// <summary>Changes browser visibility without replacing the worker.</summary>
     public static void Set(IInfiniFrameWindow window, bool visible)
     {
         var handle = window.WindowHandle;

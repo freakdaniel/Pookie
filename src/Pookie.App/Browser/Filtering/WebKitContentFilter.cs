@@ -33,7 +33,9 @@ internal sealed partial class WebKitContentFilter : IDisposable
         finally { g_object_unref(store); }
     }
 
+    /// <summary>Installs the compiled website content filter on the target view.</summary>
     public void Attach(nint manager) => webkit_user_content_manager_add_filter(manager, filter);
+    /// <inheritdoc/>
     public void Dispose() => webkit_user_content_filter_unref(filter);
 
     private static nint Complete(nint store, string identifier, byte[]? rules)

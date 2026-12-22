@@ -6,6 +6,7 @@ namespace Pookie.App.Browser;
 // Login and the background website reuse one profile; fixtures use isolated temporary profiles.
 internal sealed class BrowserProfile : IDisposable
 {
+    /// <summary>File system location for this profile.</summary>
     public string Path { get; }
     private readonly bool temporary;
     private readonly bool isolated;
@@ -19,13 +20,16 @@ internal sealed class BrowserProfile : IDisposable
         catch (IOException error) { throw new InvalidOperationException(UiText.Get("auth.browser.profileInUse"), error); }
     }
 
+    /// <summary>Acquires the website profile for the requested login or fixture.</summary>
     public static BrowserProfile Open(string? fixture = null, string? path = null) => new(
         path ?? (fixture != null ? Directory.CreateTempSubdirectory("pookie-browser-test-").FullName : DefaultPath()),
         fixture != null && path == null, fixture != null);
 
+    /// <summary>Returns the application's persistent website profile path.</summary>
     public static string DefaultPath() => System.IO.Path.Combine(new AppDataPaths().Browser,
         OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("POOKIE_LOGIN_ENGINE") != "infiniframe" ? "WebKit" : "InfiniFrame");
 
+    /// <summary>Clears saved website state and waits for platform storage cleanup.</summary>
     public async Task ResetAsync(CancellationToken token)
     {
         if (OperatingSystem.IsMacOS() && !isolated && MacEmbeddedBrowser.OwnsProfileData(Path))
@@ -60,6 +64,7 @@ internal sealed class BrowserProfile : IDisposable
         }
     }
 
+    /// <summary>Clears profile files synchronously where supported by the platform.</summary>
     public static void Clear() => Clear(new AppDataPaths());
 
     internal static void Clear(AppDataPaths paths)
@@ -92,6 +97,7 @@ internal sealed class BrowserProfile : IDisposable
     private static IEnumerable<string> ProfilePaths(AppDataPaths paths) =>
         new[] { "WebKit", "InfiniFrame" }.Select(engine => System.IO.Path.Combine(paths.Browser, engine));
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lease.Dispose();

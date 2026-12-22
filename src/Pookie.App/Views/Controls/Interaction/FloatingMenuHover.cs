@@ -22,6 +22,7 @@ internal sealed class FloatingMenuHover : IDisposable
     private void OnPointerEnterCard(MouseEventArgs e) { enter.Stop(); leave.Stop(); }
     private void OnPointerLeave(MouseEventArgs e) { enter.Stop(); leave.Start(); }
     internal void Stop() { enter.Stop(); leave.Stop(); }
+    /// <inheritdoc/>
     public void Dispose()
     {
         enter.Dispose(); leave.Dispose();

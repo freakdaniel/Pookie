@@ -16,18 +16,21 @@ internal sealed unsafe partial class PlayReadyPmpHost(nint agileHost) : IPmpHost
     private static readonly Guid ClassName = new("77631a31-e5e7-4785-bf17-20f57b224802");
     private static readonly Guid ObjectStream = new("3e73735c-e6c0-481d-8260-ee5db1343b5f");
 
+    /// <inheritdoc/>
     public int LockProcess()
     {
         using var host = Resolve();
         return Call(host.Value, 3); // IMFPMPHost.LockProcess
     }
 
+    /// <inheritdoc/>
     public int UnlockProcess()
     {
         using var host = Resolve();
         return Call(host.Value, 4); // IMFPMPHost.UnlockProcess
     }
 
+    /// <inheritdoc/>
     public int ActivateClassById(char* id, nint stream, Guid* iid, nint* value)
     {
         *value = 0;

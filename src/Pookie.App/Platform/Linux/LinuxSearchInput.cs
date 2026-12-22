@@ -69,6 +69,7 @@ internal sealed partial class LinuxSearchInput : IDisposable
         ((ITextInputClient)key.Field).HandleTextInput(new(key.Text));
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         disposed = true;
@@ -80,7 +81,9 @@ internal sealed partial class LinuxSearchInput : IDisposable
 
     private sealed class PendingKey(TextBase field, string text)
     {
+        /// <summary>Text control that received the native key event.</summary>
         public TextBase Field { get; } = field;
+        /// <summary>Text associated with the pending key event.</summary>
         public string Text { get; } = text;
         public KeyEventArgs? ForwardedKey;
         public bool Delivered;

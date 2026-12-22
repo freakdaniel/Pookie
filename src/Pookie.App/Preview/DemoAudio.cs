@@ -2,6 +2,7 @@ namespace Pookie.App.Preview;
 
 internal static class DemoAudio
 {
+    /// <summary>Creates a test tone at the specified frequency and duration in seconds.</summary>
     public static string Create(double frequency = 440, int seconds = 12)
     {
         var path = Path.Combine(Path.GetTempPath(), "pookie-audio-" + Guid.NewGuid().ToString("N") + ".wav");

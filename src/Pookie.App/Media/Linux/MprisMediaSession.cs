@@ -10,12 +10,15 @@ internal sealed class MprisMediaSession : IMediaSession, IPathMethodHandler
     private readonly DBusConnection connection;
     private MediaSnapshot? snapshot;
     private bool disposed;
+    /// <summary>Object path exported for MPRIS calls.</summary>
     public string Path => ObjectPath;
+    /// <summary>Indicates whether this handler accepts descendant object paths.</summary>
     public bool HandlesChildPaths => false;
     public event Action<MediaCommand>? Command;
     internal MprisMediaSession(DBusConnection connection)
     { this.connection = connection; connection.AddMethodHandler(this); }
     internal static string ServiceName => "org.mpris.MediaPlayer2.Pookie.instance" + Environment.ProcessId;
+    /// <summary>Connects to the session bus and registers the media player.</summary>
     public static async Task<MprisMediaSession> CreateAsync(string? address = null)
     {
         var connection = new DBusConnection(address ?? DBusAddress.Session ?? throw new PlatformNotSupportedException("No D-Bus session."));
@@ -61,6 +64,7 @@ internal sealed class MprisMediaSession : IMediaSession, IPathMethodHandler
         },
         _ => throw new DBusErrorReplyException("org.freedesktop.DBus.Error.UnknownInterface", iface)
     };
+    /// <inheritdoc/>
     public void Update(MediaSnapshot state)
     {
         if (disposed) return;
@@ -85,13 +89,16 @@ internal sealed class MprisMediaSession : IMediaSession, IPathMethodHandler
         writer.WriteString(PlayerInterface); writer.WriteDictionary(values); writer.WriteArray(System.Array.Empty<string>());
         connection.TrySendMessage(writer.CreateMessage());
     }
+    /// <inheritdoc/>
     public void Clear()
     {
         Interlocked.Exchange(ref snapshot, null);
         Changed(Properties(PlayerInterface, null).Where(p => p.Key is "Metadata" or "PlaybackStatus" or "CanPlay" or "CanPause" or "CanSeek" or "CanGoNext" or "CanGoPrevious").ToDictionary());
     }
+    /// <inheritdoc/>
     public void Dispose()
     { if (disposed) return; Clear(); disposed = true; connection.RemoveMethodHandler(Path); connection.Dispose(); }
+    /// <summary>Dispatches an incoming D-Bus media control request.</summary>
     public ValueTask HandleMethodAsync(MethodContext context)
     {
         try { Handle(context); }

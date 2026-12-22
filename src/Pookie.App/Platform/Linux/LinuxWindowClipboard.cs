@@ -30,6 +30,7 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
     internal LinuxWindowClipboard ForSelection(GtkClipboardService? clipboardReader, string name) =>
         new(window, clipboardReader, name);
 
+    /// <summary>Attempts to publish text to the system clipboard.</summary>
     public bool TrySetText(string value)
     {
         if (display == 0 || window.Handle == 0) return reader?.TrySetText(value) == true;
@@ -42,9 +43,11 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
         return XGetSelectionOwner(display, selection) == (nuint)window.Handle;
     }
 
+    /// <summary>Checks whether the clipboard advertises a text representation.</summary>
     public bool HasText() => OwnsSelection() ? image == null && text.Length > 0 : display != 0 &&
         XGetSelectionOwner(display, Atom(selectionName)) != 0;
 
+    /// <summary>Attempts to obtain the current clipboard text.</summary>
     public bool TryGetText(out string value)
     {
         if (OwnsSelection()) { value = image == null ? text : ""; return image == null; }
@@ -202,6 +205,7 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
         finally { Marshal.FreeHGlobal(buffer); }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (display != 0)

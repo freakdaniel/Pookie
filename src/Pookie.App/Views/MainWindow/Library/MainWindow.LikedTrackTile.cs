@@ -8,11 +8,16 @@ internal sealed partial class MainWindow
 {
     private sealed class LikedTrackTile
     {
+        /// <summary>Recording currently bound to this reusable control.</summary>
         public SoundCloudTrack? Track { get; set; }
+        /// <summary>Container presented by the parent items control.</summary>
         public Button Root { get; }
+        /// <summary>Image control displaying the recording's cover.</summary>
         public Image Cover { get; } = new Image().StretchMode(Stretch.UniformToFill);
+        /// <summary>Label for the recording title.</summary>
         public TextBlock Title { get; } = new TextBlock().FontSize(13).SemiBold().Height(20)
             .TextTrimming(TextTrimming.CharacterEllipsis);
+        /// <summary>Label for the uploader or artist.</summary>
         public TextBlock Author { get; } = new TextBlock().FontSize(12).SemiBold().Foreground(Muted).Height(19)
             .TextTrimming(TextTrimming.CharacterEllipsis);
         private readonly Border artworkFrame;
@@ -44,6 +49,7 @@ internal sealed partial class MainWindow
             owner.AttachUserLink(Author, () => Track?.User);
         }
 
+        /// <summary>Updates tile geometry for the current grid.</summary>
         public void SetSize(double size)
         {
             Root.Width = size;
@@ -52,6 +58,7 @@ internal sealed partial class MainWindow
             Author.Width = size;
         }
 
+        /// <summary>Updates the selected track's playback affordance, optionally animating the change.</summary>
         public void SetPlaying(bool selected, bool playing, bool animate = true)
         {
             RefreshHover();
@@ -65,6 +72,7 @@ internal sealed partial class MainWindow
             zoom.SetHovered(hovered, animate: !scrolling);
         }
         internal double OverlayOpacity => overlay.Opacity;
+        /// <summary>Clears track-specific state before the next binding.</summary>
         public void Reset() => overlay.Reset();
     }
 }
