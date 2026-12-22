@@ -13,6 +13,29 @@ public sealed class HttpTransportTests
     private static HttpResponseMessage Json(string body = "{}", int status = 200) => new((HttpStatusCode)status) { Content = new StringContent(body) };
 
     [Fact]
+    public async Task ProfileReadPrimesChatIdentityButExplicitMeAndNewTokensStillFetch()
+    {
+        var account = Session();
+        var profiles = 0;
+        using var http = new HttpClient(new Handler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/me") return Task.FromResult(Json());
+            profiles++;
+            return Task.FromResult(Json("""{"id":7}"""));
+        }));
+        using var native = new SoundCloudHttpTransport(http, () => account);
+        using var profile = await native.GetJsonAsync(Api());
+        using var first = await native.RequestChatAsync(new("list", 7));
+        Assert.Equal(1, profiles);
+        using var explicitCheck = await native.GetJsonAsync(Api());
+        Assert.Equal(2, profiles);
+        account = account with { AccessToken = "updated" };
+        using var next = await native.RequestChatAsync(new("list", 7));
+        Assert.Equal(3, profiles);
+        await Assert.ThrowsAsync<SoundCloudException>(() => native.RequestChatAsync(new("list", 8)));
+    }
+
+    [Fact]
     public async Task OrdinaryReadsAndWritesNeverStartBrowserAndRotateProtection()
     {
         var account = Session(); var browser = new Verification(); var changes = 0; var count = 0;

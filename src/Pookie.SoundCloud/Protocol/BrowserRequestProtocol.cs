@@ -27,35 +27,44 @@ public sealed record BrowserRequestCommand(string Id, string Operation, long Use
 {
     /// <summary>Maximum serialized command length in UTF-16 code units, including a Base64 playlist cover.</summary>
     public const int MaxLength = 2097152;
-    /// <summary>Checks the request ID, operation and allowed combination of payload fields before dispatch.</summary>
-    public bool IsValid() => Id is { Length: 32 } && Id.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f') &&
-        (Operation == "playlist-edit" ? Edit?.IsValid() == true && Playlist == null && Session == null && Url == null && Audio == null && Detail == null && Comment == null && ContextUrn == null && Chat == null &&
-            UserId == 0 && TrackId == 0 && ArtistId == 0 && PlaylistId == 0 : Edit == null && IsStandardValid());
-
     /// <summary>Payload reserved for playlist edits, including cover uploads.</summary>
     public PlaylistEditRequest? Edit { get; init; }
-    private bool IsStandardValid() =>
-        (Operation == "playlist-create" ? Playlist?.IsValid() == true && Session == null && Url == null && Audio == null && Detail == null && Comment == null && ContextUrn == null && Chat == null &&
-            UserId == 0 && TrackId == 0 && ArtistId == 0 && PlaylistId == 0 : Playlist == null &&
-        (Operation == "session-update" ? Session?.IsValid() == true &&
-            Url == null && Audio == null && Detail == null && Comment == null && ContextUrn == null && Chat == null &&
-            UserId == 0 && TrackId == 0 && ArtistId == 0 && PlaylistId == 0 : Session == null &&
-        (Operation == "chat" ? Chat?.IsValid() == true && Url == null && Audio == null && Detail == null && Comment == null && ContextUrn == null &&
-            UserId == 0 && TrackId == 0 && ArtistId == 0 && PlaylistId == 0 : Chat == null && IsOtherValid())));
 
-    private bool IsOtherValid() => (ContextUrn == null || Operation == "play-history") &&
-        (Operation == "comment-write" ? Url == null && Audio == null && Detail == null && UserId == 0 && TrackId == 0 && ArtistId == 0 && PlaylistId == 0 && Comment?.IsValid() == true : Comment == null &&
-        (Operation == "track-read" ? Url == null && Audio == null && Detail?.IsValid() == true : Detail == null &&
-        (Operation == "audio" ? Url == null && Audio?.IsValid() == true : Audio == null &&
-        (Operation == "api-get" ? IsReadUrl(Url) : Url == null && (Operation is "me" or "liked-ids" or "cancel" ||
-        Operation == "like" && UserId is > 0 and <= 9007199254740991 && TrackId is > 0 and <= 9007199254740991 ||
-        Operation == "repost" && UserId == 0 && TrackId is > 0 and <= 9007199254740991 ||
-        Operation == "play-history" && UserId == 0 && ArtistId == 0 && PlaylistId == 0 && TrackId is > 0 and <= 9007199254740991 && IsHistoryContextUrn(ContextUrn) ||
-        Operation == "playlist-like" && UserId is > 0 and <= 9007199254740991 && PlaylistId is > 0 and <= 9007199254740991 && TrackId == 0 ||
-        Operation == "playlist-repost" && UserId == 0 && PlaylistId is > 0 and <= 9007199254740991 && TrackId == 0 ||
-        Operation == "follow" && UserId is > 0 and <= 9007199254740991 && ArtistId is > 0 and <= 9007199254740991 && ArtistId != UserId && TrackId == 0 ||
-        Operation == "follow-signature" && UserId is > 0 and <= 9007199254740991 && ArtistId is > 0 and <= 9007199254740991 && ArtistId != UserId && TrackId == 0 && PlaylistId == 0 ||
-        Operation == "playlist-add" && UserId is > 0 and <= 9007199254740991 && PlaylistId is > 0 and <= 9007199254740991 && TrackId is > 0 and <= 9007199254740991)))));
+    /// <summary>Checks the request ID and the typed payload before building a browser instruction.</summary>
+    public bool IsValid()
+    {
+        if (Id is not { Length: 32 } || !Id.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f')) return false;
+        if (Edit != null && Operation != "playlist-edit" || Playlist != null && Operation != "playlist-create" ||
+            Session != null && Operation != "session-update" || Chat != null && Operation != "chat" ||
+            Comment != null && Operation != "comment-write" || Detail != null && Operation != "track-read" ||
+            Audio != null && Operation != "audio" || Url != null && Operation != "api-get" ||
+            ContextUrn != null && Operation is not ("play-history" or "play-event")) return false;
+
+        var noIds = UserId == 0 && TrackId == 0 && ArtistId == 0 && PlaylistId == 0;
+        return Operation switch
+        {
+            "me" or "liked-ids" or "cancel" => true,
+            "playlist-edit" => noIds && Edit?.IsValid() == true,
+            "playlist-create" => noIds && Playlist?.IsValid() == true,
+            "session-update" => noIds && Session?.IsValid() == true,
+            "chat" => noIds && Chat?.IsValid() == true,
+            "comment-write" => noIds && Comment?.IsValid() == true,
+            "track-read" => Detail?.IsValid() == true,
+            "audio" => Audio?.IsValid() == true,
+            "api-get" => IsReadUrl(Url),
+            "like" => IsId(UserId) && IsId(TrackId),
+            "repost" => UserId == 0 && IsId(TrackId),
+            "play-history" or "play-event" => UserId == 0 && ArtistId == 0 && PlaylistId == 0 && IsId(TrackId) && IsHistoryContextUrn(ContextUrn),
+            "playlist-like" => IsId(UserId) && IsId(PlaylistId) && TrackId == 0,
+            "playlist-repost" => UserId == 0 && TrackId == 0 && IsId(PlaylistId),
+            "follow" or "follow-signature" => IsId(UserId) && IsId(ArtistId) && ArtistId != UserId &&
+                TrackId == 0 && (Operation == "follow" || PlaylistId == 0),
+            "playlist-add" => IsId(UserId) && IsId(PlaylistId) && IsId(TrackId),
+            _ => false
+        };
+
+        static bool IsId(long id) => id is > 0 and <= 9007199254740991;
+    }
 
     /// <summary>Accepts an omitted context or a supported playlist, system playlist or user URN.</summary>
     public static bool IsHistoryContextUrn(string? value)
@@ -230,15 +239,18 @@ public static class BrowserRequestProtocol
             if (message.Kind != "protection-session" && message.DataDomeClientId != null) return null;
             if (message.Kind == "pass-ignored" && message.ChallengeType != "hard_block") return null;
             if (message.Kind == "blocked" && (message.ChallengeType != "hard_block" || !message.Interactive)) return null;
+            var snapshot = message.Kind is "snapshot-chunk" or "snapshot-end";
+            if (snapshot && (string.IsNullOrEmpty(pairing) || !Guid.TryParseExact(message.RequestId, "N", out _) ||
+                message.Status != 0 || message.User != null || message.Ids != null || message.Interactive || message.ChallengeType != null)) return null;
             if (message.Kind is "complete" or "ids" or "json-chunk" or "audio-state" && !Guid.TryParseExact(message.RequestId, "N", out _)) return null;
             if (message.Kind == "request-trace" && (!Guid.TryParseExact(message.RequestId, "N", out _) || message.Trace?.IsValid() != true)) return null;
             if (message.Kind != "request-trace" && message.Trace != null) return null;
             if (message.Audio != null && (message.Kind is not ("audio-state" or "complete") || !message.Audio.IsValid())) return null;
             if (message.Kind == "audio-state" && message.Audio == null) return null;
-            if (message.Kind == "json-chunk" && (message.Chunk is not { Length: > 0 and <= 1024 } || message.ChunkIndex is < 0 or >= 4096)) return null;
-            if (message.Kind != "json-chunk" && message.Chunk != null) return null;
+            if ((snapshot || message.Kind == "json-chunk") && (message.Chunk is not { Length: > 0 and <= 1024 } || message.ChunkIndex is < 0 or >= 4096)) return null;
+            if (!snapshot && message.Kind != "json-chunk" && message.Chunk != null) return null;
             if (message.Ids is { } ids && (ids.Length > 200 || ids.Any(id => id is <= 0 or > 9007199254740991))) return null;
-            return message.Kind is "ready" or "complete" or "ids" or "json-chunk" or "audio-state" or "checking" or "blocked" or "passed" or "challenge-error" or "protection-session" or "request-trace" or "pass-ignored" ? message : null;
+            return snapshot || message.Kind is "ready" or "complete" or "ids" or "json-chunk" or "audio-state" or "checking" or "blocked" or "passed" or "challenge-error" or "protection-session" or "request-trace" or "pass-ignored" ? message : null;
         }
         catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
     }

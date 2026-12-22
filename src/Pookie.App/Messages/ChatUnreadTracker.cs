@@ -24,11 +24,11 @@ internal sealed class ChatUnreadTracker
     }
     internal bool NeedsMessages(ChatConversation conversation) => !conversation.Read && conversation.LastMessage is { } last &&
         States.GetValueOrDefault(conversation.Recipient.Id)?.LastId != last.Id;
-    internal bool Observe(ChatConversation conversation, long account, ChatMessage[]? recent = null)
+    internal bool Observe(ChatConversation conversation, long account, ChatMessage[]? recent = null, ChatUnreadState? baseline = null)
     {
         if (conversation.LastMessage is not { } last) return false;
         var peer = conversation.Recipient.Id;
-        var previous = States.GetValueOrDefault(peer);
+        var previous = baseline ?? States.GetValueOrDefault(peer);
         if (conversation.Read)
         {
             var read = new ChatUnreadState(last.Id, last.SentAt, 0);
@@ -40,7 +40,7 @@ internal sealed class ChatUnreadTracker
         var anchor = previous == null ? -1 : Array.FindIndex(messages, m => m.Id == previous.LastId);
         var fresh = previous == null ? [] : anchor >= 0 ? messages.Skip(anchor + 1) : messages.Where(m => m.SentAt > previous.LastAt);
         var count = (previous?.Count ?? 0) + fresh.Count(m => m.SenderId != account && !ChatProtocol.Project(m,account,peer).IsReaction);
-        var uncertain = previous == null || previous.AtLeast || anchor < 0 && previous != null && messages.Length >= 30;
+        var uncertain = previous == null || previous.AtLeast || recent == null || anchor < 0 && messages.Length >= 30;
         States[peer] = new(last.Id, last.SentAt, Math.Clamp(ChatProtocol.Project(last,account,peer).IsReaction ? count : Math.Max(count, 1), 0, 9999), uncertain);
         return true;
     }

@@ -11,7 +11,7 @@ using Pookie.Logging;
 namespace Pookie.App.Browser;
 
 // One live website per account. Secrets travel through stdin, never through argv or logs.
-internal sealed class NativeBrowserSession(WebSession account, string? fixtureUri = null, string? profilePath = null) : IDisposable, IAsyncDisposable, ISoundCloudBrowserTransport, ISoundCloudSessionVerifier, IBrowserAudioSession
+internal sealed class NativeBrowserSession(WebSession account, string? fixtureUri = null, string? profilePath = null) : IDisposable, IAsyncDisposable, ISoundCloudBrowserTransport, ISoundCloudSessionVerifier, ISoundCloudPlaybackContinuation, IBrowserAudioSession
 {
     /// <inheritdoc/>
     public SoundCloudTransportCapabilities Capabilities => SoundCloudTransportCapabilities.All & ~SoundCloudTransportCapabilities.SystemPlaylistPrivacy;
@@ -122,6 +122,10 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
     /// <inheritdoc/>
     public async Task RecordPlaybackAsync(long trackId, string? contextUrn = null, CancellationToken cancellationToken = default) =>
         _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "play-history", TrackId: trackId, ContextUrn: contextUrn), cancellationToken);
+
+    /// <inheritdoc/>
+    public async Task CompletePlaybackAsync(long trackId, string? contextUrn, CancellationToken cancellationToken) =>
+        _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "play-event", TrackId: trackId, ContextUrn: contextUrn), cancellationToken);
 
     /// <inheritdoc/>
     public async Task SetRepostedAsync(long trackId, bool reposted, CancellationToken token = default) =>

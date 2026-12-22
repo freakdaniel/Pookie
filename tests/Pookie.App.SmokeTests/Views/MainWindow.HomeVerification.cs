@@ -44,6 +44,12 @@ internal sealed partial class MainWindow
             if (!homeSections.Single(section => section.Key == "recommendations").Loading.Skeleton.IsVisible)
                 throw new InvalidOperationException("Slow recommendation request hid the loaded recent section or lost its skeleton.");
             transport.RelatedReady.SetResult(); await load;
+            var readsAfterHome = transport.HomeReads;
+            await LoadLibrarySourceAsync("history");
+            await LoadFollowingAsync();
+            if (transport.HomeReads != readsAfterHome)
+                throw new InvalidOperationException("Fresh Home history or following IDs fetched twice.");
+            Console.WriteLine("HOME_LIBRARY_REUSE_OK: opening history and loading follow buttons reused Home results");
             await WaitForLikedLayoutAsync(() => homeChartLeftLoading.Loading && homeChartRightLoading.Loading &&
                 homeChartLeftLoading.Skeleton.Running && homeChartLeftLoading.Skeleton.ActualHeight > 300);
             if (homeChartStatus.IsVisible || !homeChart.IsVisible || homeChartRows.Count != 0)
@@ -572,7 +578,7 @@ internal sealed partial class MainWindow
             if (path is "/me/play-history/contexts" or "/me/play-history/tracks" or "/users/42/likes" or "/me/track_likes/ids" or "/stream" or "/mixed-selections") HomeReads++;
             if (path is "/me/play-history/contexts" or "/me/play-history/tracks" or "/users/42/likes") return Tracks(Recent);
             if (path == "/me/track_likes/ids") return JsonDocument.Parse("[101,102,103,104,105,106]");
-            if (path == "/users/42/followings/ids") return JsonDocument.Parse("[7,8,9]");
+            if (path == "/users/42/followings/ids") { HomeReads++; return JsonDocument.Parse("[7,8,9]"); }
             if (path is "/me/library/all" or "/me/library/stations" or "/users/42/followings")
                 return JsonDocument.Parse("{\"collection\":[]}");
             if (path == "/stream") return Tracks(Enumerable.Range(301, 6).Select(id => Track(id, 7 + id % 3, "Новый релиз " + (id - 300))));

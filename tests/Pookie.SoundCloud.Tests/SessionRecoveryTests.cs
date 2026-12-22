@@ -15,6 +15,117 @@ public sealed class SessionRecoveryTests
         return response;
     }
 
+    [Theory]
+    [InlineData("/me/play-history", 2, 0, 1, 0)]
+    [InlineData("/me", 1, 1, 0, 0)]
+    [InlineData("/me", 2, 1, 0, 1)]
+    public async Task HistoryResumesAtTheFirstUnacknowledgedWrite(string reject, int refusals,
+        int expectedEntries, int fullFallback, int eventFallback)
+    {
+        var browser = new Browser(_ => Task.CompletedTask);
+        int accepted = 0, attempts = 0;
+        using var http = new HttpClient(new Handler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Get)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new StringContent(path == "/me" ? """{"id":7}""" : """{"id":42,"user_id":9,"duration":60000}""") });
+            if (path == reject && ++attempts <= refusals) return Task.FromResult(Reply(403, 259));
+            if (path == "/me/play-history") accepted++;
+            return Task.FromResult(Reply());
+        }));
+        using var native = new SoundCloudHttpTransport(http, Session, browser);
+        var stages = new List<SoundCloudRecoveryObservation>();
+        native.RecoveryObserved += stages.Add;
+        await native.RecordPlaybackAsync(42, "soundcloud:playlists:11");
+        Assert.Equal(expectedEntries, accepted);
+        Assert.Equal(1, browser.Preparations);
+        Assert.Equal(fullFallback, browser.FullHistory);
+        Assert.Equal(eventFallback, browser.Events);
+        Assert.Equal(2, attempts);
+        Assert.Single(stages.Select(s => s.OperationId).Distinct());
+        Assert.DoesNotContain(stages, s => s.Stage == SoundCloudRecoveryStage.Failed);
+        Assert.Equal(refusals == 2 ? SoundCloudRecoveryStage.BrowserCompleted : SoundCloudRecoveryStage.NativeAccepted, stages[^1].Stage);
+    }
+
+    [Fact]
+    public async Task PlayEventUsesTheRefreshedSessionWithoutRepeatingHistory()
+    {
+        var account = Session() with { VerifiedUserId = 7, SessionId = Guid.NewGuid().ToString("N") };
+        var browser = new Browser(_ => { account = account with { AccessToken = "rotated-token" }; return Task.CompletedTask; });
+        var history = 0;
+        var events = new List<string>();
+        using var http = new HttpClient(new Handler(async (request, token) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Get)
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new StringContent(path == "/me" ? """{"id":7}""" : """{"id":42,"user_id":9,"duration":60000}""") };
+            if (path == "/me/play-history") { history++; return Reply(); }
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            var credential = body.RootElement.GetProperty("auth_token").GetString()!;
+            Assert.Equal(request.Headers.Authorization!.Parameter, credential);
+            events.Add(credential);
+            return Reply(events.Count == 1 ? 401 : 201);
+        }));
+        using var native = new SoundCloudHttpTransport(http, () => account, browser);
+        await native.RecordPlaybackAsync(42);
+        Assert.Equal(1, history);
+        Assert.Equal(["fixture-token", "rotated-token"], events);
+        Assert.Equal(1, browser.Preparations);
+        Assert.Equal(0, browser.FullHistory + browser.Events);
+    }
+
+    [Fact]
+    public async Task LostPlayEventResponseDoesNotReplayEitherWrite()
+    {
+        var browser = new Browser(_ => Task.CompletedTask);
+        var posts = new List<string>();
+        using var http = new HttpClient(new Handler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Get)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new StringContent(path == "/me" ? """{"id":7}""" : """{"id":42,"user_id":9,"duration":60000}""") });
+            posts.Add(path);
+            if (path == "/me") throw new HttpRequestException("Acknowledgement lost");
+            return Task.FromResult(Reply());
+        }));
+        using var native = new SoundCloudHttpTransport(http, Session, browser);
+        var attempts = new List<SoundCloudHttpObservation>();
+        native.Observed += attempts.Add;
+        await Assert.ThrowsAsync<HttpRequestException>(() => native.RecordPlaybackAsync(42));
+        Assert.Equal(["/me/play-history", "/me"], posts);
+        Assert.Equal(0, browser.FullHistory + browser.Events + browser.Preparations);
+        Assert.Equal("network", attempts[^1].Outcome);
+        Assert.Equal(0, attempts[^1].Status);
+        Assert.Equal(attempts[^2].OperationId, attempts[^1].OperationId);
+    }
+
+    [Fact]
+    public async Task DiagnosticsCorrelateRetriesWithoutCountingBrowserHandoffAsANativeAttempt()
+    {
+        var browser = new Browser(_ => Task.CompletedTask);
+        using var http = new HttpClient(new Handler((_, _) => Task.FromResult(Reply(403, 259))));
+        using var native = new SoundCloudHttpTransport(http, Session, browser);
+        var requests = new List<SoundCloudHttpObservation>();
+        var stages = new List<SoundCloudRecoveryObservation>();
+        native.Observed += requests.Add;
+        native.RecoveryObserved += stages.Add;
+        await native.SetLikedAsync(7, 42, true);
+        Assert.Equal(2, requests.Count(item => !item.BrowserRecovery));
+        Assert.Single(requests, item => item.BrowserRecovery);
+        Assert.All(requests.Where(item => !item.BrowserRecovery), attempt =>
+        {
+            Assert.Equal("verification", attempt.Outcome);
+            Assert.Equal(403, attempt.Status);
+            Assert.True(attempt.DurationMs >= 0);
+        });
+        Assert.True(requests[0].OperationId > 0);
+        Assert.All(stages, stage => Assert.Equal(requests[0].OperationId, stage.OperationId));
+        Assert.All(requests, request => Assert.Equal(requests[0].OperationId, request.OperationId));
+    }
+
     [Fact]
     public async Task PreparationTransfersProtectionAndBothLikesStayNative()
     {
@@ -207,9 +318,19 @@ public sealed class SessionRecoveryTests
         Assert.Equal(1, attempts); Assert.Equal(1, browser.Preparations); Assert.Equal(0, browser.Writes);
     }
 
-    private sealed class Browser(Func<CancellationToken, Task> prepare) : ISoundCloudBrowserTransport, ISoundCloudSessionVerifier
+    private sealed class Browser(Func<CancellationToken, Task> prepare) : ISoundCloudBrowserTransport, ISoundCloudSessionVerifier, ISoundCloudPlaybackContinuation
     {
         public int Preparations;
+        public int FullHistory, Events;
+        public Task RecordPlaybackAsync(long trackId, string? contextUrn = null, CancellationToken token = default)
+        { FullHistory++; return Task.CompletedTask; }
+        public Task CompletePlaybackAsync(long trackId, string? contextUrn, CancellationToken token)
+        {
+            Assert.Equal(42, trackId);
+            Assert.Equal("soundcloud:playlists:11", contextUrn);
+            Events++;
+            return Task.CompletedTask;
+        }
         public int Writes;
         public Task PrepareSessionAsync(CancellationToken cancellationToken = default) { Preparations++; return prepare(cancellationToken); }
         public Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken = default) => throw new InvalidOperationException("Unexpected browser read.");

@@ -9,7 +9,7 @@ function createMediaLoader() {
    * @property {Promise<Cache|null>} mediaStore Null if the browser blocks storage.
    * @property {Set<number>} cachedSegments Segment indices available for seeking.
    * @property {Map<number, Promise<void>>} segmentJobs Pending writes keyed by segment index.
-   * @property {ReturnType<typeof playlist>} [playlist] Available after the manifest has loaded.
+   * @property {{segments: Array<{url:string, start:number, duration:number}>}} [playlist]
    */
   const maxSegmentBytes = 16 * 1024 * 1024;
 
@@ -170,66 +170,5 @@ function createMediaLoader() {
       await cacheSegment(st, index);
     }
   }
-  function attributes(text) {
-    const result = new Map();
-    const pattern = /([A-Z0-9-]+)=(?:"([^"]*)"|([^,]*))(?:,|$)/g;
-    let match,
-      end = 0;
-    while ((match = pattern.exec(text))) {
-      if (match.index !== end || result.has(match[1])) throw new Error('playlist');
-      result.set(match[1], match[2] ?? match[3]);
-      end = pattern.lastIndex;
-    }
-    if (end !== text.length) throw new Error('playlist');
-    return result;
-  }
-
-  /** Parse a complete single-rendition playlist. Segment offsets are in seconds. */
-  function playlist(text, origin) {
-    if (!text.trimStart().startsWith('#EXTM3U')) throw new Error('playlist');
-    let init = null,
-      pssh = null,
-      duration = 0,
-      start = 0,
-      complete = false;
-    const segments = [];
-    for (let line of text.split('\n')) {
-      line = line.trim();
-      if (/^#EXT-X-(STREAM-INF|BYTERANGE|DISCONTINUITY)(:|$)/.test(line)) throw new Error('playlist');
-      if (line.startsWith('#EXT-X-MAP:')) {
-        const a = attributes(line.slice(11));
-        if (a.has('BYTERANGE') || !a.get('URI')) throw new Error('playlist');
-        const value = mediaUrl(a.get('URI'), origin);
-        if (init && init !== value) throw new Error('playlist');
-        init = value;
-      } else if (line.startsWith('#EXT-X-KEY:')) {
-        const a = attributes(line.slice(11));
-        if (a.get('KEYFORMAT') !== 'urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed') continue;
-        const value = a.get('URI');
-        if (
-          !['SAMPLE-AES', 'SAMPLE-AES-CTR'].includes(a.get('METHOD')) ||
-          !value ||
-          value.length > 90000 ||
-          !/^data:[^,]*;base64,/.test(value) ||
-          (pssh && pssh !== value)
-        )
-          throw new Error('playlist');
-        pssh = value;
-      } else if (line.startsWith('#EXTINF:')) {
-        duration = Number(line.slice(8).split(',')[0]);
-        if (!Number.isFinite(duration) || duration <= 0 || duration > 300) throw new Error('playlist');
-      } else if (line === '#EXT-X-ENDLIST') complete = true;
-      else if (line && !line.startsWith('#')) {
-        if (!duration || segments.length >= 10000) throw new Error('playlist');
-        segments.push({ url: mediaUrl(line, origin), start, duration });
-        start += duration;
-        duration = 0;
-      }
-    }
-    if (!complete || !init || !pssh || !segments.length || start > 86400) throw new Error('playlist');
-    const initData = Uint8Array.from(atob(pssh.slice(pssh.indexOf(',') + 1)), (c) => c.charCodeAt(0));
-    if (initData.length < 32 || initData.length > 65536) throw new Error('playlist');
-    return { init, initData, segments, duration: start };
-  }
-  return { mediaUrl, bytes, playlist, segmentBytes, downloadTrack };
+  return { mediaUrl, bytes, segmentBytes, downloadTrack };
 }

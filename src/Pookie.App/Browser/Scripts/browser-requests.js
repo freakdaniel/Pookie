@@ -17,7 +17,7 @@
   window.__pookieBrowserRequests = true;
   const account = __POOKIE_ACCOUNT__;
   const identity = { userId: 0 };
-  const writeOperations = new Set(__POOKIE_WRITE_OPERATIONS__.split(' '));
+  const dispatchKey = __POOKIE_DISPATCH_KEY__;
   const createValidators = __POOKIE_VALIDATORS__;
   const createOperations = __POOKIE_OPERATIONS__;
   const validators = createValidators(apiOrigin);
@@ -30,15 +30,12 @@
    * @property {number} [track_id]
    * @property {number} [artist_id]
    * @property {number} [playlist_id]
-   * @property {boolean} [liked]
-   * @property {boolean} [reposted]
-   * @property {boolean} [following]
-   * @property {string} [context_urn] Playback history context.
-   * @property {{kind:string, user_id:number, recipient_id?:number, body?:string, cursor?:string}} [chat]
-   * @property {object} [playlist] Initial title, sharing mode, owner and track.
-   * @property {object} [edit] Playlist mutation selected by its kind.
-   * @property {object} [comment] Comment creation or deletion.
-   * @property {object} [detail] Track detail query, including any page cursor.
+   * @property {boolean} write Native cancellation policy for this operation.
+   * @property {string} [method] Verb selected by the native planner.
+   * @property {string} [path] Relative route checked against the page allowlist.
+   * @property {string} [kind] Chat or playlist operation.
+   * @property {string} [body] Serialized request body, excluding browser credentials.
+   * @property {string} [artwork] JPEG converted to multipart by the browser.
    * @property {AudioCommand} [audio]
    * @property {object} [session]
    * @property {string} [url] Only allowed for api-get.
@@ -52,7 +49,7 @@
    * @property {Promise<never>} cancelled Interrupts readiness and challenge waits.
    * @property {function(Error):void} rejectCancel
    * @property {number} fetchNumber Monotonic within a command, including retries after 401.
-   * @property {boolean} chatWrite
+   * @property {boolean} write
    * @property {boolean} [authChecked] Limits profile recovery to once per command.
    * @property {boolean} [sessionRejected]
    * @property {object} [refreshed]
@@ -304,7 +301,7 @@
    * @param {URL} url
    * @param {string} method
    * @param {RequestContext} context
-   * @param {string|FormData} [body]
+   * @param {string|FormData|((token: string) => string)} [body]
    * @param {true|false|'rejected-only'} [replay] Only true allows a fetch failure to be retried
    * during a challenge. 'rejected-only' requires an explicit 403. False disables both.
    * @param {string|null} [contentType] Null lets the browser set a multipart boundary.
@@ -330,7 +327,7 @@
     const history = url.origin === apiOrigin && url.pathname.startsWith('/me/play-history');
     const profile = url.origin === apiOrigin && url.pathname === '/me';
     if (method === 'GET' && (context.operation === 'chat' || profile || history)) options.cache = 'no-store';
-    if (body) options.body = body;
+    if (body) options.body = typeof body === 'function' ? body(accessToken) : body;
     if (sessionRefresh || history) options.credentials = 'include';
     if (sessionRefresh) return options;
 
@@ -560,8 +557,68 @@
     );
   }
 
+  /** Send ordered UTF-16 chunks without separating a surrogate pair.
+   * @param {string} requestId
+   * @param {string} text Serialized JSON or a media manifest.
+   * @param {boolean} [snapshot] Route intermediate data only to the native planner.
+   */
+  function sendJson(requestId, text, snapshot = false) {
+    const chunkSize = 1024;
+    for (let start = 0, index = 0; start < text.length;) {
+      let end = Math.min(start + chunkSize, text.length);
+      if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+      send({
+        kind: snapshot ? (end === text.length ? 'snapshot-end' : 'snapshot-chunk') : 'json-chunk',
+        request_id: requestId,
+        chunk_index: index++,
+        chunk: text.slice(start, end),
+      });
+      start = end;
+    }
+  }
+
+  // Audio startup may overlap a queued API mutation. A native reply must match
+  // both this page and the command still waiting for that particular snapshot.
+  const snapshots = new Map();
+  window.__pookiePrepared = (id, accepted, body, key) => {
+    if (key !== dispatchKey) return;
+    const pending = snapshots.get(id);
+    if (!pending) return;
+    if (accepted) pending.resolve(body);
+    else pending.reject(new Error('snapshot-rejected'));
+  };
+
+  /**
+   * Submit a bounded snapshot without releasing the command's queue slot.
+   * @param {string} id Native request ID, distinct from the playback ID.
+   * @param {string} text Playlist or track metadata, or the HLS manifest.
+   * @param {AbortSignal} signal
+   * @returns {Promise<string|null>} Prepared JSON, or null for a bodyless operation.
+   */
+  async function prepareSnapshot(id, text, signal) {
+    if (signal.aborted || !text || text.length > 2 * 1024 * 1024 || snapshots.has(id))
+      throw new Error('invalid-snapshot');
+    const pending = {};
+    const abort = () => pending.reject(new Error('snapshot-interrupted'));
+    const timer = setTimeout(abort, 30000);
+    try {
+      return await new Promise((resolve, reject) => {
+        Object.assign(pending, { resolve, reject });
+        snapshots.set(id, pending);
+        signal.addEventListener('abort', abort, { once: true });
+        sendJson(id, text, true);
+      });
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
+      snapshots.delete(id);
+    }
+  }
+
   const selectOperation = createOperations(validators, {
     send,
+    sendJson,
+    prepareSnapshot,
     fetchProtected,
     readJson,
     verifyWebsiteProfile,
@@ -587,7 +644,7 @@
       id: command.id,
       fetchNumber: 0,
       operation: command.operation,
-      chatWrite: command.operation === 'chat' && ['send', 'read'].includes(command.chat.kind),
+      write: command.write,
       controller: new AbortController(),
       cancelled,
       rejectCancel,
@@ -598,7 +655,7 @@
     window.__pookieAudioCancel?.(id);
     const context = active.get(id);
     // Writes are cancelled by terminating the worker, never replayed later.
-    if (!context || context.chatWrite || writeOperations.has(context.operation)) return;
+    if (!context || context.write) return;
     context.controller.abort();
     context.rejectCancel(new Error('cancelled'));
   }
@@ -620,17 +677,24 @@
     }
   }
 
-  /** @param {BrowserCommand} command Host message, validated before admission to the queue. */
-  window.__pookieRequest = (command) => {
+  /**
+   * @param {BrowserCommand} command Host message, validated before admission to the queue.
+   * @param {string} key Supplied by the WebView host for this worker.
+   */
+  window.__pookieRequest = (command, key) => {
+    if (key !== dispatchKey) return;
     if (!command || !/^[a-f0-9]{32}$/.test(command.id || '')) return;
 
-    if (!validators.validEnvelope(command)) return;
+    if (command.url != null && command.operation !== 'api-get') return;
+    if (command.session != null && command.operation !== 'session-update') return;
+    if (command.audio != null && command.operation !== 'audio') return;
     if (command.operation === 'session-update') {
       if (validators.validSession(command.session, account)) window.__pookieUpdateSession(command.session);
       return;
     }
     if (command.operation === 'audio') {
-      window.__pookieAudioRequest?.(command, send);
+      if (window.__pookieAudioRequest) window.__pookieAudioRequest(command, send, prepareSnapshot);
+      else send({ kind: 'complete', request_id: command.id, status: 0 });
       return;
     }
     if (command.operation === 'cancel') {

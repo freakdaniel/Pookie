@@ -1,8 +1,24 @@
-const { test } = require('node:test');
+const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const fixture = path.join(__dirname, 'Pookie.Browser.Fixture');
+const source = 'https://media.sndcdn.com/track.m3u8';
+before(() => {
+  execFileSync('dotnet', ['build', fixture, '-c', 'Release', '--verbosity', 'quiet'], {stdio:'inherit'});
+});
+
+const manifests = new Map();
+async function prepareManifest(id, text) {
+  if (!manifests.has(text)) {
+    const dll = path.join(fixture, 'bin/Release/net10.0/Pookie.Browser.Fixture.dll');
+    manifests.set(text, execFileSync('dotnet', [dll, 'manifest', source], {input:text, encoding:'utf8'}));
+  }
+  return manifests.get(text);
+}
+
 const readScript = name => fs.readFileSync(path.join(__dirname, '../src/Pookie.App/Browser/Scripts', name), 'utf8');
 const script = readScript('browser-audio.js')
   .replace('__POOKIE_MEDIA__', () => readScript('browser-media.js'))
@@ -29,7 +45,7 @@ test('audio events report the actual buffered interval at the playhead, includin
     setInterval:callback=>{publish=callback; return 1;}, clearInterval:()=>{}, setTimeout, clearTimeout});
   const id = '1'.repeat(32);
   const starting = window.__pookieAudioRequest({id, audio:{action:'start', playback_id:id,
-    source:'https://media.sndcdn.com/track.m3u8', authorization:'fixture', position:0, volume:70, paused:false}}, m=>messages.push(m));
+    source, authorization:'fixture', position:0, volume:70, paused:false}}, m=>messages.push(m), prepareManifest);
   await ready;
   const buffer = () => { publish(); const s = messages.at(-1).audio; return [s.buffered_start, s.buffered_end]; };
   assert.deepEqual(buffer(), [0, 0]);
@@ -42,7 +58,7 @@ test('audio events report the actual buffered interval at the playhead, includin
   assert.deepEqual(buffer(), [80, 120]);
   ranges = [];
   assert.deepEqual(buffer(), [0, 0]);
-  await window.__pookieAudioRequest({id, audio:{action:'stop', playback_id:id, position:0, volume:70}}, m=>messages.push(m));
+  await window.__pookieAudioRequest({id, audio:{action:'stop', playback_id:id, position:0, volume:70}}, m=>messages.push(m), prepareManifest);
   resolveAccess({});
   await starting;
 });
@@ -101,8 +117,8 @@ function normalizationFixture(db, blockedModule=false, emeError=null, options={}
     fetch:async url=>{requests.set(url,(requests.get(url)||0)+1);const segment=/segment(\d+)\.mp4$/.exec(url);if(segment&&options.status)return new Response(null,{status:options.status});if(segment&&blocked!=null&&Number(segment[1])>=blocked)throw new TypeError('Network disconnected');return new Response(url.endsWith('.m3u8') ? manifest : new Uint8Array(32));},
     setInterval:()=>1,clearInterval:()=>{},setTimeout,clearTimeout});
   const id='2'.repeat(32);
-  const command=(action,values={})=>window.__pookieAudioRequest({id,audio:{action,playback_id:id,position:0,volume:70,...values}},m=>messages.push(m));
-  const start=(paused=false)=>command('start',{source:'https://media.sndcdn.com/track.m3u8',authorization:'fixture',normalization_gain_db:db,paused});
+  const command=(action,values={})=>window.__pookieAudioRequest({id,audio:{action,playback_id:id,position:0,volume:70,...values}},m=>messages.push(m), prepareManifest);
+  const start=(paused=false)=>command('start',{source,authorization:'fixture',normalization_gain_db:db,paused});
   return {command,start,messages,audios,contexts,sessions,stored,requests,deleted,reconnect(){blocked=null;events.dispatchEvent(new Event("online"));},get node(){return node;}};
 }
 

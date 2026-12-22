@@ -34,7 +34,7 @@
   );
   for (const media of document.querySelectorAll('audio,video')) media.pause();
   const createMediaLoader = __POOKIE_MEDIA__;
-  const { mediaUrl, bytes, playlist, segmentBytes, downloadTrack } = createMediaLoader();
+  const { mediaUrl, bytes, segmentBytes, downloadTrack } = createMediaLoader();
 
   function valid(c) {
     return (
@@ -574,7 +574,7 @@
     return st;
   }
 
-  async function startPlayback(st, c) {
+  async function startPlayback(st, c, prepareSnapshot) {
     current = st;
     createAudio(st);
     st.timer = setInterval(() => {
@@ -583,7 +583,16 @@
     }, 250);
     await setupNormalization(st);
     // Initialization is fetched with the same bounded media-only transport as segments.
-    const manifest = playlist(new TextDecoder().decode(await bytes(c.source, 1024 * 1024, st)), c.source);
+    const text = new TextDecoder().decode(await bytes(c.source, 1024 * 1024, st));
+    let manifest;
+    try {
+      manifest = JSON.parse(await prepareSnapshot(st.requestId, text, st.controller.signal));
+      manifest.initData = Uint8Array.from(atob(manifest.initData), (ch) => ch.charCodeAt(0));
+    } catch {
+      if (st.controller.signal.aborted) throw new Error('cancelled');
+      throw new Error('playlist');
+    }
+    ensureCurrent(st);
     st.playlist = manifest;
     st.stage = 'initialization';
     st.initialization = await bytes(manifest.init, 1024 * 1024, st);
@@ -634,8 +643,9 @@
   /**
    * @param {{id:string, audio:AudioCommand}} request
    * @param {(event:object) => void} send Receives state events and one completion.
+   * @param {(id:string, text:string, signal:AbortSignal) => Promise<string>} prepareSnapshot Native HLS parser.
    */
-  window.__pookieAudioRequest = async (request, send) => {
+  window.__pookieAudioRequest = async (request, send, prepareSnapshot) => {
     const c = request.audio;
     if (!valid(c)) {
       send({ kind: 'complete', request_id: request.id, status: 400 });
@@ -648,7 +658,7 @@
         stop(current);
 
         st = createPlayback(request, send);
-        await startPlayback(st, c);
+        await startPlayback(st, c, prepareSnapshot);
       } else {
         st = current;
 

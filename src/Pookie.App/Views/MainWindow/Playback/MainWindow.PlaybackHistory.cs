@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
 {
     private bool playbackHistorySubmitted, historyAudible;
     private double historySeconds, historyPosition;
-    private long historyTimestamp;
+    private long historyTimestamp, playbackHistoryRevision;
     private string? playbackHistoryContext;
     private WebSession? playbackHistorySession;
 
@@ -52,15 +52,16 @@ internal sealed partial class MainWindow
             if (!preferences.SendPlaybackHistory || disposed || api.Session != session) return;
             await api.RecordPlaybackAsync(track.Id, context, lifetime.Token);
             if (disposed || api.Session != session) return;
+            ++playbackHistoryRevision;
             libraryLoadedAt.Remove("recent"); libraryLoadedAt.Remove("history");
             homeLoadedAt = default;
-            AppLog.For("Pookie.History").Debug("Событие прослушивания трека {TrackId} отправлено в SoundCloud", track.Id);
+            AppLog.For("Pookie.History").Debug("Событие прослушивания отправлено в SoundCloud");
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception error)
         {
-            AppLog.For("Pookie.History").Warning("Не удалось записать прослушивание трека {TrackId}: {ErrorType}; HTTP {StatusCode}",
-                track.Id, error.GetType().Name, (error as SoundCloudException)?.StatusCode);
+            AppLog.For("Pookie.History").Warning("Не удалось записать прослушивание ({ErrorType}, HTTP {StatusCode})",
+                error.GetType().Name, (error as SoundCloudException)?.StatusCode);
             if (!disposed && api.Session == session)
                 status.Value = UiText.Get("history.sync.failed");
         }

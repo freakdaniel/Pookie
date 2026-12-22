@@ -4,6 +4,7 @@
     <Project Path="src/Pookie.SoundCloud/Pookie.SoundCloud.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Pookie.Browser.Fixture/Pookie.Browser.Fixture.csproj" />
     <Project Path="tests/Pookie.Lyrics.Tests/Pookie.Lyrics.Tests.csproj" />
     <Project Path="tests/Pookie.Playback.Tests/Pookie.Playback.Tests.csproj" />
     <Project Path="tests/Pookie.App.SmokeTests/Pookie.App.SmokeTests.csproj" />

@@ -24,7 +24,7 @@ internal static class BrowserScript
 internal static class BrowserRequestScript
 {
     /// <summary>Assembles a standalone WebView worker for the supplied origin, optionally including audio playback.</summary>
-    public static string Read(WebSession? account, string origin, bool includeAudio = true)
+    public static string Read(WebSession? account, string origin, bool? includeAudio = null, string? dispatchKey = null)
     {
         var requests = BrowserScript.WithOrigins("browser-requests", origin)
             .Replace("__POOKIE_GRAPH_ORIGIN__", BrowserScript.Quote(origin == "https://soundcloud.com" ? "https://graph.soundcloud.com" : origin))
@@ -34,11 +34,14 @@ internal static class BrowserRequestScript
             .Replace("__POOKIE_TRACK_REPLIES__", BrowserScript.Quote(TrackReadQueries.Replies))
             .Replace("__POOKIE_TRACK_SIDEBAR__", BrowserScript.Quote(TrackReadQueries.Sidebar))
             .Replace("__POOKIE_TRACK_QUALITY__", BrowserScript.Quote(TrackReadQueries.Quality))
-            .Replace("__POOKIE_WRITE_OPERATIONS__", BrowserScript.Quote(BrowserOperationPolicy.WriteOperations))
+            .Replace("__POOKIE_DISPATCH_KEY__", BrowserScript.Quote(dispatchKey ?? Guid.NewGuid().ToString("N")))
             .Replace("__POOKIE_COMMENT_CREATE__", BrowserScript.Quote(CommentWriteQueries.Create))
             .Replace("__POOKIE_COMMENT_DELETE__", BrowserScript.Quote(CommentWriteQueries.Delete))
             .Replace("__POOKIE_ACCOUNT__", account == null ? "__POOKIE_ACCOUNT__" : JsonSerializer.Serialize(account.BrowserSnapshot(), SoundCloudJson.Default.WebSession));
-        return includeAudio ? ReadAudio() + "\n" + requests : requests;
+        // Only the Windows fallback uses WebView playback. The other platforms
+        // still need to silence media started by the hidden website.
+        var media = (includeAudio ?? OperatingSystem.IsWindows()) ? ReadAudio() : BrowserScript.Load("silence-page");
+        return media + "\n" + requests;
     }
 
     internal static string ReadAudio() => BrowserScript.Load("browser-audio")

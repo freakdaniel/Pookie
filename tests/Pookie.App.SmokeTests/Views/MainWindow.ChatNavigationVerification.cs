@@ -5,6 +5,27 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
+    private async Task VerifyBackgroundBadgeAsync(ChatFixtureTransport transport)
+    {
+        if (page.Value == Page.Chats || !preferences.ChatBackgroundRefresh) throw new InvalidOperationException("Expected background inbox.");
+        await WaitForLikedLayoutAsync(() => chatListLoaded && !chatsBusy, 6000);
+        var reads = transport.ListReads;
+        transport.AddIncoming("New before opening Chats");
+        transport.FailThread = true;
+        chatNextPoll = default;
+        await WaitForLikedLayoutAsync(() => transport.ListReads > reads && !chatsBusy && chatHeaderBadge.IsVisible &&
+            chatHeaderBadge.ActualWidth >= 18 && chatHeaderCount.Text.Length > 0, 6000);
+        if (page.Value == Page.Chats || transport.ReadWrites != 0 || transport.ListReads != reads + 1)
+            throw new InvalidOperationException("Background poll navigated, marked as read or fetched the inbox twice.");
+        transport.FailThread = false;
+        preferences = preferences with { ChatBackgroundRefresh = false };
+        chatNextPoll = default;
+        PollChatsIfDue();
+        if (transport.ListReads != reads + 1 || chatsBusy) throw new InvalidOperationException("Background refresh preference ignored.");
+        preferences = preferences with { ChatBackgroundRefresh = true };
+        Console.WriteLine("CHAT_BACKGROUND_BADGE_OK: incoming message on Home before first visit to Chats, no mark-read");
+    }
+
     private async Task VerifyChatNavigationUiAsync()
     {
         try
@@ -15,6 +36,14 @@ internal sealed partial class MainWindow
             me = new() { Id = 42, Username = "Ты" }; signedIn.Value = true;
             await ShowWorkspaceAsync();
             Window.Activate();await WaitForLikedLayoutAsync(()=>Window.IsActive);
+
+            if (!chatDrawerUiSmoke)
+            {
+                await VerifyBackgroundBadgeAsync(transport);
+                // The scrolling fixture below expects its original page of exactly 30 messages.
+                transport = new ChatFixtureTransport();
+                api.BrowserTransport = transport;
+            }
 
             // Fractional pixel constraints must converge to a painted frame, including
             // the empty thread shown beside the inbox before a conversation is selected.

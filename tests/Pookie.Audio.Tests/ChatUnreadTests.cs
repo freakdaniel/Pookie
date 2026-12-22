@@ -43,6 +43,20 @@ public sealed class ChatUnreadTests
         Assert.Equal("1", tracker.Badge(90));
     }
     [Fact]
+    public void ThreadRefinesTheInboxLowerBoundWithoutCountingTheLastMessageTwice()
+    {
+        var tracker = new ChatUnreadTracker();
+        var old = Message("old");
+        tracker.Observe(Conversation(old, true), 42);
+        var before = tracker.States[90];
+        var latest = Conversation(Message("two", seconds: 2));
+        tracker.Observe(latest, 42);
+        Assert.Equal("1+", tracker.TotalBadge);
+        tracker.Observe(latest, 42, [old, Message("one", seconds: 1), latest.LastMessage!], before);
+        Assert.Equal("2", tracker.TotalBadge);
+    }
+
+    [Fact]
     public void UnknownHistoricReadPositionIsExplicitAndExternalReadClearsCounter()
     {
         var tracker = new ChatUnreadTracker(); var last = Message("last");

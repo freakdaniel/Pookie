@@ -120,6 +120,13 @@ public static class SoundCloudTransportFeatures
 /// <summary>Browser-backed transport participating in website session recovery.</summary>
 public interface ISoundCloudBrowserTransport : ISoundCloudTransport;
 
+/// <summary>Finishes a listen whose history entry was already acknowledged over HTTP.</summary>
+public interface ISoundCloudPlaybackContinuation
+{
+    /// <summary>Sends only the pending audio event. Never repeats the accepted history write.</summary>
+    Task CompletePlaybackAsync(long trackId, string? contextUrn, CancellationToken cancellationToken);
+}
+
 /// <summary>Prepares the website session before the native transport retries an operation.</summary>
 public interface ISoundCloudSessionVerifier
 {

@@ -118,6 +118,7 @@ internal sealed partial class MainWindow
         CancelChatPolling();
         chatAccountLifetime?.Cancel(); chatAccountLifetime?.Dispose(); chatAccountLifetime = null; chatSending = false;
         ++chatRevision; ++chatSearchRevision;
+        chatNextPoll = default;
         RetireChatHistory();
         ++chatAvatarGeneration;
         if(chatHeaderAvatar!=null)chatHeaderAvatar.Source=Icons.Source("user",MutedIcon);
@@ -162,6 +163,13 @@ internal sealed partial class MainWindow
     }
     private bool ChatCurrent(WebSession session, long account, long revision) => !disposed && !chatClosing && api.Session == session && me?.Id == account && chatAccountId == account && chatRevision == revision;
 
+    private void PollChatsIfDue()
+    {
+        if (disposed || demo || chatClosing || chatsBusy || me == null || api.Session == null || !AllowChatRefresh ||
+            browser?.Embedded?.IsBlocked == true || DateTimeOffset.UtcNow < chatNextPoll) return;
+        Run(RefreshChatsAsync);
+    }
+
     private async Task RefreshChatsAsync()
     {
         if (disposed || chatClosing || chatsBusy || !AllowChatRefresh) return;
@@ -171,25 +179,52 @@ internal sealed partial class MainWindow
         if (disposed || chatClosing || chatsBusy || !AllowChatRefresh || me != startedUser || api.Session != startedSession || chatRevision != restoreRevision) return;
         if (demo || me == null || api.Session == null)
         { chatsStatus.Value = UiText.Get("auth.required.conversation"); RefreshChatComposer(); return; }
+        // The timer, navigation and window activation share one deadline.
+        chatNextPoll = DateTimeOffset.UtcNow.AddSeconds(page.Value == Page.Chats && Window.IsActive ? 2 : 15);
         chatsBusy = true; RefreshChatLoading();
+        ChatMessagePage? selectedPage = null;
+        var selectedReadFailed = false;
         var user = me; var session = api.Session; var revision = chatRevision; var token = ChatPollingToken();
         chatsStatus.Value = "";
         try
         {
             var result = await GetChatConversationsAsync(user.Id, token: token);
             if (!ChatCurrent(session, user.Id, revision) || token.IsCancellationRequested || !AllowChatRefresh) return;
+            // Publish all inbox changes before any optional thread reads. A failed
+            // read leaves a lower bound, and a concurrent mark-read takes precedence.
             var unreadChanged = false;
+            var refinements = new List<(ChatConversation Conversation, ChatUnreadState Before, ChatUnreadState Provisional)>();
             foreach (var conversation in result.Conversations)
             {
-                if (token.IsCancellationRequested || !AllowChatRefresh) return;
-                ChatMessage[]? recent = null;
-                if (chatUnread.NeedsMessages(conversation) && chatUnread.States.ContainsKey(conversation.Recipient.Id))
+                var peer = conversation.Recipient.Id;
+                var before = chatUnread.States.GetValueOrDefault(peer);
+                var refine = before != null && chatUnread.NeedsMessages(conversation);
+                unreadChanged |= chatUnread.Observe(conversation, user.Id);
+                if (refine) refinements.Add((conversation, before!, chatUnread.States[peer]));
+            }
+            if (unreadChanged) RefreshChatHeaderBadge();
+            foreach (var (conversation, before, provisional) in refinements)
+            {
+                var peer = conversation.Recipient.Id;
+                if (!ReferenceEquals(chatUnread.States.GetValueOrDefault(peer), provisional)) continue;
+                try
                 {
-                    try { recent = (await GetChatMessagesAsync(user.Id, conversation.Recipient.Id, token: token)).Messages; }
-                    catch (SoundCloudException) { continue; }
+                    var recent = await GetChatMessagesAsync(user.Id, peer, token: token);
+                    if (!ChatCurrent(session, user.Id, revision) || token.IsCancellationRequested || !AllowChatRefresh) return;
+                    if (page.Value == Page.Chats && chatRecipient?.Id == peer) selectedPage = recent;
+                    if (ReferenceEquals(chatUnread.States.GetValueOrDefault(peer), provisional))
+                        chatUnread.Observe(conversation, user.Id, recent.Messages, before);
                 }
-                if (!ChatCurrent(session, user.Id, revision)) return;
-                unreadChanged |= chatUnread.Observe(conversation, user.Id, recent);
+                catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException ||
+                    error is SoundCloudException { SessionRejected: false, RequiresBrowserVerification: false, StatusCode: not (401 or 403 or 429) })
+                {
+                    if (!ChatCurrent(session, user.Id, revision) || token.IsCancellationRequested) return;
+                    if (page.Value == Page.Chats && chatRecipient?.Id == peer)
+                    {
+                        selectedReadFailed = true;
+                        chatThreadStatus.Value = FriendlyError(error);
+                    }
+                }
             }
             if (unreadChanged) SaveChatState();
             if (!chatListLoaded) { chatListCursor = result.NextHref; chatListLoaded = true; }
@@ -205,15 +240,19 @@ internal sealed partial class MainWindow
             RenderChatInbox();
             if (chatHistory != null) await chatHistory.SaveDialogsAsync(chatConversations, token);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { return; }
         catch (Exception error)
         {
-            if (ChatCurrent(session, user.Id, revision)) chatsStatus.Value = FriendlyError(error);
+            if (!ChatCurrent(session, user.Id, revision)) return;
+            chatsStatus.Value = FriendlyError(error);
             chatNextPoll = DateTimeOffset.UtcNow.AddSeconds(error is SoundCloudException { StatusCode: 429 } ? 60 : 15);
-            if (error is SoundCloudException { SessionRejected: true } && api.Session == session) throw;
+            if (error is SoundCloudException { SessionRejected: true }) throw;
+            return;
         }
         finally { if (chatRevision == revision) { chatsBusy = false; RefreshChatLoading(); } }
-        if (!token.IsCancellationRequested && AllowChatRefresh && ChatCurrent(session, user.Id, revision) && page.Value == Page.Chats && chatRecipient != null) await RefreshChatThreadAsync();
+        if (!selectedReadFailed && !token.IsCancellationRequested && AllowChatRefresh &&
+            ChatCurrent(session, user.Id, revision) && page.Value == Page.Chats && chatRecipient != null)
+            await RefreshChatThreadAsync(prefetched: selectedPage);
     }
 
     private void RenderChatInbox()
@@ -343,7 +382,7 @@ internal sealed partial class MainWindow
         await RefreshChatThreadAsync(initial: !chatThreadLoaded);
     }
 
-    private async Task RefreshChatThreadAsync(bool initial = false, bool older = false)
+    private async Task RefreshChatThreadAsync(bool initial = false, bool older = false, ChatMessagePage? prefetched = null)
     {
         if (chatThreadBusy || !AllowChatRefresh || chatRecipient == null || me == null || api.Session == null || older && chatMessageCursor == null) return;
         var recipient = chatRecipient; var user = me; var session = api.Session; var revision = chatRevision;
@@ -356,7 +395,7 @@ internal sealed partial class MainWindow
         chatTimelineRead = read;
         try
         {
-            var result = await GetChatMessagesAsync(user.Id, recipient.Id, cursor, read.Token);
+            var result = prefetched ?? await GetChatMessagesAsync(user.Id, recipient.Id, cursor, read.Token);
             if (!ChatCurrent(session, user.Id, revision) || page.Value != Page.Chats || read.IsCancellationRequested || !AllowChatRefresh) return;
             await CacheChatPageAsync(user.Id, recipient.Id, result, cursor, read.Token);
             if (!ChatCurrent(session,user.Id,revision)) return;

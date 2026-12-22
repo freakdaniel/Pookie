@@ -21,6 +21,7 @@ internal sealed partial class MainWindow
         homeSession = session;
         if (!force && homeContent != null && DateTimeOffset.UtcNow - homeLoadedAt < TimeSpan.FromMinutes(10)) { RefreshCachedHome(); return; }
         var token = loading!.Token; var generation = navigationGeneration;
+        var historyRevision = playbackHistoryRevision;
         var previous = homeContent;
         bool Current() => !disposed && !token.IsCancellationRequested && generation == navigationGeneration && api.Session == session && page.Value == Page.Home;
         homePending.UnionWith(["recent", "recommendations", "releases", "mixes", "made-for-you", "trends"]); homeErrors.Clear(); RenderHome();
@@ -58,12 +59,24 @@ internal sealed partial class MainWindow
             catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException or OperationCanceledException or NotSupportedException)
             {
                 if (Current()) homeErrors.Add(section);
-                Pookie.Logging.AppLog.For("Pookie.Home").Debug(error, "Не удалось загрузить секцию {Section}", section);
+                Pookie.Logging.AppLog.For("Pookie.Home").Debug("Не удалось загрузить секцию {Section} ({ErrorType})", section, error.GetType().Name);
                 return fallback;
             }
         }
-        var recentTask = Read("recent", () => api.GetLibraryAsync("recent", user.Id, token), new LibraryPage([], null));
-        var historyTask = Read("recommendations", () => api.GetLibraryAsync("history", user.Id, token), new LibraryPage([], null));
+        async Task<LibraryPage> ReadForLibraryAsync(string source)
+        {
+            var result = await api.GetLibraryAsync(source, user.Id, token);
+            // Share only a fresh first page. Never replace an expanded or invalidated library window.
+            if (Current() && historyRevision == playbackHistoryRevision && !staleLibrarySources.Contains(source) && !libraryLoads.ContainsKey(source) &&
+                libraryPageDepth.GetValueOrDefault(source, 1) == 1)
+            {
+                libraryPages[source] = result;
+                libraryLoadedAt[source] = DateTimeOffset.UtcNow;
+            }
+            return result;
+        }
+        var recentTask = Read("recent", () => ReadForLibraryAsync("recent"), new LibraryPage([], null));
+        var historyTask = Read("recommendations", () => ReadForLibraryAsync("history"), new LibraryPage([], null));
         var likesTask = Read("recommendations", () => libraryLikes != null && !force ? Task.FromResult(libraryLikes) : api.GetLikesAsync(user.Id, token), new TrackPage([], null));
         async Task<HashSet<long>> KnownLikes()
         {
@@ -89,9 +102,16 @@ internal sealed partial class MainWindow
         async Task Releases()
         {
             var feedTask = Read("releases", () => api.GetFeedAsync(token), new TrackPage([], null));
-            var followingTask = Read("releases", () => api.GetFollowingIdsAsync(user.Id, token), new HashSet<long>());
-            await Task.WhenAll(feedTask, followingTask);
-            feed = (await feedTask).Tracks; following = await followingTask; Update("releases");
+            var revision = feedFollowingRevision;
+            var homeFollowingTask = Read("releases", async () =>
+            {
+                var ids = await api.GetFollowingIdsAsync(user.Id, token);
+                if (Current() && revision == feedFollowingRevision && followingTask is not { IsCompleted: false })
+                    ApplyFollowingIds(session, ids);
+                return ids;
+            }, new HashSet<long>());
+            await Task.WhenAll(feedTask, homeFollowingTask);
+            feed = (await feedTask).Tracks; following = await homeFollowingTask; Update("releases");
         }
         async Task Discover()
         {
@@ -112,7 +132,7 @@ internal sealed partial class MainWindow
             homeContent = homeContent! with { Buzzing = playlists };
         }
         else homeContent = homeContent! with { Buzzing = null };
-        homeLoadedAt = homeErrors.Count == 0 ? DateTimeOffset.UtcNow : default;
+        homeLoadedAt = homeErrors.Count == 0 && historyRevision == playbackHistoryRevision ? DateTimeOffset.UtcNow : default;
         homePending.Clear(); RenderHome();
     }
 }

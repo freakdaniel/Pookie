@@ -5,8 +5,6 @@ using System.Security.Cryptography;
 
 namespace Pookie.Audio;
 
-internal sealed class DrmPlaybackException(string message) : InvalidOperationException(message);
-
 // A temporary licensed session. License bytes go straight into the CDM, not a key extractor.
 internal sealed class WidevineSession : IDisposable
 {

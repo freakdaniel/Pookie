@@ -141,10 +141,12 @@ internal sealed partial class MainWindow
             viewer.SetScrollOffsets(0, 0);
             await WaitForLoginFrameAsync();
             var readingOffset = viewer.VerticalOffset;
+            var threadReads = transport.ThreadReads;
             for (var unreadIndex = 0; unreadIndex < 4; unreadIndex++) transport.AddIncoming($"Новое сообщение в фоне {unreadIndex + 1}");
             await RefreshChatsAsync();
             await WaitForLoginFrameAsync();
             if (Math.Abs(viewer.VerticalOffset - readingOffset) > 10) throw new InvalidOperationException($"Incoming chat message interrupted reading history: offset={viewer.VerticalOffset}, maximum={SmoothScroll.Maximum(viewer)}, following={chatScrollBottom}");
+            if (transport.ThreadReads != threadReads + 1) throw new InvalidOperationException("The selected conversation should be fetched once per poll.");
             if (chatUnread.Badge(90) != "4") throw new InvalidOperationException($"Unread counter did not count four arrivals: {chatUnread.Badge(90)}");
             await Task.Delay(300); CaptureUiPreview("chats-unread-counter");
             if (chatMessages.Count != 39 || chatMessageCursor != null) throw new InvalidOperationException($"Older history did not merge or exhausted cursor reappeared: count={chatMessages.Count}, cursor={chatMessageCursor}.");
@@ -510,7 +512,7 @@ internal sealed partial class MainWindow
         private readonly DateTimeOffset olderSentAt = DateTimeOffset.UtcNow.AddDays(-1);
         private readonly List<object> messages = Enumerable.Range(1, 30).Select(i => Message(i % 3 == 0 ? 42 : 90,
             i == 29 ? "Нашла очень классный альбом. Кажется, тебе понравится — особенно последний трек!" : i % 3 == 0 ? "Да, звучит отлично 🎧" : "Привет! Есть что-нибудь интересное послушать?", DateTimeOffset.UtcNow.AddMinutes(i - 35))).ToList();
-        internal int Sends, OlderReads, ListReads; internal bool FailReads, DelaySend, ThrowAfterSend, RejectBeforeSend, DelayThread, DelayList, DelayOlder; internal TaskCompletionSource? SendReady, ThreadReady, ListReady, OlderReady;
+        internal int Sends, OlderReads, ListReads, ThreadReads, ReadWrites; internal bool FailThread; internal bool FailReads, DelaySend, ThrowAfterSend, RejectBeforeSend, DelayThread, DelayList, DelayOlder; internal TaskCompletionSource? SendReady, ThreadReady, ListReady, OlderReady;
         internal DateTimeOffset? NextSentAt;
         private static object Message(long sender, string body, DateTimeOffset date) => new { sender_urn = $"soundcloud:users:{sender}", content = body, sent_at = date.ToString("O") };
         private readonly HashSet<long> unreadPeers = [];
@@ -531,6 +533,8 @@ internal sealed partial class MainWindow
             }
             else if (request.Kind == "thread")
             {
+                if (request.Cursor == null) ThreadReads++;
+                if (FailThread) throw new HttpRequestException("Thread unavailable");
                 if (request.Cursor != null)
                 {
                     OlderReads++;
@@ -551,7 +555,7 @@ internal sealed partial class MainWindow
                 var last = new { id = "post-id-" + Sends, sender_urn = "soundcloud:users:42", content = request.Body!, sent_at = date.ToString("O") };
                 result = Conversation(request.RecipientId == 90 ? Other : Third, last);
             }
-            else { if (request.Kind == "read") unreadPeers.Remove(request.RecipientId); result = new { }; }
+            else { if (request.Kind == "read") { ReadWrites++; unreadPeers.Remove(request.RecipientId); } result = new { }; }
             return JsonSerializer.SerializeToDocument(result);
         }
         internal TaskCompletionSource? MusicReady;

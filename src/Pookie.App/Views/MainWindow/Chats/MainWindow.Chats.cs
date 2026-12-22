@@ -183,18 +183,12 @@ internal sealed partial class MainWindow
         chatColumns.OverlayHeader = chatIdentityCard;
         chatColumns.SizeChanged += _ => chatComposerLayout.InvalidateMeasure();
         chatTimer = new DispatcherTimer(TimeSpan.FromSeconds(1));
-        chatTimer.Tick += () =>
-        {
-            if (disposed || demo || me == null || api.Session == null || browser?.Embedded?.IsBlocked == true ||
-                !preferences.ChatBackgroundRefresh && (page.Value != Page.Chats || !Window.IsActive) || DateTimeOffset.UtcNow < chatNextPoll) return;
-            chatNextPoll = DateTimeOffset.UtcNow.AddSeconds(page.Value == Page.Chats && Window.IsActive ? 2 : 15);
-            Run(RefreshChatsAsync);
-        };
+        chatTimer.Tick += PollChatsIfDue;
         chatDraftTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(700));
         chatDraftTimer.Tick += () => { chatDraftTimer.Stop(); SaveChatDraft(); };
         page.Changed += () =>
         {
-            if (page.Value == Page.Chats) { chatNextPoll = default; chatTimer.Start(); }
+            if (page.Value == Page.Chats) chatTimer.Start();
             else
             {
                 Run(StopChatVoiceAsync); Run(StopChatVoicePlaybackAsync);

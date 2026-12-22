@@ -1,5 +1,6 @@
 using Pookie.Localization;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -15,6 +16,12 @@ public sealed record SoundCloudHttpObservation(string Method, string Path, int S
 {
     /// <summary>Origin host when supplied by the observer.</summary>
     public string? Host { get; init; }
+    /// <summary>Process-local operation number shared by retries and recovery events.</summary>
+    public long OperationId { get; init; }
+    /// <summary>Elapsed milliseconds for this HTTP attempt, excluding the concurrency queue.</summary>
+    public long DurationMs { get; init; }
+    /// <summary>Fixed outcome category, without exception text or response data.</summary>
+    public string Outcome { get; init; } = "response";
 }
 /// <summary>Progress of an operation requiring browser verification.</summary>
 public enum SoundCloudRecoveryStage
@@ -32,13 +39,23 @@ public enum SoundCloudRecoveryStage
     /// <summary>Execution moved to the browser.</summary>
     BrowserOperation,
     /// <summary>The browser finished the requested operation.</summary>
-    BrowserCompleted
+    BrowserCompleted,
+    /// <summary>Recovery stopped without a confirmed result.</summary>
+    Failed,
+    /// <summary>Recovery was cancelled before it finished.</summary>
+    Cancelled
 }
 /// <summary>Progress of a request through session recovery.</summary>
 /// <param name="Method">HTTP method.</param>
 /// <param name="Path">Observed request path.</param>
 /// <param name="Stage">Current processing stage.</param>
-public sealed record SoundCloudRecoveryObservation(string Method, string Path, SoundCloudRecoveryStage Stage);
+public sealed record SoundCloudRecoveryObservation(string Method, string Path, SoundCloudRecoveryStage Stage)
+{
+    /// <summary>Process-local number of the operation being recovered.</summary>
+    public long OperationId { get; init; }
+    /// <summary>Elapsed milliseconds since the start of the operation.</summary>
+    public long ElapsedMs { get; init; }
+}
 
 /// <summary>Executes native requests and coordinates browser verification when needed.</summary>
 /// <param name="http">HTTP client used for service requests.</param>
@@ -66,7 +83,17 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
     private readonly SemaphoreSlim recovery = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly ConcurrentDictionary<string, PendingRead> reads = new();
+    private static long nextOperation;
     private long retryAfterTicks;
+
+    private readonly record struct Operation(long Id, long Start)
+    {
+        internal static Operation Begin() => new(Interlocked.Increment(ref nextOperation), Stopwatch.GetTimestamp());
+        internal long ElapsedMs => (long)Stopwatch.GetElapsedTime(Start).TotalMilliseconds;
+    }
+
+    private void ReportRecovery(Operation operation, string method, string path, SoundCloudRecoveryStage stage) =>
+        RecoveryObserved?.Invoke(new(method, path, stage) { OperationId = operation.Id, ElapsedMs = operation.ElapsedMs });
     private bool verified;
     private string? verifiedProtection;
     private string? verifiedToken;
@@ -93,7 +120,7 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
         var key = account.ClientId + "\n" + account.AccessToken + "\n" + uri.AbsoluteUri;
         while (true)
         {
-            var candidate = new PendingRead(stop => ReadAsync(uri, stop), lifetime.Token);
+            var candidate = new PendingRead(stop => ReadAsync(uri, account, stop), lifetime.Token);
             var read = reads.GetOrAdd(key, candidate);
             if (!ReferenceEquals(read, candidate)) candidate.Stop.Dispose();
             lock (read)
@@ -130,10 +157,28 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
         }
     }
 
-    private async Task<byte[]> ReadAsync(Uri uri, CancellationToken token)
+    private async Task<byte[]> ReadAsync(Uri uri, WebSession account, CancellationToken token)
     {
         using var document = await ExecuteAsync(HttpMethod.Get, uri, null,
-            verification == null ? null : ct => verification.GetJsonAsync(uri, ct), token).ConfigureAwait(false);
+            verification == null ? null : ct => verification.GetJsonAsync(uri, ct), token, expectedAccount: account).ConfigureAwait(false);
+        // Keep explicit GET /me reads live. Their verified result also satisfies the
+        // identity check for the first inbox poll or listen with the same token.
+        if (uri.PathAndQuery == "/me" && document.RootElement.ValueKind == JsonValueKind.Object &&
+            document.RootElement.TryGetProperty("id", out var value) && value.ValueKind == JsonValueKind.Number &&
+            value.TryGetInt64(out var id) && id is > 0 and <= 9007199254740991 &&
+            (account.VerifiedUserId == null || account.VerifiedUserId == id))
+        {
+            lock (identityGate)
+            {
+                var current = Account();
+                if (account.Equals(current) && account.AccessToken == current.AccessToken &&
+                    (current.VerifiedUserId == null || current.VerifiedUserId == id))
+                {
+                    identityToken = account.AccessToken;
+                    identity = Task.FromResult(id);
+                }
+            }
+        }
         return JsonSerializer.SerializeToUtf8Bytes(document.RootElement, SoundCloudJson.Default.JsonElement);
     }
 
@@ -146,8 +191,10 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
 
     private async Task<JsonDocument> ExecuteAsync(HttpMethod method, Uri uri, byte[]? body,
         Func<CancellationToken, Task<JsonDocument>>? verify, CancellationToken token, string contentType = "application/json", bool expectJson = true,
-        Action<System.Text.Json.JsonElement>? validate = null, WebSession? expectedAccount = null)
+        Action<System.Text.Json.JsonElement>? validate = null, WebSession? expectedAccount = null, Operation? operation = null,
+        Func<WebSession, byte[]>? sessionBody = null)
     {
+        var trace = operation ?? Operation.Begin();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
         var stop = cancellation.Token;
         var account = expectedAccount ?? Account();
@@ -155,7 +202,7 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
         var protection = account.DataDomeClientId;
         var accessToken = account.AccessToken;
         var generation = Interlocked.Read(ref preparationGeneration);
-        try { return await SendAuthorizedAsync(method, uri, body, contentType, expectJson, account, stop, validate).ConfigureAwait(false); }
+        try { return await SendAsync(method, uri, body, contentType, expectJson, account, stop, validate, trace, sessionBody).ConfigureAwait(false); }
         catch (SoundCloudException error) when (error.StatusCode == 401 && !error.RequiresBrowserVerification &&
             account.VerifiedUserId != null && verification is ISoundCloudSessionVerifier verifier)
         {
@@ -166,13 +213,20 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
                 EnsureSameAccount(current);
                 if (current.AccessToken == accessToken)
                 {
+                    Report(SoundCloudRecoveryStage.PreparingSession);
                     await verifier.PrepareSessionAsync(stop).ConfigureAwait(false);
+                    Report(SoundCloudRecoveryStage.SessionPrepared);
                     current = Account();
                     EnsureSameAccount(current);
                     if (current.AccessToken == accessToken) throw;
                 }
-                return await SendAuthorizedAsync(method, uri, body, contentType, expectJson, current, stop, validate).ConfigureAwait(false);
+                Report(SoundCloudRecoveryStage.NativeRetry);
+                var result = await SendAsync(method, uri, body, contentType, expectJson, current, stop, validate, trace, sessionBody).ConfigureAwait(false);
+                Report(SoundCloudRecoveryStage.NativeAccepted);
+                return result;
             }
+            catch (OperationCanceledException) { Report(SoundCloudRecoveryStage.Cancelled); throw; }
+            catch { Report(SoundCloudRecoveryStage.Failed); throw; }
             finally { recovery.Release(); }
 
             void EnsureSameAccount(WebSession current)
@@ -222,7 +276,7 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
                 }
                 if (verify == null) throw rejection;
                 Report(SoundCloudRecoveryStage.BrowserOperation);
-                Observed?.Invoke(new(method.Method, uri.AbsolutePath, rejection.StatusCode, BrowserRecovery: true) { Host = uri.Host });
+                Observed?.Invoke(new(method.Method, uri.AbsolutePath, rejection.StatusCode, BrowserRecovery: true) { Host = uri.Host, OperationId = trace.Id, Outcome = "handoff" });
                 var result = await verify(stop).ConfigureAwait(false);
                 verified = true; verifiedProtection = Account().DataDomeClientId; verifiedToken = Account().AccessToken; verifiedRequest = requestKey;
                 // The browser has now completed the operation. Never replay that
@@ -230,6 +284,12 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
                 Report(SoundCloudRecoveryStage.BrowserCompleted);
                 return result;
             }
+            // Multi-step writes decide which remaining step can be sent in the browser.
+            catch (SoundCloudException denial) when (operation.HasValue && verify == null &&
+                denial.RequiresBrowserVerification && denial.ChallengeKind != SoundCloudChallengeKind.HardBlock)
+            { throw; }
+            catch (OperationCanceledException) { Report(SoundCloudRecoveryStage.Cancelled); throw; }
+            catch { Report(SoundCloudRecoveryStage.Failed); throw; }
             finally { recovery.Release(); }
 
             async Task<JsonDocument?> RetryNativeAsync()
@@ -237,7 +297,7 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
                 Report(SoundCloudRecoveryStage.NativeRetry);
                 try
                 {
-                    var result = await SendAuthorizedAsync(method, uri, body, contentType, expectJson, account, stop, validate).ConfigureAwait(false);
+                    var result = await SendAsync(method, uri, body, contentType, expectJson, account, stop, validate, trace, sessionBody).ConfigureAwait(false);
                     Report(SoundCloudRecoveryStage.NativeAccepted);
                     return result;
                 }
@@ -246,20 +306,19 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
             }
         }
 
-        void Report(SoundCloudRecoveryStage stage) => RecoveryObserved?.Invoke(new(method.Method, uri.AbsolutePath, stage));
+        void Report(SoundCloudRecoveryStage stage) => ReportRecovery(trace, method.Method, uri.AbsolutePath, stage);
     }
 
-    private Task<JsonDocument> SendAuthorizedAsync(HttpMethod method, Uri uri, byte[]? body, string contentType, bool expectJson, WebSession account, CancellationToken token,
-        Action<JsonElement>? validate = null) => SendAsync(method, uri, body, contentType, expectJson, account, token, validate);
-
-
     private async Task<JsonDocument> SendAsync(HttpMethod method, Uri uri, byte[]? body, string contentType, bool expectJson, WebSession expected, CancellationToken token,
-        Action<JsonElement>? validate)
+        Action<JsonElement>? validate, Operation trace, Func<WebSession, byte[]>? sessionBody)
     {
         if (!(SoundCloudWebClient.IsApiUri(uri) || IsGraphUri(uri)) || uri.Fragment.Length != 0)
             throw new SoundCloudException(UiText.Get("soundcloud.api.externalUrl"));
         CheckCooldown();
         await concurrency.WaitAsync(token).ConfigureAwait(false);
+        long started = 0;
+        var status = 0;
+        var outcome = "success";
         try
         {
             CheckCooldown();
@@ -280,13 +339,16 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
             {
                 request.Headers.Add("apollographql-client-name", "webi");
             }
+            // A refreshed session must supply both the header and the authenticated event body.
+            if (sessionBody != null) body = sessionBody(account);
             if (body != null)
             {
                 request.Content = new ByteArrayContent(body);
                 request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
             }
+            started = Stopwatch.GetTimestamp();
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-            Observed?.Invoke(new(method.Method, uri.AbsolutePath, (int)response.StatusCode) { Host = uri.Host });
+            status = (int)response.StatusCode;
             foreach (var header in new[] { "Set-Cookie", "x-set-cookie" })
                 if (response.Headers.TryGetValues(header, out var cookies))
                     foreach (var cookie in cookies)
@@ -321,7 +383,20 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
             try { validate?.Invoke(document.RootElement); return document; }
             catch { document.Dispose(); throw; }
         }
-        finally { concurrency.Release(); }
+        catch (OperationCanceledException) { outcome = token.IsCancellationRequested ? "cancelled" : "timeout"; throw; }
+        catch (SoundCloudException error) { outcome = error.RequiresBrowserVerification ? "verification" : "rejected"; throw; }
+        catch (HttpRequestException) { outcome = "network"; throw; }
+        catch { outcome = "failed"; throw; }
+        finally
+        {
+            concurrency.Release();
+            if (started != 0)
+                Observed?.Invoke(new(method.Method, uri.AbsolutePath, status)
+                {
+                    Host = uri.Host, OperationId = trace.Id, Outcome = outcome,
+                    DurationMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds
+                });
+        }
     }
 
     private void UpdateProtection(WebSession owner, string value)
@@ -413,13 +488,6 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
     }
 
     private static Uri Api(string path) => new("https://api-v2.soundcloud.com" + path);
-    private static byte[] Json(Action<Utf8JsonWriter> write)
-    {
-        using var output = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(output)) write(writer);
-        return output.ToArray();
-    }
-
     /// <inheritdoc/>
     public void Dispose() { lifetime.Cancel(); }
 }

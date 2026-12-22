@@ -1,39 +1,71 @@
-const { test } = require('node:test');
+const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const vm = require('node:vm');
-const querySource = fs.readFileSync(require('node:path').join(__dirname, '../src/Pookie.SoundCloud/Requests/TrackReadRequest.cs'), 'utf8');
-const loadScript = name => fs.readFileSync(require('node:path').join(__dirname, '../src/Pookie.App/Browser/Scripts', name + '.js'), 'utf8');
-let script = loadScript('browser-requests')
-  .replace('__POOKIE_SITE_ORIGIN__', JSON.stringify('https://soundcloud.com'))
-  .replace('__POOKIE_API_ORIGIN__', JSON.stringify('https://api-v2.soundcloud.com'))
-  .replace('__POOKIE_GRAPH_ORIGIN__', JSON.stringify('https://graph.soundcloud.com'))
-  .replace('__POOKIE_VALIDATORS__', () => loadScript('browser-validation'))
-  .replace('__POOKIE_OPERATIONS__', () => loadScript('browser-operations'));
-for (const [, name, query] of querySource.matchAll(/public const string (\w+) = """([\s\S]*?)"""/g))
-  script = script.replace(`__POOKIE_TRACK_${name.toUpperCase()}__`, JSON.stringify(query));
-const commentQuerySource = fs.readFileSync(require('node:path').join(__dirname, '../src/Pookie.SoundCloud/Requests/CommentWriteRequest.cs'), 'utf8');
-for (const [, name, query] of commentQuerySource.matchAll(/public const string (\w+) = """([\s\S]*?)"""/g))
-  script = script.replace(`__POOKIE_COMMENT_${name.toUpperCase()}__`, JSON.stringify(query));
-const policySource = fs.readFileSync(require('node:path').join(__dirname, '../src/Pookie.SoundCloud/Protocol/BrowserOperationPolicy.cs'), 'utf8');
-script = script.replace('__POOKIE_WRITE_OPERATIONS__', JSON.stringify(policySource.match(/const string WriteOperations = "([^"]+)"/)[1]));
-assert.deepEqual([...new Set(script.match(/__POOKIE_[A-Z_]+__/g))], ['__POOKIE_ACCOUNT__'], 'Every production template value must be supplied by this harness');
-const tick = () => new Promise(resolve => setImmediate(resolve));
+const { spawn, execFileSync } = require('node:child_process');
+const { createInterface } = require('node:readline');
+const path = require('node:path');
+const { once } = require('node:events');
+
+const fixture = path.join(__dirname, 'Pookie.Browser.Fixture');
+let host, script, lines;
+let pending = Promise.resolve();
+before(async () => {
+  execFileSync('dotnet', ['build', fixture, '--verbosity', 'quiet'], {stdio:'inherit'});
+  host = spawn('dotnet', [path.join(fixture, 'bin/Debug/net10.0/Pookie.Browser.Fixture.dll')],
+    {stdio:['pipe','pipe','inherit']});
+  lines = createInterface({input:host.stdout})[Symbol.asyncIterator]();
+  script = JSON.parse((await lines.next()).value);
+  assert.deepEqual([...new Set(script.match(/__POOKIE_[A-Z_]+__/g))], ['__POOKIE_ACCOUNT__']);
+});
+after(async () => {
+  if (!host || host.exitCode != null) return;
+  const closed = once(host, 'close');
+  host.stdin.end();
+  assert.equal((await closed)[0], 0);
+});
+
+// Drain native evaluations and their microtasks without waiting on simulated
+// fetches or website checks which the test itself must release.
+async function tick() {
+  let batch;
+  do {
+    batch = pending;
+    await batch;
+    await new Promise(resolve => setImmediate(resolve));
+  } while (batch !== pending);
+}
 const command = (n, operation = 'like', liked = true) => ({id:n.toString(16).padStart(32,'0'), operation, user_id:42, track_id:90, liked});
 function harness(fetch, origin = 'https://soundcloud.com', frame = false, loaded = true, stored = true, prepared = true, extraAccount = {}, resources = []) {
   const messages = [], events = new Map(), calls = [], timers = [];
-  const window = {__pookiePost:data=>messages.push(data.data), addEventListener:(key,handler)=>events.set(key,handler),
+  function evaluate(input) {
+    pending = pending.then(async () => {
+      host.stdin.write(JSON.stringify(input) + '\n');
+      const code = JSON.parse((await lines.next()).value);
+      if (code) vm.runInContext(code, context);
+    });
+  }
+  function post(message) {
+    const {kind} = message.data;
+    const snapshot = kind === 'snapshot-chunk' || kind === 'snapshot-end';
+    if (snapshot || kind === 'complete')
+      evaluate({message: {...message, pookie_pairing:'fixture'}});
+    if (!snapshot) messages.push(message.data);
+  }
+  const window = {__pookiePost:post, addEventListener:(key,handler)=>events.set(key,handler),
     crypto:require('node:crypto').webcrypto,
     ddSbh:true, dataDomeOptions:{}, localStorage:{getItem:()=> stored ? 'own-browser-session' : null,
       setItem:()=>{throw Error('Website storage must not be written by Pookie');}},
     performance:{getEntriesByType:()=>resources},
     fetch:async (...args)=>{calls.push(args); return fetch(...args);}};
   window.top = frame ? {} : window;
-  const document={cookie:'',readyState:loaded?'complete':'loading',documentElement:{lang:'ru'}};
-  vm.runInNewContext(script.replace('__POOKIE_ACCOUNT__', JSON.stringify({client_id:'fixtureid', access_token:'secret-token', app_version:'123', app_locale:'en', ...extraAccount})), {window, document, location:{origin,href:origin+'/you/likes'}, URL, AbortController, TextDecoder, TextEncoder, FormData, Blob, atob,
-    setTimeout, setInterval:callback=>timers.push(callback), clearInterval:()=>{}});
+  const document={addEventListener() {},querySelectorAll:()=>[],cookie:'',readyState:loaded?'complete':'loading',documentElement:{lang:'ru'}};
+  const context = vm.createContext({window, document, location:{origin,href:origin+'/you/likes'}, URL, AbortController,
+    TextDecoder, TextEncoder, FormData, Blob, atob, setTimeout, clearTimeout,
+    setInterval:callback=>timers.push(callback), clearInterval:()=>{}});
+  const account = {user_agent:'Fixture',client_id:'fixtureid', access_token:'secret-token', app_version:'123', app_locale:'en', ...extraAccount};
+  vm.runInContext(script.replace('__POOKIE_ACCOUNT__', () => JSON.stringify(account)), context);
   if (prepared) events.get('dd_post_done')?.({detail:{}});
-  return {window,document,messages,calls,timers,emit:(name,type)=>events.get(name)?.({detail:{challengeType:type}})};
+  return {request: command => evaluate({command}),window,document,messages,calls,timers,emit:(name,type)=>events.get(name)?.({detail:{challengeType:type}})};
 }
 const response = (status, data = {}) => ({status,ok:status>=200&&status<300,json:async()=>data,text:async()=>JSON.stringify(data)});
 
@@ -44,7 +76,7 @@ test('profile verification prefers the website token for the confirmed account',
       return options.headers.Authorization === 'OAuth refreshed-token' ? response(200, {id:cookieUser,username:'Fixture'}) : response(401);
     }, 'https://soundcloud.com', false, true, true, true, {verified_user_id:savedId});
     h.document.cookie = 'oauth_token=refreshed-token';
-    h.window.__pookieRequest(command(1,'me')); await tick();
+    h.request(command(1,'me')); await tick();
     const verified = h.messages.at(-1);
     assert.equal(verified.status,accepted ? 200 : 401);
     assert.equal(verified.session?.access_token,accepted ? 'refreshed-token' : undefined);
@@ -52,7 +84,7 @@ test('profile verification prefers the website token for the confirmed account',
     assert.equal(h.calls.length,1);
     assert.equal(h.calls[0][1].headers.Authorization,savedId ? 'OAuth refreshed-token' : 'OAuth secret-token');
 
-    h.window.__pookieRequest(command(2)); await tick();
+    h.request(command(2)); await tick();
     const writes = h.calls.filter(([,options])=>options.method==='PUT');
     assert.equal(writes.length,1);
     assert.equal(writes[0][1].headers.Authorization,accepted ? 'OAuth refreshed-token' : 'OAuth secret-token');
@@ -83,7 +115,7 @@ test('profile verification refreshes the same-origin cookie once after 401', asy
       return options.headers.Authorization === 'OAuth rotated-token' ? response(200, { id: userId }) : response(401);
     }, 'https://soundcloud.com', false, true, true, true, { verified_user_id: 42 });
     h.document.cookie = 'oauth_token=expired-website-token';
-    h.window.__pookieRequest(command(1,'me')); await tick();
+    h.request(command(1,'me')); await tick();
     const result = h.messages.at(-1);
     assert.equal(result.status,expected);
     assert.equal(result.session?.access_token,expected === 200 ? replacement : undefined);
@@ -120,11 +152,11 @@ test('expired chat polling joins the website refresh and resumes queued requests
   require.m = modules;
   h.window.webpackJsonp = {push:entry => Object.values(entry[1])[0]({}, {}, require)};
   h.document.cookie = 'oauth_token=secret-token';
-  h.window.__pookieRequest(command(1400,'me')); await tick();
+  h.request(command(1400,'me')); await tick();
   expired = true;
   const poll = id => ({id:command(id).id,operation:'chat',chat:{kind:'list',user_id:42}});
-  h.window.__pookieRequest(poll(1401));
-  h.window.__pookieRequest(poll(1402));
+  h.request(poll(1401));
+  h.request(poll(1402));
   await tick();
   assert.equal(refreshes,1);
   assert.equal(h.calls.length,3);
@@ -150,9 +182,9 @@ test('a chat 401 only rejects the session if the website also rejects account re
       if (path === '/me') return response(verified ? profileStatus : 200, {id:42});
       return response(401);
     }, 'https://soundcloud.com', false, true, true, true, {verified_user_id:42});
-    h.window.__pookieRequest(command(1403,'me')); await tick();
+    h.request(command(1403,'me')); await tick();
     verified = true;
-    h.window.__pookieRequest({id:command(1404).id,operation:'chat',chat:{kind:'list',user_id:42}});
+    h.request({id:command(1404).id,operation:'chat',chat:{kind:'list',user_id:42}});
     await tick();
     assert.equal(h.calls.length,refreshStatus ? 4 : 3);
     assert.equal(h.messages.at(-1).status,401);
@@ -170,7 +202,7 @@ test('web playlist metadata edits preserve duplicate track IDs and use the numer
     }
     return response(200,playlist);
   });
-  h.window.__pookieRequest({id:'01'.repeat(16),operation:'playlist-edit',edit:{kind:'update',user_id:42,playlist_id:77,
+  h.request({id:'01'.repeat(16),operation:'playlist-edit',edit:{kind:'update',user_id:42,playlist_id:77,
     update:{user_id:42,playlist_id:77,title:'Updated 🎵',description:'Two\nlines',sharing:'public',expected_track_ids:[8,7,8]}}});
   await tick(); assert.deepEqual(h.calls.map(([,options])=>options.method),['GET','PUT','GET']);
   assert.deepEqual(playlist.tracks,[{id:8},{id:7},{id:8}]); assert.equal(h.messages.at(-1).status,200);
@@ -184,7 +216,7 @@ test('web metadata editing never replaces a partial playlist order', async () =>
     }
     return response(200,playlist);
   });
-  h.window.__pookieRequest({id:'09'.repeat(16),operation:'playlist-edit',edit:{kind:'update',user_id:42,playlist_id:77,
+  h.request({id:'09'.repeat(16),operation:'playlist-edit',edit:{kind:'update',user_id:42,playlist_id:77,
     update:{user_id:42,playlist_id:77,title:'New',description:'',sharing:'private'}}});
   await tick();assert.equal(playlist.track_count,20);assert.deepEqual(playlist.tracks,[{id:8},{id:7}]);
   assert.equal(h.messages.at(-1).status,200);assert.equal(h.calls.length,3);
@@ -206,11 +238,11 @@ test('extended playlist metadata has bounded fields and explicit clear/type mapp
   const update={user_id:42,playlist_id:77,title:'Title',description:'',sharing:'private',metadata:{
     permalink:'updated',genre:'Rock',tag_list:'rock "indie rock"',release_date:'',playlist_type:'ep',
     purchase_url:'https://example.com/buy',label_name:'Label',license:'cc-by'}};
-  h.window.__pookieRequest({id:'21'.repeat(16),operation:'playlist-edit',edit:{kind:'update',user_id:42,playlist_id:77,update}});
+  h.request({id:'21'.repeat(16),operation:'playlist-edit',edit:{kind:'update',user_id:42,playlist_id:77,update}});
   await tick();assert.deepEqual(h.calls.map(([,options])=>options.method),['GET','PUT','GET']);
   const count=h.calls.length;
   for(const metadata of [{release_date:'2026-02-30'},{permalink:'../me'},{purchase_url:'javascript:alert(1)'},{admin:true},{license:'unknown'}]) {
-    h.window.__pookieRequest({id:'22'.repeat(16),operation:'playlist-edit',edit:{kind:'update',user_id:42,playlist_id:77,update:{...update,metadata}}});
+    h.request({id:'22'.repeat(16),operation:'playlist-edit',edit:{kind:'update',user_id:42,playlist_id:77,update:{...update,metadata}}});
     await tick();assert.equal(h.calls.length,count);
   }
 });
@@ -221,7 +253,7 @@ test('web playlist edits reject foreign owners, incomplete removal and changed s
     const h=harness(()=>response(200,playlist));
     const edit={kind:mode==='stale'?'update':'remove',user_id:42,playlist_id:77,
       ...(mode==='stale'?{update:{user_id:42,playlist_id:77,title:'New',description:'',sharing:'private',track_ids:[7,8],expected_track_ids:[7,8]}}:{track_id:8})};
-    h.window.__pookieRequest({id:'02'.repeat(16),operation:'playlist-edit',edit});
+    h.request({id:'02'.repeat(16),operation:'playlist-edit',edit});
     await tick(); assert.equal(h.calls.length,1); assert.equal(h.calls[0][1].method,'GET');
   }
 });
@@ -233,7 +265,7 @@ test('web playlist removal retains the remaining order and delete is sent once',
       if(options.method==='PUT'){const ids=JSON.parse(options.body).playlist.tracks;assert.deepEqual(ids,[7]);playlist={...playlist,track_count:ids.length,tracks:ids.map(id=>({id}))};}
       return response(options.method==='DELETE'?204:200,playlist);
     });
-    h.window.__pookieRequest({id:'03'.repeat(16),operation:'playlist-edit',edit:{kind,user_id:42,playlist_id:77,...(kind==='remove'?{track_id:8}:{})}});
+    h.request({id:'03'.repeat(16),operation:'playlist-edit',edit:{kind,user_id:42,playlist_id:77,...(kind==='remove'?{track_id:8}:{})}});
     await tick(); assert.equal(h.calls.filter(([,options])=>options.method!=='GET').length,1);
     assert.equal(h.messages.at(-1).status,kind==='delete'?204:200);
   }
@@ -247,18 +279,18 @@ test('web artwork is a JPEG multipart update with a browser-generated content ty
     }
     return response(200,{id:77,user:{id:42},track_count:0,tracks:[],artwork_url:'https://i1.sndcdn.com/new.jpg'});
   });
-  h.window.__pookieRequest({id:'04'.repeat(16),operation:'playlist-edit',edit:{kind:'artwork',user_id:42,playlist_id:77,artwork:'/9j/2Q=='}});
+  h.request({id:'04'.repeat(16),operation:'playlist-edit',edit:{kind:'artwork',user_id:42,playlist_id:77,artwork:'/9j/2Q=='}});
   await tick(); assert.equal(h.calls.filter(([,options])=>options.method==='PUT').length,1);assert.equal(h.messages.at(-1).status,200);
 });
 
 test('invalid playlist edit envelopes and unconfirmed writes cannot produce another mutation', async () => {
   const h=harness((_,options)=>{if(options.method==='PUT')throw Error('Lost acknowledgement');return response(200,{id:77,user:{id:42},track_count:0,tracks:[]});});
   const edit={kind:'update',user_id:42,playlist_id:77,update:{user_id:42,playlist_id:77,title:'Title',description:'',sharing:'public'}};
-  h.window.__pookieRequest({id:'05'.repeat(16),operation:'playlist-edit',edit});
+  h.request({id:'05'.repeat(16),operation:'playlist-edit',edit});
   await tick();assert.equal(h.calls.filter(([,options])=>options.method==='PUT').length,1);
-  h.window.__pookieRequest({id:'06'.repeat(16),operation:'playlist-edit',url:'https://api-v2.soundcloud.com/me',edit});
-  h.window.__pookieRequest({id:'07'.repeat(16),operation:'playlist-edit',edit:{...edit,update:{...edit.update,title:''}}});
-  h.window.__pookieRequest({id:'08'.repeat(16),operation:'playlist-edit',edit:{kind:'artwork',user_id:42,playlist_id:77,artwork:'invalid'}});
+  h.request({id:'06'.repeat(16),operation:'playlist-edit',url:'https://api-v2.soundcloud.com/me',edit});
+  h.request({id:'07'.repeat(16),operation:'playlist-edit',edit:{...edit,update:{...edit.update,title:''}}});
+  h.request({id:'08'.repeat(16),operation:'playlist-edit',edit:{kind:'artwork',user_id:42,playlist_id:77,artwork:'invalid'}});
   await tick();assert.equal(h.calls.length,2);
 });
 
@@ -266,7 +298,7 @@ test('playlist creation verifies owner then writes a seeded playlist once with n
   const playlist = {user_id:42,track_id:90,title:'Новая 🎵',sharing:'private'};
   const h = harness((url, options) => new URL(url).pathname === '/me' ? response(200,{id:42}) :
     response(201,{id:77,title:playlist.title,sharing:playlist.sharing,user:{id:42},tracks:[{id:90}]}));
-  h.window.__pookieRequest({id:'a1'.repeat(16),operation:'playlist-create',playlist});
+  h.request({id:'a1'.repeat(16),operation:'playlist-create',playlist});
   await tick();
   assert.equal(h.calls.length,2);
   assert.equal(h.calls[0][1].method,'GET');
@@ -280,12 +312,12 @@ test('playlist creation verifies owner then writes a seeded playlist once with n
 test('playlist creation rejects wrong owners, mixed commands and invalid title/privacy before mutation', async () => {
   const h=harness(()=>response(200,{id:8}));
   const playlist={user_id:42,track_id:90,title:'New',sharing:'public'};
-  h.window.__pookieRequest({id:'b1'.repeat(16),operation:'playlist-create',playlist});
+  h.request({id:'b1'.repeat(16),operation:'playlist-create',playlist});
   await tick(); assert.equal(h.calls.length,1); assert.equal(h.calls[0][1].method,'GET');
   for(const [i,change] of [{title:''},{title:'x'.repeat(256)},{title:'line\nbreak'},{sharing:'other'},{user_id:0}].entries())
-    h.window.__pookieRequest({id:(3000+i).toString(16).padStart(32,'0'),operation:'playlist-create',playlist:{...playlist,...change}});
-  h.window.__pookieRequest({id:'b2'.repeat(16),operation:'playlist-create',playlist,url:'https://api-v2.soundcloud.com/me'});
-  h.window.__pookieRequest({id:'b3'.repeat(16),operation:'me',playlist});
+    h.request({id:(3000+i).toString(16).padStart(32,'0'),operation:'playlist-create',playlist:{...playlist,...change}});
+  h.request({id:'b2'.repeat(16),operation:'playlist-create',playlist,url:'https://api-v2.soundcloud.com/me'});
+  h.request({id:'b3'.repeat(16),operation:'me',playlist});
   await tick(); assert.equal(h.calls.length,1);
 });
 test('playlist writes are not replayed after a lost response or ordinary rejection', async () => {
@@ -295,7 +327,7 @@ test('playlist writes are not replayed after a lost response or ordinary rejecti
       if(lost)throw Error('Lost response');
       return response(403);
     });
-    h.window.__pookieRequest({id:'c1'.repeat(16),operation:'playlist-create',playlist:{user_id:42,track_id:90,title:'New',sharing:'public'}});
+    h.request({id:'c1'.repeat(16),operation:'playlist-create',playlist:{user_id:42,track_id:90,title:'New',sharing:'public'}});
     await tick(); assert.equal(h.calls.filter(([,o])=>o.method==='POST').length,1);
   }
 });
@@ -304,8 +336,8 @@ test('removed Android routes and stream fallbacks never reach the web API', asyn
   const h = harness(async()=>response(200, {}));
   const paths = ['/configuration/android', '/tracks/90/streams/https', '/tracks/90/streams/hls'];
   for (const [i,path] of paths.entries())
-    h.window.__pookieRequest({id:(910+i).toString(16).padStart(32,'0'), operation:'api-get', url:'https://api-v2.soundcloud.com'+path});
-  h.window.__pookieRequest({id:'f'.repeat(32), operation:'api-get', url:'https://api-v2.soundcloud.com/tracks/90/streams/hls/snippet'});
+    h.request({id:(910+i).toString(16).padStart(32,'0'), operation:'api-get', url:'https://api-v2.soundcloud.com'+path});
+  h.request({id:'f'.repeat(32), operation:'api-get', url:'https://api-v2.soundcloud.com/tracks/90/streams/hls/snippet'});
   await tick();
   assert.deepEqual(h.calls.map(call=>new URL(call[0]).pathname),[]);
   assert.ok(h.calls.every(call=>call[1].method==='GET'));
@@ -316,7 +348,7 @@ test('an initially restricted document reports a hard block without waiting for 
   for (const timer of h.timers) timer();
   const blocked=h.messages.find(m=>m.kind==='blocked');
   assert.equal(blocked.interactive,true);assert.equal(blocked.challenge_type,'hard_block');
-  h.window.__pookieRequest(command(900,'me'));
+  h.request(command(900,'me'));
   await tick();
   assert.equal(h.calls.length,0);assert.equal(h.messages.at(-1).status,403);
 });
@@ -331,9 +363,9 @@ function historyResponse(url, options) {
 test('playback history writes a track and optional real context through the live browser session', async () => {
   const h = harness(historyResponse);
   const play = (id, context) => ({id:id.toString(16).padStart(32,'0'), operation:'play-history', track_id:90, context_urn:context});
-  h.window.__pookieRequest(play(850, null));
-  h.window.__pookieRequest(play(851, 'soundcloud:playlists:11'));
-  h.window.__pookieRequest(play(852, 'soundcloud:system-playlists:your-moods:42:1'));
+  h.request(play(850, null));
+  h.request(play(851, 'soundcloud:playlists:11'));
+  h.request(play(852, 'soundcloud:system-playlists:your-moods:42:1'));
   await tick();
   assert.equal(h.calls.length, 10);
   const contexts = h.calls.filter(([url,options]) => new URL(url).pathname === '/me/play-history' && options.method === 'POST');
@@ -371,10 +403,10 @@ test('playback history writes a track and optional real context through the live
   assert.equal(h.messages.at(-1).status, 201);
   for (const context of ['', 'https://evil.test', 'soundcloud:tracks:90', 'soundcloud:playlists:0',
     'soundcloud:playlists:9007199254740992', 'soundcloud:playlists:11\n', 'soundcloud:system-playlists:bad/uri'])
-    h.window.__pookieRequest(play(853, context));
+    h.request(play(853, context));
   for (const extra of [{url:'https://api-v2.soundcloud.com/me/play-history'}, {user_id:42}, {audio:{}}, {detail:{}}, {comment:{}}, {track_id:0}])
-    h.window.__pookieRequest({...play(854, null), ...extra});
-  h.window.__pookieRequest({...command(855, 'me'), context_urn:'soundcloud:playlists:11'});
+    h.request({...play(854, null), ...extra});
+  h.request({...command(855, 'me'), context_urn:'soundcloud:playlists:11'});
   await tick();
   assert.equal(h.calls.length, 10);
 });
@@ -387,8 +419,8 @@ test('REST JSON writes survive the actual API CORS allowlist while GraphQL keeps
         if (!allowed.has(header.toLowerCase())) throw new TypeError('Failed to fetch: disallowed CORS header');
     return historyResponse(url, options);
   });
-  h.window.__pookieRequest({id:'a'.repeat(32), operation:'play-history', track_id:90});
-  h.window.__pookieRequest({id:'b'.repeat(32), operation:'comment-write', comment:{kind:'create', track_id:90, body:'Fixture'}});
+  h.request({id:'a'.repeat(32), operation:'play-history', track_id:90});
+  h.request({id:'b'.repeat(32), operation:'comment-write', comment:{kind:'create', track_id:90, body:'Fixture'}});
   await tick();
   assert.equal(h.calls.length, 5);
   assert.deepEqual(h.messages.filter(m=>m.kind==='complete').map(m=>m.status), [201, 201]);
@@ -397,9 +429,65 @@ test('REST JSON writes survive the actual API CORS allowlist while GraphQL keeps
   assert.equal(h.calls.find(([url]) => new URL(url).origin === 'https://graph.soundcloud.com')[1].headers['apollographql-client-name'], 'webi');
 });
 
+test('a resumed listen posts only the outstanding event and still verifies the profile', async () => {
+  const h = harness(historyResponse);
+  h.request({id:'c'.repeat(32), operation:'play-event', track_id:90, context_urn:'soundcloud:playlists:11'});
+  await tick();
+  assert.deepEqual(h.calls.map(([url,options])=>options.method+' '+new URL(url).pathname),
+    ['GET /me', 'GET /tracks/90', 'POST /me']);
+  const payload = JSON.parse(h.calls.at(-1)[1].body).events[0].payload;
+  assert.equal(payload.track, 'soundcloud:tracks:90');
+  assert.equal(payload.in_playlist, 'soundcloud:playlists:11');
+  assert.equal(h.messages.at(-1).status, 201);
+});
+
+test('interrupted history writes are never replayed after a browser check', async () => {
+  for (const failAt of ['/me/play-history', '/me']) {
+    const posts = [];
+    const h = harness((url, options) => {
+      const path = new URL(url).pathname;
+      if (options.method === 'POST') {
+        posts.push(path);
+        if (path === failAt) {
+          h.emit('dd_blocked', 'device_check');
+          h.emit('dd_response_passed', 'device_check');
+          throw new TypeError('Acknowledgement lost');
+        }
+      }
+      return historyResponse(url, options);
+    });
+    h.request({id:'c'.repeat(32), operation:'play-history', track_id:90});
+    await tick();
+    assert.deepEqual(posts, failAt === '/me' ? ['/me/play-history', '/me'] : ['/me/play-history']);
+    assert.equal(h.messages.at(-1).status, 0);
+  }
+});
+
+test('a rejected play event refreshes both credentials without replaying the history entry', async () => {
+  const posts = [];
+  const h = harness((url, options) => {
+    const path = new URL(url).pathname;
+    if (options.method === 'POST') {
+      posts.push(path);
+      if (path === '/me' && posts.length === 2) {
+        h.document.cookie = 'oauth_token=rotated-token';
+        return response(401);
+      }
+    }
+    return historyResponse(url, options);
+  }, 'https://soundcloud.com', false, true, true, true, {verified_user_id:42});
+  h.request({id:'c'.repeat(32), operation:'play-history', track_id:90});
+  await tick();
+  assert.deepEqual(posts, ['/me/play-history', '/me', '/me']);
+  const retry = h.calls.at(-1)[1];
+  assert.equal(retry.headers.Authorization, 'OAuth rotated-token');
+  assert.equal(JSON.parse(retry.body).auth_token, 'rotated-token');
+  assert.equal(h.messages.at(-1).status, 201);
+});
+
 test('history reporting does not treat the legacy 204 as success when the audio event fails', async () => {
   const h = harness((url, options) => new URL(url).pathname === '/me' && options.method === 'POST' ? response(400) : historyResponse(url, options));
-  h.window.__pookieRequest({id:'c'.repeat(32),operation:'play-history',track_id:90});
+  h.request({id:'c'.repeat(32),operation:'play-history',track_id:90});
   await tick();
   assert.equal(h.messages.at(-1).status, 400);
   assert.equal(h.calls.filter(([,options]) => options.method === 'POST').length, 2);
@@ -408,10 +496,10 @@ test('history reporting does not treat the legacy 204 as success when the audio 
 test('history uses the refreshed account and a browser session without writing website storage', async () => {
   const h = harness(historyResponse);
   h.document.cookie = 'sc_anonymous_id=existing-anonymous-id';
-  h.window.__pookieRequest({id:'d'.repeat(32),operation:'play-history',track_id:90});
+  h.request({id:'d'.repeat(32),operation:'play-history',track_id:90});
   await tick();
   h.window.__pookieUpdateSession({client_id:'freshclient',access_token:'fresh-token',app_version:'124'});
-  h.window.__pookieRequest({id:'f'.repeat(32),operation:'play-history',track_id:90});
+  h.request({id:'f'.repeat(32),operation:'play-history',track_id:90});
   await tick();
   const plays = h.calls.filter(([url,options]) => new URL(url).pathname === '/me' && options.method === 'POST');
   const first = JSON.parse(plays[0][1].body), last = JSON.parse(plays[1][1].body);
@@ -424,7 +512,7 @@ test('history uses the refreshed account and a browser session without writing w
 
 test('history reads use browser cookies and bypass the HTTP cache after playback', async () => {
   const h = harness(() => response(200, {collection:[]}));
-  h.window.__pookieRequest({id:'e'.repeat(32), operation:'api-get', url:'https://api-v2.soundcloud.com/me/play-history/tracks?limit=30'});
+  h.request({id:'e'.repeat(32), operation:'api-get', url:'https://api-v2.soundcloud.com/me/play-history/tracks?limit=30'});
   await tick();
   assert.equal(h.calls[0][1].credentials, 'include');
   assert.equal(h.calls[0][1].cache, 'no-store');
@@ -435,8 +523,8 @@ test('history reads use browser cookies and bypass the HTTP cache after playback
 test('comment writes use fixed GraphQL mutations, return JSON and keep body out of event metadata', async () => {
   const h=harness(()=>response(200,{data:{createTrackComment:{comment:{urn:'soundcloud:comments:7',body:'Текст 🎧'}}}}));
   const write=(id,comment)=>({id:id.toString(16).padStart(32,'0'),operation:'comment-write',comment});
-  h.window.__pookieRequest(write(800,{kind:'create',track_id:90,body:'Текст 🎧',timestamp:12345}));
-  h.window.__pookieRequest(write(801,{kind:'delete',track_id:90,comment_id:7}));
+  h.request(write(800,{kind:'create',track_id:90,body:'Текст 🎧',timestamp:12345}));
+  h.request(write(801,{kind:'delete',track_id:90,comment_id:7}));
   await tick();
   assert.equal(h.calls.length,2);
   const created=JSON.parse(h.calls[0][1].body),deleted=JSON.parse(h.calls[1][1].body);
@@ -448,15 +536,15 @@ test('comment writes use fixed GraphQL mutations, return JSON and keep body out 
   assert.ok(h.messages.some(m=>m.kind==='json-chunk'));assert.equal(h.messages.at(-1).status,200);
   for(const comment of [{kind:'create',track_id:90,body:' '},{kind:'create',track_id:90,body:'a'.repeat(1001)},
     {kind:'create',track_id:90,body:'bad\x00'},{kind:'create',track_id:90,body:'text',timestamp:-1},
-    {kind:'delete',track_id:90,comment_id:0},{kind:'delete',track_id:90,comment_id:7,body:'text'}]) h.window.__pookieRequest(write(802,comment));
-  h.window.__pookieRequest({...write(803,{kind:'create',track_id:90,body:'text'}),url:'https://evil.test'});
+    {kind:'delete',track_id:90,comment_id:0},{kind:'delete',track_id:90,comment_id:7,body:'text'}]) h.request(write(802,comment));
+  h.request({...write(803,{kind:'create',track_id:90,body:'text'}),url:'https://evil.test'});
   await tick();assert.equal(h.calls.length,2);
 });
 
 test('comment sorting is server-side and rejects arbitrary enum values', async () => {
   const h=harness(()=>response(200,{data:{trackComments:{comments:[],pageInfo:{endCursor:null}}}}));
   for(const [index,sort] of ['NEWEST','OLDEST','TIMESTAMP','INVALID'].entries())
-    h.window.__pookieRequest({...command(810+index,'track-read'),detail:{kind:'comments',track_id:90,sort,cursor:'next'}});
+    h.request({...command(810+index,'track-read'),detail:{kind:'comments',track_id:90,sort,cursor:'next'}});
   await tick();assert.equal(h.calls.length,3);
   assert.deepEqual(h.calls.map(([,o])=>JSON.parse(o.body).variables.options.sort),['NEWEST','OLDEST','TIMESTAMP']);
 });
@@ -474,7 +562,7 @@ test('early tag readiness cannot release requests before page and browser sessio
 test('saved .NET protection token never recreates cookies or local storage, and cannot release requests', async () => {
   const h=harness(()=>response(200),'https://soundcloud.com',false,true,false,false,{data_dome_client_id:'stale-rejected-token'});
   assert.equal(h.document.cookie,'');
-  h.window.__pookieRequest(command(1));h.emit('dd_ready');await tick();
+  h.request(command(1));h.emit('dd_ready');await tick();
   assert.equal(h.calls.length,0);
   h.document.cookie='datadome=fresh-browser-session';h.emit('dd_post_done');await tick();
   assert.equal(h.calls.length,1);assert.equal(h.messages.at(-1).status,200);
@@ -496,12 +584,12 @@ test('late injection recognizes only a completed successful protection payload, 
 
 test('hard block fails the write promptly, ignores a later pass, and prevents further requests', async () => {
   const h=harness(async()=>{h.emit('dd_blocked','hard_block');return response(403);});
-  h.window.__pookieRequest(command(1));await tick();
+  h.request(command(1));await tick();
   assert.equal(h.calls.length,1);
   assert.equal(h.messages.filter(m=>m.kind==='blocked').length,1);
   assert.equal(h.messages.at(-1).status,403);
   h.emit('dd_response_displayed','hard_block');h.emit('dd_response_error');h.emit('dd_response_passed');
-  h.window.__pookieRequest(command(2));await tick();
+  h.request(command(2));await tick();
   assert.equal(h.calls.length,1);assert.equal(h.messages.at(-1).status,403);
   assert.equal(h.messages.some(m=>m.kind==='passed' || m.kind==='challenge-error'),false);
   assert.equal(h.messages.filter(m=>m.kind==='pass-ignored'&&m.challenge_type==='hard_block').length,1);
@@ -509,14 +597,14 @@ test('hard block fails the write promptly, ignores a later pass, and prevents fu
 
 test('hard block before readiness rejects queued commands without an API request', async () => {
   const h=harness(()=>response(200),'https://soundcloud.com',false,true,true,false);
-  h.window.__pookieRequest(command(1));h.emit('dd_response_displayed','hard_block');await tick();
+  h.request(command(1));h.emit('dd_response_displayed','hard_block');await tick();
   assert.equal(h.calls.length,0);assert.equal(h.messages.at(-1).status,403);
 });
 
 test('browser transport uses live fetch and fixed endpoints, serializes commands, returns minimal profile', async () => {
   const h = harness(async()=>response(200,{id:42,username:'person',avatar_url:'avatar',private_secret:'hidden'}));
   const fetch = h.window.fetch;
-  h.window.__pookieRequest(command(1)); h.window.__pookieRequest(command(2,'like',false)); h.window.__pookieRequest(command(3,'me'));
+  h.request(command(1)); h.request(command(2,'like',false)); h.request(command(3,'me'));
   await tick();
   assert.equal(h.window.fetch,fetch);
   assert.deepEqual(h.calls.map(c=>c[1].method),['PUT','DELETE','GET']);
@@ -532,7 +620,7 @@ test('browser transport uses live fetch and fixed endpoints, serializes commands
 test('403 device check pauses action, then retries exactly once after pass', async () => {
   let count=0;
   const h=harness(async()=>{if(++count===1){h.emit('dd_blocked','device_check'); return response(403);} return response(200);});
-  h.window.__pookieRequest(command(1)); await tick();
+  h.request(command(1)); await tick();
   assert.equal(count,1); assert.equal(h.messages.findLast(m=>m.kind==='checking').interactive,false);
   h.emit('dd_response_passed'); await tick();
   assert.equal(count,2); assert.equal(h.messages.at(-1).status,200);
@@ -541,7 +629,7 @@ test('403 device check pauses action, then retries exactly once after pass', asy
 test('fetch aborted by an interactive challenge waits; pending commands preserve order', async () => {
   let count=0;
   const h=harness(async()=>{if(++count===1){h.emit('dd_blocked','block'); throw Error('secret-url');} return response(204);});
-  h.window.__pookieRequest(command(1)); h.window.__pookieRequest(command(2,'like',false)); await tick();
+  h.request(command(1)); h.request(command(2,'like',false)); await tick();
   assert.equal(count,1); assert.equal(h.messages.findLast(m=>m.kind==='checking').interactive,true);
   h.emit('dd_response_passed'); await tick();
   assert.deepEqual(h.calls.map(c=>c[1].method),['PUT','PUT','DELETE']);
@@ -550,15 +638,15 @@ test('fetch aborted by an interactive challenge waits; pending commands preserve
 
 test('random check between requests gates the next action, and failed display fails it without sending', async () => {
   const h=harness(async()=>response(200));
-  h.emit('dd_response_displayed','device_check_invisible_mode'); h.window.__pookieRequest(command(1)); await tick();
+  h.emit('dd_response_displayed','device_check_invisible_mode'); h.request(command(1)); await tick();
   assert.equal(h.calls.length,0); h.emit('dd_response_error'); await tick();
   assert.equal(h.calls.length,0); assert.equal(h.messages.at(-1).status,0);
-  h.window.__pookieRequest(command(2)); await tick(); assert.equal(h.calls.length,1);
+  h.request(command(2)); await tick(); assert.equal(h.calls.length,1);
 });
 
 test('closing a challenge rejects its waiting action instead of leaving it stuck', async () => {
   const h=harness(async()=>response(204));
-  h.emit('dd_response_displayed','block'); h.window.__pookieRequest(command(1)); await tick();
+  h.emit('dd_response_displayed','block'); h.request(command(1)); await tick();
   h.emit('dd_response_unload'); await tick();
   assert.equal(h.calls.length,0); assert.equal(h.messages.at(-1).status,0);
 });
@@ -566,7 +654,7 @@ test('closing a challenge rejects its waiting action instead of leaving it stuck
 test('ordinary 403, expired OAuth and network failure never blindly replay a write', async () => {
   for (const status of [403,401,500,0]) {
     const h=harness(async()=>{if(status===0) throw Error('private-header'); return response(status);});
-    h.window.__pookieRequest(command(1)); await tick();
+    h.request(command(1)); await tick();
     assert.equal(h.calls.length,1); assert.equal(h.messages.at(-1).status,status);
   }
 });
@@ -574,7 +662,7 @@ test('ordinary 403, expired OAuth and network failure never blindly replay a wri
 test('a second challenge cannot create an endless retry', async () => {
   let count=0;
   const h=harness(async()=>{count++;h.emit('dd_blocked','device_check');h.emit('dd_response_passed');return response(403);});
-  h.window.__pookieRequest(command(1)); await tick();
+  h.request(command(1)); await tick();
   assert.equal(count,2);assert.equal(h.messages.at(-1).status,403);
 });
 
@@ -583,7 +671,7 @@ test('foreign origins, subframes, malformed commands cannot issue requests', asy
   assert.equal(harness(()=>{},'https://soundcloud.com',true).window.__pookieRequest,undefined);
   const h=harness(()=>response(200));
   for(const c of [{...command(1),operation:'execute'}, {...command(1),track_id:1e30}, {...command(1),user_id:-1},
-    {...command(1),liked:'true'}, {...command(1),id:'bad'}]) h.window.__pookieRequest(c);
+    {...command(1),liked:'true'}, {...command(1),id:'bad'}]) h.request(c);
   await tick();assert.equal(h.calls.length,0);
 });
 
@@ -594,7 +682,7 @@ test('liked ID pagination runs in the same browser and waits for checks on later
     if(++later===1){h.emit('dd_blocked','device_check');return response(403);}
     return response(200,{collection:[91],next_href:null});
   });
-  h.window.__pookieRequest(command(1,'liked-ids'));await tick();assert.equal(later,1);
+  h.request(command(1,'liked-ids'));await tick();assert.equal(later,1);
   h.emit('dd_response_passed');await tick();
   assert.deepEqual(Array.from(h.messages.filter(m=>m.kind==='ids').flatMap(m=>Array.from(m.ids))),[42,90,91]);
   assert.equal(h.messages.at(-1).status,200);
@@ -604,7 +692,7 @@ test('liked ID pagination runs in the same browser and waits for checks on later
 test('large ID lists use bounded IPC batches without dropping entries', async () => {
   const values=Array.from({length:750},(_,i)=>i+1);
   const h=harness(async()=>response(200,values));
-  h.window.__pookieRequest(command(1,'liked-ids'));await tick();
+  h.request(command(1,'liked-ids'));await tick();
   const batches=h.messages.filter(m=>m.kind==='ids');
   assert.deepEqual(batches.map(m=>m.ids.length),[200,200,200,150]);
   assert.equal(batches.flatMap(m=>Array.from(m.ids)).length,750);
@@ -614,7 +702,7 @@ test('ID pagination cannot send authorization to another host, endpoint or crede
   for(const next of ['https://evil.test/ids','https://api-v2.soundcloud.com/users/999/track_likes/1',
     'https://user@api-v2.soundcloud.com/me/track_likes/ids']) {
     const h=harness(async()=>response(200,{collection:[42],next_href:next}));
-    h.window.__pookieRequest(command(1,'liked-ids'));await tick();
+    h.request(command(1,'liked-ids'));await tick();
     assert.equal(h.calls.length,1);assert.equal(h.messages.at(-1).status,0);
   }
 });
@@ -644,26 +732,26 @@ const apiRead = (n, path = '/search/tracks?q=музыка') => ({ ...command(n, 
 test('track pages can read comments and related tracks without allowing arbitrary track actions', async () => {
   const h=harness(()=>response(200,{collection:[]}));
   const paths=['/tracks/42/comments?limit=30','/tracks/42/related?limit=6'];
-  for (const [index,path] of paths.entries()) h.window.__pookieRequest(apiRead(index+1,path));
+  for (const [index,path] of paths.entries()) h.request(apiRead(index+1,path));
   await tick(); assert.equal(h.calls.length,2);
   for (const [index,path] of ['/tracks/0/comments','/tracks/42/comments/delete','/tracks/42/reposts'].entries())
-    h.window.__pookieRequest(apiRead(index+10,path));
+    h.request(apiRead(index+10,path));
   await tick(); assert.equal(h.calls.length,2);
 });
 test('search categories use only the five read-only endpoints', async () => {
   const h=harness(()=>response(200,{collection:[]}));
   const paths=['/search','/search/tracks','/search/users','/search/albums','/search/playlists_without_albums'];
-  for (const [index,path] of paths.entries()) h.window.__pookieRequest(apiRead(index+1,path+'?q=кис'));
+  for (const [index,path] of paths.entries()) h.request(apiRead(index+1,path+'?q=кис'));
   await tick();
   assert.deepEqual(h.calls.map(call=>new URL(call[0]).pathname),paths);
   for (const [index,path] of ['/search/delete','/search/users/42','/search/tracks/privacy'].entries())
-    h.window.__pookieRequest(apiRead(index+10,path));
+    h.request(apiRead(index+10,path));
   await tick();assert.equal(h.calls.length,5);
 });
 test('generic browser reads transfer large Unicode JSON through ordered bounded chunks', async () => {
   const body = {collection:Array.from({length:30}, (_,i)=>({id:i+1,title:'Привет 🎵 '.repeat(120)})),next_href:null};
   const h=harness(()=>response(200,body));
-  h.window.__pookieRequest(apiRead(1)); await tick();
+  h.request(apiRead(1)); await tick();
   const chunks=h.messages.filter(m=>m.kind==='json-chunk');
   assert.ok(chunks.length>10);
   assert.deepEqual(chunks.map(m=>m.chunk_index),chunks.map((_,i)=>i));
@@ -678,17 +766,17 @@ test('generic reads refuse foreign URLs, credentials, fragments and write-only A
   for (const url of ['http://api-v2.soundcloud.com/me','https://evil.test/me',
     'https://user@api-v2.soundcloud.com/me','https://api-v2.soundcloud.com:8443/me',
     'https://api-v2.soundcloud.com/users/42/track_likes/90','https://api-v2.soundcloud.com/me#secret'])
-    h.window.__pookieRequest({...apiRead(1),url});
+    h.request({...apiRead(1),url});
   await tick();assert.equal(h.calls.length,0);
-  h.window.__pookieRequest(apiRead(2,'/media/soundcloud:tracks:42/test/stream/hls?track_authorization=fixture'));
+  h.request(apiRead(2,'/media/soundcloud:tracks:42/test/stream/hls?track_authorization=fixture'));
   await tick();assert.equal(h.calls.length,1);
 });
 
 test('cancelled fetch does not retry, close the browser, or delay the next read', async () => {
   const h=harness((url, options)=>new URL(url).pathname==='/stream' ? new Promise((_, reject)=>
     options.signal.addEventListener('abort',()=>reject(new Error('aborted')))) : response(200,{id:42}));
-  h.window.__pookieRequest(apiRead(1,'/stream'));await tick();
-  h.window.__pookieRequest(command(1,'cancel'));h.window.__pookieRequest(apiRead(2,'/tracks/42'));await tick();
+  h.request(apiRead(1,'/stream'));await tick();
+  h.request(command(1,'cancel'));h.request(apiRead(2,'/tracks/42'));await tick();
   assert.equal(h.calls.length,2);assert.equal(h.calls[0][1].signal.aborted,true);
   assert.equal(h.messages.find(m=>m.kind==='complete'&&m.request_id===command(1).id).status,0);
   assert.equal(h.messages.at(-1).status,200);
@@ -697,9 +785,9 @@ test('cancelled fetch does not retry, close the browser, or delay the next read'
 test('cancelled read waiting for a check never replays after a pass', async () => {
   const h=harness(()=>response(200,{id:42}));
   h.emit('dd_response_displayed','device_check');
-  h.window.__pookieRequest(apiRead(1));await tick();
-  h.window.__pookieRequest(command(1,'cancel'));await tick();
-  h.window.__pookieRequest(apiRead(2,'/tracks/42'));await tick();
+  h.request(apiRead(1));await tick();
+  h.request(command(1,'cancel'));await tick();
+  h.request(apiRead(2,'/tracks/42'));await tick();
   assert.equal(h.calls.length,0);
   h.emit('dd_response_passed');await tick();
   assert.equal(h.calls.length,1);assert.equal(new URL(h.calls[0][0]).pathname,'/tracks/42');
@@ -710,7 +798,7 @@ test('streamed oversized responses are cancelled without forwarding partial JSON
   const h=harness(()=>({status:200,ok:true,body:{getReader:()=>({
     read:async()=>({done:false,value:new Uint8Array(1024*1024)}),
     cancel:async()=>{bodyCancelled=true;},releaseLock:()=>{}})}}));
-  h.window.__pookieRequest(apiRead(1));await tick();
+  h.request(apiRead(1));await tick();
   assert.equal(bodyCancelled,true);assert.equal(h.messages.at(-1).status,0);
   assert.equal(h.messages.some(m=>m.kind==='json-chunk'),false);
 });
@@ -718,7 +806,7 @@ test('streamed oversized responses are cancelled without forwarding partial JSON
 test('failed API reads never transfer the private error body or repeat 429', async () => {
   for (const status of [401,403,404,429]) {
     const h=harness(()=>response(status,{secret:'private-rejection'}));
-    h.window.__pookieRequest(apiRead(1));await tick();
+    h.request(apiRead(1));await tick();
     assert.equal(h.calls.length,1);assert.equal(h.messages.at(-1).status,status);
     assert.equal(JSON.stringify(h.messages).includes('private-rejection'),false);
   }
@@ -729,10 +817,10 @@ test('library reads use the same browser transport and preserve the read-only al
   const paths = ['/mixed-selections', '/me/library/all', '/me/library/stations', '/me/play-history/contexts', '/me/play-history/tracks',
     '/users/42/followings', '/users/42/tracks', '/playlists/42', '/tracks?ids=1,2',
     '/system-playlists/soundcloud%3Asystem-playlists%3Aartist-stations%3A1%3A2'];
-  for (let i=0;i<paths.length;i++) { h.window.__pookieRequest(apiRead(100+i, paths[i])); await tick(); }
+  for (let i=0;i<paths.length;i++) { h.request(apiRead(100+i, paths[i])); await tick(); }
   assert.equal(h.calls.length, paths.length);
   for (const path of ['/me/play-history', '/me/followings/42', '/playlists/42/privacy']) {
-    h.window.__pookieRequest(apiRead(200, path)); await tick();
+    h.request(apiRead(200, path)); await tick();
   }
   assert.equal(h.calls.length, paths.length);
 });
@@ -740,7 +828,7 @@ test('library reads use the same browser transport and preserve the read-only al
 test('track reads use fixed read-only GraphQL documents and bounded thread options', async () => {
   const h=harness(()=>response(200,{data:{trackComments:{comments:[],pageInfo:{endCursor:null}}}}));
   for (const [index,kind] of ['comments','replies','sidebar'].entries())
-    h.window.__pookieRequest({...command(700+index,'track-read'),detail:{kind,track_id:90,comment_id:kind==='replies'?12:0,cursor:kind==='sidebar'?null:'next'}});
+    h.request({...command(700+index,'track-read'),detail:{kind,track_id:90,comment_id:kind==='replies'?12:0,cursor:kind==='sidebar'?null:'next'}});
   await tick();
   assert.equal(h.calls.length,3);
   for(const [url,options] of h.calls) {
@@ -764,14 +852,14 @@ test('track reads reject arbitrary operations, endpoints, IDs and excessive curs
   for(const c of [ {...base,detail:{...base.detail,kind:'mutation'}}, {...base,url:'https://evil.test'},
     {...base,detail:{...base.detail,track_id:0}}, {...base,detail:{...base.detail,cursor:'x'.repeat(2049)}},
     {...base,detail:{...base.detail,cursor:'bad\n'}}, {...base,detail:{...base.detail,kind:'sidebar',cursor:'next'}},
-    {...base,detail:{...base.detail,kind:'replies',comment_id:0}} ]) h.window.__pookieRequest(c);
+    {...base,detail:{...base.detail,kind:'replies',comment_id:0}} ]) h.request(c);
   await tick();assert.equal(h.calls.length,0);
 });
 
 test('repost uses fixed PUT/DELETE endpoint and rejects unsafe writes', async () => {
   const h=harness(()=>response(204));
   const repost=(n,value)=>({id:n.toString(16).padStart(32,'0'),operation:'repost',user_id:0,track_id:90,reposted:value});
-  h.window.__pookieRequest(repost(901,true)); h.window.__pookieRequest(repost(902,false));
+  h.request(repost(901,true)); h.request(repost(902,false));
   await tick();
   assert.deepEqual(h.calls.map(c=>c[1].method),['PUT','DELETE']);
   assert.equal(new URL(h.calls[0][0]).pathname,'/me/track_reposts/90');
@@ -779,23 +867,66 @@ test('repost uses fixed PUT/DELETE endpoint and rejects unsafe writes', async ()
   for (const value of [{...repost(903,true),track_id:0}, {...repost(904,true),track_id:Number.MAX_SAFE_INTEGER+1},
     {...repost(905,true),reposted:'true'}, {...repost(906,true),user_id:42},
     {id:repost(907,true).id,operation:'api-get',url:'https://api-v2.soundcloud.com/me/track_reposts/90'}])
-    h.window.__pookieRequest(value);
+    h.request(value);
   await tick(); assert.equal(h.calls.length,2);
 });
 
 test('repost ID read shares protected JSON transport', async () => {
   const h=harness(()=>response(200,{collection:[42,'90'],next_href:null}));
-  h.window.__pookieRequest({id:command(908).id,operation:'api-get',url:'https://api-v2.soundcloud.com/me/track_reposts/ids?limit=200'});
+  h.request({id:command(908).id,operation:'api-get',url:'https://api-v2.soundcloud.com/me/track_reposts/ids?limit=200'});
   await tick(); assert.equal(h.calls[0][1].method,'GET');
   assert.equal(h.messages.at(-1).status,200);
   assert.equal(JSON.parse(h.messages.filter(m=>m.kind==='json-chunk').map(m=>m.chunk).join('')).collection[1],'90');
 });
 
 const playlistAdd = n => ({id:command(n).id,operation:'playlist-add',user_id:42,playlist_id:11,track_id:90});
+test('audio startup can parse a manifest while an API mutation holds the queue', async () => {
+  const h = harness(() => response(200, {id:11,user:{id:42},track_count:1,tracks:[{id:8}]}));
+  const manifest = [
+    '#EXTM3U', '#EXT-X-MAP:URI="init.mp4"',
+    '#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,KEYFORMAT="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed",URI="data:;base64,' +
+      Buffer.alloc(32).toString('base64') + '"',
+    '#EXTINF:2,', 'first.mp4', '#EXTINF:3,', 'second.mp4', '#EXT-X-ENDLIST'
+  ].join('\n');
+  let result;
+  h.window.__pookieAudioRequest = (request, send, prepareSnapshot) => {
+    result = prepareSnapshot(request.id, manifest, new AbortController().signal).then(JSON.parse);
+  };
+  h.request(playlistAdd(2348));
+  h.request({id:command(2349).id, operation:'audio', audio:{action:'start', playback_id:command(2350).id,
+    source:'https://media.sndcdn.com/folder/track.m3u8', authorization:'fixture', position:0, volume:70}});
+  await tick();
+  const parsed = await result;
+  assert.equal(parsed.duration, 5);
+  assert.deepEqual(parsed.segments[1], {url:'https://media.sndcdn.com/folder/second.mp4',start:2,duration:3});
+  assert.deepEqual(JSON.parse(h.calls[1][1].body).playlist.tracks, [8,90]);
+});
+
+test('a page cannot submit a prepared mutation without the native dispatch key', async () => {
+  const h = harness(() => response(200));
+  const request = {...command(2345), path:'/users/42/track_likes/90', method:'PUT', write:true};
+  h.window.__pookieRequest(request);
+  h.window.__pookieRequest(request, 'wrong');
+  await tick();
+  assert.equal(h.calls.length, 0);
+});
+
+test('a multi-chunk playlist snapshot stays ahead of later writes in the browser queue', async () => {
+  const ids = Array.from({length:499}, (_,i) => 1000+i);
+  const h = harness(() => response(200, {id:11,user:{id:42},track_count:ids.length,tracks:ids.map(id=>({id}))}));
+  h.request(playlistAdd(2346));
+  h.request(command(2347));
+  await tick();
+  assert.deepEqual(h.calls.map(([url]) => new URL(url).pathname),
+    ['/playlists/11', '/playlists/11', '/users/42/track_likes/90']);
+  assert.deepEqual(JSON.parse(h.calls[1][1].body).playlist.tracks, [...ids, 90]);
+  assert.equal(h.messages.filter(m=>m.kind === 'complete').length, 2);
+});
+
 test('playlist add reads fresh contents and appends without losing placeholders or order', async () => {
   const h=harness((url, options)=>response(200, options.method==='GET' ?
     {id:11,user:{id:42},track_count:3,tracks:[{id:8},{id:7},{id:8}]} : {}));
-  h.window.__pookieRequest(playlistAdd(1001));await tick();await tick();
+  h.request(playlistAdd(1001));await tick();await tick();
   assert.deepEqual(h.calls.map(call=>call[1].method),['GET','PUT']);
   assert.equal(new URL(h.calls[0][0]).searchParams.get('representation'),'full');
   assert.equal(new URL(h.calls[1][0]).pathname,'/playlists/11');
@@ -812,7 +943,7 @@ test('playlist add is idempotent and refuses other owners, albums and incomplete
     {id:11,user:{id:42},track_count:500,tracks:Array.from({length:500},(_,i)=>({id:i+100}))}
   ];
   for(const [i,playlist] of cases.entries()) {
-    const h=harness(()=>response(200,playlist));h.window.__pookieRequest(playlistAdd(1010+i));await tick();await tick();
+    const h=harness(()=>response(200,playlist));h.request(playlistAdd(1010+i));await tick();await tick();
     assert.equal(h.calls.length,1);assert.equal(h.messages.at(-1).status,i===0?200:0);
   }
 });
@@ -825,14 +956,14 @@ test('follow delegates signature to the current website helper and uses POST/DEL
   const require=id=>{const module={exports:{}};modules[id](module,{},require);return module.exports;}; require.m=modules;
   h.window.webpackJsonp={push:entry=>Object.values(entry[1])[0]({}, {}, require)};
   const follow=n=>({id:command(n).id,operation:'follow',user_id:42,artist_id:7,following:true});
-  h.window.__pookieRequest(follow(1101));h.window.__pookieRequest({...follow(1102),following:false});await tick();await tick();
+  h.request(follow(1101));h.request({...follow(1102),following:false});await tick();await tick();
   assert.deepEqual(h.calls.map(call=>call[1].method),['POST','DELETE']);
   assert.equal(new URL(h.calls[0][0]).pathname,'/me/followings/7');
   assert.equal(new URL(h.calls[0][0]).searchParams.get('signature'),'site-signature');
   assert.equal(new URL(h.calls[1][0]).searchParams.has('signature'),false);
   assert.deepEqual(argumentsSeen,[42,7,'fixtureid','fixture-site-value']);
   for(const value of [{...follow(1103),artist_id:42},{...follow(1104),artist_id:0},{...follow(1105),following:'true'},
-    {...playlistAdd(1106),playlist_id:0},{...playlistAdd(1107),track_id:Number.MAX_SAFE_INTEGER+1}]) h.window.__pookieRequest(value);
+    {...playlistAdd(1106),playlist_id:0},{...playlistAdd(1107),track_id:Number.MAX_SAFE_INTEGER+1}]) h.request(value);
   await tick();assert.equal(h.calls.length,2);
 });
 test('follow signing returns only a bounded signature without making an API request', async () => {
@@ -844,7 +975,7 @@ test('follow signing returns only a bounded signature without making an API requ
   };
   const require=id=>{const module={exports:{}};modules[id](module,{},require);return module.exports;};require.m=modules;
   h.window.webpackJsonp={push:entry=>Object.values(entry[1])[0]({}, {}, require)};
-  h.window.__pookieRequest({id:command(1150).id,operation:'follow-signature',user_id:42,artist_id:7});await tick();
+  h.request({id:command(1150).id,operation:'follow-signature',user_id:42,artist_id:7});await tick();
   const chunks = h.messages.filter(message => message.kind === 'json-chunk').map(message => message.chunk);
   assert.equal(chunks.length, 2);
   assert.ok(chunks.every(chunk => chunk.isWellFormed() && chunk.length <= 1024));
@@ -852,23 +983,23 @@ test('follow signing returns only a bounded signature without making an API requ
   assert.equal(h.calls.length, 0);
   assert.equal(h.messages.at(-1).status,200);assert.equal(JSON.stringify(h.messages).includes('fixture-secret'),false);
   const before=h.messages.length;
-  h.window.__pookieRequest({id:command(1151).id,operation:'follow-signature',user_id:42,artist_id:42});await tick();
+  h.request({id:command(1151).id,operation:'follow-signature',user_id:42,artist_id:42});await tick();
   assert.equal(h.messages.length,before);
 });
 
 test('native refresh updates the live browser token and rejects refresh secrets and foreign client sessions', async () => {
-  const h=harness(()=>response(200,{id:42}), 'https://soundcloud.com', false, true, true, true, {session_id:'family'});
-  const update=(id, session)=>({id:command(id).id,operation:'session-update',session});
-  h.window.__pookieRequest(update(1160,{client_id:'fixtureid',access_token:'rotated-token',session_id:'family'}));
-  h.window.__pookieRequest(command(1161,'me'));await tick();
+  const h=harness(()=>response(200,{id:42}), 'https://soundcloud.com', false, true, true, true, {session_id:'a'.repeat(32)});
+  const update=(id, session)=>({id:command(id).id,operation:'session-update',session:{user_agent:'Fixture',...session}});
+  h.request(update(1160,{client_id:'fixtureid',access_token:'rotated-token',session_id:'a'.repeat(32)}));
+  h.request(command(1161,'me'));await tick();
   assert.equal(h.calls[0][1].headers.Authorization,'OAuth rotated-token');
   for (const session of [
-    {client_id:'foreign',access_token:'foreign-token',session_id:'family'},
+    {client_id:'foreign',access_token:'foreign-token',session_id:'a'.repeat(32)},
     {client_id:'fixtureid',access_token:'bad-token',session_id:'other-family'},
-    {client_id:'fixtureid',access_token:'bad-token',session_id:'family',refresh_token:'private-refresh'},
-    {client_id:'fixtureid',access_token:'bad-token',session_id:'family',mobile_identity:{android_id:'device'}}
-  ]) h.window.__pookieRequest(update(1162,session));
-  h.window.__pookieRequest(command(1163,'me'));await tick();
+    {client_id:'fixtureid',access_token:'bad-token',session_id:'a'.repeat(32),refresh_token:'private-refresh'},
+    {client_id:'fixtureid',access_token:'bad-token',session_id:'a'.repeat(32),mobile_identity:{android_id:'device'}}
+  ]) h.request(update(1162,session));
+  h.request(command(1163,'me'));await tick();
   assert.equal(h.calls[1][1].headers.Authorization,'OAuth rotated-token');
   assert.equal(JSON.stringify(h.messages).includes('private-refresh'),false);
 });
@@ -876,14 +1007,14 @@ test('native refresh updates the live browser token and rejects refresh secrets 
 test('following and own playlist reads are allowed while writes cannot masquerade as GET', async () => {
   const h=harness(()=>response(200,[]));
   for(const [i,path] of ['/users/42/playlists','/users/42/followings/ids','/me/followings/7'].entries())
-    h.window.__pookieRequest({id:command(1200+i).id,operation:'api-get',url:'https://api-v2.soundcloud.com'+path});
+    h.request({id:command(1200+i).id,operation:'api-get',url:'https://api-v2.soundcloud.com'+path});
   await tick();await tick();assert.equal(h.calls.length,2);
 });
 
 test('a refreshed website session updates authorization without replacing the page', async () => {
   const h = harness(() => response(200, {id:42, username:'fixture'}));
   h.window.__pookieUpdateSession({client_id:'newclient', access_token:'rotated-token'});
-  h.window.__pookieRequest(command(99, 'me'));
+  h.request(command(99, 'me'));
   await tick();
   assert.equal(h.calls[0][1].headers.Authorization, 'OAuth rotated-token');
   assert.equal(new URL(h.calls[0][0]).searchParams.get('client_id'), 'newclient');
@@ -894,14 +1025,14 @@ test('playlist likes and reposts use dedicated endpoints and reject mixed identi
   const h=harness(()=>response(204));
   const like=(n,value)=>({id:command(n).id,operation:'playlist-like',user_id:42,playlist_id:11,track_id:0,liked:value});
   const repost=(n,value)=>({id:command(n).id,operation:'playlist-repost',user_id:0,playlist_id:11,track_id:0,reposted:value});
-  for(const request of [like(1301,true),like(1302,false),repost(1303,true),repost(1304,false)]) h.window.__pookieRequest(request);
+  for(const request of [like(1301,true),like(1302,false),repost(1303,true),repost(1304,false)]) h.request(request);
   await tick();await tick();
   assert.deepEqual(h.calls.map(call=>call[1].method),['PUT','DELETE','PUT','DELETE']);
   assert.deepEqual(h.calls.map(call=>new URL(call[0]).pathname),[
     '/users/42/playlist_likes/11','/users/42/playlist_likes/11','/me/playlist_reposts/11','/me/playlist_reposts/11']);
   for(const request of [{...like(1305,true),track_id:90},{...like(1306,true),user_id:0},
     {...like(1307,true),playlist_id:Number.MAX_SAFE_INTEGER+1},{...repost(1308,true),user_id:42},
-    {...repost(1309,true),reposted:'true'}, {...like(1310,true),liked:'true'}]) h.window.__pookieRequest(request);
+    {...repost(1309,true),reposted:'true'}, {...like(1310,true),liked:'true'}]) h.request(request);
   await tick();assert.equal(h.calls.length,4);
 });
 
@@ -909,7 +1040,7 @@ test('playlist action state reads are allowed, action endpoints cannot masquerad
   const h=harness(()=>response(200,{collection:[11],next_href:null}));
   for(const [i,path] of ['/me/playlist_likes/ids','/me/playlist_reposts/ids',
     '/me/playlist_reposts/11','/users/42/playlist_likes/11'].entries())
-    h.window.__pookieRequest({id:command(1320+i).id,operation:'api-get',url:'https://api-v2.soundcloud.com'+path});
+    h.request({id:command(1320+i).id,operation:'api-get',url:'https://api-v2.soundcloud.com'+path});
   await tick();assert.equal(h.calls.length,2);
   assert.equal(h.messages.filter(message=>message.kind==='complete').every(message=>message.status===200),true);
 });
@@ -917,7 +1048,7 @@ test('playlist action state reads are allowed, action endpoints cannot masquerad
 test('ordinary playlist write failures are not blindly replayed', async () => {
   for(const operation of ['playlist-like','playlist-repost']) for(const status of [403,401,500]) {
     const h=harness(()=>response(status));
-    h.window.__pookieRequest({id:command(1330+status).id,operation,user_id:operation==='playlist-like'?42:0,playlist_id:11,liked:true,reposted:true});
+    h.request({id:command(1330+status).id,operation,user_id:operation==='playlist-like'?42:0,playlist_id:11,liked:true,reposted:true});
     await tick();assert.equal(h.calls.length,1);assert.equal(h.messages.at(-1).status,status);
   }
 });
@@ -925,10 +1056,10 @@ test('ordinary playlist write failures are not blindly replayed', async () => {
 test('chat reads and writes stay in the authenticated account and send the native contents field', async () => {
   const h = harness((url, options) => response(200, new URL(url).pathname === '/me' ? {id:42} : {collection:[]}));
   const chat = (id, kind, extra={}) => ({id:id.toString(16).padStart(32,'0'), operation:'chat', chat:{kind,user_id:42,recipient_id:kind==='list'?0:90,...extra}});
-  h.window.__pookieRequest(chat(1100,'list'));
-  h.window.__pookieRequest(chat(1101,'thread'));
-  h.window.__pookieRequest(chat(1102,'send',{body:'Привет 🎵'}));
-  h.window.__pookieRequest(chat(1103,'read'));
+  h.request(chat(1100,'list'));
+  h.request(chat(1101,'thread'));
+  h.request(chat(1102,'send',{body:'Привет 🎵'}));
+  h.request(chat(1103,'read'));
   await tick();
   assert.equal(h.calls.length,5);
   assert.equal(new URL(h.calls[1][0]).pathname,'/users/42/conversations');
@@ -941,11 +1072,11 @@ test('chat reads and writes stay in the authenticated account and send the nativ
   assert.equal(h.calls[2][1].cache,'no-store');
   for(const [,options] of h.calls){assert.equal(options.headers.Authorization,'OAuth secret-token');assert.equal(options.redirect,'error');}
   for(const extra of [{user_id:43},{recipient_id:42},{body:'\0'},{body:'a'.repeat(20001)},{cursor:'https://evil.test/'}])
-    h.window.__pookieRequest(chat(1104,'send',{body:'message',...extra}));
+    h.request(chat(1104,'send',{body:'message',...extra}));
   for(const cursor of ['https://api-v2.soundcloud.com/users/43/conversations/90/messages',
     'https://api-v2.soundcloud.com/users/42/conversations/91/messages','https://evil@api-v2.soundcloud.com/users/42/conversations/90/messages'])
-    h.window.__pookieRequest(chat(1105,'thread',{cursor}));
-  h.window.__pookieRequest({...chat(1106,'list'),url:'https://evil.test/'});
+    h.request(chat(1105,'thread',{cursor}));
+  h.request({...chat(1106,'list'),url:'https://evil.test/'});
   await tick();
   // A claimed account mismatch may read /me but must never reach another conversation.
   assert.equal(h.calls.length,5);
@@ -958,7 +1089,7 @@ test('an interrupted chat POST is not replayed after a browser check', async () 
     posts++;h.emit('dd_blocked','device_check');h.emit('dd_response_passed','device_check');
     throw new TypeError('Connection interrupted after POST');
   });
-  h.window.__pookieRequest({id:'c'.repeat(32),operation:'chat',chat:{kind:'send',user_id:42,recipient_id:90,body:'Once'}});
+  h.request({id:'c'.repeat(32),operation:'chat',chat:{kind:'send',user_id:42,recipient_id:90,body:'Once'}});
   await tick();
   assert.equal(posts,1);assert.equal(h.messages.at(-1).status,0);
 });
@@ -971,7 +1102,7 @@ test('a chat POST rejected by a device check resumes once after passing without 
     return response(200,{id:'42:90'});
   });
   const id='d'.repeat(32);
-  h.window.__pookieRequest({id,operation:'chat',chat:{kind:'send',user_id:42,recipient_id:90,body:'Resume'}});
+  h.request({id,operation:'chat',chat:{kind:'send',user_id:42,recipient_id:90,body:'Resume'}});
   await tick();assert.equal(posts,1);assert.ok(!h.messages.some(message=>message.request_id===id&&message.kind==='complete'));
   h.emit('dd_response_passed','device_check');await tick();
   assert.equal(posts,2);assert.equal(h.messages.at(-1).status,200);
@@ -985,7 +1116,7 @@ test('chat rejection also resumes when the check passes before its 403 reaches f
     if(++posts===1){h.emit('dd_blocked','device_check');h.emit('dd_response_passed','device_check');return response(403);}
     return response(200);
   });
-  h.window.__pookieRequest({id:'e'.repeat(32),operation:'chat',chat:{kind:'send',user_id:42,recipient_id:90,body:'Resume'}});
+  h.request({id:'e'.repeat(32),operation:'chat',chat:{kind:'send',user_id:42,recipient_id:90,body:'Resume'}});
   await tick();assert.equal(posts,2);assert.equal(h.messages.at(-1).status,200);
 });
 
@@ -997,7 +1128,7 @@ test('an ordinary rejected chat POST is not retried and closing a check prevents
       posts++;if(cancel)h.emit('dd_blocked','device_check');return response(403);
     });
     const id='f'.repeat(32);
-    h.window.__pookieRequest({id,operation:'chat',chat:{kind:'send',user_id:42,recipient_id:90,body:'No duplicate'}});
+    h.request({id,operation:'chat',chat:{kind:'send',user_id:42,recipient_id:90,body:'No duplicate'}});
     await tick();
     if(cancel){h.emit('dd_response_unload');h.emit('dd_response_passed','device_check');await tick();}
     assert.equal(posts,1);
@@ -1009,10 +1140,10 @@ test('user profile reads allow metadata, urn web links and scoped music/social c
   const paths = ['/stream/users/7', '/users/7', '/users/soundcloud:users:7/web-profiles', '/users/soundcloud%3Ausers%3A7/web-profiles',
     '/users/7/tracks', '/users/7/albums', '/users/7/playlists_without_albums', '/stream/users/7/reposts',
     '/users/7/comments', '/users/7/likes', '/users/7/followers', '/users/7/followings'];
-  for (const [i,path] of paths.entries()) { h.window.__pookieRequest(apiRead(2000+i,path)); await tick(); }
+  for (const [i,path] of paths.entries()) { h.request(apiRead(2000+i,path)); await tick(); }
   assert.equal(h.calls.length,paths.length);
   for (const [i,path] of ['/users/7/emails','/users/7/settings','/users/0','/users/soundcloud:tracks:7/web-profiles','/stream/users/7/delete'].entries()) {
-    h.window.__pookieRequest(apiRead(2100+i,path)); await tick();
+    h.request(apiRead(2100+i,path)); await tick();
   }
   assert.equal(h.calls.length,paths.length);
 });
@@ -1025,7 +1156,7 @@ test('diagnostics distinguish a post-pass 403 from the initial check and never c
     return response(403,{secret:'private-response-body'});
   });
   const cmd=command(101);
-  h.window.__pookieRequest(cmd); await tick();
+  h.request(cmd); await tick();
   h.emit('dd_response_passed','block'); await tick();
   const events=h.messages.filter(m=>m.kind==='request-trace');
   assert.deepEqual(events.map(m=>[m.trace.stage,m.trace.attempt,m.status,m.trace.generation]),[
@@ -1043,7 +1174,7 @@ test('diagnostics distinguish a post-pass 403 from the initial check and never c
 
 test('ordinary 403 has a response trace and no challenge retry', async () => {
   const h=harness(()=>response(403));
-  h.window.__pookieRequest(command(102)); await tick();
+  h.request(command(102)); await tick();
   const events=h.messages.filter(m=>m.kind==='request-trace');
   assert.deepEqual(events.map(m=>m.trace.stage),['send','response']);
   assert.equal(events[1].trace.generation,0);
@@ -1055,11 +1186,11 @@ test('playlist edits share the host-owned write cancellation policy; reads still
     let signal;
     const h = harness((_, options) => { signal = options.signal; return new Promise(() => {}); });
     const id = (write ? 'ad' : 'ae').repeat(16);
-    h.window.__pookieRequest(write
+    h.request(write
       ? { id, operation: 'playlist-edit', edit: { kind: 'delete', user_id: 42, playlist_id: 77 } }
       : { id, operation: 'api-get', url: 'https://api-v2.soundcloud.com/tracks/42' });
     await tick();
-    h.window.__pookieRequest({ id, operation: 'cancel' });
+    h.request({ id, operation: 'cancel' });
     await tick();
     assert.ok(signal, 'request reached the fixture fetch');
     assert.equal(signal.aborted, !write, 'writes require host worker teardown; reads cancel their own fetch');
@@ -1080,7 +1211,7 @@ test('private playlist secret reset checks owner and privacy and never replays a
       }
       return response(200, playlist);
     });
-    h.window.__pookieRequest({id:'aa'.repeat(16),operation:'playlist-edit',edit:{kind:'reset-secret',user_id:42,playlist_id:77}});
+    h.request({id:'aa'.repeat(16),operation:'playlist-edit',edit:{kind:'reset-secret',user_id:42,playlist_id:77}});
     await tick();
     assert.equal(h.calls.filter(([, options]) => options.method === 'POST').length, ['public', 'foreign'].includes(mode) ? 0 : 1);
     assert.equal(h.messages.at(-1).status === 200, mode === 'success');
@@ -1090,7 +1221,7 @@ test('private playlist secret reset checks owner and privacy and never replays a
 test('browser and host agree on command envelopes', async () => {
   for (const {valid, command: input} of require('./Fixtures/browser-commands.json')) {
     const h = harness(() => response(200, {id: 42}));
-    h.window.__pookieRequest({id: command(1).id, ...input});
+    h.request({id: command(1).id, ...input});
     await tick();
     assert.equal(h.calls.length > 0, valid, JSON.stringify(input));
   }
@@ -1104,7 +1235,7 @@ test('chat and playlist responses preserve character pairs on chunk boundaries',
     {operation: 'playlist-edit', edit: {kind: 'remove', user_id: 42, playlist_id: 77, track_id: 9}},
   ]) {
     const h = harness(url => response(200, new URL(url).pathname === '/me' ? {id: 42} : body));
-    h.window.__pookieRequest({id: command(1).id, ...input});
+    h.request({id: command(1).id, ...input});
     await tick();
     const chunks = h.messages.filter(m => m.kind === 'json-chunk');
     assert.deepEqual(chunks.map(m => m.chunk_index), [0, 1]);
@@ -1116,7 +1247,7 @@ test('chat and playlist responses preserve character pairs on chunk boundaries',
 test('opening a session still reads GET /me once the page is ready', async () => {
   const h = harness(() => response(200, {id: 42, username: 'Fixture'}), 'https://soundcloud.com', false, false);
   const id = command(1).id;
-  h.window.__pookieRequest({id, operation: 'me'});
+  h.request({id, operation: 'me'});
   await tick();
   assert.equal(h.calls.length, 0);
   h.document.readyState = 'complete';

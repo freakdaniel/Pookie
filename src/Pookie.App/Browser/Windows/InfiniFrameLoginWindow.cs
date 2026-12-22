@@ -25,7 +25,8 @@ internal static partial class InfiniFrameLoginWindow
     {
         var origin = fixtureUri == null ? "https://soundcloud.com" : new Uri(fixtureUri).GetLeftPart(UriPartial.Authority);
         var pairing = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-        var script = CreateBridgeScript(origin, pairing, BrowserRequestScript.Read(account, origin));
+        var requestBridge = new BrowserRequestBridge();
+        var script = CreateBridgeScript(origin, pairing, requestBridge.Install(account, origin));
         using var lifetime = new CancellationTokenSource();
         Exception? bridgeError = null;
         var services = new ServiceCollection();
@@ -57,6 +58,14 @@ internal static partial class InfiniFrameLoginWindow
             if (raw == null) return;
             var message = BrowserRequestProtocol.Parse(raw, window.GetCurrentUrl(), origin, pairing);
             if (message == null) return;
+            if (requestBridge.Handle(message, origin, out var reply))
+            {
+                if (reply != null)
+                    _ = RunBridgeTaskAsync(window, async () =>
+                        { await window.Features.JavaScript.ExecuteJavaScriptAsync(AsExpression(reply), lifetime.Token); },
+                        error => Interlocked.CompareExchange(ref bridgeError, error, null), lifetime.Token);
+                return;
+            }
             if (message.Kind is "checking" or "blocked" && message.Interactive) BrowserWindowVisibility.Set(window, true);
             if (message.Kind is "ready" or "passed" or "challenge-error") BrowserWindowVisibility.Set(window, false);
             received(message);
@@ -74,7 +83,7 @@ internal static partial class InfiniFrameLoginWindow
             }
             _ = RunBridgeTaskAsync(window, () => ObservePagesAsync(window, script, lifetime.Token, hideWhenReady: true),
                 error => Interlocked.CompareExchange(ref bridgeError, error, null), lifetime.Token);
-            _ = RunBridgeTaskAsync(window, () => ReadCommandsAsync(window, origin, lifetime.Token),
+            _ = RunBridgeTaskAsync(window, () => ReadCommandsAsync(window, origin, requestBridge, lifetime.Token),
                 error => Interlocked.CompareExchange(ref bridgeError, error, null), lifetime.Token);
         });
         try { builder.Build().WaitForClose(); }
@@ -82,16 +91,13 @@ internal static partial class InfiniFrameLoginWindow
         if (bridgeError != null) throw new BridgeException(bridgeError);
     }
 
-    private static async Task ReadCommandsAsync(IInfiniFrameWindow window, string origin, CancellationToken token)
+    private static async Task ReadCommandsAsync(IInfiniFrameWindow window, string origin, BrowserRequestBridge requestBridge, CancellationToken token)
     {
         await window.WaitForReadyAsync(token);
         while (await Console.In.ReadLineAsync(token) is { } line)
         {
-            if (line.Length > BrowserRequestCommand.MaxLength) continue;
-            var command = JsonSerializer.Deserialize(line, SoundCloudJson.Default.BrowserRequestCommand);
-            if (command?.IsValid() != true) continue;
-            var script = "if(location.origin === " + JsonSerializer.Serialize(origin, Pookie.SoundCloud.SoundCloudJson.Default.String) + ") window.__pookieRequest?.(" +
-                JsonSerializer.Serialize(command, SoundCloudJson.Default.BrowserRequestCommand) + ");";
+            if (BrowserRequestBridge.ParseCommand(line) is not { } command) continue;
+            var script = requestBridge.Dispatch(command, origin);
             await window.Features.JavaScript.ExecuteJavaScriptAsync(AsExpression(script), token);
         }
         await window.DispatchAsync(window.Close, cancellationToken: token);

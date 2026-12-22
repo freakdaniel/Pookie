@@ -229,6 +229,10 @@ internal static class BrowserWorkerSmokeTest
         catch (SoundCloudException error) when (error.StatusCode == 400) { historyRejected = true; }
         if (!historyRejected || legacyHistoryWrites != 2 || audioHistoryWrites != 1)
             throw new InvalidOperationException("Playback event failure was accepted or replayed.");
+        rejectHistory = false;
+        await browser.CompletePlaybackAsync(42, "soundcloud:playlists:11", timeout.Token);
+        if (legacyHistoryWrites != 2 || audioHistoryWrites != 2)
+            throw new InvalidOperationException("Resuming a play event sent a second history entry.");
         Console.WriteLine("BROWSER_HISTORY_OK: audio/play persists history after legacy 204; event failure propagates without replay");
         await browser.SetLikedAsync(42, 90, true, timeout.Token);
         await browser.SetLikedAsync(42, 90, false, timeout.Token);

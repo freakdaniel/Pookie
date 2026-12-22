@@ -44,6 +44,12 @@ internal sealed partial class MainWindow
     {
         var ids = await api.GetFollowingIdsAsync(userId, lifetime.Token);
         if (disposed || api.Session != session || followingSession != session) return;
+        ApplyFollowingIds(session, ids);
+    }
+
+    private void ApplyFollowingIds(WebSession session, HashSet<long> ids)
+    {
+        followingSession = session;
         followingIds.Clear(); followingIds.UnionWith(ids); followingReady = true;
         RefreshFollowingButtons();
     }

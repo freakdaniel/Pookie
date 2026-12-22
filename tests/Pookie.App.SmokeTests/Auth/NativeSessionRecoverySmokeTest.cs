@@ -52,11 +52,14 @@ internal static class NativeSessionRecoverySmokeTest
         var root = Directory.CreateTempSubdirectory("pookie-persistence-test-recovery-").FullName;
         try
         {
+            Pookie.Logging.AppLog.Initialize(Pookie.App.Storage.AppDataPaths.DefaultRoot());
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             var initial = new WebSession("fixtureid", "fixture-token", "Fixture/1") { DataDomeClientId = "initial" };
             await using var browser = new NativeBrowserSession(initial, app.Urls.Single() + "/browser", root);
             using var http = new HttpClient(new FixtureRoutingHandler(new(app.Urls.Single()))) { Timeout = TimeSpan.FromSeconds(10) };
             using var native = new SoundCloudHttpTransport(http, () => browser.Account, browser);
+            native.Observed += NativeRequestLog.Attempt;
+            native.RecoveryObserved += NativeRequestLog.Recovery;
             var stages = new List<SoundCloudRecoveryStage>(); native.RecoveryObserved += message => stages.Add(message.Stage);
             using (var track = await native.GetJsonAsync(new("https://api-v2.soundcloud.com/tracks/7"), timeout.Token))
             {

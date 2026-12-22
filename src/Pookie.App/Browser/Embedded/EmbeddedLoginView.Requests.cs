@@ -1,6 +1,5 @@
 using Pookie.Localization;
 using System.Text;
-using System.Text.Json;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI;
 using Pookie.SoundCloud;
@@ -9,6 +8,7 @@ namespace Pookie.App.Browser;
 
 internal sealed partial class EmbeddedLoginView
 {
+    private readonly BrowserRequestBridge requestBridge = new();
     private readonly TaskCompletionSource workerReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Dictionary<string, TaskCompletionSource<BrowserRequestEvent>> pendingRequests = [];
     private readonly Dictionary<string, (StringBuilder Text, int Next)> responseBodies = [];
@@ -49,15 +49,14 @@ internal sealed partial class EmbeddedLoginView
             if (browser is WindowsEmbeddedBrowser web && command.Audio is { Action: "start" or "stop" } audio)
                 web.SetAudioPlayback(audio.PlaybackId, audio.Action == "start");
 #endif
-            await browser!.ExecuteAsync("if(window===window.top && location.origin===" + JsonSerializer.Serialize(origin, Pookie.SoundCloud.SoundCloudJson.Default.String) +
-                ") window.__pookieRequest?.(" + JsonSerializer.Serialize(command, SoundCloudJson.Default.BrowserRequestCommand) + ");");
+            await browser!.ExecuteAsync(requestBridge.Dispatch(command, origin));
             return await result.Task.WaitAsync(token);
         }
-        finally { pendingRequests.Remove(command.Id); responseBodies.Remove(command.Id); responseIds.Remove(command.Id); }
+        finally { requestBridge.Forget(command.Id); pendingRequests.Remove(command.Id); responseBodies.Remove(command.Id); responseIds.Remove(command.Id); }
     }
 
-    internal Task CancelReadAsync(string id) => stopped || browser == null ? Task.CompletedTask : browser.ExecuteAsync(
-        "if(location.origin===" + JsonSerializer.Serialize(origin, Pookie.SoundCloud.SoundCloudJson.Default.String) + ") window.__pookieRequest?.({id:" + JsonSerializer.Serialize(id, Pookie.SoundCloud.SoundCloudJson.Default.String) + ",operation:'cancel'});");
+    internal Task CancelReadAsync(string id) => stopped || browser == null ? Task.CompletedTask :
+        browser.ExecuteAsync(requestBridge.Dispatch(new(id, "cancel"), origin));
 
     private void WorkerMessage(string raw, string source)
     {
@@ -65,6 +64,11 @@ internal sealed partial class EmbeddedLoginView
         if (message == null) return;
         try
         {
+            if (requestBridge.Handle(message, origin, out var reply))
+            {
+                if (reply != null) _ = ReplyAsync(message.RequestId, reply);
+                return;
+            }
             if (message.Kind == "ready") workerReady.TrySetResult();
             if (message.Kind == "blocked")
             {
@@ -102,6 +106,15 @@ internal sealed partial class EmbeddedLoginView
             workerReady.TrySetException(error);
             foreach (var request in pendingRequests.Values) request.TrySetException(error);
             Pookie.Logging.AppLog.Failure("Pookie.Browser", "Не удалось обработать ответ сайта", error);
+        }
+    }
+
+    private async Task ReplyAsync(string id, string script)
+    {
+        try { await browser!.ExecuteAsync(script); }
+        catch (Exception error)
+        {
+            if (pendingRequests.TryGetValue(id, out var pending)) pending.TrySetException(error);
         }
     }
 

@@ -269,18 +269,15 @@ internal sealed partial class MainWindow : IDisposable
         InitializeShortcuts();
         InitializeChatComposer(); InitializeSearchInput();
         Window.Deactivated += () => { RefreshHomeMixMotion(); foreach (var motion in smoothScrolls.Values) motion.Stop(); CloseShellMenus(true); CloseChatGifs(); CloseChatMessageMenu(true); ResetTrackCommentPreview(); trackCommentsLoadingView.Skeleton.SetActive(false); };
-        chatTimer.Start();
         pageRefreshTimer.Tick += () => Run(RefreshVisibleDataAsync);
-        pageRefreshTimer.Start();
         Window.Activated += () =>
         {
             displayRefresh.Schedule();
             RefreshHomeMixMotion();
             foreach (var motion in smoothScrolls.Values) motion.Stop();
-            chatNextPoll = default;
             Run(RefreshVisibleDataAsync);
             trackCommentsLoadingView.Skeleton.SetActive(page.Value == Page.Track && trackCommentsLoadingView.Loading);
-            if (!disposed && !demo && me != null && api.Session != null) Run(RefreshChatsAsync);
+            PollChatsIfDue();
         };
         Window.WindowStateChanged += state =>
         {
@@ -309,6 +306,7 @@ internal sealed partial class MainWindow : IDisposable
         OnWindowReady();
         startupMinimumDisplay = HoldStartupSplashAsync();
         timer.Start(); clipboardTimer?.Start();
+        chatTimer.Start(); pageRefreshTimer.Start();
         Run(async () =>
         {
             if (widevineSetup != null)
@@ -1080,6 +1078,8 @@ internal sealed partial class MainWindow : IDisposable
         if (useNativeHttp)
         {
             var transport = new SoundCloudHttpTransport(http, () => connected.Account, connected);
+            transport.Observed += NativeRequestLog.Attempt;
+            transport.RecoveryObserved += NativeRequestLog.Recovery;
             nativeSoundCloud = transport;
             api.Transport = transport;
             transport.SessionChanged += () => dispatcher?.BeginInvoke(() =>
@@ -1121,7 +1121,12 @@ internal sealed partial class MainWindow : IDisposable
 
     private void DetachBrowserNotifications()
     {
-        nativeSoundCloud?.Dispose();
+        if (nativeSoundCloud is { } transport)
+        {
+            transport.Observed -= NativeRequestLog.Attempt;
+            transport.RecoveryObserved -= NativeRequestLog.Recovery;
+            transport.Dispose();
+        }
         nativeSoundCloud = null;
         if (browserNotifications is not { } subscription) return;
         subscription.Session.Changed -= subscription.Handler;

@@ -24,6 +24,7 @@ internal sealed partial class WebKitLoginWindow
     private readonly string script;
     private readonly bool background;
     private readonly Action<BrowserRequestEvent>? browserEvent;
+    private readonly BrowserRequestBridge requestBridge = new();
     private readonly ConcurrentQueue<Action> dispatch = new();
     private readonly Native.IdleCallback idleCallback;
     private readonly string pairing = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
@@ -41,7 +42,7 @@ internal sealed partial class WebKitLoginWindow
         idleCallback = DrainDispatch;
         messageCallback = MessageReceived; deleteCallback = WindowDeleted;
         uriCallback = UriChanged; createCallback = CreatePopup; closeCallback = ClosePopup;
-        var scriptBody = account == null ? LoginCaptureScript.Read(origin) : BrowserRequestScript.Read(account, origin);
+        var scriptBody = account == null ? LoginCaptureScript.Read(origin) : requestBridge.Install(account, origin);
         CustomizeScript(ref scriptBody, account == null);
         script = "if(location.origin === " + JsonSerializer.Serialize(origin, Pookie.SoundCloud.SoundCloudJson.Default.String) + " && window === window.top) { (()=>{" +
             "const pairing=" + JsonSerializer.Serialize(pairing, Pookie.SoundCloud.SoundCloudJson.Default.String) + ";" +
@@ -105,11 +106,8 @@ internal sealed partial class WebKitLoginWindow
         {
             while (await Console.In.ReadLineAsync() is { } line)
             {
-                if (line.Length > BrowserRequestCommand.MaxLength) continue;
-                var command = JsonSerializer.Deserialize(line, SoundCloudJson.Default.BrowserRequestCommand);
-                if (command?.IsValid() != true) continue;
-                var evaluation = "if(location.origin === " + JsonSerializer.Serialize(origin, Pookie.SoundCloud.SoundCloudJson.Default.String) + ") window.__pookieRequest?.(" +
-                    JsonSerializer.Serialize(command, SoundCloudJson.Default.BrowserRequestCommand) + ");";
+                if (BrowserRequestBridge.ParseCommand(line) is not { } command) continue;
+                var evaluation = requestBridge.Dispatch(command, origin);
                 Dispatch(() => Native.webkit_web_view_run_javascript(rootView, evaluation, 0, 0, 0));
             }
         }
@@ -196,6 +194,11 @@ internal sealed partial class WebKitLoginWindow
             {
                 var message = BrowserRequestProtocol.Parse(raw, source, origin, pairing);
                 if (message == null) return;
+                if (requestBridge.Handle(message, origin, out var reply))
+                {
+                    if (reply != null) Dispatch(() => Native.webkit_web_view_run_javascript(rootView, reply, 0, 0, 0));
+                    return;
+                }
                 if (message.Kind is "checking" or "blocked" && message.Interactive)
                 {
                     Native.gtk_window_set_title(rootWindow, message.Kind == "blocked" ? UiText.Get("auth.window.restrictedTitle") : UiText.Get("auth.window.verificationTitle"));

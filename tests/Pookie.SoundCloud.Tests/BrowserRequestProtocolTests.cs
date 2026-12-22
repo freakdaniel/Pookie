@@ -9,6 +9,41 @@ public sealed class BrowserRequestProtocolTests
     private const string Origin = "https://soundcloud.com";
     private static string Message(string data, string pairing = "pair") => "{\"id\":\"pookie:web-api\",\"version\":1,\"pookie_pairing\":\"" + pairing + "\",\"data\":" + data + "}";
 
+    [Theory]
+    [InlineData("snapshot-chunk")]
+    [InlineData("snapshot-end")]
+    public void IntermediateSnapshotsRequireAPairedOriginAndBoundedChunks(string kind)
+    {
+        var part = new BrowserRequestEvent(kind, Guid.NewGuid().ToString("N"), Chunk: "{}", ChunkIndex: 1);
+        BrowserRequestEvent? Parse(BrowserRequestEvent item, string? pairing = "pair") =>
+            BrowserRequestProtocol.Parse(Message(JsonSerializer.Serialize(item, SoundCloudJson.Default.BrowserRequestEvent)), Origin, Origin, pairing);
+        Assert.Equal(part, Parse(part));
+        Assert.Null(Parse(part, null));
+        Assert.Null(Parse(part, "wrong"));
+        Assert.Null(Parse(part with { RequestId = "bad-id" }));
+        Assert.Null(Parse(part with { ChunkIndex = -1 }));
+        Assert.Null(Parse(part with { ChunkIndex = 4096 }));
+        Assert.Null(Parse(part with { Chunk = "" }));
+        Assert.Null(Parse(part with { Chunk = new string('a', 1025) }));
+        Assert.Null(Parse(part with { Status = 200 }));
+    }
+
+    [Fact]
+    public void PlaylistOrderIsFrozenWhileTheWebViewFetchesTheCurrentPlaylist()
+    {
+        long[] order = [2, 1], expected = [1, 2];
+        var update = new PlaylistUpdateRequest(42, 11, "Playlist", "", "private", order, expected);
+        var plan = new BrowserRequestPlan(new(Guid.NewGuid().ToString("N"), "playlist-edit")
+        {
+            Edit = new("update", 42, 11, update)
+        });
+        order[0] = 100;
+        expected[0] = 200;
+        using var snapshot = JsonDocument.Parse("""{"id":11,"user":{"id":42},"track_count":2,"tracks":[{"id":1},{"id":2}]}""");
+        using var result = JsonDocument.Parse(plan.PrepareMutation(snapshot.RootElement)!);
+        Assert.Equal("[2,1]", result.RootElement.GetProperty("playlist").GetProperty("tracks").GetRawText());
+    }
+
     [Fact]
     public void BrowserAndHostAgreeOnCommandEnvelopes()
     {

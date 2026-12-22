@@ -1,6 +1,6 @@
 using Pookie.Localization;
-using System.Text;
 using System.Text.Json;
+using static Pookie.SoundCloud.SoundCloudRequests;
 
 namespace Pookie.SoundCloud;
 
@@ -10,16 +10,7 @@ public sealed partial class SoundCloudHttpTransport
     public async Task<JsonDocument> CreatePlaylistAsync(PlaylistCreateRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("playlist.invalidData"));
-        var account = Account();
-
-        // The web client serializes tracks to IDs and wraps attributes in playlist.
-        return await ExecuteAsync(HttpMethod.Post, Api("/playlists"), Json(writer =>
-        {
-            writer.WriteStartObject(); writer.WriteStartObject("playlist");
-            writer.WriteString("title", request.Title); writer.WriteString("sharing", request.Sharing);
-            writer.WriteStartArray("tracks"); writer.WriteNumberValue(request.TrackId); writer.WriteEndArray();
-            writer.WriteEndObject(); writer.WriteEndObject();
-        }), verification == null ? null : ct => verification.CreatePlaylistAsync(request, ct), cancellationToken,
+        return await ExecuteAsync(HttpMethod.Post, Api("/playlists"), CreatePlaylistBody(request), verification == null ? null : ct => verification.CreatePlaylistAsync(request, ct), cancellationToken,
             validate: root => { if (!request.Confirms(root)) throw new SoundCloudException(UiText.Get("soundcloud.playlist.createUnconfirmed")); }).ConfigureAwait(false);
     }
 
@@ -39,7 +30,7 @@ public sealed partial class SoundCloudHttpTransport
     public Task SetLikedAsync(long userId, long trackId, bool liked, CancellationToken cancellationToken = default)
     {
         ValidateId(userId); ValidateId(trackId);
-        return ActionAsync(liked ? HttpMethod.Put : HttpMethod.Delete, $"/users/{userId}/track_likes/{trackId}", null,
+        return ActionAsync(liked ? HttpMethod.Put : HttpMethod.Delete, LikePath(userId, trackId, false), null,
                 verification == null ? null : ct => verification.SetLikedAsync(userId, trackId, liked, ct), cancellationToken);
     }
 
@@ -47,11 +38,9 @@ public sealed partial class SoundCloudHttpTransport
     public Task SetPlaylistLikedAsync(long userId, long playlistId, bool liked, CancellationToken cancellationToken = default)
     {
         ValidateId(userId); ValidateId(playlistId);
-        return ActionAsync(liked ? HttpMethod.Put : HttpMethod.Delete, $"/users/{userId}/playlist_likes/{playlistId}", null,
+        return ActionAsync(liked ? HttpMethod.Put : HttpMethod.Delete, LikePath(userId, playlistId, true), null,
                 verification == null ? null : ct => verification.SetPlaylistLikedAsync(userId, playlistId, liked, ct), cancellationToken);
     }
-
-
 
     /// <inheritdoc/>
     public Task SetRepostedAsync(long trackId, bool reposted, CancellationToken cancellationToken = default)
@@ -71,14 +60,14 @@ public sealed partial class SoundCloudHttpTransport
 
     private Task RepostAsync(string kind, long id, bool reposted, Func<CancellationToken, Task>? verify, CancellationToken token) =>
         ActionAsync(reposted ? HttpMethod.Put : HttpMethod.Delete,
-            $"/me/{(kind == "tracks" ? "track" : "playlist")}_reposts/{id}", null, verify, token);
+            RepostPath(id, kind == "playlists"), null, verify, token);
 
     /// <inheritdoc/>
     public async Task SetFollowingAsync(long userId, long artistId, bool following, CancellationToken cancellationToken = default)
     {
         ValidateId(userId); ValidateId(artistId);
         if (userId == artistId) throw new ArgumentException(UiText.Get("profile.follow.selfUnsupported"));
-        var path = $"/me/followings/{artistId}";
+        var path = FollowPath(artistId);
         if (following)
         {
             if (verification == null) throw new SoundCloudException(UiText.Get("soundcloud.subscription.notConnected"));
@@ -211,56 +200,6 @@ public sealed partial class SoundCloudHttpTransport
         ExecuteAsync(HttpMethod.Get, uri, null, verification == null ? null : ct => verification.GetJsonAsync(uri, ct), token,
             expectedAccount: account);
 
-    private static List<long> ReadPlaylistOrder(JsonElement playlist, JsonElement tracks)
-    {
-        if (tracks.ValueKind != JsonValueKind.Array || !playlist.TryGetProperty("track_count", out var fullCount) ||
-            fullCount.ValueKind != JsonValueKind.Number || !fullCount.TryGetInt32(out var expected) ||
-            expected < 0 || tracks.GetArrayLength() != expected)
-            throw new SoundCloudException(UiText.Get("playlist.tracks.listUnconfirmed"));
-        var ids = new List<long>();
-        foreach (var track in tracks.EnumerateArray())
-        {
-            if (track.ValueKind != JsonValueKind.Object || !track.TryGetProperty("id", out var value) ||
-                value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out var id) || id is <= 0 or > 9007199254740991)
-                throw new SoundCloudException(UiText.Get("playlist.tracks.listUnconfirmed"));
-            ids.Add(id);
-        }
-        return ids;
-    }
-
-    private static byte[] PlaylistEditBody(PlaylistUpdateRequest? update, IEnumerable<long>? ids) => Json(writer =>
-    {
-        writer.WriteStartObject(); writer.WriteStartObject("playlist");
-        if (update != null)
-        {
-            writer.WriteString("title", update.Title);
-            writer.WriteString("description", update.Description);
-            writer.WriteString("sharing", update.Sharing);
-            if (update.Metadata is { } metadata)
-            {
-                if (metadata.Permalink != null) writer.WriteString("permalink", metadata.Permalink);
-                if (metadata.Genre != null) writer.WriteString("genre", metadata.Genre);
-                if (metadata.TagList != null) writer.WriteString("tag_list", metadata.TagList);
-                if (metadata.ReleaseDate != null) writer.WriteString("release_date", metadata.ReleaseDate.Length == 0 ? null : metadata.ReleaseDate + "T00:00:00.000Z");
-                if (metadata.PlaylistType != null)
-                {
-                    writer.WriteString("playlist_type", metadata.PlaylistType == "playlist" ? null : metadata.PlaylistType);
-                    writer.WriteString("set_type", metadata.PlaylistType == "playlist" ? "playlist" : "album");
-                }
-                if (metadata.PurchaseUrl != null) writer.WriteString("purchase_url", metadata.PurchaseUrl);
-                if (metadata.LabelName != null) writer.WriteString("label_name", metadata.LabelName);
-                if (metadata.License != null) writer.WriteString("license", metadata.License);
-            }
-        }
-        if (ids != null)
-        {
-            writer.WriteStartArray("tracks");
-            foreach (var id in ids) writer.WriteNumberValue(id);
-            writer.WriteEndArray();
-        }
-        writer.WriteEndObject(); writer.WriteEndObject();
-    });
-
     private static bool MatchesResource(JsonElement value, string kind, long id)
     {
         if (value.ValueKind != JsonValueKind.Object) return false;
@@ -272,43 +211,15 @@ public sealed partial class SoundCloudHttpTransport
     public Task<JsonDocument> ReadTrackAsync(TrackReadRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("track.page.invalidRequest"));
-        return GraphAsync(request.Kind switch { "comments" => TrackReadQueries.Comments, "replies" => TrackReadQueries.Replies, "quality" => TrackReadQueries.Quality, _ => TrackReadQueries.Sidebar }, writer =>
-        {
-            writer.WriteString("trackUrn", $"soundcloud:tracks:{request.TrackId}");
-            if (request.Kind == "replies") writer.WriteString("commentUrn", $"soundcloud:comments:{request.CommentId}");
-            if (request.Kind is "sidebar" or "quality") return;
-            writer.WriteStartObject("options"); writer.WriteNumber("first", 30);
-            writer.WriteString("sort", request.Kind == "comments" ? request.Sort : "ASCENDING");
-            if (request.Kind == "comments") { writer.WriteNumber("repliesFirst", 16); writer.WriteString("repliesSort", "ASCENDING"); }
-            if (request.Cursor != null) writer.WriteString("after", request.Cursor);
-            writer.WriteEndObject();
-        }, verification == null ? null : ct => verification.ReadTrackAsync(request, ct), cancellationToken);
+        return ExecuteAsync(HttpMethod.Post, GraphEndpoint, TrackBody(request), verification == null ? null : ct => verification.ReadTrackAsync(request, ct), cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<JsonDocument> WriteCommentAsync(CommentWriteRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("comments.invalid"));
-        return GraphAsync(request.Kind == "create" ? CommentWriteQueries.Create : CommentWriteQueries.Delete, writer =>
-        {
-            writer.WriteStartObject("input");
-            if (request.Kind == "create")
-            {
-                writer.WriteString("trackUrn", $"soundcloud:tracks:{request.TrackId}"); writer.WriteString("body", request.Body);
-                writer.WriteNumber("timestamp", Math.Round(request.Timestamp ?? 0, MidpointRounding.AwayFromZero));
-            }
-            else writer.WriteString("commentUrn", $"soundcloud:comments:{request.CommentId}");
-            writer.WriteEndObject();
-        }, verification == null ? null : ct => verification.WriteCommentAsync(request, ct), cancellationToken);
+        return ExecuteAsync(HttpMethod.Post, GraphEndpoint, CommentBody(request), verification == null ? null : ct => verification.WriteCommentAsync(request, ct), cancellationToken);
     }
-
-    private Task<JsonDocument> GraphAsync(string query, Action<Utf8JsonWriter> variables,
-        Func<CancellationToken, Task<JsonDocument>>? verify, CancellationToken token) =>
-        ExecuteAsync(HttpMethod.Post, new("https://graph.soundcloud.com/graphql"), Json(writer =>
-        {
-            writer.WriteStartObject(); writer.WriteString("query", query); writer.WriteStartObject("variables");
-            variables(writer); writer.WriteEndObject(); writer.WriteEndObject();
-        }), verify, token);
 
     /// <inheritdoc/>
     public async Task<JsonDocument> RequestChatAsync(ChatRequest request, CancellationToken cancellationToken = default)
@@ -316,14 +227,11 @@ public sealed partial class SoundCloudHttpTransport
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("chats.request.invalid"));
         if (await UserIdAsync(cancellationToken).ConfigureAwait(false) != request.UserId)
             throw new SoundCloudException(UiText.Get("chats.conversation.wrongAccount"));
-        var path = $"/users/{request.UserId}/conversations" + (request.Kind == "list" ? "" : $"/{request.RecipientId}") +
-            (request.Kind == "thread" ? "/messages" : "");
+        var path = ChatPath(request);
         var uri = request.Cursor == null ? Api(path) : new Uri(request.Cursor);
         if (!request.IsWrite) uri = new UriBuilder(uri) { Query = uri.Query.TrimStart('?') + "&limit=30&linked_partitioning=1" }.Uri;
-        var body = request.Kind == "send" ? Json(writer =>
-        { writer.WriteStartObject(); writer.WriteString("contents", request.Body); writer.WriteEndObject(); }) :
-            request.Kind == "read" ? Encoding.UTF8.GetBytes("read=true") : null;
-        return await ExecuteAsync(request.Kind == "send" ? HttpMethod.Post : request.Kind == "read" ? HttpMethod.Put : HttpMethod.Get,
+        var body = ChatBody(request);
+        return await ExecuteAsync(ChatMethod(request),
             uri, body, verification == null ? null : ct => verification.RequestChatAsync(request, ct), cancellationToken,
             request.Kind == "read" ? "application/x-www-form-urlencoded" : "application/json").ConfigureAwait(false);
     }
