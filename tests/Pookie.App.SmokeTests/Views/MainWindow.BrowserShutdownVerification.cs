@@ -40,13 +40,13 @@ internal sealed partial class MainWindow
             shutdownFixture.MapGet("/me", () => Results.Json(new { id = 42, username = "fixture" }));
             await shutdownFixture.StartAsync();
 
-            AttachBrowser(new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium")));
-            lateBrowserCallbacks.Add(sessions.NotificationHandler!);
+            _account.AttachBrowser(new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium")));
+            lateBrowserCallbacks.Add(_identity.Sessions.NotificationHandler!);
             var connected = new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium"), shutdownFixture.Urls.Single() + "/");
-            AttachBrowser(connected);
-            if (api.Transport is not SoundCloudHttpTransport)
+            _account.AttachBrowser(connected);
+            if (_runtime.Api.Transport is not SoundCloudHttpTransport)
                 throw new InvalidOperationException("The application did not select native HTTP as the default SoundCloud transport.");
-            lateBrowserCallbacks.Add(sessions.NotificationHandler!);
+            lateBrowserCallbacks.Add(_identity.Sessions.NotificationHandler!);
             connected.Changed += message =>
             {
                 if (message.Kind == "audio-closed") Interlocked.Increment(ref closedBrowserWorkers);
@@ -61,7 +61,7 @@ internal sealed partial class MainWindow
             // Close the actual window while a non-cancelable native factory is
             // held. Its late result must be disposed without requiring a UI post.
             var releaseNative = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            chats.Resources.SessionFactory = (bytes, _) =>
+            _chat.Page.Resources.SessionFactory = (bytes, _) =>
             {
                 var owned = bytes.ToArray();
                 return closingNativeStartup = Task.Run(async () =>
@@ -71,12 +71,12 @@ internal sealed partial class MainWindow
                     finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(owned); }
                 });
             };
-            videoMusicGain = 0;
-            Run(() => chats.Voice.PlayBytesAsync(Messages.ChatVoicePcm.Encode(new float[16000], preferOpus: false).Data));
+            _playback.VideoMusicGain = 0;
+            _runtime.Run(() => _chat.Page.Voice.PlayBytesAsync(Messages.ChatVoicePcm.Encode(new float[16000], preferOpus: false).Data));
             await WaitForLikedLayoutAsync(() => closingNativeStartup != null);
             _ = Task.Run(async () =>
             {
-                while (!Volatile.Read(ref chats.Closing)) await Task.Delay(5);
+                while (!Volatile.Read(ref _chat.Page.Session.Closing)) await Task.Delay(5);
                 await Task.Delay(50); releaseNative.TrySetResult();
             });
         }
@@ -89,7 +89,7 @@ internal sealed partial class MainWindow
         try
         {
             if (shutdownCheckFailure != null) throw new InvalidOperationException("Browser shutdown setup failed.", shutdownCheckFailure);
-            if (Application.IsRunning || !disposed || sessions.NotificationHandler != null)
+            if (Application.IsRunning || !_runtime.IsDisposed || _identity.Sessions.NotificationHandler != null)
                 throw new InvalidOperationException("UI shutdown did not release its browser subscription.");
             if (Volatile.Read(ref closedBrowserWorkers) != 1)
                 throw new InvalidOperationException("Browser worker did not finish during application shutdown.");
@@ -97,14 +97,14 @@ internal sealed partial class MainWindow
                 !(bool)typeof(Messages.ChatVideoSession).GetField("disposed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(await started)!)
                 throw new InvalidOperationException("Closing the actual window abandoned a held native startup or its late decoder.");
             Console.WriteLine("CHAT_NATIVE_CLOSE_OK: actual Window.Close canceled UI admission and drained a held native startup/late decoder");
-            var finalStatus = status.Value;
+            var finalStatus = _navigation.Status.Value;
             await Task.Run(() =>
             {
                 foreach (var callback in lateBrowserCallbacks)
                     foreach (var kind in new[] { "checking", "blocked", "passed", "challenge-error", "protection-session", "audio-state", "audio-closed" })
                         callback(new(kind));
             });
-            if (status.Value != finalStatus)
+            if (_navigation.Status.Value != finalStatus)
                 throw new InvalidOperationException("Late browser callback changed the closed UI.");
             Console.WriteLine("BROWSER_SHUTDOWN_OK: real worker exited; queued and late callbacks after UI teardown were harmless, including replaced sessions");
         }

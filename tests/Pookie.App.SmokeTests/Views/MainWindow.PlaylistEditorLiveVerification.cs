@@ -13,51 +13,51 @@ internal sealed partial class MainWindow
         try
         {
             if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Native editor pixel checks currently require X11/Linux.");
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_runtime.Lifetime.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             using var vault = SessionVault.Open(new AppDataPaths());
             var account = vault.Load() ?? throw new InvalidOperationException("No saved account for the live editor check.");
-            var connected = new NativeBrowserSession(account, profilePath: Path.Combine(dataPaths.Browser, "EditorLiveProbe"));
-            AttachBrowser(connected);
-            me = await RestoreSoundCloudProfileAsync(connected, timeout.Token);
-            api.Session = connected.Account; signedIn.Value = true;
-            await ShowWorkspaceAsync();
-            await NavigateHomeAsync().WaitAsync(timeout.Token);
+            var connected = new NativeBrowserSession(account, profilePath: Path.Combine(_runtime.DataPaths.Browser, "EditorLiveProbe"));
+            _account.AttachBrowser(connected);
+            _identity.User = await _account.RestoreSoundCloudProfileAsync(connected, timeout.Token);
+            _runtime.Api.Session = connected.Account; _identity.SignedIn.Value = true;
+            await _account.ShowWorkspaceAsync();
+            await _home.NavigateHomeAsync().WaitAsync(timeout.Token);
             Window.WindowSize = WindowSize.Resizable(1160, 900, minWidth: 1000, minHeight: 680);
-            var playlists = await api.GetOwnedPlaylistsAsync(me.Id, timeout.Token, includeTracks: true);
+            var playlists = await _runtime.Api.GetOwnedPlaylistsAsync(_identity.User.Id, timeout.Token, includeTracks: true);
             var item = playlists.FirstOrDefault(item => item.Playlist?.ArtworkUrl != null) ?? playlists.FirstOrDefault()
                 ?? throw new InvalidOperationException("No owned playlist for the live editor check.");
-            await OpenLibraryItemAsync(item).WaitAsync(timeout.Token);
-            playlistEditor.Open();
-            await WaitForLikedLayoutAsync(() => !playlistEditor.Dialog.Running && playlistEditor.Artwork.Source is ImageSource, timeoutMs: 15000);
+            await _library.OpenLibraryItemAsync(item).WaitAsync(timeout.Token);
+            _dialogsView.Editor.Open();
+            await WaitForLikedLayoutAsync(() => !_dialogsView.Editor.Dialog.Running && _dialogsView.Editor.Artwork.Source is ImageSource, timeoutMs: 15000);
             Window.Activate(); MoveActionPointer(new(1, 1));
             await WaitForLoginFrameAsync();
-            var sample = new Point(playlistEditor.Cover.Bounds.X + 20, playlistEditor.Cover.Bounds.Y + 20);
+            var sample = new Point(_dialogsView.Editor.Cover.Bounds.X + 20, _dialogsView.Editor.Cover.Bounds.Y + 20);
             var before = ReadPlaylistEditorPixel(sample);
-            MoveActionPointer(SettingsCenter(playlistEditor.Cover));
-            await WaitForLikedLayoutAsync(() => playlistEditor.ArtworkOverlay.Opacity >= .99);
+            MoveActionPointer(SettingsCenter(_dialogsView.Editor.Cover));
+            await WaitForLikedLayoutAsync(() => _dialogsView.Editor.ArtworkOverlay.Opacity >= .99);
             await WaitForLoginFrameAsync();
             var after = ReadPlaylistEditorPixel(sample);
             CapturePlaylistEditorNative("live-playlist-editor-hover");
-            Console.WriteLine($"LIVE_EDITOR_HOVER opacity={playlistEditor.ArtworkOverlay.Opacity:F2} pixels_changed={before != after} dpi={Window.DpiScale}");
+            Console.WriteLine($"LIVE_EDITOR_HOVER opacity={_dialogsView.Editor.ArtworkOverlay.Opacity:F2} pixels_changed={before != after} dpi={Window.DpiScale}");
             MoveActionPointer(new(1, 1));
-            await WaitForLikedLayoutAsync(() => playlistEditor.ArtworkOverlay.Opacity <= .01);
-            playlistEditor.SelectTab(1);
-            await WaitForLikedLayoutAsync(() => !playlistEditor.Pages.Animating && !playlistEditor.Frame.Resizing);
+            await WaitForLikedLayoutAsync(() => _dialogsView.Editor.ArtworkOverlay.Opacity <= .01);
+            _dialogsView.Editor.SelectTab(1);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.Editor.Pages.Animating && !_dialogsView.Editor.Frame.Resizing);
             CapturePlaylistEditorNative("live-playlist-editor-tracks");
-            playlistEditor.SelectTab(0);
-            await WaitForLikedLayoutAsync(() => !playlistEditor.Pages.Animating && !playlistEditor.Frame.Resizing);
+            _dialogsView.Editor.SelectTab(0);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.Editor.Pages.Animating && !_dialogsView.Editor.Frame.Resizing);
             // Measure presentation cadence without synchronous X11 pixel reads.
             await VerifyPlaylistEditorMotionAsync(presented: true);
             var display = OperatingSystem.IsLinux() ? XOpenDisplay(0) : 0;
             try { await VerifyPlaylistEditorMotionAsync(presented: true, nativeDisplay: display); }
             finally { if (display != 0) XCloseDisplay(display); }
-            playlistEditor.SelectTab(3);
-            await WaitForLikedLayoutAsync(() => !playlistEditor.Pages.Animating && !playlistEditor.Frame.Resizing);
-            var original = playlistEditor.Permalink.Text;
-            playlistEditor.Permalink.Focus();
+            _dialogsView.Editor.SelectTab(3);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.Editor.Pages.Animating && !_dialogsView.Editor.Frame.Resizing);
+            var original = _dialogsView.Editor.Permalink.Text;
+            _dialogsView.Editor.Permalink.Focus();
             await WaitForLoginFrameAsync();
-            var fieldPoint = new Point(playlistEditor.PermalinkGlass.Bounds.Right - 24, playlistEditor.PermalinkGlass.Bounds.Center.Y);
+            var fieldPoint = new Point(_dialogsView.Editor.PermalinkGlass.Bounds.Right - 24, _dialogsView.Editor.PermalinkGlass.Bounds.Center.Y);
             var normal = ReadPlaylistEditorPixel(fieldPoint);
             var colours = new List<nuint>();
             var colourDisplay = OperatingSystem.IsLinux() ? XOpenDisplay(0) : 0;
@@ -66,15 +66,15 @@ internal sealed partial class MainWindow
                 if (colourDisplay != 0) colours.Add(ReadNativeChatVideoPixel(colourDisplay, fieldPoint));
             }
             WindowPresentation.FramePresented(Window) += ColourFrame;
-            playlistEditor.Permalink.Text = "неверный адрес";
-            try { await WaitForLikedLayoutAsync(() => !playlistEditor.PermalinkGlass.Animating); }
+            _dialogsView.Editor.Permalink.Text = "неверный адрес";
+            try { await WaitForLikedLayoutAsync(() => !_dialogsView.Editor.PermalinkGlass.Animating); }
             finally
             {
                 WindowPresentation.FramePresented(Window) -= ColourFrame;
                 if (colourDisplay != 0) XCloseDisplay(colourDisplay);
             }
             var red = ReadPlaylistEditorPixel(fieldPoint);
-            var saveInk = ReadPlaylistEditorPixel(new(playlistEditor.SaveButton.Bounds.X + 10, playlistEditor.SaveButton.Bounds.Center.Y));
+            var saveInk = ReadPlaylistEditorPixel(new(_dialogsView.Editor.SaveButton.Bounds.X + 10, _dialogsView.Editor.SaveButton.Bounds.Center.Y));
             if (((saveInk & 255) <= ((saveInk >> 16) & 255) + 20))
                 throw new InvalidOperationException("The dirty draft's confirmation circle is absent from the native window.");
             var overshoot = 0;
@@ -86,14 +86,14 @@ internal sealed partial class MainWindow
                     var high = (int)Math.Max((normal >> shift) & 255, (red >> shift) & 255);
                     overshoot = Math.Max(overshoot, Math.Max(low - channel, channel - high));
                 }
-            if (overshoot > 3 || playlistEditor.Permalink.Foreground != playlistEditor.PermalinkGlass.Label.Foreground ||
-                playlistEditor.Permalink.Foreground.R <= playlistEditor.Permalink.Foreground.G)
+            if (overshoot > 3 || _dialogsView.Editor.Permalink.Foreground != _dialogsView.Editor.PermalinkGlass.Label.Foreground ||
+                _dialogsView.Editor.Permalink.Foreground.R <= _dialogsView.Editor.Permalink.Foreground.G)
                 throw new InvalidOperationException($"Native address field flashed or lost red text: overshoot={overshoot}.");
             Console.WriteLine($"LIVE_EDITOR_ADDRESS frames={colours.Count} colour_overshoot={overshoot} red_label_and_input=true");
             CapturePlaylistEditorNative("live-playlist-editor-address-error");
-            playlistEditor.Permalink.Text = original;
+            _dialogsView.Editor.Permalink.Text = original;
             await Task.Delay(250, timeout.Token);
-            playlistEditor.Close();
+            _dialogsView.Editor.Close();
             if (before == after) throw new InvalidOperationException("Native cover pixels did not darken on hover despite the active overlay.");
             Console.WriteLine("LIVE_PLAYLIST_EDITOR_OK: saved session, real playlist/artwork, native presentation timing, local draft only; no writes");
         }
@@ -113,9 +113,9 @@ internal sealed partial class MainWindow
     private double? ReadPlaylistEditorEdgeError(nint display)
     {
         var scale = Window.DpiScale;
-        var expected = (int)Math.Round(playlistEditor.Frame.Bounds.Bottom * scale);
+        var expected = (int)Math.Round(_dialogsView.Editor.Frame.Bounds.Bottom * scale);
         var radius = (int)Math.Ceiling(6 * scale);
-        var image = ChatXGetImage(display, Window.Handle, (int)(playlistEditor.Frame.Bounds.Center.X * scale),
+        var image = ChatXGetImage(display, Window.Handle, (int)(_dialogsView.Editor.Frame.Bounds.Center.X * scale),
             expected - radius, 1, (uint)(radius * 2 + 1), nuint.MaxValue, 2);
         if (image == 0) return null;
         try

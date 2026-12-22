@@ -11,12 +11,12 @@ internal sealed partial class MainWindow
     private async Task VerifySectionTabsAsync()
     {
         Button Tab(string title) => (Button)VisualTree.Find(Window.Content, element => element is Button button &&
-            (button.StyleName == "section-button" || button is HeaderButton && topNavigation.IsAncestorOf(button)) &&
+            (button.StyleName == "section-button" || button is HeaderButton && _shell.TopNavigation.IsAncestorOf(button)) &&
             button.FindVisualChild<TextBlock>() is TextBlock label && label.Text == title)!;
         async Task StableActive(Button button, string name)
         {
-            await WaitForLikedLayoutAsync(() => button.ActualWidth > 20 && shellPageScroll.IsReady &&
-                pageScroll.PendingOffset == null && !navigationHistory[navigationIndex].Pending);
+            await WaitForLikedLayoutAsync(() => button.ActualWidth > 20 && _shellControls.ShellPageScroll.IsReady &&
+                _pages.PageScroll.PendingOffset == null && !_navigation.NavigationHistory[_pages.NavigationIndex].Pending);
             RouteWaveformPointer(new Point(2, 2));
             await WaitForLoginFrameAsync();
             bool Settled()
@@ -33,8 +33,8 @@ internal sealed partial class MainWindow
             if (button.IsEnabled || button.Focus() || button.FindVisualChild<TextBlock>() is not TextBlock { Foreground: var foreground } || foreground != Color.White)
                 throw new InvalidOperationException($"Active {name} is clickable, focusable or lost its white label");
             var before = CaptureSectionButton(button);
-            var generation = navigationGeneration; var historyCount = navigationHistory.Count;
-            var offset = shellScroll.VerticalOffset;
+            var generation = _navigation.NavigationGeneration; var historyCount = _navigation.NavigationHistory.Count;
+            var offset = _shellControls.ShellScroll.VerticalOffset;
             var center = new Point(button.Bounds.X + button.ActualWidth / 2, button.Bounds.Y + button.ActualHeight / 2);
             async Task ObserveUnchanged(string input)
             {
@@ -44,9 +44,9 @@ internal sealed partial class MainWindow
                 do
                 {
                     await WaitForLoginFrameAsync();
-                    if (!before.SequenceEqual(CaptureSectionButton(button)) || generation != navigationGeneration ||
-                        historyCount != navigationHistory.Count || offset != shellScroll.VerticalOffset)
-                        throw new InvalidOperationException($"{input} changed active {name}: generation={generation}/{navigationGeneration}, history={historyCount}/{navigationHistory.Count}, offset={offset}/{shellScroll.VerticalOffset}.");
+                    if (!before.SequenceEqual(CaptureSectionButton(button)) || generation != _navigation.NavigationGeneration ||
+                        historyCount != _navigation.NavigationHistory.Count || offset != _shellControls.ShellScroll.VerticalOffset)
+                        throw new InvalidOperationException($"{input} changed active {name}: generation={generation}/{_navigation.NavigationGeneration}, history={historyCount}/{_navigation.NavigationHistory.Count}, offset={offset}/{_shellControls.ShellScroll.VerticalOffset}.");
                 }
                 while (Stopwatch.GetElapsedTime(started).TotalMilliseconds < 250);
             }
@@ -56,11 +56,11 @@ internal sealed partial class MainWindow
             await ObserveUnchanged("Repeated clicks");
         }
 
-        await pageCoordinator.OpenAsync(Page.Home);
+        await _navigation.PageCoordinator.OpenAsync(Page.Home);
         await StableActive(Tab("Главная"), "top-bar home");
-        await pageCoordinator.OpenAsync(Page.Feed);
+        await _navigation.PageCoordinator.OpenAsync(Page.Feed);
         await StableActive(Tab("Лента"), "top-bar feed");
-        await pageCoordinator.OpenAsync(Page.Library);
+        await _navigation.PageCoordinator.OpenAsync(Page.Library);
         var overview = Tab("Обзор");
         var overviewLabel = (TextBlock)overview.FindVisualChild<TextBlock>()!;
         var overviewLine = (Border)VisualTree.Find(overview, element => element is Border { Height: 2 })!;
@@ -75,33 +75,33 @@ internal sealed partial class MainWindow
         await StableActive(Tab("Библиотека"), "top-bar library overview");
         await StableActive(overview, "library overview tab");
         RouteWaveformPointer(new Point(2, 2)); // Hover would keep the outgoing label white.
-        ShowLibraryTracks(); likedFilter.Text = ""; libraryState.LikesMode.Value = TrackViewMode.Waveform;
+        _likes.ShowLibraryTracks(); _likes.LikedFilter.Text = ""; _libraryView.State.LikesMode.Value = TrackViewMode.Waveform;
         await WaitForLikedLayoutAsync(() => overviewLine.Opacity is > 0 and < 1 &&
-            overviewLabel.Foreground.A > Muted.A && overviewLabel.Foreground.A < 255);
-        ReplaceTracks(new(Enumerable.Range(90000, 30).Select(id => new SoundCloudTrack { Id = id, Title = "Трек " + id }).ToArray(), null));
-        await WaitForLikedLayoutAsync(() => NavigationScroll() is { } scroll && SmoothScroll.Maximum(scroll) > 300);
-        NavigationScroll()!.SetScrollOffsets(0, 20);
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && Math.Abs(NavigationScroll()!.VerticalOffset - 20) < 1);
+            overviewLabel.Foreground.A > ShellAppearance.Muted.A && overviewLabel.Foreground.A < 255);
+        _likes.ReplaceTracks(new(Enumerable.Range(90000, 30).Select(id => new SoundCloudTrack { Id = id, Title = "Трек " + id }).ToArray(), null));
+        await WaitForLikedLayoutAsync(() => _pages.NavigationScroll() is { } scroll && SmoothScroll.Maximum(scroll) > 300);
+        _pages.NavigationScroll()!.SetScrollOffsets(0, 20);
+        await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && Math.Abs(_pages.NavigationScroll()!.VerticalOffset - 20) < 1);
         await StableActive(Tab("Лайки"), "scrolled likes tab");
         var library = Tab("Библиотека");
         if (!library.IsEnabled) throw new InvalidOperationException("Top-bar library overview is unavailable from a child page");
         RouteWaveformClick(new Point(library.Bounds.X + library.ActualWidth / 2, library.Bounds.Y + library.ActualHeight / 2));
-        await WaitForLikedLayoutAsync(() => page.Value == Page.Library && !library.IsEnabled);
+        await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.Library && !library.IsEnabled);
         await StableActive(library, "library overview after child-page navigation");
-        await pageCoordinator.OpenAsync(Page.Home);
-        await pageCoordinator.OpenAsync(Page.Library);
+        await _navigation.PageCoordinator.OpenAsync(Page.Home);
+        await _navigation.PageCoordinator.OpenAsync(Page.Library);
         CheckOverviewEntry();
 
-        await pageCoordinator.LoadAsync(new(Page.Search, Search: "fixture", Section: SearchSection.Tracks), _ =>
+        await _navigation.PageCoordinator.LoadAsync(new(Page.Search, Search: "fixture", Section: SearchSection.Tracks), _ =>
         {
-            query.Value = "fixture"; searchSection.Value = SearchSection.Tracks;
-            searchHeading.Value = "Результаты для «fixture»";
-            SetSearchResults(new(tracks.Select(LibraryItem.FromTrack).ToArray(), null));
+            _searchState.Query.Value = "fixture"; _searchState.Section.Value = SearchSection.Tracks;
+            _search.SearchHeading.Value = "Результаты для «fixture»";
+            _search.SetSearchResults(new(_likesState.Tracks.Select(LibraryItem.FromTrack).ToArray(), null));
             return Task.CompletedTask;
         });
-        await WaitForLikedLayoutAsync(() => NavigationScroll() is { } scroll && SmoothScroll.Maximum(scroll) > 300);
-        NavigationScroll()!.SetScrollOffsets(0, 20);
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && Math.Abs(NavigationScroll()!.VerticalOffset - 20) < 1);
+        await WaitForLikedLayoutAsync(() => _pages.NavigationScroll() is { } scroll && SmoothScroll.Maximum(scroll) > 300);
+        _pages.NavigationScroll()!.SetScrollOffsets(0, 20);
+        await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && Math.Abs(_pages.NavigationScroll()!.VerticalOffset - 20) < 1);
         await StableActive(Tab("Треки"), "scrolled search tracks tab");
         CaptureUiPreview("active-search-tab");
         var all = Tab("Всё");
@@ -111,7 +111,7 @@ internal sealed partial class MainWindow
         if (!all.IsEnabled || all.Background != Color.Transparent)
             throw new InvalidOperationException("Inactive search tab lost its interaction or acquired a hover background");
         RouteWaveformPointer(new Point(2, 2));
-        await WaitForLikedLayoutAsync(() => label.Foreground == Muted);
+        await WaitForLikedLayoutAsync(() => label.Foreground == ShellAppearance.Muted);
         Console.WriteLine("UI_SECTION_TABS_OK: active tabs remain white without hover/click changes, reject mouse and keyboard activation, preserve scroll and navigation generation, and allow library overview from child pages; inactive hover remains available");
     }
 
@@ -119,9 +119,9 @@ internal sealed partial class MainWindow
     {
         var label = (TextBlock)tab.FindVisualChild<TextBlock>()!;
         MoveActionPointer(new(2, 2));
-        await WaitForLikedLayoutAsync(() => label.Foreground == Muted);
+        await WaitForLikedLayoutAsync(() => label.Foreground == ShellAppearance.Muted);
         var intermediate = false;
-        void Sample() => intermediate |= label.Foreground.A > Muted.A && label.Foreground.A < 255;
+        void Sample() => intermediate |= label.Foreground.A > ShellAppearance.Muted.A && label.Foreground.A < 255;
         Window.FrameRendered += Sample;
         try
         {

@@ -22,17 +22,17 @@ internal sealed partial class MainWindow
 
     private void SampleStartupLayout()
     {
-        var viewport = startupSplash.Bounds;
+        var viewport = _startupView.Splash.Bounds;
         if (viewport.Width <= 0 || viewport.Height <= 0) return;
         var clientSize = Window.ClientSize;
         if (Math.Abs(viewport.X) > 1 || Math.Abs(viewport.Y) > 1 ||
             Math.Abs(viewport.Width - clientSize.Width) > 1 || Math.Abs(viewport.Height - clientSize.Height) > 1)
             startupLayoutFailure ??= "Startup overlay stopped covering the full client area";
 
-        var curtainTop = startupCurtain.Bounds.Y - viewport.Y;
-        if (startupBrandLayer.IsVisible && startupBrand.Opacity > 0)
+        var curtainTop = _splash.StartupCurtain.Bounds.Y - viewport.Y;
+        if (_startupView.StartupBrandLayer.IsVisible && _startupView.StartupBrand.Opacity > 0)
         {
-            var brand = startupBrand.Bounds;
+            var brand = _startupView.StartupBrand.Bounds;
             var centerError = Math.Max(
                 Math.Abs(brand.X + brand.Width / 2 - (viewport.X + viewport.Width / 2)),
                 Math.Abs(brand.Y + brand.Height / 2 - (viewport.Y + viewport.Height / 2)));
@@ -41,18 +41,18 @@ internal sealed partial class MainWindow
                 startupLayoutFailure ??= $"Visible loader moved off center by {centerError:F2} DIP";
             if (curtainTop > 1)
                 startupLayoutFailure ??= "Curtain moved before the loader disappeared";
-            if (startupBrand.Opacity < 1) startupFadeFrames++;
+            if (_startupView.StartupBrand.Opacity < 1) startupFadeFrames++;
         }
 
-        if (startupCurtainOffset is >= 0 and < 64)
+        if (_splash.StartupCurtainOffset is >= 0 and < 64)
         {
-            if (startupBrandLayer.IsVisible)
+            if (_startupView.StartupBrandLayer.IsVisible)
                 startupLayoutFailure ??= "Loader layer remained visible during curtain movement";
-            if (startupHeader.Opacity > 0 || startupContent.Opacity > 0)
+            if (_shellControls.StartupHeader.Opacity > 0 || _shellControls.StartupContent.Opacity > 0)
                 startupLayoutFailure ??= "Page elements appeared before curtain movement completed";
             if (curtainTop is > 1 and < 63) startupSlideFrames++;
-            var expectedColor = Surface.Lerp(HeaderSurface, startupCurtainOffset / 64);
-            if (startupBackdrop.Background != expectedColor)
+            var expectedColor = ShellAppearance.Surface.Lerp(ShellAppearance.HeaderSurface, _splash.StartupCurtainOffset / 64);
+            if (_shellControls.StartupBackdrop.Background != expectedColor)
                 startupLayoutFailure ??= "Top bar color and curtain position used different animation progress";
         }
     }
@@ -63,7 +63,7 @@ internal sealed partial class MainWindow
         startupLayoutProbe?.Stop();
         if (startupFadeFrames < 3 || startupSlideFrames < 3)
             startupLayoutFailure ??= $"Missing intermediate animation frames: fade={startupFadeFrames}, slide={startupSlideFrames}";
-        var finalOffset = startupCurtain.Bounds.Y - startupSplash.Bounds.Y;
+        var finalOffset = _splash.StartupCurtain.Bounds.Y - _startupView.Splash.Bounds.Y;
         if (Math.Abs(finalOffset - 64) > 1)
             startupLayoutFailure ??= $"Curtain finished at {finalOffset:F2} DIP instead of 64";
     }
@@ -77,27 +77,27 @@ internal sealed partial class MainWindow
             await VerifySearchInputAsync();
             await VerifyPlaybackLoadingAsync();
             await VerifySeekingAsync();
-            if (current?.Id != 1 || !isPlaying.Value) throw new InvalidOperationException("Initial playback failed");
-            await ToggleAsync();
-            if (isPlaying.Value) throw new InvalidOperationException("Pause failed");
-            await ToggleAsync();
-            await SkipAsync(1);
-            if (current?.Id != 2) throw new InvalidOperationException("Next track failed");
-            await SkipAsync(-1);
-            if (current?.Id != 1) throw new InvalidOperationException("Previous track failed");
-            shuffle.Value = true;
-            await SkipAsync(1);
-            if (current?.Id == 1) throw new InvalidOperationException("Shuffle repeated current track");
-            await ToggleAsync();
-            queueOpen.Value = true;
-            var ids = playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).ToArray();
-            await pageCoordinator.OpenAsync(Page.Feed);
-            if (!ids.SequenceEqual(playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id))) throw new InvalidOperationException("Navigation changed playback queue");
-            await pageCoordinator.OpenAsync(Page.Library);
-            await pageCoordinator.OpenAsync(Page.Home);
-            volume.Value = 0;
-            ToggleMute();
-            if (volume.Value == 0) throw new InvalidOperationException("Unmute failed");
+            if (_playbackState.CurrentTrack?.Id != 1 || !_playbackState.IsPlaying.Value) throw new InvalidOperationException("Initial playback failed");
+            await _playback.ToggleAsync();
+            if (_playbackState.IsPlaying.Value) throw new InvalidOperationException("Pause failed");
+            await _playback.ToggleAsync();
+            await _queue.SkipAsync(1);
+            if (_playbackState.CurrentTrack?.Id != 2) throw new InvalidOperationException("Next track failed");
+            await _queue.SkipAsync(-1);
+            if (_playbackState.CurrentTrack?.Id != 1) throw new InvalidOperationException("Previous track failed");
+            _queue.Shuffle.Value = true;
+            await _queue.SkipAsync(1);
+            if (_playbackState.CurrentTrack?.Id == 1) throw new InvalidOperationException("Shuffle repeated current track");
+            await _playback.ToggleAsync();
+            _queue.QueueOpen.Value = true;
+            var ids = _queue.State.Snapshot.Source.Select(entry => entry.Track.Id).ToArray();
+            await _navigation.PageCoordinator.OpenAsync(Page.Feed);
+            if (!ids.SequenceEqual(_queue.State.Snapshot.Source.Select(entry => entry.Track.Id))) throw new InvalidOperationException("Navigation changed playback queue");
+            await _navigation.PageCoordinator.OpenAsync(Page.Library);
+            await _navigation.PageCoordinator.OpenAsync(Page.Home);
+            _playerControls.Volume.Value = 0;
+            _player.ToggleMute();
+            if (_playerControls.Volume.Value == 0) throw new InvalidOperationException("Unmute failed");
             await VerifyLikesLayoutAsync();
             await VerifyPlayerColorsAsync();
             await VerifyNavigationAsync();
@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
             await VerifySectionTabsAsync();
             await VerifyPlaybackQueueAsync();
             Console.WriteLine("UI_SMOKE_OK: native layout, local playback, pause/resume, next/previous, shuffle, mute and persistent queue across navigation");
-            await Task.Delay(5000, lifetime.Token);
+            await Task.Delay(5000, _runtime.Lifetime.Token);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -119,80 +119,80 @@ internal sealed partial class MainWindow
 
     private async Task VerifyPlaybackLoadingAsync()
     {
-        var audio = player ?? throw new InvalidOperationException("No audio player available");
+        var audio = _playbackState.AudioPlayer ?? throw new InvalidOperationException("No audio player available");
         var controlled = new ControlledAudioPlayer(audio);
-        player = controlled;
+        _playbackState.AudioPlayer = controlled;
         var playerRevealFrames = 0;
         string? playerLayoutFailure = null;
         void SamplePlayerReveal()
         {
-            if (playerChrome.ActualHeight is <= 0 or >= PlayerBarHeight) return;
+            if (_shellControls.PlayerChrome.ActualHeight is <= 0 or >= PlayerAppearance.BarHeight) return;
             playerRevealFrames++;
-            if (contentSurface.Bounds.Bottom > playerChrome.Bounds.Top + 1)
+            if (_shellControls.ContentSurface.Bounds.Bottom > _shellControls.PlayerChrome.Bounds.Top + 1)
                 playerLayoutFailure ??= "Player reveal overlapped the content instead of reserving a lower row";
         }
         Window.FrameRendered += SamplePlayerReveal;
-        ShowLibraryTracks();
-        await WaitForLikedLayoutAsync(() => likedTiles.Values.Any(tile => tile.Track?.Id == tracks[0].Id));
+        _likes.ShowLibraryTracks();
+        await WaitForLikedLayoutAsync(() => _likes.LikedTiles.Values.Any(tile => tile.Track?.Id == _likesState.Tracks[0].Id));
         void CheckSelected(SoundCloudTrack track)
         {
-            if (current?.Id != track.Id || title.Value != track.Title || artist.Value != track.Author ||
-                !playerVisible.Value || !isPlaying.Value || !playbackLoading.Value || !timeline.Loading.Running ||
-                currentTime.Value != "0:00" || totalTime.Value != TrackText.FormatTime(track.DurationSeconds) || progress.Value != 0 ||
-                !likedTiles.Values.Any(tile => tile.Track?.Id == track.Id && tile.ShowsPause))
+            if (_playbackState.CurrentTrack?.Id != track.Id || _playerControls.Title.Value != track.Title || _playerControls.Artist.Value != track.Author ||
+                !_playerControls.PlayerVisible.Value || !_playbackState.IsPlaying.Value || !_playbackState.Loading.Value || !_playerControls.Timeline.Loading.Running ||
+                _playerControls.CurrentTime.Value != "0:00" || _playerControls.TotalTime.Value != TrackText.FormatTime(track.DurationSeconds) || _playerControls.Progress.Value != 0 ||
+                !_likes.LikedTiles.Values.Any(tile => tile.Track?.Id == track.Id && tile.ShowsPause))
                 throw new InvalidOperationException("Player or card waited for audio readiness before selecting the track");
         }
         try
         {
-            if (playerVisible.Value) throw new InvalidOperationException("Player appeared before selecting a track");
-            SetQueue(tracks[0]);
-            var first = PlayAsync(tracks[0]);
-            CheckSelected(tracks[0]);
-            await Task.Delay(300, lifetime.Token);
-            var phase = timeline.Loading.Phase;
-            await Task.Delay(1350, lifetime.Token);
-            CheckSelected(tracks[0]);
+            if (_playerControls.PlayerVisible.Value) throw new InvalidOperationException("Player appeared before selecting a track");
+            _queue.SetQueue(_likesState.Tracks[0]);
+            var first = _playback.PlayAsync(_likesState.Tracks[0]);
+            CheckSelected(_likesState.Tracks[0]);
+            await Task.Delay(300, _runtime.Lifetime.Token);
+            var phase = _playerControls.Timeline.Loading.Phase;
+            await Task.Delay(1350, _runtime.Lifetime.Token);
+            CheckSelected(_likesState.Tracks[0]);
             if (playerLayoutFailure != null) throw new InvalidOperationException(playerLayoutFailure);
             if (playerRevealFrames < 3) throw new InvalidOperationException("Player appearance skipped intermediate layout frames");
             CheckPlayerRegion();
             await VerifyPlayerTimelineAsync();
             CaptureUiPreview("player-loading");
-            if (Math.Abs(phase - timeline.Loading.Phase) < 0.01 || timeline.Loading.ActualWidth < 100 || progress.IsVisible)
+            if (Math.Abs(phase - _playerControls.Timeline.Loading.Phase) < 0.01 || _playerControls.Timeline.Loading.ActualWidth < 100 || _playerControls.Progress.IsVisible)
                 throw new InvalidOperationException("Loading rail did not animate across a complete loop");
-            await ToggleAsync();
-            if (isPlaying.Value || likedTiles.Values.Any(tile => tile.Track?.Id == tracks[0].Id && tile.ShowsPause))
+            await _playback.ToggleAsync();
+            if (_playbackState.IsPlaying.Value || _likes.LikedTiles.Values.Any(tile => tile.Track?.Id == _likesState.Tracks[0].Id && tile.ShowsPause))
                 throw new InvalidOperationException("Pause during loading did not update the card");
             controlled.Release();
             await first;
-            if (playbackLoading.Value || timeline.Loading.Running || !progress.IsVisible || isPlaying.Value || audio.Poll().Playing)
+            if (_playbackState.Loading.Value || _playerControls.Timeline.Loading.Running || !_playerControls.Progress.IsVisible || _playbackState.IsPlaying.Value || audio.Poll().Playing)
                 throw new InvalidOperationException("Audio readiness failed to stop loading or preserve pause");
 
-            var second = PlayAsync(tracks[1]);
-            CheckSelected(tracks[1]);
-            var third = PlayAsync(tracks[2]);
+            var second = _playback.PlayAsync(_likesState.Tracks[1]);
+            CheckSelected(_likesState.Tracks[1]);
+            var third = _playback.PlayAsync(_likesState.Tracks[2]);
             await second;
-            CheckSelected(tracks[2]);
-            if (likedTiles.Values.Any(tile => tile.Track?.Id == tracks[1].Id && tile.ShowsPause))
+            CheckSelected(_likesState.Tracks[2]);
+            if (_likes.LikedTiles.Values.Any(tile => tile.Track?.Id == _likesState.Tracks[1].Id && tile.ShowsPause))
                 throw new InvalidOperationException("Previous card kept the pause icon after switching tracks");
             controlled.Release();
             await third;
-            if (!audioReady || playbackLoading.Value || timeline.Loading.Running || current?.Id != tracks[2].Id)
+            if (!_playbackState.AudioReady || _playbackState.Loading.Value || _playerControls.Timeline.Loading.Running || _playbackState.CurrentTrack?.Id != _likesState.Tracks[2].Id)
                 throw new InvalidOperationException("Superseded load changed playback state");
 
-            var failed = PlayAsync(tracks[0]);
+            var failed = _playback.PlayAsync(_likesState.Tracks[0]);
             controlled.Fail();
             try { await failed; throw new InvalidOperationException("Expected controlled audio failure"); }
             catch (IOException) { }
-            if (playbackLoading.Value || timeline.Loading.Running || isPlaying.Value || audioReady)
+            if (_playbackState.Loading.Value || _playerControls.Timeline.Loading.Running || _playbackState.IsPlaying.Value || _playbackState.AudioReady)
                 throw new InvalidOperationException("Failed loading left playback or animation active");
-            var retry = ToggleAsync();
-            CheckSelected(tracks[0]);
+            var retry = _playback.ToggleAsync();
+            CheckSelected(_likesState.Tracks[0]);
             controlled.Release();
             await retry;
             Console.WriteLine("UI_LOADING_OK: immediate first player/card selection, looping gradient, pause during loading, rapid switching, failure and retry");
         }
-        finally { Window.FrameRendered -= SamplePlayerReveal; controlled.Release(); player = audio; }
-        await pageCoordinator.OpenAsync(Page.Home);
+        finally { Window.FrameRendered -= SamplePlayerReveal; controlled.Release(); _playbackState.AudioPlayer = audio; }
+        await _navigation.PageCoordinator.OpenAsync(Page.Home);
     }
 
     private sealed class ControlledAudioPlayer(IAudioPlayer inner) : IAudioPlayer
@@ -217,59 +217,59 @@ internal sealed partial class MainWindow
 
     private async Task VerifySeekingAsync()
     {
-        var audio = player ?? throw new InvalidOperationException("Audio unavailable");
+        var audio = _playbackState.AudioPlayer ?? throw new InvalidOperationException("Audio unavailable");
         var recording = new SeekRecordingPlayer(audio);
-        player = recording;
+        _playbackState.AudioPlayer = recording;
         async Task WaitFor(Func<bool> condition)
         {
             for (var i = 0; i < 100; i++)
             {
                 if (condition()) return;
-                await Task.Delay(40, lifetime.Token);
+                await Task.Delay(40, _runtime.Lifetime.Token);
             }
             throw new InvalidOperationException("Seek input did not settle");
         }
         try
         {
-            await ToggleAsync();
-            BeginSeekDrag();
+            await _playback.ToggleAsync();
+            _playback.BeginSeekDrag();
             for (var i = 0; i < 60; i++)
             {
-                progress.Value = 2 + i * .05;
-                await Task.Delay(8, lifetime.Token);
+                _playerControls.Progress.Value = 2 + i * .05;
+                await Task.Delay(8, _runtime.Lifetime.Token);
             }
-            var target = progress.Value;
-            Poll();
-            if (recording.Seeks.Count != 0 || progress.Value != target || currentTime.Value != TrackText.FormatTime(target))
+            var target = _playerControls.Progress.Value;
+            _playback.Poll();
+            if (recording.Seeks.Count != 0 || _playerControls.Progress.Value != target || _playerControls.CurrentTime.Value != TrackText.FormatTime(target))
                 throw new InvalidOperationException("Drag reopened audio or polling overwrote the seek preview");
-            EndSeekDrag();
+            _playback.EndSeekDrag();
             if (recording.Seeks.Count != 1 || Math.Abs(recording.Seeks[0] - target) > .001)
                 throw new InvalidOperationException("Drag release did not commit exactly one seek");
-            for (var i = 0; i < 10; i++) { progress.Value = 6 + i * .1; await Task.Delay(20, lifetime.Token); }
-            await Task.Delay(200, lifetime.Token);
+            for (var i = 0; i < 10; i++) { _playerControls.Progress.Value = 6 + i * .1; await Task.Delay(20, _runtime.Lifetime.Token); }
+            await Task.Delay(200, _runtime.Lifetime.Token);
             if (recording.Seeks.Count != 1) throw new InvalidOperationException("Seek changes opened overlapping streams");
             recording.Release();
-            await WaitFor(() => recording.Seeks.Count == 2 && !seeking);
+            await WaitFor(() => recording.Seeks.Count == 2 && !_playback.Seeking);
             if (Math.Abs(recording.Seeks[1] - 6.9) > .001) throw new InvalidOperationException("Queued seek lost its latest position");
             var beforeKeyboard = recording.Seeks.Count;
-            for (var i = 0; i < 10; i++) { progress.Value = 3 + i * .1; await Task.Delay(20, lifetime.Token); }
-            await WaitFor(() => recording.Seeks.Count == beforeKeyboard + 1 && !seeking);
+            for (var i = 0; i < 10; i++) { _playerControls.Progress.Value = 3 + i * .1; await Task.Delay(20, _runtime.Lifetime.Token); }
+            await WaitFor(() => recording.Seeks.Count == beforeKeyboard + 1 && !_playback.Seeking);
             if (Math.Abs(recording.Seeks[^1] - 3.9) > .001) throw new InvalidOperationException("Keyboard seeks were not coalesced");
             recording.Hold();
-            progress.Value = 8;
+            _playerControls.Progress.Value = 8;
             await WaitFor(() => recording.Seeks.Count == beforeKeyboard + 2);
-            await PlayAsync(tracks[1]);
-            if (!recording.LastHeldSeekCancelled || seeking || pendingSeek != null)
+            await _playback.PlayAsync(_likesState.Tracks[1]);
+            if (!recording.LastHeldSeekCancelled || _playback.Seeking || _playback.PendingSeek != null)
                 throw new InvalidOperationException("Track switch retained an old seek");
             var beforeSwitch = recording.Seeks.Count;
-            progress.Value = 2;
-            SetQueue(tracks[0]);
-            await PlayAsync(tracks[0]);
-            await Task.Delay(220, lifetime.Token);
+            _playerControls.Progress.Value = 2;
+            _queue.SetQueue(_likesState.Tracks[0]);
+            await _playback.PlayAsync(_likesState.Tracks[0]);
+            await Task.Delay(220, _runtime.Lifetime.Token);
             if (recording.Seeks.Count != beforeSwitch) throw new InvalidOperationException("Debounced seek was applied to the new track");
             Console.WriteLine("UI_SEEK_OK: drag previews without reopening streams, one seek on release, keyboard coalescing, no overlapping seeks, latest position retained, track-switch cancellation");
         }
-        finally { recording.Release(); player = audio; }
+        finally { recording.Release(); _playbackState.AudioPlayer = audio; }
     }
 
     private sealed class SeekRecordingPlayer(IAudioPlayer inner) : IAudioPlayer
@@ -296,7 +296,7 @@ internal sealed partial class MainWindow
 
     private async Task VerifyLikesLayoutAsync()
     {
-        queueOpen.Value = false;
+        _queue.QueueOpen.Value = false;
         var fixtures = Enumerable.Range(0, 30).Select(index => new SoundCloudTrack
         {
             Id = 1000 + index, Duration = 12000, PlaybackCount = 12345, LikesCount = 321, CommentCount = 7,
@@ -305,135 +305,135 @@ internal sealed partial class MainWindow
             Title = index == 19 ? "needle / длинное название для проверки фильтра" : $"Трек {index + 1}",
             User = new SoundCloudUser { Username = index % 3 == 2 ? "Север" : $"Исполнитель {index % 3}" }
         }).ToArray();
-        library.ClearRecent();
-        ReplaceTracks(new TrackPage(fixtures, null));
-        ShowLibraryTracks();
-        await WaitForLikedLayoutAsync(() => likedTiles.Values.Count(tile => tile.Track != null && tile.Root.ActualWidth > 100) >= 12);
+        _library.Catalog.ClearRecent();
+        _likes.ReplaceTracks(new TrackPage(fixtures, null));
+        _likes.ShowLibraryTracks();
+        await WaitForLikedLayoutAsync(() => _likes.LikedTiles.Values.Count(tile => tile.Track != null && tile.Root.ActualWidth > 100) >= 12);
         await VerifyLibraryLoadingAsync();
-        var visible = likedTiles.Values.Where(tile => tile.Track != null).ToArray();
+        var visible = _likes.LikedTiles.Values.Where(tile => tile.Track != null).ToArray();
         var firstRow = visible.GroupBy(tile => Math.Round(tile.Root.Bounds.Y)).OrderBy(group => group.Key).First().ToArray();
         if (firstRow.Length != 6) throw new InvalidOperationException($"Expected six likes columns, got {firstRow.Length}");
-        if (visible.Any(tile => tile.Root.Bounds.Right > likedGrid.Bounds.Right + 1 ||
+        if (visible.Any(tile => tile.Root.Bounds.Right > _likes.LikedGrid.Bounds.Right + 1 ||
             tile.Author.Bounds.Y < tile.Cover.Bounds.Bottom || tile.Title.Bounds.Width > tile.Cover.Bounds.Width))
             throw new InvalidOperationException("Likes card artwork, caption or viewport bounds are incorrect");
 
-        await PlayAsync(fixtures[0]);
-        await Task.Delay(220, lifetime.Token);
+        await _playback.PlayAsync(fixtures[0]);
+        await Task.Delay(220, _runtime.Lifetime.Token);
         var expectedSize = visible[0].Cover.ActualWidth;
-        await pageCoordinator.OpenAsync(Page.Library);
-        await WaitForLikedLayoutAsync(() => libraryTiles.Values.Count(tile => tile.Track != null && tile.Cover.ActualWidth > 100) == 6);
-        if (libraryTiles.Values.Any(tile => tile.Track != null && (Math.Abs(tile.Cover.ActualWidth - expectedSize) > 1 ||
+        await _navigation.PageCoordinator.OpenAsync(Page.Library);
+        await WaitForLikedLayoutAsync(() => _library.LibraryTiles.Values.Count(tile => tile.Track != null && tile.Cover.ActualWidth > 100) == 6);
+        if (_library.LibraryTiles.Values.Any(tile => tile.Track != null && (Math.Abs(tile.Cover.ActualWidth - expectedSize) > 1 ||
             tile.Title.FontSize != visible[0].Title.FontSize || tile.Author.FontWeight != visible[0].Author.FontWeight)))
             throw new InvalidOperationException("Overview and likes use different card geometry or typography");
         CaptureUiPreview("overview");
-        ShowLibraryTracks();
-        await WaitForLikedLayoutAsync(() => likedGrid.ActualWidth > 100);
+        _likes.ShowLibraryTracks();
+        await WaitForLikedLayoutAsync(() => _likes.LikedGrid.ActualWidth > 100);
 
         for (var switchIndex = 0; switchIndex < 3; switchIndex++)
         {
-            page.Value = Page.Library; RefreshLibraryCards();
-            await WaitForLikedLayoutAsync(() => libraryTiles.Values.Any(tile => tile.Track?.Id == fixtures[0].Id && tile.Cover.ActualWidth > 100));
-            var overviewActive = libraryTiles.Values.Single(tile => tile.Track?.Id == fixtures[0].Id);
+            _navigation.CurrentPage.Value = Page.Library; _library.RefreshLibraryCards();
+            await WaitForLikedLayoutAsync(() => _library.LibraryTiles.Values.Any(tile => tile.Track?.Id == fixtures[0].Id && tile.Cover.ActualWidth > 100));
+            var overviewActive = _library.LibraryTiles.Values.Single(tile => tile.Track?.Id == fixtures[0].Id);
             if (!overviewActive.ShowsPause) throw new InvalidOperationException("Overview lost the globally active recording while preparing artwork glass");
             // Detachment retires owned artwork glass. Its next visible frame
             // rebuilds the blurred sample asynchronously before revealing the
             // action; the playing state must already be correct during that work.
             await WaitForLikedLayoutAsync(() => overviewActive.OverlayOpacity > .999);
-            var overviewSource = libraryGrid.ItemsSource;
-            var overviewSlots = libraryTiles.Count;
+            var overviewSource = _library.LibraryGrid.ItemsSource;
+            var overviewSlots = _library.LibraryTiles.Count;
             var changes = 0;
             void Changed(ItemsChange _) => changes++;
             overviewSource.Changed += Changed;
-            try { for (var refresh = 0; refresh < 3; refresh++) RefreshLibraryCards(); }
+            try { for (var refresh = 0; refresh < 3; refresh++) _library.RefreshLibraryCards(); }
             finally { overviewSource.Changed -= Changed; }
             await WaitForLoginFrameAsync(); await WaitForLoginFrameAsync();
-            if (!ReferenceEquals(overviewSource, libraryGrid.ItemsSource) || changes != 0 || libraryTiles.Count != overviewSlots ||
-                !ReferenceEquals(overviewActive, libraryTiles.Values.Single(tile => tile.Track?.Id == fixtures[0].Id)) ||
+            if (!ReferenceEquals(overviewSource, _library.LibraryGrid.ItemsSource) || changes != 0 || _library.LibraryTiles.Count != overviewSlots ||
+                !ReferenceEquals(overviewActive, _library.LibraryTiles.Values.Single(tile => tile.Track?.Id == fixtures[0].Id)) ||
                 overviewActive.OverlayOpacity < .999 || !overviewActive.ShowsPause)
                 throw new InvalidOperationException("Unchanged overview refresh replaced/rebound its source or restarted the prepared active action");
-            ShowLibraryTracks();
-            await WaitForLikedLayoutAsync(() => likedTiles.Values.Any(tile => tile.Track?.Id == fixtures[0].Id && tile.Cover.ActualWidth > 100));
-            var likedActive = likedTiles.Values.Single(tile => tile.Track?.Id == fixtures[0].Id);
+            _likes.ShowLibraryTracks();
+            await WaitForLikedLayoutAsync(() => _likes.LikedTiles.Values.Any(tile => tile.Track?.Id == fixtures[0].Id && tile.Cover.ActualWidth > 100));
+            var likedActive = _likes.LikedTiles.Values.Single(tile => tile.Track?.Id == fixtures[0].Id);
             if (!likedActive.ShowsPause) throw new InvalidOperationException("Likes lost the globally active recording while preparing artwork glass");
             await WaitForLikedLayoutAsync(() => likedActive.OverlayOpacity > .999);
         }
-        library.Store("collections", new([
+        _library.Catalog.Store("collections", new([
             new("playlist:one", "Плейлист", "Исполнитель", null, Playlist: new() { Id = 91, Title = "Плейлист", Tracks = [] }),
             new("playlist:two", "Альбом", "Исполнитель", null, Playlist: new() { Id = 92, Title = "Альбом", IsAlbum = true, Tracks = [] })], null));
-        library.Store("stations", new([new("station:one", "Станция", "Artist station", null,
+        _library.Catalog.Store("stations", new([new("station:one", "Станция", "Artist station", null,
             Playlist: new() { Urn = "soundcloud:system-playlists:artist-stations:1:2", Title = "Станция" })], null));
-        library.Store("following", new([new("user:one", "Исполнитель", "123 подписчика", null,
+        _library.Catalog.Store("following", new([new("user:one", "Исполнитель", "123 подписчика", null,
             User: new() { Id = 77, Username = "Исполнитель" })], null));
-        library.Store("history", new(fixtures.Take(6).Select(LibraryItem.FromTrack).ToArray(), null));
+        _library.Catalog.Store("history", new(fixtures.Take(6).Select(LibraryItem.FromTrack).ToArray(), null));
         foreach (var target in new[] { Page.LibraryPlaylists, Page.LibraryAlbums, Page.LibraryStations, Page.LibraryFollowing, Page.LibraryHistory })
         {
-            await ShowLibrarySectionAsync(target);
-            await WaitForLikedLayoutAsync(() => collectionGrid.ActualWidth > 100);
+            await _library.ShowLibrarySectionAsync(target);
+            await WaitForLikedLayoutAsync(() => _library.CollectionGrid.ActualWidth > 100);
             var expected = target == Page.LibraryHistory ? 6 : 1;
-            if (collectionGrid.ItemsSource.Count != expected || libraryState.Title.Value != LibraryPageState.SectionTitle(target))
+            if (_library.CollectionGrid.ItemsSource.Count != expected || _libraryView.State.Title.Value != LibraryPageState.SectionTitle(target))
                 throw new InvalidOperationException("Library section loaded the wrong resource type or title");
         }
         await VerifyHistoryTrackCardsAsync(fixtures);
         await VerifyHistoryArtworkAsync(fixtures);
-        page.Value = Page.Library; RefreshOverviewSections();
-        if (overviewSections["recent"].Grid.ItemsSource.Count == 0) throw new InvalidOperationException("Recently played was not updated after playback");
-        ShowLibraryTracks();
+        _navigation.CurrentPage.Value = Page.Library; _library.RefreshOverviewSections();
+        if (_library.OverviewSections["recent"].Grid.ItemsSource.Count == 0) throw new InvalidOperationException("Recently played was not updated after playback");
+        _likes.ShowLibraryTracks();
         Console.WriteLine("UI_LIBRARY_OK: all seven tabs, album/playlist separation, stations/following/history, recently played and stable active-card overlays on repeated navigation");
 
-        likedFilter.Text = "NEEDLE";
-        await WaitForLikedLayoutAsync(() => likedTiles.Values.Any(tile => tile.Track?.Id == 1019 && tile.Root.ActualWidth > 0));
-        if (likedGrid.ItemsSource.Count != 1 || likedList.ItemsSource.Count != 1)
+        _likes.LikedFilter.Text = "NEEDLE";
+        await WaitForLikedLayoutAsync(() => _likes.LikedTiles.Values.Any(tile => tile.Track?.Id == 1019 && tile.Root.ActualWidth > 0));
+        if (_likes.LikedGrid.ItemsSource.Count != 1 || _likes.LikedList.ItemsSource.Count != 1)
             throw new InvalidOperationException("Likes filter did not find an offscreen track in both views");
-        libraryState.LikesMode.Value = TrackViewMode.Waveform;
-        await WaitForLikedLayoutAsync(() => likedList.ActualWidth > 100);
-        await WaitForLikedLayoutAsync(() => likedRows.Values.Any(row => row.Track?.Id == 1019 && row.Waveform.ActualWidth > 100));
-        var filteredRow = likedRows.Values.Single(row => row.Track?.Id == 1019);
+        _libraryView.State.LikesMode.Value = TrackViewMode.Waveform;
+        await WaitForLikedLayoutAsync(() => _likes.LikedList.ActualWidth > 100);
+        await WaitForLikedLayoutAsync(() => _rowState.LikedRows.Values.Any(row => row.Track?.Id == 1019 && row.Waveform.ActualWidth > 100));
+        var filteredRow = _rowState.LikedRows.Values.Single(row => row.Track?.Id == 1019);
         var pixelTolerance = 1 / Window.DpiScale;
         if (Math.Abs(filteredRow.Cover.ActualWidth - TrackRowLayout.CoverSize) > pixelTolerance || Math.Abs(filteredRow.Cover.ActualHeight - TrackRowLayout.CoverSize) > pixelTolerance ||
             filteredRow.Author.Bounds.Y >= filteredRow.Title.Bounds.Y || filteredRow.Waveform.Bounds.X <= filteredRow.Cover.Bounds.Right ||
-            filteredRow.Root.Bounds.Right > likedList.Bounds.Right + 1 || Math.Abs(filteredRow.PlayButton.ActualHeight - TrackRowLayout.ActionSize) > pixelTolerance)
+            filteredRow.Root.Bounds.Right > _likes.LikedList.Bounds.Right + 1 || Math.Abs(filteredRow.PlayButton.ActualHeight - TrackRowLayout.ActionSize) > pixelTolerance)
             throw new InvalidOperationException($"SoundCloud list layout clipped cover, title, waveform or playback controls: " +
                 $"cover={filteredRow.Cover.ActualWidth:F2}x{filteredRow.Cover.ActualHeight:F2}, " +
                 $"authorY={filteredRow.Author.Bounds.Y:F2}, titleY={filteredRow.Title.Bounds.Y:F2}, " +
                 $"waveX={filteredRow.Waveform.Bounds.X:F2}, coverRight={filteredRow.Cover.Bounds.Right:F2}, " +
-                $"rowRight={filteredRow.Root.Bounds.Right:F2}, listRight={likedList.Bounds.Right:F2}, playHeight={filteredRow.PlayButton.ActualHeight:F2}");
-        likedFilter.Text = "нет такого трека";
-        await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
-        if (!libraryState.LikesEmpty.Value || likedGrid.ItemsSource.Count != 0 || likedList.ItemsSource.Count != 0)
+                $"rowRight={filteredRow.Root.Bounds.Right:F2}, listRight={_likes.LikedList.Bounds.Right:F2}, playHeight={filteredRow.PlayButton.ActualHeight:F2}");
+        _likes.LikedFilter.Text = "нет такого трека";
+        await WaitForLikedLayoutAsync(() => !_likes.LikedFilterDebounce.Pending);
+        if (!_libraryView.State.LikesEmpty.Value || _likes.LikedGrid.ItemsSource.Count != 0 || _likes.LikedList.ItemsSource.Count != 0)
             throw new InvalidOperationException("Likes empty filter state failed");
-        likedFilter.Text = "север";
-        await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
-        if (likedGrid.ItemsSource.Count != 10) throw new InvalidOperationException("Artist filtering failed");
-        likedFilter.Text = "";
-        await WaitForLikedLayoutAsync(() => likedRows.Values.Count(row => row.Track != null && row.Waveform.ActualWidth > 100) >= 3);
+        _likes.LikedFilter.Text = "север";
+        await WaitForLikedLayoutAsync(() => !_likes.LikedFilterDebounce.Pending);
+        if (_likes.LikedGrid.ItemsSource.Count != 10) throw new InvalidOperationException("Artist filtering failed");
+        _likes.LikedFilter.Text = "";
+        await WaitForLikedLayoutAsync(() => _rowState.LikedRows.Values.Count(row => row.Track != null && row.Waveform.ActualWidth > 100) >= 3);
         CheckLikedRowsGeometry();
         var firstTrack = fixtures[0];
-        await PlayAsync(firstTrack);
-        var firstListRow = likedRows.Values.Single(row => row.Track?.Id == firstTrack.Id);
+        await _playback.PlayAsync(firstTrack);
+        var firstListRow = _rowState.LikedRows.Values.Single(row => row.Track?.Id == firstTrack.Id);
         if (!firstListRow.ShowsPause) throw new InvalidOperationException("List play button did not select the track immediately");
-        await ToggleAsync();
+        await _playback.ToggleAsync();
         if (firstListRow.ShowsPause) throw new InvalidOperationException("List pause state did not follow playback");
-        await SeekLikedTrackAsync(firstTrack, .25);
-        await WaitForLikedLayoutAsync(() => !seeking && player!.Poll().Position >= 2.9);
+        await _rows.SeekLikedTrackAsync(firstTrack, .25);
+        await WaitForLikedLayoutAsync(() => !_playback.Seeking && _playbackState.AudioPlayer!.Poll().Position >= 2.9);
         if (firstListRow.Waveform.Progress < .24) throw new InvalidOperationException("Waveform click did not seek or show playback position");
-        foreach (var row in likedRows.Values.Where(row => row.Track != null))
+        foreach (var row in _rowState.LikedRows.Values.Where(row => row.Track != null))
             row.Waveform.SetSamples(Enumerable.Range(0, 1800).Select(index => (float)(.15 + .65 * Math.Abs(Math.Sin(index * .04)))).ToArray());
         await VerifyWaveformMotionAsync(firstListRow);
         await VerifyLikedActionHoverAsync(firstListRow);
         await VerifyPlayerHoverAsync();
         CaptureUiPreview("list");
         Console.WriteLine("UI_LIKES_LIST_OK: shared overview/grid cards, padded 184px artwork rows, artist above title, waveform bounds, play/pause synchronization and waveform seeking");
-        libraryState.LikesMode.Value = TrackViewMode.Cards;
+        _libraryView.State.LikesMode.Value = TrackViewMode.Cards;
         Window.WindowSize = WindowSize.Resizable(1000, 840, minWidth: 1000, minHeight: 680);
         
-        await WaitForLikedLayoutAsync(() => Window.ClientSize.Width < DefaultWindowWidth - 100 && likedTiles.Values
+        await WaitForLikedLayoutAsync(() => Window.ClientSize.Width < ShellAppearance.DefaultWindowWidth - 100 && _likes.LikedTiles.Values
             .Where(tile => tile.Track != null).GroupBy(tile => Math.Round(tile.Root.Bounds.Y)).OrderBy(group => group.Key).FirstOrDefault()?.Count() == 4);
-        if (likedGrid.ItemsSource.Count != 30) throw new InvalidOperationException("Resize lost liked tracks");
-        libraryState.LikesMode.Value = TrackViewMode.Waveform;
-        await WaitForLikedLayoutAsync(() => Math.Abs(likedList.ActualWidth - likedGrid.ActualWidth) <= 1 && likedRows.Values.Any(row =>
-            row.Track != null && row.Waveform.ActualWidth > 100 && row.Root.Bounds.Right <= likedList.Bounds.Right));
+        if (_likes.LikedGrid.ItemsSource.Count != 30) throw new InvalidOperationException("Resize lost liked tracks");
+        _libraryView.State.LikesMode.Value = TrackViewMode.Waveform;
+        await WaitForLikedLayoutAsync(() => Math.Abs(_likes.LikedList.ActualWidth - _likes.LikedGrid.ActualWidth) <= 1 && _rowState.LikedRows.Values.Any(row =>
+            row.Track != null && row.Waveform.ActualWidth > 100 && row.Root.Bounds.Right <= _likes.LikedList.Bounds.Right));
         CheckLikedRowsGeometry();
-        if (likedRows.Values.Any(row => row.Track != null && row.Root.Bounds.Right > likedList.Bounds.Right + 1))
+        if (_rowState.LikedRows.Values.Any(row => row.Track != null && row.Root.Bounds.Right > _likes.LikedList.Bounds.Right + 1))
             throw new InvalidOperationException("List rows overflowed the narrow window");
         CheckPlayerRegion();
         CaptureUiPreview("list-narrow");
@@ -442,16 +442,16 @@ internal sealed partial class MainWindow
 
     private void CheckPlayerRegion()
     {
-        var bounds = playerChrome.Bounds;
+        var bounds = _shellControls.PlayerChrome.Bounds;
         var client = Window.ClientSize;
         if (Math.Abs(bounds.X) > 1 || Math.Abs(bounds.Width - client.Width) > 1 ||
-            Math.Abs(bounds.Bottom - client.Height) > 1 || Math.Abs(bounds.Height - PlayerBarHeight) > 1 ||
-            contentSurface.Bounds.Bottom > bounds.Top + 1)
+            Math.Abs(bounds.Bottom - client.Height) > 1 || Math.Abs(bounds.Height - PlayerAppearance.BarHeight) > 1 ||
+            _shellControls.ContentSurface.Bounds.Bottom > bounds.Top + 1)
             throw new InvalidOperationException("Player did not occupy its own full-width bottom region");
-        var controls = ((Grid)playerContentFrame.Child!).Children[1] as FrameworkElement;
+        var controls = ((Grid)_shellControls.PlayerContentFrame.Child!).Children[1] as FrameworkElement;
         if (controls == null || Math.Abs((controls.Bounds.Top - bounds.Top) - (bounds.Bottom - controls.Bounds.Bottom)) > 1)
             throw new InvalidOperationException("Player controls have unequal top and bottom spacing");
-        VisualTree.Visit(playerContentFrame, element =>
+        VisualTree.Visit(_shellControls.PlayerContentFrame, element =>
         {
             if (element is FrameworkElement control && control.IsVisible && element is Button or TextBlock &&
                 (control.Bounds.X < bounds.Left - 1 || control.Bounds.Right > bounds.Right + 1 ||
@@ -462,10 +462,10 @@ internal sealed partial class MainWindow
 
     private async Task VerifyPlayerTimelineAsync()
     {
-        var rail = (Grid)timeline.Root.Children[1];
+        var rail = (Grid)_playerControls.Timeline.Root.Children[1];
         var expected = rail.Bounds;
-        var savedPosition = currentTime.Value;
-        var savedDuration = totalTime.Value;
+        var savedPosition = _playerControls.CurrentTime.Value;
+        var savedDuration = _playerControls.TotalTime.Value;
         try
         {
             foreach (var (position, duration) in new[]
@@ -474,24 +474,24 @@ internal sealed partial class MainWindow
                 ("9:59", "59:59"), ("10:00", "1:00:00"), ("1:00:00", "11:11:11"), ("11:11:11", "88:58:58")
             })
             {
-                currentTime.Value = position; totalTime.Value = duration;
+                _playerControls.CurrentTime.Value = position; _playerControls.TotalTime.Value = duration;
                 await WaitForLoginFrameAsync();
                 if (Math.Abs(rail.Bounds.X - expected.X) > .01 || Math.Abs(rail.Bounds.Width - expected.Width) > .01 ||
-                    Math.Abs(timeline.Loading.Bounds.X - expected.X) > 1 || Math.Abs(timeline.Loading.ActualWidth - expected.Width) > 1)
+                    Math.Abs(_playerControls.Timeline.Loading.Bounds.X - expected.X) > 1 || Math.Abs(_playerControls.Timeline.Loading.ActualWidth - expected.Width) > 1)
                     throw new InvalidOperationException("Playback timeline moved or changed width when time digits changed");
-                foreach (var text in timeline.Root.Children.OfType<TextBlock>())
-                    if (text.Bounds.Left < timeline.Root.Bounds.Left - 1 || text.Bounds.Right > timeline.Root.Bounds.Right + 1)
+                foreach (var text in _playerControls.Timeline.Root.Children.OfType<TextBlock>())
+                    if (text.Bounds.Left < _playerControls.Timeline.Root.Bounds.Left - 1 || text.Bounds.Right > _playerControls.Timeline.Root.Bounds.Right + 1)
                         throw new InvalidOperationException("Playback time escaped its fixed container");
             }
         }
-        finally { currentTime.Value = savedPosition; totalTime.Value = savedDuration; }
+        finally { _playerControls.CurrentTime.Value = savedPosition; _playerControls.TotalTime.Value = savedDuration; }
         await WaitForLoginFrameAsync();
         Console.WriteLine("UI_PLAYER_LAYOUT_OK: equal vertical spacing and stable timeline bounds across different digits, minute rollover and hour-long durations");
     }
 
     private void CheckLikedRowsGeometry()
     {
-        var rows = likedRows.Values.Where(row => row.Track != null).OrderBy(row => row.Root.Bounds.Y).ToArray();
+        var rows = _rowState.LikedRows.Values.Where(row => row.Track != null).OrderBy(row => row.Root.Bounds.Y).ToArray();
         for (var index = 1; index < rows.Length; index++)
             if (rows[index].Root.Bounds.Y < rows[index - 1].Root.Bounds.Bottom + 30)
                 throw new InvalidOperationException("Liked list rows overlap or lose their vertical gap");
@@ -505,7 +505,7 @@ internal sealed partial class MainWindow
     {
         if (Environment.GetEnvironmentVariable("POOKIE_UI_PREVIEW") is not { Length: > 0 } directory) return;
         Directory.CreateDirectory(directory);
-        var metrics = Display;
+        var metrics = _lifecycle.Display;
         var scale = metrics.RenderScale;
         var width = metrics.RenderWidth;
         var height = metrics.RenderHeight;
@@ -514,7 +514,7 @@ internal sealed partial class MainWindow
         using var context = Window.GraphicsFactory.CreateContext(surface);
         using var viewport = WindowPresentation.CaptureViewport(surface);
         context.BeginFrame(surface);
-        context.Clear(HeaderSurface);
+        context.Clear(ShellAppearance.HeaderSurface);
         Window.Content?.Render(context);
         // In-window menus were already painted with the main visual tree.
         if (popup != null && Window.Content?.IsAncestorOf(popup) != true) popup.Render(context);
@@ -541,10 +541,10 @@ internal sealed partial class MainWindow
         while (Environment.TickCount64 < deadline)
         {
             if (ready()) return;
-            await Task.Delay(50, lifetime.Token);
+            await Task.Delay(50, _runtime.Lifetime.Token);
         }
-        var rows = string.Join(",", likedTiles.Values.Where(tile => tile.Track != null)
+        var rows = string.Join(",", _likes.LikedTiles.Values.Where(tile => tile.Track != null)
             .GroupBy(tile => Math.Round(tile.Root.Bounds.Y)).Select(group => $"{group.Key}:{group.Count()}"));
-        throw new InvalidOperationException($"Likes layout did not settle: grid={likedGrid.ActualWidth}x{likedGrid.ActualHeight}, items={likedGrid.ItemsSource.Count}, tiles={likedTiles.Count}, rows={rows}, window={Window.ClientSize.Width}, tile width={likedTiles.Values.FirstOrDefault()?.Root.ActualWidth}, active={Window.IsActive}, state={Window.WindowState}, page={page.Value}, mixHit={homeMix.Carousel?.IsMouseOver}, mixFront={homeMix.Carousel?.FrontIndex}, mixMotion={homeMix.Carousel?.MotionActive}, {homeMix.Carousel?.MotionState}");
+        throw new InvalidOperationException($"Likes layout did not settle: grid={_likes.LikedGrid.ActualWidth}x{_likes.LikedGrid.ActualHeight}, items={_likes.LikedGrid.ItemsSource.Count}, tiles={_likes.LikedTiles.Count}, rows={rows}, window={Window.ClientSize.Width}, tile width={_likes.LikedTiles.Values.FirstOrDefault()?.Root.ActualWidth}, active={Window.IsActive}, state={Window.WindowState}, page={_navigation.CurrentPage.Value}, mixHit={_home.HomeMix.Carousel?.IsMouseOver}, mixFront={_home.HomeMix.Carousel?.FrontIndex}, mixMotion={_home.HomeMix.Carousel?.MotionActive}, {_home.HomeMix.Carousel?.MotionState}");
     }
 }

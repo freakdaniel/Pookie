@@ -8,7 +8,7 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyUserLinkFaviconsAsync()
     {
-        var original = userProfileState!;
+        var original = _profiles.ProfileState!;
         var missing = Icons.Source("globe");
         Image[] LinkIcons(StackPanel host)
         {
@@ -18,11 +18,11 @@ internal sealed partial class MainWindow
         }
         try
         {
-            userProfileState = original with { Links = [.. original.Links,
+            _profiles.ProfileState = original with { Links = [.. original.Links,
                 new UserWebProfile("https://example.com/another", "Другой раздел", null),
                 new UserWebProfile("https://favicon-missing.invalid/path", "Без иконки", null)] };
-            RenderUserProfile();
-            var sidebar = LinkIcons(userSidebarLinks); var about = LinkIcons(userAboutLinks);
+            _profiles.RenderUserProfile();
+            var sidebar = LinkIcons(_profiles.UserSidebarLinks); var about = LinkIcons(_profiles.UserAboutLinks);
             await WaitForLikedLayoutAsync(() => sidebar.Length == 3 && about.Length == 3 &&
                 sidebar[0].Source is ImageSource && sidebar[1].Source is ImageSource && about[0].Source is ImageSource);
             if (!ReferenceEquals(sidebar[0].Source, sidebar[1].Source) || !ReferenceEquals(sidebar[0].Source, about[0].Source) ||
@@ -33,7 +33,7 @@ internal sealed partial class MainWindow
                     throw new InvalidOperationException("Profile favicon lost its circular miniature styling.");
             Console.WriteLine("USER_FAVICONS_OK: circular external-link icons in sidebar/about, shared cache per site and unavailable-icon fallback");
         }
-        finally { userProfileState = original; RenderUserProfile(); }
+        finally { _profiles.ProfileState = original; _profiles.RenderUserProfile(); }
     }
 
     private sealed class UserFaviconFixtureHandler(byte[] icon) : HttpMessageHandler

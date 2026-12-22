@@ -7,18 +7,18 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyThreeLikedViewsAsync()
     {
-        var original = libraryState.LikesMode.Value; var cursor = nextHref; var version = playbackQueue.SourceVersion;
-        var controls = new[] { likedGrid, likedList, likedCompactList };
+        var original = _libraryView.State.LikesMode.Value; var cursor = _likesState.NextHref; var version = _queue.State.SourceVersion;
+        var controls = new[] { _likes.LikedGrid, _likes.LikedList, _likes.LikedCompactList };
         foreach (var mode in Enum.GetValues<TrackViewMode>())
         {
-            libraryState.LikesMode.Value = mode;
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && LikedTrackView.ActualHeight > 100 && !LikedTrackView.IsArrangeDirty);
-            if (controls.Count(control => control.IsVisible) != 1 || pageItems[LikedTrackView].DataCount != tracks.Count ||
-                !ReferenceEquals(PageContentScroll(), LikedTrackView.FindVisualChild<ScrollViewer>()) || nextHref != cursor || playbackQueue.SourceVersion != version)
+            _libraryView.State.LikesMode.Value = mode;
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && _likes.LikedTrackView.ActualHeight > 100 && !_likes.LikedTrackView.IsArrangeDirty);
+            if (controls.Count(control => control.IsVisible) != 1 || _lists.PageItems[_likes.LikedTrackView].DataCount != _likesState.Tracks.Count ||
+                !ReferenceEquals(_pages.PageContentScroll(), _likes.LikedTrackView.FindVisualChild<ScrollViewer>()) || _likesState.NextHref != cursor || _queue.State.SourceVersion != version)
                 throw new InvalidOperationException("Library view switching lost its source, viewport, pagination cursor or queue.");
             CaptureUiPreview("likes-view-" + mode.ToString().ToLowerInvariant());
         }
-        libraryState.LikesMode.Value = original;
+        _libraryView.State.LikesMode.Value = original;
         Console.WriteLine("THREE_LIKES_VIEWS_OK: square cards, waveform cards and compact list share loaded likes, pagination, active scroll routing and queue");
     }
 
@@ -33,25 +33,25 @@ internal sealed partial class MainWindow
         MoveActionPointer(row.Cover.Bounds.Center);
         await WaitForLikedLayoutAsync(() => row.Overlay.Opacity > .999 && row.PlaybackButton.IsHitTestVisible);
         if (!row.PlaybackButton.Focus()) throw new InvalidOperationException("The visible trends play button cannot take focus.");
-        var chart = homeChartDetail!;
+        var chart = _home.HomeChartDetail!;
         var refreshed = chart.Tracks.Tracks.ToArray();
         refreshed[0] = refreshed[0] with { PlaybackCount = (refreshed[0].PlaybackCount ?? 0) + 1 };
-        SetHomeChartDetail(chart with { Tracks = chart.Tracks with { Tracks = refreshed } });
+        _home.SetHomeChartDetail(chart with { Tracks = chart.Tracks with { Tracks = refreshed } });
         await WaitForLoginFrameAsync();
-        if (!ReferenceEquals(homeChartRows[0], row) || !row.PlaybackButton.IsFocused || !row.Root.IsMouseOver ||
+        if (!ReferenceEquals(_home.HomeChartRows[0], row) || !row.PlaybackButton.IsFocused || !row.Root.IsMouseOver ||
             row.Overlay.Opacity < .99 || row.Track?.PlaybackCount != refreshed[0].PlaybackCount)
             throw new InvalidOperationException("Refreshing a trends track lost its play button or keyboard focus.");
         var cover = (ImageSource)row.Cover.Source!;
         var refreshedCover = ImageSource.FromBgraPixels(1, 1, [48, 60, 180, 255]);
-        covers.SetCardArtwork(row.Cover, refreshedCover, refreshed[0].ArtworkUrl, finished: true);
+        _artwork.Covers.SetCardArtwork(row.Cover, refreshedCover, refreshed[0].ArtworkUrl, finished: true);
         await WaitForLoginFrameAsync();
         if (row.Overlay.Opacity < .99 || !row.PlaybackButton.IsFocused)
             throw new InvalidOperationException("Replacing the trends cover hid the focused play button.");
-        covers.SetCardArtwork(row.Cover, cover, refreshed[0].ArtworkUrl, finished: true);
+        _artwork.Covers.SetCardArtwork(row.Cover, cover, refreshed[0].ArtworkUrl, finished: true);
         VerifyCompactCoverDimming(row);
         if (OperatingSystem.IsWindows()) await VerifyTrendingActionPixelsAsync(row);
         CaptureUiPreview("home-trending-actions");
-        SetHomeChartDetail(chart);
+        _home.SetHomeChartDetail(chart);
         MoveActionPointer(new Point(1, 1));
         Window.FocusManager.ClearFocus();
         await WaitForLikedLayoutAsync(() => row.Trailing.Reveal < .001 && row.Overlay.Opacity < .001);
@@ -81,14 +81,14 @@ internal sealed partial class MainWindow
         if (movingFrames == 0 || blankFrames != 0)
             throw new InvalidOperationException($"Trending heart was missing during action motion in {blankFrames} of {movingFrames} presented frames.");
 
-        var offset = shellScroll.VerticalOffset;
+        var offset = _shellControls.ShellScroll.VerticalOffset;
         try
         {
             // Keep the pointer over the row and exercise partial paints at
             // different physical pixel alignments of the same moving strip.
             foreach (var step in new[] { 0, 6, 19, 12, 0 })
             {
-                shellScroll.SetScrollOffsets(0, offset + step);
+                _shellControls.ShellScroll.SetScrollOffsets(0, offset + step);
                 await WaitForLoginFrameAsync();
                 if (!row.Root.IsMouseOver || row.Actions.Strength < .99)
                     throw new InvalidOperationException("Scrolling inside a hovered trends row interrupted its actions.");
@@ -96,7 +96,7 @@ internal sealed partial class MainWindow
                     throw new InvalidOperationException($"A trends action disappeared from the presented frame at scroll step {step}.");
             }
         }
-        finally { shellScroll.SetScrollOffsets(0, offset); }
+        finally { _shellControls.ShellScroll.SetScrollOffsets(0, offset); }
         Console.WriteLine("TRENDING_ACTION_PIXELS_OK: native frames keep glyphs through hover animation and partial scroll paints");
     }
 
@@ -105,16 +105,16 @@ internal sealed partial class MainWindow
         if (!OperatingSystem.IsWindows() || !ProbeSetWindowPos(Window.Handle, -1, 0, 0, 0, 0, 0x53))
             throw new InvalidOperationException("Could not expose the native trends window.");
         Window.WindowSize = WindowSize.Resizable(1400, 980, minWidth: 1000, minHeight: 680);
-        await NavigateHomeAsync().WaitAsync(token);
-        await WaitForTrackPageLiveAsync(() => homeChartRows.Count == 10 && !homeChartLeftLoading.Loading);
+        await _home.NavigateHomeAsync().WaitAsync(token);
+        await WaitForTrackPageLiveAsync(() => _home.HomeChartRows.Count == 10 && !_home.HomeChartLeftLoading.Loading);
         await ShowTrendsInViewportAsync();
         MoveActionPointer(new Point(1, 1));
         await WaitForLoginFrameAsync();
-        var blank = homeChartRows.Select((row, index) => (row, index))
+        var blank = _home.HomeChartRows.Select((row, index) => (row, index))
             .Where(entry => !ReadTrendingGlyph(entry.row.Heart)).Select(entry => entry.index).ToArray();
         if (blank.Length != 0)
             throw new InvalidOperationException($"Live trends did not paint idle hearts on rows {string.Join(", ", blank)}.");
-        foreach (var row in new[] { homeChartRows[0], homeChartRows[5] })
+        foreach (var row in new[] { _home.HomeChartRows[0], _home.HomeChartRows[5] })
             await VerifyTrendingActionPixelsAsync(row);
         Console.WriteLine("LIVE_TRENDS_ACTION_PIXELS_OK");
     }

@@ -9,124 +9,124 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyShareMessageSendingAsync(SoundCloudTrack track)
     {
-        var transport = api.BrowserTransport!;
+        var transport = _runtime.Api.BrowserTransport!;
         var fixture = new ShareMessageFixture(transport);
-        api.BrowserTransport = fixture;
-        await chats.Data.EnsureAccountAsync();
-        var conversations = chats.Data.Conversations.ToArray();
-        var selected = chats.Data.Recipient; var input = chats.Composer.Input.Text;
-        var drafts = chats.Data.Drafts.ToDictionary();
-        var initialPage = page.Value;
+        _runtime.Api.BrowserTransport = fixture;
+        await _chat.Page.Data.EnsureAccountAsync();
+        var conversations = _chat.Page.Data.Conversations.ToArray();
+        var selected = _chat.Page.Data.Recipient; var input = _chat.Page.Composer.Input.Text;
+        var drafts = _chat.Page.Data.Drafts.ToDictionary();
+        var initialPage = _navigation.CurrentPage.Value;
         var peer = new SoundCloudUser { Id = 77, Username = "Получатель", FullName = "Александр Соколов" };
         try
         {
-            chats.PollTimer.Stop();
-            chats.Data.Inbox.ReplaceDialogs([]);
+            _chat.Page.Session.PollTimer.Stop();
+            _chat.Page.Data.Inbox.ReplaceDialogs([]);
             foreach (var index in Enumerable.Range(0, 12))
-                chats.Data.Inbox.AddMissing(new("share-message-" + index, peer with { Id = 77 + index, Username = "Получатель " + index }, null, true));
-            sharing.OpenTrack(track); sharing.SelectTab(1);
-            await sharing.SearchRecipientsAsync();
-            await WaitForLikedLayoutAsync(() => !sharing.Dialog.Running && !sharing.Content.Resizing && sharing.RecipientChoices.Children.Count == 12);
-            sharing.RecipientResults.AutoHideScrollBars = false;
-            var bar = (ScrollBar)VisualTree.Find(sharing.RecipientResults, element => element is ScrollBar { Orientation: Orientation.Vertical, IsVisible: true })!;
-            if (bar == null || Math.Abs(bar.Bounds.Right - sharing.Content.BodyBounds.Right + 6) > 1 || bar.Bounds.X <= sharing.SearchGlass.Bounds.Right)
+                _chat.Page.Data.Inbox.AddMissing(new("share-message-" + index, peer with { Id = 77 + index, Username = "Получатель " + index }, null, true));
+            _dialogsView.ShareDialog.OpenTrack(track); _dialogsView.ShareDialog.SelectTab(1);
+            await _dialogsView.ShareDialog.SearchRecipientsAsync();
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Resizing && _dialogsView.ShareDialog.RecipientChoices.Children.Count == 12);
+            _dialogsView.ShareDialog.RecipientResults.AutoHideScrollBars = false;
+            var bar = (ScrollBar)VisualTree.Find(_dialogsView.ShareDialog.RecipientResults, element => element is ScrollBar { Orientation: Orientation.Vertical, IsVisible: true })!;
+            if (bar == null || Math.Abs(bar.Bounds.Right - _dialogsView.ShareDialog.Content.BodyBounds.Right + 6) > 1 || bar.Bounds.X <= _dialogsView.ShareDialog.SearchGlass.Bounds.Right)
                 throw new InvalidOperationException("Recipient scrollbar did not move into the card's outer gutter.");
             if (Window.HitTest(bar.Bounds.Center) is not { } hit || hit != bar && !bar.IsAncestorOf(hit))
                 throw new InvalidOperationException("Recipient scrollbar is outside its parents' hit-test bounds.");
-            if (sharing.SearchGlass.Background.A == 255 || sharing.SearchGlass.Glyph.Ink != MutedIcon)
+            if (_dialogsView.ShareDialog.SearchGlass.Background.A == 255 || _dialogsView.ShareDialog.SearchGlass.Glyph.Ink != ShellAppearance.MutedIcon)
                 throw new InvalidOperationException("Recipient search lost glass or its resting icon color.");
             CaptureUiPreview("share-recipients-scroll");
             fixture.SearchHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            sharing.RecipientSearch.Text = "али";
-            var searching = sharing.SearchRecipientsAsync();
-            await WaitForLikedLayoutAsync(() => sharing.SearchGlass.Glyph.Progress is > 0 and < 1);
+            _dialogsView.ShareDialog.RecipientSearch.Text = "али";
+            var searching = _dialogsView.ShareDialog.SearchRecipientsAsync();
+            await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.SearchGlass.Glyph.Progress is > 0 and < 1);
             CaptureUiPreview("share-search-to-spinner");
-            await WaitForLikedLayoutAsync(() => sharing.SearchGlass.Glyph.Progress == 1 && sharing.SearchGlass.Glyph.SpinnerRunning);
-            if (sharing.SearchGlass.Glyph.Ink != Color.White) throw new InvalidOperationException("Typing did not turn the magnifier white.");
-            sharing.RecipientSearch.Text = "";
-            await WaitForLikedLayoutAsync(() => sharing.SearchGlass.Glyph.Progress is > 0 and < 1);
+            await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.SearchGlass.Glyph.Progress == 1 && _dialogsView.ShareDialog.SearchGlass.Glyph.SpinnerRunning);
+            if (_dialogsView.ShareDialog.SearchGlass.Glyph.Ink != Color.White) throw new InvalidOperationException("Typing did not turn the magnifier white.");
+            _dialogsView.ShareDialog.RecipientSearch.Text = "";
+            await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.SearchGlass.Glyph.Progress is > 0 and < 1);
             CaptureUiPreview("share-search-from-spinner");
             await searching;
             fixture.SearchHold.SetResult(); fixture.SearchHold = null;
-            await sharing.SearchRecipientsAsync();
-            await WaitForLikedLayoutAsync(() => !sharing.SearchGlass.Glyph.Animating && !sharing.SearchGlass.Glyph.SpinnerRunning);
-            if (sharing.SearchGlass.Glyph.Ink != MutedIcon || sharing.RecipientChoices.Children.Count != 12)
+            await _dialogsView.ShareDialog.SearchRecipientsAsync();
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.SearchGlass.Glyph.Animating && !_dialogsView.ShareDialog.SearchGlass.Glyph.SpinnerRunning);
+            if (_dialogsView.ShareDialog.SearchGlass.Glyph.Ink != ShellAppearance.MutedIcon || _dialogsView.ShareDialog.RecipientChoices.Children.Count != 12)
                 throw new InvalidOperationException("Clearing a pending search retained old results or a loading icon.");
-            sharing.SetRecipient(peer);
-            sharing.ComposeText.Text = string.Join("\n", Enumerable.Repeat("Длинный комментарий к треку", 20));
-            await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && sharing.ComposeText.ActualHeight > 0);
-            bar = (ScrollBar)VisualTree.Find(sharing.ComposeText, element => element is ScrollBar { Orientation: Orientation.Vertical, IsVisible: true })!;
-            if (bar == null || Math.Abs(bar.Bounds.Right - sharing.Content.BodyBounds.Right + 6) > 1 || bar.Bounds.X <= sharing.MessageField.Surface.Bounds.Right)
+            _dialogsView.ShareDialog.SetRecipient(peer);
+            _dialogsView.ShareDialog.ComposeText.Text = string.Join("\n", Enumerable.Repeat("Длинный комментарий к треку", 20));
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Content.Resizing && _dialogsView.ShareDialog.ComposeText.ActualHeight > 0);
+            bar = (ScrollBar)VisualTree.Find(_dialogsView.ShareDialog.ComposeText, element => element is ScrollBar { Orientation: Orientation.Vertical, IsVisible: true })!;
+            if (bar == null || Math.Abs(bar.Bounds.Right - _dialogsView.ShareDialog.Content.BodyBounds.Right + 6) > 1 || bar.Bounds.X <= _dialogsView.ShareDialog.MessageField.Surface.Bounds.Right)
                 throw new InvalidOperationException("Message scrollbar did not move outside the glass field.");
             if (Window.HitTest(bar.Bounds.Center) is not { } editorHit || editorHit != bar && !bar.IsAncestorOf(editorHit))
                 throw new InvalidOperationException("The message scrollbar is not clickable in the gutter.");
-            if (sharing.MessageField.Surface.Background.A == 255 || sharing.ComposeText.Background.A != 0 ||
-                sharing.RecipientEdit.Content is not Image || sharing.RecipientEdit.StyleName != TrackButtons.Glass ||
-                ((MaterialTrackButton)sharing.Send).GlassAccentSurface != TrackButtons.BlueGlassAccent || sharing.SendLabel.Text != "Отправить")
+            if (_dialogsView.ShareDialog.MessageField.Surface.Background.A == 255 || _dialogsView.ShareDialog.ComposeText.Background.A != 0 ||
+                _dialogsView.ShareDialog.RecipientEdit.Content is not Image || _dialogsView.ShareDialog.RecipientEdit.StyleName != TrackButtons.Glass ||
+                ((MaterialTrackButton)_dialogsView.ShareDialog.Send).GlassAccentSurface != TrackButtons.BlueGlassAccent || _dialogsView.ShareDialog.SendLabel.Text != "Отправить")
                 throw new InvalidOperationException("Message fields lost glass, pencil editing or the blue send button.");
             CaptureUiPreview("share-message-scroll");
-            RouteWaveformClick(SettingsCenter(sharing.RecipientEdit));
-            await WaitForLikedLayoutAsync(() => sharing.Recipient == null && !sharing.RecipientSearch.IsFocused);
-            sharing.SetRecipient(peer); sharing.ComposeText.Text = "Послушай";
-            sharing.ApplyTime(83);
-            var body = "Послушай\n" + sharing.Link.Text;
-            chats.Data.Recipient = new() { Id = 91, Username = "Другой чат" };
-            chats.Composer.Input.Text = "Старый черновик";
-            chats.Data.Inbox.SetDraft(91, chats.Composer.Input.Text); chats.Data.Inbox.SetDraft(77, "Отдельный черновик получателю");
+            RouteWaveformClick(SettingsCenter(_dialogsView.ShareDialog.RecipientEdit));
+            await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.Recipient == null && !_dialogsView.ShareDialog.RecipientSearch.IsFocused);
+            _dialogsView.ShareDialog.SetRecipient(peer); _dialogsView.ShareDialog.ComposeText.Text = "Послушай";
+            _dialogsView.ShareDialog.ApplyTime(83);
+            var body = "Послушай\n" + _dialogsView.ShareDialog.Link.Text;
+            _chat.Page.Data.Recipient = new() { Id = 91, Username = "Другой чат" };
+            _chat.Page.Composer.Input.Text = "Старый черновик";
+            _chat.Page.Data.Inbox.SetDraft(91, _chat.Page.Composer.Input.Text); _chat.Page.Data.Inbox.SetDraft(77, "Отдельный черновик получателю");
             fixture.SendHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            RouteWaveformClick(SettingsCenter(sharing.Send));
-            await WaitForLikedLayoutAsync(() => fixture.Sends == 1 && sharing.Sending);
-            await WaitForLikedLayoutAsync(() => sharing.SendBusy.Progress == 1 && sharing.SendBusy.SpinnerRunning);
-            if (sharing.Send.IsEnabled || sharing.SendLabel.Text != "Отправить" || fixture.Last?.Body != body ||
-                chats.Data.LocalStore!.Load().Pending.All(pending => pending.RecipientId != 77 || pending.Body != body))
+            RouteWaveformClick(SettingsCenter(_dialogsView.ShareDialog.Send));
+            await WaitForLikedLayoutAsync(() => fixture.Sends == 1 && _dialogsView.ShareDialog.Sending);
+            await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.SendBusy.Progress == 1 && _dialogsView.ShareDialog.SendBusy.SpinnerRunning);
+            if (_dialogsView.ShareDialog.Send.IsEnabled || _dialogsView.ShareDialog.SendLabel.Text != "Отправить" || fixture.Last?.Body != body ||
+                _chat.Page.Data.LocalStore!.Load().Pending.All(pending => pending.RecipientId != 77 || pending.Body != body))
                 throw new InvalidOperationException("Share did not persist a single background send before POST.");
-            await sharing.SendMessageAsync();
-            sharing.Close(true);
-            sharing.OpenTrack(track with { Title = "Другой трек" }); sharing.SelectTab(1); sharing.SetRecipient(peer with { Id = 78 });
-            sharing.ComposeText.Text = "Новый текст";
+            await _dialogsView.ShareDialog.SendMessageAsync();
+            _dialogsView.ShareDialog.Close(true);
+            _dialogsView.ShareDialog.OpenTrack(track with { Title = "Другой трек" }); _dialogsView.ShareDialog.SelectTab(1); _dialogsView.ShareDialog.SetRecipient(peer with { Id = 78 });
+            _dialogsView.ShareDialog.ComposeText.Text = "Новый текст";
             fixture.SendHold.SetResult();
-            await WaitForLikedLayoutAsync(() => !sharing.Sending);
-            if (fixture.Sends != 1 || page.Value != initialPage || chats.Data.Recipient?.Id != 91 || chats.Composer.Input.Text != "Старый черновик" ||
-                chats.Data.Drafts.GetValueOrDefault(77) != "Отдельный черновик получателю" || !sharing.Dialog.IsOpen ||
-                sharing.Target?.Title != "Другой трек" || sharing.ComposeText.Text != "Новый текст" || chats.Data.Pending.ContainsKey(77) ||
-                chats.Data.Conversations.FirstOrDefault(row => row.Recipient.Id == 77)?.LastMessage?.Body != body)
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Sending);
+            if (fixture.Sends != 1 || _navigation.CurrentPage.Value != initialPage || _chat.Page.Data.Recipient?.Id != 91 || _chat.Page.Composer.Input.Text != "Старый черновик" ||
+                _chat.Page.Data.Drafts.GetValueOrDefault(77) != "Отдельный черновик получателю" || !_dialogsView.ShareDialog.Dialog.IsOpen ||
+                _dialogsView.ShareDialog.Target?.Title != "Другой трек" || _dialogsView.ShareDialog.ComposeText.Text != "Новый текст" || _chat.Page.Data.Pending.ContainsKey(77) ||
+                _chat.Page.Data.Conversations.FirstOrDefault(row => row.Recipient.Id == 77)?.LastMessage?.Body != body)
                 throw new InvalidOperationException("Background send changed navigation/drafts, duplicated POST or closed a newer Share dialog.");
-            sharing.SetRecipient(peer with { Id = 79 });
+            _dialogsView.ShareDialog.SetRecipient(peer with { Id = 79 });
             fixture.SendHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            var closingSend = sharing.SendMessageAsync();
-            await WaitForLikedLayoutAsync(() => fixture.Sends == 2 && sharing.SendBusy.Progress == 1 && sharing.SendBusy.SpinnerRunning);
+            var closingSend = _dialogsView.ShareDialog.SendMessageAsync();
+            await WaitForLikedLayoutAsync(() => fixture.Sends == 2 && _dialogsView.ShareDialog.SendBusy.Progress == 1 && _dialogsView.ShareDialog.SendBusy.SpinnerRunning);
             CaptureUiPreview("share-send-busy");
             fixture.SendHold.SetResult(); await closingSend;
-            if (!sharing.Dialog.IsVisible || !sharing.SendBusy.Busy || sharing.SendBusy.Progress != 1 || sharing.SendLabel.Text != "Отправить")
+            if (!_dialogsView.ShareDialog.Dialog.IsVisible || !_dialogsView.ShareDialog.SendBusy.Busy || _dialogsView.ShareDialog.SendBusy.Progress != 1 || _dialogsView.ShareDialog.SendLabel.Text != "Отправить")
                 throw new InvalidOperationException("Confirmed sending reset the button before the modal finished closing.");
-            await WaitForLikedLayoutAsync(() => !sharing.Dialog.IsVisible);
-            if (sharing.SendBusy.Busy || sharing.SendBusy.Progress != 0 || sharing.SendBusy.SpinnerRunning)
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.IsVisible);
+            if (_dialogsView.ShareDialog.SendBusy.Busy || _dialogsView.ShareDialog.SendBusy.Progress != 0 || _dialogsView.ShareDialog.SendBusy.SpinnerRunning)
                 throw new InvalidOperationException("Busy send state did not reset after modal closing.");
-            sharing.OpenTrack(track with { Title = "Другой трек" }); sharing.SelectTab(1); sharing.SetRecipient(peer with { Id = 78 });
-            sharing.ComposeText.Text = "Новый текст";
+            _dialogsView.ShareDialog.OpenTrack(track with { Title = "Другой трек" }); _dialogsView.ShareDialog.SelectTab(1); _dialogsView.ShareDialog.SetRecipient(peer with { Id = 78 });
+            _dialogsView.ShareDialog.ComposeText.Text = "Новый текст";
             fixture.SendHold = null; fixture.Reject = true;
-            await sharing.SendMessageAsync();
-            if (!sharing.Dialog.IsOpen || sharing.ComposeText.Text != "Новый текст" || !sharing.Send.IsEnabled || chats.Data.Pending.ContainsKey(78))
+            await _dialogsView.ShareDialog.SendMessageAsync();
+            if (!_dialogsView.ShareDialog.Dialog.IsOpen || _dialogsView.ShareDialog.ComposeText.Text != "Новый текст" || !_dialogsView.ShareDialog.Send.IsEnabled || _chat.Page.Data.Pending.ContainsKey(78))
                 throw new InvalidOperationException("Rejected sending lost text or prevented an explicit retry.");
             fixture.Reject = false; fixture.LoseAcknowledgement = true;
-            await sharing.SendMessageAsync();
+            await _dialogsView.ShareDialog.SendMessageAsync();
             var sends = fixture.Sends;
-            await sharing.SendMessageAsync();
-            if (sharing.Send.IsEnabled || !chats.Data.Pending.ContainsKey(78) || fixture.Sends != sends ||
-                !sharing.Message.Text.Contains("не подтверждена") || sharing.ComposeText.Text != "Новый текст")
+            await _dialogsView.ShareDialog.SendMessageAsync();
+            if (_dialogsView.ShareDialog.Send.IsEnabled || !_chat.Page.Data.Pending.ContainsKey(78) || fixture.Sends != sends ||
+                !_dialogsView.ShareDialog.Message.Text.Contains("не подтверждена") || _dialogsView.ShareDialog.ComposeText.Text != "Новый текст")
                 throw new InvalidOperationException("Uncertain sending was replayed or presented as confirmed delivery.");
             Console.WriteLine("SHARE_MESSAGE_OK: glass search/editor, white input glyph, reversible spinner, clickable outer scrollbars, pencil editing, blue direct sending, durable single POST, unchanged navigation/drafts, stale dialog isolation and lost-ack protection");
         }
         finally
         {
             fixture.SearchHold?.TrySetResult(); fixture.SendHold?.TrySetResult();
-            sharing.Close(true); api.BrowserTransport = transport;
-            sharing.RecipientResults.AutoHideScrollBars = true;
-            chats.Data.Inbox.RemovePending(77); chats.Data.Inbox.RemovePending(78);
-            chats.Data.Recipient = selected; chats.Composer.Input.Text = input;
-            chats.Data.Inbox.ClearDrafts(); foreach (var pair in drafts) chats.Data.Inbox.SetDraft(pair.Key, pair.Value);
-            chats.Data.Inbox.ReplaceDialogs(conversations);
-            chats.Data.SaveState(); chats.Composer.Refresh();
+            _dialogsView.ShareDialog.Close(true); _runtime.Api.BrowserTransport = transport;
+            _dialogsView.ShareDialog.RecipientResults.AutoHideScrollBars = true;
+            _chat.Page.Data.Inbox.RemovePending(77); _chat.Page.Data.Inbox.RemovePending(78);
+            _chat.Page.Data.Recipient = selected; _chat.Page.Composer.Input.Text = input;
+            _chat.Page.Data.Inbox.ClearDrafts(); foreach (var pair in drafts) _chat.Page.Data.Inbox.SetDraft(pair.Key, pair.Value);
+            _chat.Page.Data.Inbox.ReplaceDialogs(conversations);
+            _chat.Page.Data.SaveState(); _chat.Page.Composer.Refresh();
         }
     }
 

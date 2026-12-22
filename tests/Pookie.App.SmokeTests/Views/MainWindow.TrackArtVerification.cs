@@ -47,18 +47,18 @@ internal sealed partial class MainWindow
         CaptureUiPreview("track-art-list");
         const string lateUrl = "https://i1.sndcdn.com/track-art-late-row.jpg";
         var late = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        artworkLoader.TrackArtRequests[lateUrl] = late.Task;
+        _artwork.Loader.TrackArtRequests[lateUrl] = late.Task;
         var delayedTrack = track with { Visuals = new(true, [new(lateUrl)]) };
-        row.Bind(delayedTrack); var pending = LoadLikedTrackArtAsync(row, delayedTrack);
+        row.Bind(delayedTrack); var pending = _artwork.LoadLikedTrackArtAsync(row, delayedTrack);
         row.Bind(track with { Visuals = null });
         late.SetResult(source); await pending;
         if (row.TrackArt.Source != null || row.Waveform.OnArtwork)
             throw new InvalidOperationException("A recycled row kept the previous track's custom background.");
-        BindLibraryTrackRow(row, track);
+        _rows.BindLibraryTrackRow(row, track);
         await WaitForLikedLayoutAsync(() => ReferenceEquals(row.TrackArt.Source, source) && !row.Root.IsArrangeDirty);
         if (Math.Abs(height - row.Root.ActualHeight) > .1 || !ReferenceEquals(row.Cover.Source, cover))
             throw new InvalidOperationException($"Adding Track Art changed the row height or square cover: height={height}->{row.Root.ActualHeight}, sameCover={ReferenceEquals(row.Cover.Source, cover)}, bounds={row.Root.Bounds}, dpi={Window.DpiScale}.");
-        if (!ReferenceEquals(artworkLoader.GetTrackArtAsync(track), artworkLoader.GetTrackArtAsync(track)))
+        if (!ReferenceEquals(_artwork.Loader.GetTrackArtAsync(track), _artwork.Loader.GetTrackArtAsync(track)))
             throw new InvalidOperationException("Custom background requests were not shared.");
         Console.WriteLine("TRACK_ART_ROWS_OK: sharp separate image, unchanged layout, unobstructed waveform, shared loading and recycled-row protection");
     }
@@ -91,7 +91,7 @@ internal sealed partial class MainWindow
         foreach (var point in new[] { row.Title.Bounds.Center, row.Waveform.Bounds.Center, row.PlayButton.Bounds.Center })
         {
             RouteWaveformPointer(point);
-            await Task.Delay(250, lifetime.Token);
+            await Task.Delay(250, _runtime.Lifetime.Token);
             if (!zoom.Transform.IsIdentity)
                 throw new InvalidOperationException("Hovering waveform-card text, waveform or play zoomed its cover.");
         }
@@ -105,40 +105,40 @@ internal sealed partial class MainWindow
 
     private async Task VerifyTrackArtHeroAsync(ImageSource source)
     {
-        await WaitForLikedLayoutAsync(() => ReferenceEquals(trackDetails.Backdrop.Source, source));
-        var state = trackDetails.State!; var cover = trackDetails.Cover.Source;
-        if (!trackDetails.Waveform.OnArtwork) throw new InvalidOperationException("Custom hero did not improve waveform contrast.");
+        await WaitForLikedLayoutAsync(() => ReferenceEquals(_track.Details.Backdrop.Source, source));
+        var state = _track.Details.State!; var cover = _track.Details.Cover.Source;
+        if (!_track.Details.Waveform.OnArtwork) throw new InvalidOperationException("Custom hero did not improve waveform contrast.");
         CaptureUiPreview("track-art-hero");
         try
         {
             const string lateUrl = "https://i1.sndcdn.com/track-art-late-hero.jpg";
             var late = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            artworkLoader.TrackArtRequests[lateUrl] = late.Task;
+            _artwork.Loader.TrackArtRequests[lateUrl] = late.Task;
             var delayedTrack = state.Track with { Visuals = new(true, [new(lateUrl)]) };
-            trackDetails.State = state with { Track = delayedTrack };
-            var pending = trackDetails.LoadTrackDetailArtworkAsync(delayedTrack, navigationGeneration);
+            _track.Details.State = state with { Track = delayedTrack };
+            var pending = _track.Details.LoadTrackDetailArtworkAsync(delayedTrack, _navigation.NavigationGeneration);
             var ordinary = state.Track with { Visuals = null };
-            trackDetails.State = state with { Track = ordinary };
-            await trackDetails.LoadTrackDetailArtworkAsync(ordinary, navigationGeneration);
-            var fallback = trackDetails.Backdrop.Source;
-            if (fallback == null || ReferenceEquals(fallback, source) || trackDetails.Waveform.OnArtwork)
+            _track.Details.State = state with { Track = ordinary };
+            await _track.Details.LoadTrackDetailArtworkAsync(ordinary, _navigation.NavigationGeneration);
+            var fallback = _track.Details.Backdrop.Source;
+            if (fallback == null || ReferenceEquals(fallback, source) || _track.Details.Waveform.OnArtwork)
                 throw new InvalidOperationException("Track without custom artwork lost its normal blurred-cover fallback.");
             late.SetResult(source); await pending;
-            if (!ReferenceEquals(trackDetails.Backdrop.Source, fallback))
+            if (!ReferenceEquals(_track.Details.Backdrop.Source, fallback))
                 throw new InvalidOperationException("Stale track metadata replaced the current hero background.");
             const string failedUrl = "https://i1.sndcdn.com/track-art-missing.jpg";
-            artworkLoader.TrackArtRequests[failedUrl] = Task.FromResult<ImageSource?>(null);
+            _artwork.Loader.TrackArtRequests[failedUrl] = Task.FromResult<ImageSource?>(null);
             var unavailable = state.Track with { Visuals = new(true, [new(failedUrl)]) };
-            trackDetails.State = state with { Track = unavailable };
-            await trackDetails.LoadTrackDetailArtworkAsync(unavailable, navigationGeneration);
-            if (trackDetails.Backdrop.Source == null || ReferenceEquals(trackDetails.Backdrop.Source, source) ||
-                !ReferenceEquals(trackDetails.Cover.Source, cover) || trackDetails.Waveform.OnArtwork)
+            _track.Details.State = state with { Track = unavailable };
+            await _track.Details.LoadTrackDetailArtworkAsync(unavailable, _navigation.NavigationGeneration);
+            if (_track.Details.Backdrop.Source == null || ReferenceEquals(_track.Details.Backdrop.Source, source) ||
+                !ReferenceEquals(_track.Details.Cover.Source, cover) || _track.Details.Waveform.OnArtwork)
                 throw new InvalidOperationException("Unavailable Track Art did not retain the cover and normal fallback.");
         }
         finally
         {
-            trackDetails.State = state;
-            await trackDetails.LoadTrackDetailArtworkAsync(state.Track, navigationGeneration);
+            _track.Details.State = state;
+            await _track.Details.LoadTrackDetailArtworkAsync(state.Track, _navigation.NavigationGeneration);
         }
         Console.WriteLine("TRACK_ART_HERO_OK: original image without blur, normal/failed fallback, independent cover, increased waveform contrast and stale metadata protection");
     }

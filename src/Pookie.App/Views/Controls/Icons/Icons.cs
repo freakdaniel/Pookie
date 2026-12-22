@@ -274,6 +274,6 @@ internal static class Icons
     }
 
     internal static Image SoundCloudMark(double size) => new Image()
-        .Source(ImageSource.FromResource<MainWindow>("Pookie.App.Assets.Branding.soundcloud-mark-white.png"))
+        .Source(ImageSource.FromResource(typeof(Icons).Assembly, "Pookie.App.Assets.Branding.soundcloud-mark-white.png"))
         .Width(size).Height(size).StretchMode(Stretch.Uniform);
 }

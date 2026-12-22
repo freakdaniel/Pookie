@@ -10,22 +10,22 @@ internal sealed partial class MainWindow
     {
         var nativeDpi = Window.Dpi;
         var nativeSize = Window.WindowSize;
-        var peer = chats.Data.Recipient ?? throw new InvalidOperationException("Drawer fixture needs a selected peer.");
-        var avatar = chats.chatHeaderAvatar.Source;
+        var peer = _chat.Page.Data.Recipient ?? throw new InvalidOperationException("Drawer fixture needs a selected peer.");
+        var avatar = _chat.Page.Identity.Avatar.Source;
         const string readyUrl = "https://i1.sndcdn.com/drawer-ready-fixture.png";
         var readySource = ImageSource.FromBgraPixels(1,1,[120,180,70,255],hasAlpha:false);
-        artworkLoader.ArtworkRequests[readyUrl] = Task.FromResult<ImageSource?>(readySource);
-        playerPalettes.Add(readySource,Task.FromResult(PlayerPalette.FromArtwork(readySource)));
+        _artwork.Loader.ArtworkRequests[readyUrl] = Task.FromResult<ImageSource?>(readySource);
+        _artwork.PlayerPalettes.Add(readySource,Task.FromResult(PlayerPalette.FromArtwork(readySource)));
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         try
         {
-            chats.Data.Recipient = peer with { AvatarUrl = readyUrl };
-            chats.chatHeaderAvatar.Source = readySource;
-            var body = chats.Info.Profile;
+            _chat.Page.Data.Recipient = peer with { AvatarUrl = readyUrl };
+            _chat.Page.Identity.Avatar.Source = readySource;
+            var body = _chat.Page.Info.Profile;
             foreach (var requestedWidth in new[] { 1280, 1840, 720 })
             {
-                chats.Info.Close();
-                await WaitForLikedLayoutAsync(() => !chats.Columns.Animating);
+                _chat.Page.Info.Close();
+                await WaitForLikedLayoutAsync(() => !_chat.Page.Columns.Animating);
                 typeof(Window).GetMethod("SetDpi",flags)!.Invoke(Window,[nativeDpi]);
                 // This chat-only fixture deliberately exercises the compact
                 // mode below the ordinary 760-DIP verification minimum.
@@ -39,21 +39,21 @@ internal sealed partial class MainWindow
                     var samples = new List<(double Panel,double Header,double Composer,int Sheen,int Profile)>();
                     void Sample()
                     {
-                        if (!chats.Columns.Animating || chats.Columns.Reveal is <= .05 or >= .95) return;
-                        samples.Add((Math.Round(chats.Info.Card.ActualWidth*Window.DpiScale,6),
-                            Math.Round(chats.chatIdentityCard.ActualWidth*Window.DpiScale,6),
-                            Math.Round(chats.Composer.Card.ActualWidth*Window.DpiScale,6),
-                            chats.Info.Card.ReflectionRasterizations,chats.Info.ProfileBackdrop.Rasterizations));
+                        if (!_chat.Page.Columns.Animating || _chat.Page.Columns.Reveal is <= .05 or >= .95) return;
+                        samples.Add((Math.Round(_chat.Page.Info.Card.ActualWidth*Window.DpiScale,6),
+                            Math.Round(_chat.Page.Identity.Card.ActualWidth*Window.DpiScale,6),
+                            Math.Round(_chat.Page.Composer.Card.ActualWidth*Window.DpiScale,6),
+                            _chat.Page.Info.Card.ReflectionRasterizations,_chat.Page.Info.ProfileBackdrop.Rasterizations));
                     }
                     Window.FrameRendered += Sample;
                     try
                     {
-                        chats.Info.Open();
-                        if (!ReferenceEquals(body,chats.Info.Body) || chats.Info.PanelTransition.Animating || chats.Info.MediaTransition.Animating)
+                        _chat.Page.Info.Open();
+                        if (!ReferenceEquals(body,_chat.Page.Info.Body) || _chat.Page.Info.PanelTransition.Animating || _chat.Page.Info.MediaTransition.Animating)
                             throw new InvalidOperationException("Opening a closed profile rebuilt its body or animated an empty outgoing section.");
-                        await WaitForLikedLayoutAsync(() => !chats.Columns.Animating && !chats.Info.ProfileBackdrop.Animating);
-                        chats.Info.Close();
-                        await WaitForLikedLayoutAsync(() => !chats.Columns.Animating);
+                        await WaitForLikedLayoutAsync(() => !_chat.Page.Columns.Animating && !_chat.Page.Info.ProfileBackdrop.Animating);
+                        _chat.Page.Info.Close();
+                        await WaitForLikedLayoutAsync(() => !_chat.Page.Columns.Animating);
                     }
                     finally { Window.FrameRendered -= Sample; }
                     if (samples.Count < 2 || samples.Select(s=>s.Panel).Distinct().Count()!=1 ||
@@ -71,9 +71,9 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            chats.Info.Close();
-            chats.Data.Recipient = peer;chats.chatHeaderAvatar.Source = avatar;
-            artworkLoader.ArtworkRequests[readyUrl] = Task.FromResult<ImageSource?>(null);
+            _chat.Page.Info.Close();
+            _chat.Page.Data.Recipient = peer;_chat.Page.Identity.Avatar.Source = avatar;
+            _artwork.Loader.ArtworkRequests[readyUrl] = Task.FromResult<ImageSource?>(null);
             typeof(Window).GetMethod("SetDpi",flags)!.Invoke(Window,[nativeDpi]);
             Window.WindowSize = nativeSize;
         }
@@ -86,33 +86,33 @@ internal sealed partial class MainWindow
         var newSource=ImageSource.FromBgraPixels(1,1,[210,150,20,255],hasAlpha:false);
         var delayed=new TaskCompletionSource<PlayerPalette>(TaskCreationOptions.RunContinuationsAsynchronously);
         var expected=PlayerPalette.FromArtwork(newSource);
-        artworkLoader.ArtworkRequests[oldUrl]=Task.FromResult<ImageSource?>(oldSource);
-        artworkLoader.ArtworkRequests[newUrl]=Task.FromResult<ImageSource?>(newSource);
-        playerPalettes.Add(oldSource,delayed.Task);playerPalettes.Add(newSource,Task.FromResult(expected));
+        _artwork.Loader.ArtworkRequests[oldUrl]=Task.FromResult<ImageSource?>(oldSource);
+        _artwork.Loader.ArtworkRequests[newUrl]=Task.FromResult<ImageSource?>(newSource);
+        _artwork.PlayerPalettes.Add(oldSource,delayed.Task);_artwork.PlayerPalettes.Add(newSource,Task.FromResult(expected));
         try
         {
-            chats.Data.Recipient=peer with { AvatarUrl=oldUrl };chats.chatHeaderAvatar.Source=oldSource;
-            chats.Info.Open();await WaitForLikedLayoutAsync(()=>!chats.Columns.Animating);
-            var body=chats.Info.Body;
-            chats.Info.Close();await WaitForLikedLayoutAsync(()=>!chats.Columns.Animating);
-            chats.Data.Recipient=peer with { AvatarUrl=newUrl,Username="Новая привязка" };chats.chatHeaderAvatar.Source=newSource;
-            chats.Info.Open();
+            _chat.Page.Data.Recipient=peer with { AvatarUrl=oldUrl };_chat.Page.Identity.Avatar.Source=oldSource;
+            _chat.Page.Info.Open();await WaitForLikedLayoutAsync(()=>!_chat.Page.Columns.Animating);
+            var body=_chat.Page.Info.Body;
+            _chat.Page.Info.Close();await WaitForLikedLayoutAsync(()=>!_chat.Page.Columns.Animating);
+            _chat.Page.Data.Recipient=peer with { AvatarUrl=newUrl,Username="Новая привязка" };_chat.Page.Identity.Avatar.Source=newSource;
+            _chat.Page.Info.Open();
             delayed.SetResult(PlayerPalette.FromArtwork(oldSource));
-            await WaitForLikedLayoutAsync(()=>!chats.Columns.Animating && !chats.Info.ProfileBackdrop.Animating);
-            if(!ReferenceEquals(body,chats.Info.Body) || chats.Info.ProfileBackdrop.Target!=expected ||
-                !ReferenceEquals(chats.Info.Avatar.Source,newSource) || chats.Info.UserName.Text!="Новая привязка")
+            await WaitForLikedLayoutAsync(()=>!_chat.Page.Columns.Animating && !_chat.Page.Info.ProfileBackdrop.Animating);
+            if(!ReferenceEquals(body,_chat.Page.Info.Body) || _chat.Page.Info.ProfileBackdrop.Target!=expected ||
+                !ReferenceEquals(_chat.Page.Info.Avatar.Source,newSource) || _chat.Page.Info.UserName.Text!="Новая привязка")
                 throw new InvalidOperationException("Late palette from a previous opening overwrote the reused profile body.");
-            chats.Info.Close();await WaitForLikedLayoutAsync(()=>!chats.Columns.Animating);
-            chats.Info.Reset();
-            if(chats.Info.Avatar.Source!=null || chats.Info.UserName.Text.Length!=0 || chats.Info.User!=null || chats.Info.MediaTransition.Children.Count!=0)
+            _chat.Page.Info.Close();await WaitForLikedLayoutAsync(()=>!_chat.Page.Columns.Animating);
+            _chat.Page.Info.Reset();
+            if(_chat.Page.Info.Avatar.Source!=null || _chat.Page.Info.UserName.Text.Length!=0 || _chat.Page.Info.User!=null || _chat.Page.Info.MediaTransition.Children.Count!=0)
                 throw new InvalidOperationException("Reset retained account data in the reusable profile body.");
             Console.WriteLine("CHAT_DRAWER_REBIND_OK: reused body, rejected late palette from the previous opening, account data cleared on reset");
         }
         finally
         {
             delayed.TrySetResult(PlayerPalette.FromArtwork(oldSource));
-            artworkLoader.ArtworkRequests[oldUrl]=Task.FromResult<ImageSource?>(null);
-            artworkLoader.ArtworkRequests[newUrl]=Task.FromResult<ImageSource?>(null);
+            _artwork.Loader.ArtworkRequests[oldUrl]=Task.FromResult<ImageSource?>(null);
+            _artwork.Loader.ArtworkRequests[newUrl]=Task.FromResult<ImageSource?>(null);
         }
     }
 }

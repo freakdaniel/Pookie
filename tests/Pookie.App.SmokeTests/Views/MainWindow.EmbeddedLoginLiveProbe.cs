@@ -2,19 +2,19 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    internal void StartEmbeddedLoginLiveProbe(string profile) => Run(async () =>
+    internal void StartEmbeddedLoginLiveProbe(string profile) => _runtime.Run(async () =>
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
-        var login = AuthorizeEmbeddedAsync(stop.Token, profilePath: profile);
+        var login = _account.AuthorizeEmbeddedAsync(stop.Token, profilePath: profile);
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(15), stop.Token);
-            if (embeddedLogin != null) await embeddedLogin.SavePreparationProbeAsync("/tmp/pookie-embedded-live-page.png", stop.Token);
-            if (embeddedLoginSurface is not { Loading: false, NativeVisible: true })
+            if (_account.EmbeddedLogin != null) await _account.EmbeddedLogin.SavePreparationProbeAsync("/tmp/pookie-embedded-live-page.png", stop.Token);
+            if (_account.EmbeddedLoginSurface is not { Loading: false, NativeVisible: true })
                 throw new InvalidOperationException("The real sign-in page stayed behind the loading surface.");
             VerifyEmbeddedNativeGeometry();
             CaptureEmbeddedNativeWindow("/tmp/pookie-embedded-live-window.ppm");
-            Console.WriteLine($"EMBEDDED_LIVE_UI loading={embeddedLoginSurface?.Loading} visible={embeddedLoginSurface?.NativeVisible}; isolated signed-out profile; no credentials entered");
+            Console.WriteLine($"EMBEDDED_LIVE_UI loading={_account.EmbeddedLoginSurface?.Loading} visible={_account.EmbeddedLoginSurface?.NativeVisible}; isolated signed-out profile; no credentials entered");
         }
         catch (Exception error) { VerificationFailure = error; }
         finally
@@ -40,7 +40,7 @@ internal sealed partial class MainWindow
             var height = (int)Math.Round(Window.ClientSize.Height * scale);
             image = ChatXGetImage(display, Window.Handle, 0, 0, (uint)width, (uint)height, nuint.MaxValue, 2);
             if (image == 0) throw new InvalidOperationException("Could not capture the actual login window.");
-            var bounds = embeddedLogin!.TranslateRect(new(0, 0, embeddedLogin.ActualWidth, embeddedLogin.ActualHeight), Window);
+            var bounds = _account.EmbeddedLogin!.TranslateRect(new(0, 0, _account.EmbeddedLogin.ActualWidth, _account.EmbeddedLogin.ActualHeight), Window);
             var colors = new HashSet<nuint>();
             for (var y = 1; y < 24; y++)
             for (var x = 1; x < 24; x++)

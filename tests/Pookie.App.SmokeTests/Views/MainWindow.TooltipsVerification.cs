@@ -13,9 +13,9 @@ internal sealed partial class MainWindow
         {
             if (OperatingSystem.IsWindows() && !ProbeSetWindowPos(Window.Handle, -1, 0, 0, 0, 0, 0x53))
                 throw new InvalidOperationException("Could not expose the native tooltip fixture.");
-            timer.Stop(); Window.Activate(); await ShowWorkspaceAsync();
+            _playback.PollTimer.Stop(); Window.Activate(); await _account.ShowWorkspaceAsync();
             Window.WindowSize = WindowSize.Resizable(1160, 900, minWidth: 1000, minHeight: 680);
-            await WaitForLikedLayoutAsync(() => Window.IsActive && workspace.IsVisible && startupHeader.Opacity > .999);
+            await WaitForLikedLayoutAsync(() => Window.IsActive && _identity.Workspace.IsVisible && _shellControls.StartupHeader.Opacity > .999);
             var clicks = 0;
             Button Button(string text) => TrackButtons.Action(new TextBlock().Text("Подсказка"), () => clicks++, TrackButtons.Text, 40).Width(120).Hint(text);
             var middle = Button("Добавить в плейлист").Left().Top().Margin(340, 240, 0, 0);
@@ -38,12 +38,12 @@ internal sealed partial class MainWindow
             var openingPixels = false; var closingPixels = false;
             void Sample()
             {
-                if (!tooltipLayer.IsVisible || tooltipLayer.Reveal is <= 0 or >= 1) return;
-                (tooltipLayer.IsOpen ? opening : closing).Add(tooltipLayer.Reveal);
-                if (tooltipLayer.IsOpen ? !openingPixels : !closingPixels)
+                if (!_shellControls.TooltipLayer.IsVisible || _shellControls.TooltipLayer.Reveal is <= 0 or >= 1) return;
+                (_shellControls.TooltipLayer.IsOpen ? opening : closing).Add(_shellControls.TooltipLayer.Reveal);
+                if (_shellControls.TooltipLayer.IsOpen ? !openingPixels : !closingPixels)
                 {
                     VerifyTooltipAlpha();
-                    if (tooltipLayer.IsOpen) openingPixels = true; else closingPixels = true;
+                    if (_shellControls.TooltipLayer.IsOpen) openingPixels = true; else closingPixels = true;
                 }
             }
             if (OperatingSystem.IsWindows()) WindowPresentation.FramePresented(Window) += Sample;
@@ -52,63 +52,63 @@ internal sealed partial class MainWindow
             {
                 MoveActionPointer(SettingsCenter(middle));
                 await Task.Delay(100);
-                if (tooltipLayer.IsVisible) throw new InvalidOperationException("A transient pointer crossing showed a tooltip without its hover delay.");
+                if (_shellControls.TooltipLayer.IsVisible) throw new InvalidOperationException("A transient pointer crossing showed a tooltip without its hover delay.");
                 MoveActionPointer(new(2, 2)); await Task.Delay(MaterialTooltipLayer.HoverDelayMs + 80);
-                if (tooltipLayer.IsVisible || tooltipLayer.Running) throw new InvalidOperationException("A cancelled hover retained tooltip work.");
-                OpenTopSearch(); await WaitForLoginFrameAsync(); topSearchInput.Focus();
+                if (_shellControls.TooltipLayer.IsVisible || _shellControls.TooltipLayer.Running) throw new InvalidOperationException("A cancelled hover retained tooltip work.");
+                _shell.OpenTopSearch(); await WaitForLoginFrameAsync(); _shell.TopSearchInput.Focus();
                 MoveActionPointer(SettingsCenter(middle)); RouteChatEscape();
-                if (searching.Value || tooltipLayer.Running)
+                if (_shellControls.Searching.Value || _shellControls.TooltipLayer.Running)
                     throw new InvalidOperationException("A pending tooltip consumed Escape intended for the underlying UI.");
                 Window.FocusManager.ClearFocus();
                 MoveActionPointer(new(2, 2));
                 MoveActionPointer(SettingsCenter(middle)); middle.Hint(null);
-                if (tooltipLayer.Running) throw new InvalidOperationException("Removing a pending hint retained its hover timer.");
+                if (_shellControls.TooltipLayer.Running) throw new InvalidOperationException("Removing a pending hint retained its hover timer.");
                 middle.Hint("Добавить в плейлист"); MoveActionPointer(new(2, 2));
                 MoveActionPointer(SettingsCenter(middle));
-                await WaitForLikedLayoutAsync(() => tooltipLayer.IsOpen && tooltipLayer.Reveal == 1);
+                await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.IsOpen && _shellControls.TooltipLayer.Reveal == 1);
                 if (opening.Count < 3 || !openingPixels) throw new InvalidOperationException("Tooltip entrance skipped its translucent animation frames.");
-                var bounds = tooltipLayer.SurfaceBounds;
+                var bounds = _shellControls.TooltipLayer.SurfaceBounds;
                 if (Math.Abs(bounds.Bottom + MaterialTooltipLayer.Gap - middle.Bounds.Y) > .5 ||
                     Math.Abs(bounds.X + bounds.Width / 2 - middle.Bounds.X - middle.ActualWidth / 2) > .5)
                     throw new InvalidOperationException("Tooltip followed the pointer instead of its element's centre.");
                 var hit = Window.HitTest(SettingsCenter(middle));
-                if (tooltipLayer.HitTest(SettingsCenter(middle)) != null || hit == null || hit != middle && !middle.IsAncestorOf(hit) ||
+                if (_shellControls.TooltipLayer.HitTest(SettingsCenter(middle)) != null || hit == null || hit != middle && !middle.IsAncestorOf(hit) ||
                     Window.FocusManager.FocusedElement != null || Window.OverlayLayer.Count != initialOverlayCount + 1 ||
                     (int)popupCountProperty.GetValue(Window)! != initialPopupCount)
                     throw new InvalidOperationException($"Tooltip stole input/focus or created a native popup: hit={hit?.GetType().Name}, focus={Window.FocusManager.FocusedElement?.GetType().Name}, overlays={Window.OverlayLayer.Count}/{initialOverlayCount}, popups={popupCountProperty.GetValue(Window)}/{initialPopupCount}.");
-                CaptureUiPreview("tooltip-above", tooltipLayer);
+                CaptureUiPreview("tooltip-above", _shellControls.TooltipLayer);
                 MoveActionPointer(new(middle.Bounds.X + 10, middle.Bounds.Y + 10)); await WaitForLoginFrameAsync();
-                if (tooltipLayer.SurfaceBounds != bounds) throw new InvalidOperationException("Moving within the anchor moved its tooltip.");
+                if (_shellControls.TooltipLayer.SurfaceBounds != bounds) throw new InvalidOperationException("Moving within the anchor moved its tooltip.");
                 MoveActionPointer(new(2, 2));
-                if (tooltipLayer.SurfaceBounds != bounds) throw new InvalidOperationException("Tooltip jumped before its exit animation.");
-                await WaitForLikedLayoutAsync(() => !tooltipLayer.IsVisible);
-                if (closing.Count < 2 || !closingPixels || tooltipLayer.Owner != null || tooltipLayer.Running)
+                if (_shellControls.TooltipLayer.SurfaceBounds != bounds) throw new InvalidOperationException("Tooltip jumped before its exit animation.");
+                await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.IsVisible);
+                if (closing.Count < 2 || !closingPixels || _shellControls.TooltipLayer.Owner != null || _shellControls.TooltipLayer.Running)
                     throw new InvalidOperationException("Tooltip exit skipped frames or retained the old anchor/timer.");
-                if (Window.OverlayLayer.Count != initialOverlayCount || tooltipLayer.Card.CacheMode != null)
+                if (Window.OverlayLayer.Count != initialOverlayCount || _shellControls.TooltipLayer.Card.CacheMode != null)
                     throw new InvalidOperationException("Closed tooltip retained an overlay or its raster cache.");
 
                 middle.Focus();
-                for (var frame = 0; frame < 30 && tooltipLayer.Reveal < .15; frame++) await Task.Delay(5);
-                if (tooltipLayer.Reveal is <= 0 or >= 1) throw new InvalidOperationException("Could not observe an in-progress tooltip for reversal.");
-                var interrupted = tooltipLayer.Reveal;
+                for (var frame = 0; frame < 30 && _shellControls.TooltipLayer.Reveal < .15; frame++) await Task.Delay(5);
+                if (_shellControls.TooltipLayer.Reveal is <= 0 or >= 1) throw new InvalidOperationException("Could not observe an in-progress tooltip for reversal.");
+                var interrupted = _shellControls.TooltipLayer.Reveal;
                 Window.FocusManager.ClearFocus(); middle.Focus();
-                if (!tooltipLayer.IsOpen || Math.Abs(tooltipLayer.Reveal - interrupted) > .001)
+                if (!_shellControls.TooltipLayer.IsOpen || Math.Abs(_shellControls.TooltipLayer.Reveal - interrupted) > .001)
                     throw new InvalidOperationException("Tooltip reversal jumped back to an animation endpoint.");
-                await WaitForLikedLayoutAsync(() => tooltipLayer.Reveal == 1);
+                await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.Reveal == 1);
 
-                top.Focus(); await WaitForLikedLayoutAsync(() => tooltipLayer.IsOpen && tooltipLayer.Reveal == 1);
-                if (Math.Abs(tooltipLayer.SurfaceBounds.Y - top.Bounds.Bottom - MaterialTooltipLayer.Gap) > .5 ||
-                    tooltipLayer.SurfaceBounds.Right > Window.ClientSize.Width - 7.5 || tooltipLayer.TransformOrigin.Y != tooltipLayer.SurfaceBounds.Y)
+                top.Focus(); await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.IsOpen && _shellControls.TooltipLayer.Reveal == 1);
+                if (Math.Abs(_shellControls.TooltipLayer.SurfaceBounds.Y - top.Bounds.Bottom - MaterialTooltipLayer.Gap) > .5 ||
+                    _shellControls.TooltipLayer.SurfaceBounds.Right > Window.ClientSize.Width - 7.5 || _shellControls.TooltipLayer.TransformOrigin.Y != _shellControls.TooltipLayer.SurfaceBounds.Y)
                     throw new InvalidOperationException("Top-edge tooltip did not flip below its anchor or retain its transform origin.");
-                CaptureUiPreview("tooltip-below", tooltipLayer);
-                RouteChatEscape(); await WaitForLikedLayoutAsync(() => !tooltipLayer.IsVisible);
+                CaptureUiPreview("tooltip-below", _shellControls.TooltipLayer);
+                RouteChatEscape(); await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.IsVisible);
                 if (!top.IsFocused) throw new InvalidOperationException("Dismissing a tooltip lost keyboard focus.");
                 await Task.Delay(100);
-                if (tooltipLayer.IsOpen) throw new InvalidOperationException("Escape immediately reopened a focused tooltip.");
-                left.Focus(); await WaitForLikedLayoutAsync(() => tooltipLayer.IsOpen && tooltipLayer.Reveal == 1);
-                if (tooltipLayer.SurfaceBounds.X < 7.5 || tooltipLayer.SurfaceBounds.Width > 200.5 || tooltipLayer.SurfaceBounds.Height < 32)
+                if (_shellControls.TooltipLayer.IsOpen) throw new InvalidOperationException("Escape immediately reopened a focused tooltip.");
+                left.Focus(); await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.IsOpen && _shellControls.TooltipLayer.Reveal == 1);
+                if (_shellControls.TooltipLayer.SurfaceBounds.X < 7.5 || _shellControls.TooltipLayer.SurfaceBounds.Width > 200.5 || _shellControls.TooltipLayer.SurfaceBounds.Height < 32)
                     throw new InvalidOperationException("Tooltip text did not wrap or escaped the left window edge.");
-                CaptureUiPreview("tooltip-wrapped", tooltipLayer);
+                CaptureUiPreview("tooltip-wrapped", _shellControls.TooltipLayer);
                 var nativeDpi = Window.Dpi;
                 var setDpi = typeof(Window).GetMethod("SetDpi", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
                 try
@@ -116,36 +116,36 @@ internal sealed partial class MainWindow
                     foreach (uint dpi in new uint[] { 96, 110, 144, 192 })
                     {
                         setDpi.Invoke(Window, [dpi]); Window.PerformLayout(); await WaitForLoginFrameAsync();
-                        var placed = tooltipLayer.SurfaceBounds;
+                        var placed = _shellControls.TooltipLayer.SurfaceBounds;
                         if (placed.X < 7.5 || placed.Right > Window.ClientSize.Width - 7.5 || placed.Width > 200.5 || placed.Y < 7.5)
                             throw new InvalidOperationException($"Tooltip escaped its viewport after DPI {dpi}.");
                     }
                 }
                 finally { setDpi.Invoke(Window, [nativeDpi]); Window.PerformLayout(); }
                 left.Hint("Обновлённая подсказка"); await WaitForLoginFrameAsync();
-                if (tooltipLayer.Text != "Обновлённая подсказка") throw new InvalidOperationException("Rebinding retained stale tooltip content.");
-                left.Hint(null); await WaitForLikedLayoutAsync(() => !tooltipLayer.IsVisible);
+                if (_shellControls.TooltipLayer.Text != "Обновлённая подсказка") throw new InvalidOperationException("Rebinding retained stale tooltip content.");
+                left.Hint(null); await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.IsVisible);
                 Window.FocusManager.ClearFocus();
-                scrollButton.Focus(); await WaitForLikedLayoutAsync(() => tooltipLayer.IsOpen && tooltipLayer.Reveal == 1);
-                scroll.SetScrollOffsets(0, 30); await WaitForLikedLayoutAsync(() => !tooltipLayer.IsVisible);
-                if (tooltipLayer.Running) throw new InvalidOperationException("Scrolling retained a tooltip or its observer work.");
+                scrollButton.Focus(); await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.IsOpen && _shellControls.TooltipLayer.Reveal == 1);
+                scroll.SetScrollOffsets(0, 30); await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.IsVisible);
+                if (_shellControls.TooltipLayer.Running) throw new InvalidOperationException("Scrolling retained a tooltip or its observer work.");
                 Window.FocusManager.ClearFocus();
                 for (var i = 0; i < 10000; i++) middle.Hint(i % 2 == 0 ? "Воспроизвести" : "Приостановить");
-                middle.Focus(); await WaitForLikedLayoutAsync(() => tooltipLayer.Reveal == 1);
-                if (tooltipLayer.Text != "Приостановить" || middle.ToolTip != null)
+                middle.Focus(); await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.Reveal == 1);
+                if (_shellControls.TooltipLayer.Text != "Приостановить" || middle.ToolTip != null)
                     throw new InvalidOperationException("A recycled hint retained stale text or a second native tooltip.");
-                middle.IsEnabled = false; await WaitForLikedLayoutAsync(() => !tooltipLayer.IsVisible);
+                middle.IsEnabled = false; await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.IsVisible);
                 middle.IsEnabled = true; Window.FocusManager.ClearFocus();
-                middle.Focus(); await WaitForLikedLayoutAsync(() => tooltipLayer.Reveal == 1);
+                middle.Focus(); await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.Reveal == 1);
                 typeof(Window).GetMethod("RaiseDeactivated", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!.Invoke(Window, []);
-                if (tooltipLayer.IsVisible || tooltipLayer.Running || tooltipLayer.Owner != null)
+                if (_shellControls.TooltipLayer.IsVisible || _shellControls.TooltipLayer.Running || _shellControls.TooltipLayer.Owner != null)
                     throw new InvalidOperationException("Deactivation retained tooltip animation or its anchor.");
                 typeof(Window).GetMethod("RaiseActivated", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!.Invoke(Window, []);
                 Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
                 Window.FocusManager.ClearFocus(); MoveActionPointer(new(2, 2)); MoveActionPointer(SettingsCenter(middle));
-                await WaitForLikedLayoutAsync(() => tooltipLayer.IsOpen && tooltipLayer.Reveal == 1);
+                await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.IsOpen && _shellControls.TooltipLayer.Reveal == 1);
                 RouteWaveformClick(SettingsCenter(middle));
-                await WaitForLikedLayoutAsync(() => !tooltipLayer.IsVisible);
+                await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.IsVisible);
                 if (clicks != 1) throw new InvalidOperationException("A tooltip interfered with its anchor's click.");
                 await VerifyTooltipModalReturnAsync(fixture);
                 await VerifyAvatarGroupAsync(fixture, initialOverlayCount);
@@ -187,21 +187,21 @@ internal sealed partial class MainWindow
                 await WaitForLikedLayoutAsync(() => dialog.IsOpen && !dialog.Running);
                 MoveActionPointer(SettingsCenter(close)); RouteWaveformClick(SettingsCenter(close));
                 await WaitForLikedLayoutAsync(() => !dialog.IsVisible && trigger.IsFocused);
-                await Task.Delay(MaterialTooltipLayer.HoverDelayMs + 80, lifetime.Token);
-                if (trigger.IsMouseOver || tooltipLayer.Owner == trigger || KeyboardFocusFeedback.IsVisible(trigger))
-                    throw new InvalidOperationException($"Pointer dismissal restored a stuck tooltip on {TooltipHints.TextFor(trigger)}: hover={trigger.IsMouseOver}, focus={trigger.IsFocused}, cue={KeyboardFocusFeedback.IsVisible(trigger)}, owner={tooltipLayer.Owner == trigger}, open={tooltipLayer.IsOpen}.");
+                await Task.Delay(MaterialTooltipLayer.HoverDelayMs + 80, _runtime.Lifetime.Token);
+                if (trigger.IsMouseOver || _shellControls.TooltipLayer.Owner == trigger || KeyboardFocusFeedback.IsVisible(trigger))
+                    throw new InvalidOperationException($"Pointer dismissal restored a stuck tooltip on {TooltipHints.TextFor(trigger)}: hover={trigger.IsMouseOver}, focus={trigger.IsFocused}, cue={KeyboardFocusFeedback.IsVisible(trigger)}, owner={_shellControls.TooltipLayer.Owner == trigger}, open={_shellControls.TooltipLayer.IsOpen}.");
                 MoveActionPointer(SettingsCenter(trigger));
-                await WaitForLikedLayoutAsync(() => tooltipLayer.Owner == trigger && tooltipLayer.Reveal == 1);
+                await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.Owner == trigger && _shellControls.TooltipLayer.Reveal == 1);
                 MoveActionPointer(new(2, 2));
-                await WaitForLikedLayoutAsync(() => !tooltipLayer.IsVisible);
+                await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.IsVisible);
                 Window.FocusManager.ClearFocus(); trigger.Focus();
-                await WaitForLikedLayoutAsync(() => tooltipLayer.Owner == trigger && tooltipLayer.Reveal == 1);
+                await WaitForLikedLayoutAsync(() => _shellControls.TooltipLayer.Owner == trigger && _shellControls.TooltipLayer.Reveal == 1);
                 dialog.Show();
                 await WaitForLikedLayoutAsync(() => dialog.IsOpen && !dialog.Running);
                 dialog.Close();
-                await WaitForLikedLayoutAsync(() => !dialog.IsVisible && trigger.IsFocused && tooltipLayer.Owner == trigger && tooltipLayer.Reveal == 1);
+                await WaitForLikedLayoutAsync(() => !dialog.IsVisible && trigger.IsFocused && _shellControls.TooltipLayer.Owner == trigger && _shellControls.TooltipLayer.Reveal == 1);
                 Window.FocusManager.ClearFocus();
-                await WaitForLikedLayoutAsync(() => !tooltipLayer.IsVisible);
+                await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.IsVisible);
             }
             Console.WriteLine("MODAL_TOOLTIP_RETURN_OK: pointer dismissal keeps restored triggers quiet, real hover still works, keyboard focus restores its hint");
         }
@@ -234,39 +234,39 @@ internal sealed partial class MainWindow
         if (hit != first && (hit == null || !first.IsAncestorOf(hit)))
             throw new InvalidOperationException("Inverted avatar overlap disagreed with pointer targeting.");
         Window.FocusManager.ClearFocus(); MoveActionPointer(SettingsCenter(first));
-        if (!tooltipLayer.IsOpen || tooltipLayer.Owner != first)
+        if (!_shellControls.TooltipLayer.IsOpen || _shellControls.TooltipLayer.Owner != first)
             throw new InvalidOperationException("The avatar group kept the ordinary tooltip hover delay.");
-        await WaitForLikedLayoutAsync(() => first.TranslatePoint(default, Window).Y < first.Bounds.Y - 10 && tooltipLayer.Reveal == 1);
+        await WaitForLikedLayoutAsync(() => first.TranslatePoint(default, Window).Y < first.Bounds.Y - 10 && _shellControls.TooltipLayer.Reveal == 1);
         await Task.Delay(500);
         if (!first.IsMouseOver) throw new InvalidOperationException("Lifting an avatar lost its resting hover target.");
         var positions = new HashSet<double>();
-        void Sample() { if (tooltipLayer.IsOpen) positions.Add(tooltipLayer.SurfaceBounds.X); }
+        void Sample() { if (_shellControls.TooltipLayer.IsOpen) positions.Add(_shellControls.TooltipLayer.SurfaceBounds.X); }
         Window.FrameRendered += Sample;
         try
         {
             MoveActionPointer(SettingsCenter(second));
-            if (!tooltipLayer.IsOpen || tooltipLayer.Owner != second || tooltipLayer.Text != "Второй слушатель")
+            if (!_shellControls.TooltipLayer.IsOpen || _shellControls.TooltipLayer.Owner != second || _shellControls.TooltipLayer.Text != "Второй слушатель")
                 throw new InvalidOperationException("Moving between avatars closed the shared tooltip or kept its previous label.");
-            await WaitForLikedLayoutAsync(() => !tooltipLayer.Running && second.TranslatePoint(default, Window).Y < second.Bounds.Y - 10);
+            await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.Running && second.TranslatePoint(default, Window).Y < second.Bounds.Y - 10);
             await Task.Delay(100);
             var sharedEdge = new Point(first.Bounds.Right - 5, first.Bounds.Center.Y - 11);
             var overlapHit = Window.HitTest(sharedEdge);
             if (overlapHit != first && (overlapHit == null || !first.IsAncestorOf(overlapHit)))
                 throw new InvalidOperationException("Hovering promoted an avatar above its neighbor.");
-            if (Math.Abs(second.TranslatePoint(default, Window).Y - tooltipLayer.SurfaceBounds.Bottom - MaterialTooltipLayer.AvatarGap) > .5)
+            if (Math.Abs(second.TranslatePoint(default, Window).Y - _shellControls.TooltipLayer.SurfaceBounds.Bottom - MaterialTooltipLayer.AvatarGap) > .5)
                 throw new InvalidOperationException("Avatar tooltip kept an excessive gap from the lifted avatar.");
             if (positions.Count < 3 || Window.OverlayLayer.Count != initialOverlayCount + 1)
                 throw new InvalidOperationException("Avatar tooltip jumped between anchors or created multiple overlays.");
             CaptureUiPreview("avatar-group-hover");
-            CaptureUiPreview("avatar-group-tooltip", tooltipLayer);
+            CaptureUiPreview("avatar-group-tooltip", _shellControls.TooltipLayer);
             // Click the raised cap, outside the avatar's original rectangular bounds.
             RouteWaveformClick(new(second.Bounds.Center.X, second.TranslatePoint(default, Window).Y + 3));
             if (selected != 1) throw new InvalidOperationException("The lifted avatar cap did not open its own profile.");
         }
         finally { Window.FrameRendered -= Sample; }
         MoveActionPointer(new(2, 2)); Window.FocusManager.ClearFocus();
-        await WaitForLikedLayoutAsync(() => !tooltipLayer.IsVisible && Math.Abs(second.TranslatePoint(default, Window).Y - second.Bounds.Y) < .01);
-        if (tooltipLayer.Running || Window.OverlayLayer.Count != initialOverlayCount)
+        await WaitForLikedLayoutAsync(() => !_shellControls.TooltipLayer.IsVisible && Math.Abs(second.TranslatePoint(default, Window).Y - second.Bounds.Y) < .01);
+        if (_shellControls.TooltipLayer.Running || Window.OverlayLayer.Count != initialOverlayCount)
             throw new InvalidOperationException("Leaving an avatar group retained its tooltip animation or overlay.");
         fixture.Remove(group); group.Dispose();
         Console.WriteLine("AVATAR_GROUP_UI_OK: stable inverted overlap while hovered, close anchored tooltip with animated retarget/resize, spring lift without hover loss, raised-cap click, return and overlay cleanup");
@@ -274,7 +274,7 @@ internal sealed partial class MainWindow
 
     private void VerifyTooltipAlpha()
     {
-        var bounds = tooltipLayer.SurfaceBounds;
+        var bounds = _shellControls.TooltipLayer.SurfaceBounds;
         if (bounds.Width < 1 || bounds.Height < 1) return;
         if (OperatingSystem.IsWindows())
         {
@@ -286,10 +286,10 @@ internal sealed partial class MainWindow
             uint pixel;
             try { pixel = ProbeGetPixel(dc, (int)Math.Round(p.X), (int)Math.Round(p.Y)); }
             finally { ProbeReleaseDC(0, dc); }
-            var expected = MaterialTooltipLayer.Surface.R * tooltipLayer.Reveal;
+            var expected = MaterialTooltipLayer.Surface.R * _shellControls.TooltipLayer.Reveal;
             var red = (int)(pixel & 255);
             if (pixel == uint.MaxValue || red == 0 || Math.Abs(red - expected) > 3)
-                throw new InvalidOperationException($"Presented tooltip did not fade: red={red}, expected={expected:F2}, reveal={tooltipLayer.Reveal:F3}.");
+                throw new InvalidOperationException($"Presented tooltip did not fade: red={red}, expected={expected:F2}, reveal={_shellControls.TooltipLayer.Reveal:F3}.");
             Console.WriteLine($"TOOLTIP_PIXEL red={red} expected={expected:F2}");
             return;
         }
@@ -299,10 +299,10 @@ internal sealed partial class MainWindow
         using var context = Window.GraphicsFactory.CreateContext(surface);
         context.BeginFrame(surface); context.Clear(Color.Transparent); context.Translate(-bounds.X, -bounds.Y);
         using var captureViewport = WindowPresentation.CaptureViewport(surface);
-        tooltipLayer.Render(context); context.EndFrame();
+        _shellControls.TooltipLayer.Render(context); context.EndFrame();
         var pixels = ((ICpuPixelSurface)surface).CopyPixels();
         var maximum = Enumerable.Range(0, pixels.Length / 4).Max(index => pixels[index * 4 + 3]);
-        if (maximum == 0 || maximum > tooltipLayer.Reveal * 255 + 3)
-            throw new InvalidOperationException($"Tooltip backing did not fade with its text: alpha={maximum}, reveal={tooltipLayer.Reveal}, layer={tooltipLayer.Bounds}, card={tooltipLayer.Card.Bounds}, surface={bounds}, origin={tooltipLayer.TransformOrigin}.");
+        if (maximum == 0 || maximum > _shellControls.TooltipLayer.Reveal * 255 + 3)
+            throw new InvalidOperationException($"Tooltip backing did not fade with its text: alpha={maximum}, reveal={_shellControls.TooltipLayer.Reveal}, layer={_shellControls.TooltipLayer.Bounds}, card={_shellControls.TooltipLayer.Card.Bounds}, surface={bounds}, origin={_shellControls.TooltipLayer.TransformOrigin}.");
     }
 }

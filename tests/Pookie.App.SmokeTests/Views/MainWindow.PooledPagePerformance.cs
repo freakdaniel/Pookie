@@ -35,31 +35,31 @@ internal sealed partial class MainWindow
                 {
                     if (name == "search")
                     {
-                        pageCoordinator.Begin(new(Page.Search, Search: "pool", Section: SearchSection.Tracks));
-                        searchSection.Value = SearchSection.Tracks; SetSearchResults(new(trackItems, null));
+                        _navigation.PageCoordinator.Begin(new(Page.Search, Search: "pool", Section: SearchSection.Tracks));
+                        _searchState.Section.Value = SearchSection.Tracks; _search.SetSearchResults(new(trackItems, null));
                     }
                     else if (name.StartsWith("profile", StringComparison.Ordinal))
                     {
                         var section = name == "profile-tracks" ? UserSection.Tracks : UserSection.Overview;
-                        pageCoordinator.Begin(new(Page.UserProfile, Item: UserItem(user), UserSection: section));
-                        userSection.Value = section;
-                        userProfileState = new(user, new() { [section] = new(section == UserSection.Tracks ? trackItems : publications, null) }, [], [], [], false);
-                        RenderUserProfile();
+                        _navigation.PageCoordinator.Begin(new(Page.UserProfile, Item: LibraryItemRules.ForUser(user), UserSection: section));
+                        _profiles.SelectedSection.Value = section;
+                        _profiles.ProfileState = new(user, new() { [section] = new(section == UserSection.Tracks ? trackItems : publications, null) }, [], [], [], false);
+                        _profiles.RenderUserProfile();
                     }
                     else
                     {
-                        pageCoordinator.Begin(new(Page.Track, Item: trackItems[0]));
-                        trackDetails.State = new(tracks[0], new([], null), new([], null), false, false)
+                        _navigation.PageCoordinator.Begin(new(Page.Track, Item: trackItems[0]));
+                        _track.Details.State = new(tracks[0], new([], null), new([], null), false, false)
                         { MetadataLoading = false, SidebarLoading = false, Sections = new Dictionary<TrackSection, LibraryPage>
                             { [TrackSection.Related] = new(trackItems, null) } };
-                        trackDetails.Section.Value = TrackSection.Related; trackDetails.RenderTrackSection();
+                        _track.Details.Section.Value = TrackSection.Related; _track.Details.RenderTrackSection();
                     }
-                    shellScroll.SetScrollOffsets(0, 0);
-                    await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 20000);
-                    var maximum = Math.Min(2400, SmoothScroll.Maximum(shellScroll));
+                    _shellControls.ShellScroll.SetScrollOffsets(0, 0);
+                    await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && SmoothScroll.Maximum(_shellControls.ShellScroll) > 20000);
+                    var maximum = Math.Min(2400, SmoothScroll.Maximum(_shellControls.ShellScroll));
                     for (var step = 0; step < 12; step++)
                     {
-                        shellScroll.SetScrollOffsets(0, maximum * (step < 6 ? step : 11 - step) / 5);
+                        _shellControls.ShellScroll.SetScrollOffsets(0, maximum * (step < 6 ? step : 11 - step) / 5);
                         await WaitForLoginFrameAsync();
                     }
                 }
@@ -71,10 +71,10 @@ internal sealed partial class MainWindow
                     layout95Ms = Percentile(layouts, .95), render95Ms = Percentile(renders, .95)
                 }));
             }
-            var rows = likedRows.Values.Concat(userPublicationRows).Concat(trackDetails.SectionRows)
-                .Concat(searchViews.Values.Select(view => view.LibraryTrack).OfType<LikedTrackRow>()).Distinct().ToArray();
+            var rows = _rowState.LikedRows.Values.Concat(_profiles.UserPublicationRows).Concat(_track.Details.SectionRows)
+                .Concat(_search.SearchViews.Values.Select(view => view.LibraryTrack).OfType<LikedTrackRow>()).Distinct().ToArray();
             var buffers = rows.Select(row => raster.GetValue(row.Waveform)).OfType<WriteableBitmap>().Distinct().ToArray();
-            if (userPublicationViews.Count > 30 || trackDetails.SectionRowPool.Count > 20 || searchViews.Count > 100 || rows.Length > 128)
+            if (_profiles.UserPublicationViews.Count > 30 || _track.Details.SectionRowPool.Count > 20 || _search.SearchViews.Count > 100 || rows.Length > 128)
                 throw new InvalidOperationException("Repeated pooled-page navigation exceeded its bounded control budget.");
             using var process = Process.GetCurrentProcess();
             Console.WriteLine("UI_POOL_PERF_CYCLE " + JsonSerializer.Serialize(new
@@ -84,7 +84,7 @@ internal sealed partial class MainWindow
                 managedBytes = GC.GetTotalMemory(false), workingSetBytes = process.WorkingSet64,
                 rows = rows.Length, buffers = buffers.Length,
                 rasterBytes = buffers.Sum(bitmap => (long)bitmap.PixelWidth * bitmap.PixelHeight * 4),
-                searchSlots = searchViews.Count, publicationSlots = userPublicationViews.Count, relatedSlots = trackDetails.SectionRowPool.Count
+                searchSlots = _search.SearchViews.Count, publicationSlots = _profiles.UserPublicationViews.Count, relatedSlots = _track.Details.SectionRowPool.Count
             }));
         }
         Console.WriteLine("UI_POOL_PERF_OK: 3 warmup and 20 measured navigation/rebind/scroll cycles; timing diagnostics and bounded resource snapshots");

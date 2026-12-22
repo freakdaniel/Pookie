@@ -17,27 +17,27 @@ internal sealed partial class MainWindow
                 uri.UserInfo.Length != 0 || !uri.AbsolutePath.Contains("/sets/", StringComparison.Ordinal))
                 throw new ArgumentException("Expected an HTTPS SoundCloud playlist URL.");
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_runtime.Lifetime.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             using var savedVault = SessionVault.Open(new AppDataPaths());
             var account = savedVault.Load() ?? throw new InvalidOperationException("No saved account for the live playlist check.");
-            AttachBrowser(new NativeBrowserSession(account, profilePath: Path.Combine(dataPaths.Browser, "PlaylistLiveProbe")));
-            me = await browser!.GetMeAsync(timeout.Token);
-            api.Session = browser.Account;
-            signedIn.Value = true;
-            await ShowWorkspaceAsync();
+            _account.AttachBrowser(new NativeBrowserSession(account, profilePath: Path.Combine(_runtime.DataPaths.Browser, "PlaylistLiveProbe")));
+            _identity.User = await _identity.BrowserSession!.GetMeAsync(timeout.Token);
+            _runtime.Api.Session = _identity.BrowserSession.Account;
+            _identity.SignedIn.Value = true;
+            await _account.ShowWorkspaceAsync();
             Window.WindowSize = WindowSize.Resizable(1160, 900, minWidth: 1000, minHeight: 680);
 
             var resolve = Stopwatch.StartNew();
-            var item = await api.ResolveLinkAsync(uri.AbsoluteUri, timeout.Token);
+            var item = await _runtime.Api.ResolveLinkAsync(uri.AbsoluteUri, timeout.Token);
             if (item.Playlist == null) throw new InvalidOperationException("The URL did not resolve to a playlist.");
             Console.WriteLine($"LIVE_PLAYLIST_RESOLVE ms={resolve.Elapsed.TotalMilliseconds:F0} advertised={item.Playlist.TrackCount}");
             var opening = Stopwatch.StartNew();
-            await OpenLibraryItemAsync(item).WaitAsync(timeout.Token);
-            await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && libraryState.PlaylistVisible.Value &&
-                libraryState.Collection is { Items.Length: > 0 } && compactTrackRows.Any(row => row.CollectionRow && row.Track != null));
-            var count = libraryState.Collection!.Items.Length;
-            if (count < 100 || current != null) throw new InvalidOperationException("Expected a large playlist with playback stopped.");
+            await _library.OpenLibraryItemAsync(item).WaitAsync(timeout.Token);
+            await WaitForTrackPageLiveAsync(() => _shellControls.ShellPageScroll.IsReady && _libraryView.State.PlaylistVisible.Value &&
+                _libraryView.State.Collection is { Items.Length: > 0 } && _rowState.CompactTrackRows.Any(row => row.CollectionRow && row.Track != null));
+            var count = _libraryView.State.Collection!.Items.Length;
+            if (count < 100 || _playbackState.CurrentTrack != null) throw new InvalidOperationException("Expected a large playlist with playback stopped.");
             Console.WriteLine($"LIVE_PLAYLIST_OPEN ms={opening.Elapsed.TotalMilliseconds:F0} tracks={count} frame={Window.LastFramePerformanceStats.FrameIndex}");
 
             // Send wheel input independently of frame completion. The frames sampled
@@ -50,13 +50,13 @@ internal sealed partial class MainWindow
                 {
                     var seen = new HashSet<ImageSource>();
                     await ProbeLivePlaylistWheelAsync(timeout.Token, "cold", seen);
-                    var side = artworkLoader.CompactArtworkSide(CompactCoverSize);
-                    await Task.WhenAll(libraryState.Collection.Items.Take(90).Select(item =>
-                        artworkLoader.CompactArtworkAsync(item.Track?.ArtworkUrl ?? item.Track?.User?.AvatarUrl, side))).WaitAsync(timeout.Token);
-                    shellScroll.SetScrollOffsets(0, 0);
-                    await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && !libraryHoverSuspended);
+                    var side = _artwork.Loader.CompactArtworkSide(CompactTrackRow.CoverSize);
+                    await Task.WhenAll(_libraryView.State.Collection.Items.Take(90).Select(item =>
+                        _artwork.Loader.CompactArtworkAsync(item.Track?.ArtworkUrl ?? item.Track?.User?.AvatarUrl, side))).WaitAsync(timeout.Token);
+                    _shellControls.ShellScroll.SetScrollOffsets(0, 0);
+                    await WaitForTrackPageLiveAsync(() => _shellControls.ShellPageScroll.IsReady && !_collectionView.LibraryHoverSuspended);
                     await ProbeLivePlaylistWheelAsync(timeout.Token, "warm", seen);
-                    await WaitForLikedLayoutAsync(() => !libraryHoverSuspended && compactTrackRows.Any(row =>
+                    await WaitForLikedLayoutAsync(() => !_collectionView.LibraryHoverSuspended && _rowState.CompactTrackRows.Any(row =>
                         row.CollectionRow && row.Hovered && row.Root.FindVisualRoot() == Window &&
                         row.Trailing.Reveal > .99 && row.Overlay.Opacity > .99));
                     Console.WriteLine("LIVE_PLAYLIST_HOVER_OK: controls returned under the stationary cursor");
@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
                 finally { if (restore) SetLikedActionCursor(saved.X, saved.Y); }
             }
             else await ProbeLivePlaylistWheelAsync(timeout.Token);
-            await WaitForTrackPageLiveAsync(() => compactTrackRows.Any(row => row.CollectionRow && row.Track != null && row.Cover.Source is ImageSource));
+            await WaitForTrackPageLiveAsync(() => _rowState.CompactTrackRows.Any(row => row.CollectionRow && row.Track != null && row.Cover.Source is ImageSource));
             await ProbeContinuousScrollAsync($"live-playlist-{count}");
             Console.WriteLine("LIVE_PLAYLIST_UI_OK: authenticated playlist, native wheel, artwork loading and retained scrolling");
         }
@@ -78,7 +78,7 @@ internal sealed partial class MainWindow
 
     private async Task ProbeLivePlaylistWheelAsync(CancellationToken token, string? phase = null, HashSet<ImageSource>? seen = null)
     {
-        var localPoint = new Point(shellScroll.Bounds.Center.X, shellScroll.Bounds.Center.Y);
+        var localPoint = new Point(_shellControls.ShellScroll.Bounds.Center.X, _shellControls.ShellScroll.Bounds.Center.Y);
         if (phase != null)
         {
             MoveLikedActionCursor(localPoint);
@@ -94,26 +94,26 @@ internal sealed partial class MainWindow
         var covers = 0;
         var suppressedHover = false;
         if (seen != null)
-            foreach (var row in compactTrackRows)
+            foreach (var row in _rowState.CompactTrackRows)
                 if (row.CollectionRow && row.Cover.Source is ImageSource bitmap) seen.Add(bitmap);
         var lastFrame = Stopwatch.GetTimestamp();
         var start = lastFrame;
-        var furthest = shellScroll.VerticalOffset;
+        var furthest = _shellControls.ShellScroll.VerticalOffset;
         void Frame()
         {
             var now = Stopwatch.GetTimestamp();
             var interval = Stopwatch.GetElapsedTime(lastFrame, now).TotalMilliseconds;
             intervals.Add(interval);
             lastFrame = now;
-            furthest = Math.Max(furthest, shellScroll.VerticalOffset);
+            furthest = Math.Max(furthest, _shellControls.ShellScroll.VerticalOffset);
             if (seen != null)
             {
                 var arrived = 0;
-                foreach (var row in compactTrackRows)
+                foreach (var row in _rowState.CompactTrackRows)
                 {
                     if (!row.CollectionRow) continue;
                     if (row.Cover.Source is ImageSource bitmap && seen.Add(bitmap)) arrived++;
-                    suppressedHover |= libraryHoverSuspended && row.Hovered && row.Track != null &&
+                    suppressedHover |= _collectionView.LibraryHoverSuspended && row.Hovered && row.Track != null &&
                         row.Trailing.Reveal == 0 && row.Overlay.Opacity == 0;
                 }
                 covers += arrived;

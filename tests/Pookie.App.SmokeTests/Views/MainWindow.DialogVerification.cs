@@ -16,7 +16,7 @@ internal sealed partial class MainWindow
         var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Presented() { if (ready()) seen.TrySetResult(); }
         WindowPresentation.FramePresented(Window) += Presented;
-        try { await seen.Task.WaitAsync(TimeSpan.FromSeconds(4), lifetime.Token); }
+        try { await seen.Task.WaitAsync(TimeSpan.FromSeconds(4), _runtime.Lifetime.Token); }
         finally { WindowPresentation.FramePresented(Window) -= Presented; }
     }
 
@@ -24,202 +24,202 @@ internal sealed partial class MainWindow
     {
         Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive); MoveActionPointer(new(2, 2));
         await VerifyPlaylistMoreFocusAsync();
-        collectionFilter.Focus();
+        _collection.CollectionFilter.Focus();
         const string cover = "https://i1.sndcdn.com/playlist-dialog-cover.jpg";
-        await imageDiskCache.WriteAsync(cover, ArtworkFixtureBitmap(128), lifetime.Token);
+        await _runtime.ImageDiskCache.WriteAsync(cover, ArtworkFixtureBitmap(128), _runtime.Lifetime.Token);
         track = track with { ArtworkUrl = cover };
         var opening = new HashSet<double>(); var closing = new HashSet<double>(); var heights = new HashSet<double>();
         void Sample()
         {
-            if (playlistDialog.Reveal is > 0 and < 1)
-                (playlistDialog.IsOpen ? opening : closing).Add(playlistDialog.Reveal);
-            if (playlistDialogContent.Resizing) heights.Add(playlistDialogContent.BodyBounds.Height);
+            if (_dialogsView.PlaylistDialog.Reveal is > 0 and < 1)
+                (_dialogsView.PlaylistDialog.IsOpen ? opening : closing).Add(_dialogsView.PlaylistDialog.Reveal);
+            if (_dialogs.PlaylistDialogContent.Resizing) heights.Add(_dialogs.PlaylistDialogContent.BodyBounds.Height);
         }
         Window.FrameRendered += Sample;
         try
         {
             transport.PickerHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            var loading = OpenPlaylistPickerAsync(track);
-            if (!playlistDialog.IsFocusWithin) throw new InvalidOperationException("Dialog did not receive focus immediately.");
-            await WaitForDialogFrameAsync(() => playlistDialog.Reveal is > .15 and < .85 && playlistDialog.HasSnapshots);
-            if (playlistDialogContent.TrackReveal != 0) throw new InvalidOperationException("The track preview appeared before its dialog.");
+            var loading = _dialogs.OpenPlaylistPickerAsync(track);
+            if (!_dialogsView.PlaylistDialog.IsFocusWithin) throw new InvalidOperationException("Dialog did not receive focus immediately.");
+            await WaitForDialogFrameAsync(() => _dialogsView.PlaylistDialog.Reveal is > .15 and < .85 && _dialogsView.PlaylistDialog.HasSnapshots);
+            if (_dialogs.PlaylistDialogContent.TrackReveal != 0) throw new InvalidOperationException("The track preview appeared before its dialog.");
             CaptureUiPreview("dialog-opening");
-            await WaitForLikedLayoutAsync(() => !playlistDialog.Running && playlistDialog.Reveal == 1);
-            var loadingBounds = playlistDialogContent.BodyBounds;
+            await WaitForLikedLayoutAsync(() => !_dialogsView.PlaylistDialog.Running && _dialogsView.PlaylistDialog.Reveal == 1);
+            var loadingBounds = _dialogs.PlaylistDialogContent.BodyBounds;
             CaptureUiPreview("dialog-loading-rows");
-            if (!playlistPickerLoading.Root.ClipToBounds || playlistPickerLoading.Skeleton.Bounds.Right > loadingBounds.Right ||
-                playlistPickerLoading.Skeleton.Bounds.Bottom > loadingBounds.Bottom)
+            if (!_dialogs.PlaylistPickerLoading.Root.ClipToBounds || _dialogs.PlaylistPickerLoading.Skeleton.Bounds.Right > loadingBounds.Right ||
+                _dialogs.PlaylistPickerLoading.Skeleton.Bounds.Bottom > loadingBounds.Bottom)
                 throw new InvalidOperationException("Playlist skeleton escaped the dialog list viewport.");
-            await WaitForLikedLayoutAsync(() => playlistDialogContent.TrackReveal == 1 && !playlistDialogContent.Animating);
-            if (playlistPickerClose.StyleName != TrackButtons.Glass || playlistDialogContent.TrackBounds.Bottom >= loadingBounds.Y)
+            await WaitForLikedLayoutAsync(() => _dialogs.PlaylistDialogContent.TrackReveal == 1 && !_dialogs.PlaylistDialogContent.Animating);
+            if (_dialogs.PlaylistPickerClose.StyleName != TrackButtons.Glass || _dialogs.PlaylistDialogContent.TrackBounds.Bottom >= loadingBounds.Y)
                 throw new InvalidOperationException("The track preview did not emerge above the dialog or its close button lost the glass style.");
             transport.PickerHold.SetResult(); await loading;
-            await WaitForLikedLayoutAsync(() => !playlistPickerLoading.Skeleton.IsVisible && !playlistDialogContent.Resizing && playlistPickerPreview.Palette != PlayerPalette.Neutral);
-            var compactHeight = playlistDialogContent.BodyBounds.Height;
-            if (compactHeight >= loadingBounds.Height || heights.Count < 3 || playlistPickerTrack.Text != track.Title || playlistPickerArtist.Text != track.Author ||
-                playlistPickerDuration.Text != TrackText.FormatTime(track.DurationSeconds) || playlistPickerPlays.Text != (track.PlaybackCount is { } plays ? TrackText.ShortCount(plays) : "—"))
+            await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistPickerLoading.Skeleton.IsVisible && !_dialogs.PlaylistDialogContent.Resizing && _dialogs.PlaylistPickerPreview.Palette != PlayerPalette.Neutral);
+            var compactHeight = _dialogs.PlaylistDialogContent.BodyBounds.Height;
+            if (compactHeight >= loadingBounds.Height || heights.Count < 3 || _dialogs.PlaylistPickerTrack.Text != track.Title || _dialogs.PlaylistPickerArtist.Text != track.Author ||
+                _dialogs.PlaylistPickerDuration.Text != TrackText.FormatTime(track.DurationSeconds) || _dialogs.PlaylistPickerPlays.Text != (track.PlaybackCount is { } plays ? TrackText.ShortCount(plays) : "—"))
                 throw new InvalidOperationException("The loaded playlist dialog did not shrink smoothly or lost the track preview.");
-            if (playlistDialogContent.Children.OfType<GlassCard>().Single().BorderThickness != 0)
+            if (_dialogs.PlaylistDialogContent.Children.OfType<GlassCard>().Single().BorderThickness != 0)
                 throw new InvalidOperationException("The main dialog retained its outline.");
-            if (playlistPickerMessage.IsVisible || playlistPickerClose.Background.R != 255 || playlistPickerClose.Background.A >= 100)
+            if (_dialogs.PlaylistPickerMessage.IsVisible || _dialogs.PlaylistPickerClose.Background.R != 255 || _dialogs.PlaylistPickerClose.Background.A >= 100)
                 throw new InvalidOperationException("The normal picker retained its subtitle or a dark close-button tint.");
-            var privateRow = playlistChoices.Children.OfType<Button>().Last();
+            var privateRow = _dialogs.PlaylistChoices.Children.OfType<Button>().Last();
             Image? privacy = null;
             VisualTree.Visit(privateRow, element =>
             {
                 if (element is TextBlock text && text.Text.Contains("Приватный")) throw new InvalidOperationException("Playlist privacy remained a text label.");
-                if (element is Image image && ReferenceEquals(image.Source, Icons.Source("lock-simple", MutedIcon))) privacy = image;
+                if (element is Image image && ReferenceEquals(image.Source, Icons.Source("lock-simple", ShellAppearance.MutedIcon))) privacy = image;
             });
-            if (privacy?.IsVisible != true || privateRow.CornerRadius != 10 || playlistDialogContent.BodyBounds.Right - playlistPickerLoading.Root.Bounds.Right > 10)
+            if (privacy?.IsVisible != true || privateRow.CornerRadius != 10 || _dialogs.PlaylistDialogContent.BodyBounds.Right - _dialogs.PlaylistPickerLoading.Root.Bounds.Right > 10)
                 throw new InvalidOperationException("Playlist row lost its lock, compact highlight shape or edge-aligned scrollbar.");
             MoveActionPointer(SettingsCenter(privateRow));
             await WaitForLikedLayoutAsync(() => privateRow.Background == Color.FromArgb(22, 255, 255, 255));
             CaptureUiPreview("dialog-playlist-hover");
             MoveActionPointer(new(2, 2));
             VerifyDialogScrim();
-            if (opening.Count < 3 || playlistDialog.Pose != 1 || playlistDialog.BackdropReveal != 1)
+            if (opening.Count < 3 || _dialogsView.PlaylistDialog.Pose != 1 || _dialogsView.PlaylistDialog.BackdropReveal != 1)
                 throw new InvalidOperationException("Dialog skipped its progressive backdrop/content entrance.");
             var close = Window.FocusManager.FocusedElement;
             var tab = new KeyEventArgs(Key.Tab, 0);
-            if (!playlistDialog.HandleKey(tab) || !tab.Handled || !playlistDialog.IsFocusWithin || Window.FocusManager.FocusedElement == close)
+            if (!_dialogsView.PlaylistDialog.HandleKey(tab) || !tab.Handled || !_dialogsView.PlaylistDialog.IsFocusWithin || Window.FocusManager.FocusedElement == close)
                 throw new InvalidOperationException("Tab did not move within the dialog.");
-            for (var index = 0; index < 6; index++) playlistDialog.HandleKey(new(Key.Tab, 0));
-            if (!playlistDialog.IsFocusWithin) throw new InvalidOperationException("Tab escaped the modal focus trap.");
+            for (var index = 0; index < 6; index++) _dialogsView.PlaylistDialog.HandleKey(new(Key.Tab, 0));
+            if (!_dialogsView.PlaylistDialog.IsFocusWithin) throw new InvalidOperationException("Tab escaped the modal focus trap.");
             CaptureUiPreview("dialog-open");
             await VerifyPlaylistCreationAsync(track, transport);
             await VerifyPlaylistDialogPolishAsync(track, transport);
             foreach (var count in new[] { 0, 30, 2 })
             {
-                transport.PickerCount = count; await OpenPlaylistPickerAsync(track);
-                await WaitForLikedLayoutAsync(() => playlistChoices.Children.Count == count && !playlistPickerLoading.Skeleton.IsVisible && !playlistDialogContent.Resizing);
+                transport.PickerCount = count; await _dialogs.OpenPlaylistPickerAsync(track);
+                await WaitForLikedLayoutAsync(() => _dialogs.PlaylistChoices.Children.Count == count && !_dialogs.PlaylistPickerLoading.Skeleton.IsVisible && !_dialogs.PlaylistDialogContent.Resizing);
                 var expected = count == 0 ? 168 : count == 2 ? compactHeight : PlaylistDialogContent.MaximumBodyHeight;
-                if (Math.Abs(playlistDialogContent.BodyBounds.Height - expected) > .5)
+                if (Math.Abs(_dialogs.PlaylistDialogContent.BodyBounds.Height - expected) > .5)
                     throw new InvalidOperationException("Playlist count did not determine the dialog height.");
                 CaptureUiPreview("dialog-count-" + count);
             }
-            transport.PickerFails = true; await OpenPlaylistPickerAsync(track); transport.PickerFails = false;
-            await WaitForLikedLayoutAsync(() => !playlistDialogContent.Resizing);
-            if (Math.Abs(playlistDialogContent.BodyBounds.Height - 168) > .5) throw new InvalidOperationException("The error state did not fit its message.");
-            await OpenPlaylistPickerAsync(track);
-            await WaitForLikedLayoutAsync(() => playlistDialogContent.TrackReveal == 1 && !playlistDialogContent.Animating);
+            transport.PickerFails = true; await _dialogs.OpenPlaylistPickerAsync(track); transport.PickerFails = false;
+            await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistDialogContent.Resizing);
+            if (Math.Abs(_dialogs.PlaylistDialogContent.BodyBounds.Height - 168) > .5) throw new InvalidOperationException("The error state did not fit its message.");
+            await _dialogs.OpenPlaylistPickerAsync(track);
+            await WaitForLikedLayoutAsync(() => _dialogs.PlaylistDialogContent.TrackReveal == 1 && !_dialogs.PlaylistDialogContent.Animating);
             // Native resize probes can deactivate the window. Focus restoration
             // is conditional on activation, so establish that precondition.
             Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
             RouteChatEscape();
-            if (!playlistDialog.IsOpen || playlistDialog.Reveal != 1 || !playlistPickerClosing)
+            if (!_dialogsView.PlaylistDialog.IsOpen || _dialogsView.PlaylistDialog.Reveal != 1 || !_dialogs.PlaylistPickerClosing)
                 throw new InvalidOperationException("The dialog started closing before its track preview hid.");
-            await WaitForDialogFrameAsync(() => playlistDialogContent.TrackReveal is > .15 and < .85);
+            await WaitForDialogFrameAsync(() => _dialogs.PlaylistDialogContent.TrackReveal is > .15 and < .85);
             CaptureUiPreview("dialog-track-hiding");
-            var trackAmount = playlistDialogContent.TrackReveal;
-            await OpenPlaylistPickerAsync(track);
-            if (Math.Abs(playlistDialogContent.TrackReveal - trackAmount) > .001 || playlistDialog.Reveal != 1)
+            var trackAmount = _dialogs.PlaylistDialogContent.TrackReveal;
+            await _dialogs.OpenPlaylistPickerAsync(track);
+            if (Math.Abs(_dialogs.PlaylistDialogContent.TrackReveal - trackAmount) > .001 || _dialogsView.PlaylistDialog.Reveal != 1)
                 throw new InvalidOperationException("Reopening interrupted the staged track animation discontinuously.");
-            await WaitForLikedLayoutAsync(() => playlistDialogContent.TrackReveal == 1 && !playlistDialogContent.Animating);
-            ClosePlaylistPicker();
-            await WaitForLikedLayoutAsync(() => !playlistDialog.IsOpen);
-            if (playlistDialogContent.TrackReveal != 0)
+            await WaitForLikedLayoutAsync(() => _dialogs.PlaylistDialogContent.TrackReveal == 1 && !_dialogs.PlaylistDialogContent.Animating);
+            _dialogs.ClosePlaylistPicker();
+            await WaitForLikedLayoutAsync(() => !_dialogsView.PlaylistDialog.IsOpen);
+            if (_dialogs.PlaylistDialogContent.TrackReveal != 0)
                 throw new InvalidOperationException("The modal closed while its track preview was still visible.");
             CaptureUiPreview("dialog-close-start");
-            if (playlistDialog.IsOpen || !playlistDialog.IsVisible || playlistDialog.HitTest(new(10, 100)) != null)
+            if (_dialogsView.PlaylistDialog.IsOpen || !_dialogsView.PlaylistDialog.IsVisible || _dialogsView.PlaylistDialog.HitTest(new(10, 100)) != null)
                 throw new InvalidOperationException("Closing hid the dialog before exit or kept blocking pointer input.");
-            await WaitForDialogFrameAsync(() => playlistDialog.Reveal is > .05 and < .9);
+            await WaitForDialogFrameAsync(() => _dialogsView.PlaylistDialog.Reveal is > .05 and < .9);
             CaptureUiPreview("dialog-closing");
-            var amount = playlistDialog.Reveal; var pose = playlistDialog.Pose;
-            await OpenPlaylistPickerAsync(track);
-            if (Math.Abs(playlistDialog.Reveal - amount) > .001 || Math.Abs(playlistDialog.Pose - pose) > .001)
+            var amount = _dialogsView.PlaylistDialog.Reveal; var pose = _dialogsView.PlaylistDialog.Pose;
+            await _dialogs.OpenPlaylistPickerAsync(track);
+            if (Math.Abs(_dialogsView.PlaylistDialog.Reveal - amount) > .001 || Math.Abs(_dialogsView.PlaylistDialog.Pose - pose) > .001)
                 throw new InvalidOperationException("Reopening during exit reset the dialog's presentation.");
-            await WaitForLikedLayoutAsync(() => !playlistDialog.Running);
-            ClosePlaylistPicker();
-            await WaitForDialogFrameAsync(() => playlistDialog.Reveal == 0 && playlistDialog.BackdropReveal > 0);
-            if (!playlistDialog.IsVisible) throw new InvalidOperationException("Overlay left before its slower fade completed.");
-            await WaitForLikedLayoutAsync(() => !playlistDialog.IsVisible);
-            if (closing.Count < 3 || playlistDialog.Running || playlistDialog.HasSnapshots || Window.FocusManager.FocusedElement != collectionFilter)
-                throw new InvalidOperationException($"Dialog exit retained rendering resources or lost its trigger focus: frames={closing.Count}, running={playlistDialog.Running}, snapshots={playlistDialog.HasSnapshots}, active={Window.IsActive}, expectedFocus={Window.FocusManager.FocusedElement == collectionFilter}.");
+            await WaitForLikedLayoutAsync(() => !_dialogsView.PlaylistDialog.Running);
+            _dialogs.ClosePlaylistPicker();
+            await WaitForDialogFrameAsync(() => _dialogsView.PlaylistDialog.Reveal == 0 && _dialogsView.PlaylistDialog.BackdropReveal > 0);
+            if (!_dialogsView.PlaylistDialog.IsVisible) throw new InvalidOperationException("Overlay left before its slower fade completed.");
+            await WaitForLikedLayoutAsync(() => !_dialogsView.PlaylistDialog.IsVisible);
+            if (closing.Count < 3 || _dialogsView.PlaylistDialog.Running || _dialogsView.PlaylistDialog.HasSnapshots || Window.FocusManager.FocusedElement != _collection.CollectionFilter)
+                throw new InvalidOperationException($"Dialog exit retained rendering resources or lost its trigger focus: frames={closing.Count}, running={_dialogsView.PlaylistDialog.Running}, snapshots={_dialogsView.PlaylistDialog.HasSnapshots}, active={Window.IsActive}, expectedFocus={Window.FocusManager.FocusedElement == _collection.CollectionFilter}.");
 
-            await OpenPlaylistPickerAsync(track);
-            await WaitForLikedLayoutAsync(() => !playlistDialog.Running);
+            await _dialogs.OpenPlaylistPickerAsync(track);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.PlaylistDialog.Running);
             RouteWaveformClick(new(10, 100));
-            await WaitForLikedLayoutAsync(() => !playlistDialog.IsOpen);
-            if (playlistDialog.IsOpen) throw new InvalidOperationException("Clicking outside did not dismiss the dialog.");
-            collectionRepost.Focus();
-            await WaitForLikedLayoutAsync(() => !playlistDialog.IsVisible);
-            if (Window.FocusManager.FocusedElement != collectionRepost)
+            await WaitForLikedLayoutAsync(() => !_dialogsView.PlaylistDialog.IsOpen);
+            if (_dialogsView.PlaylistDialog.IsOpen) throw new InvalidOperationException("Clicking outside did not dismiss the dialog.");
+            _social.CollectionRepost.Focus();
+            await WaitForLikedLayoutAsync(() => !_dialogsView.PlaylistDialog.IsVisible);
+            if (Window.FocusManager.FocusedElement != _social.CollectionRepost)
                 throw new InvalidOperationException("Dialog exit stole focus after the user moved elsewhere.");
-            await OpenPlaylistPickerAsync(track);
-            ClosePlaylistPicker(); playlistDialog.Close(true);
-            if (playlistDialog.Running || playlistDialog.HasSnapshots || playlistDialog.IsVisible)
+            await _dialogs.OpenPlaylistPickerAsync(track);
+            _dialogs.ClosePlaylistPicker(); _dialogsView.PlaylistDialog.Close(true);
+            if (_dialogsView.PlaylistDialog.Running || _dialogsView.PlaylistDialog.HasSnapshots || _dialogsView.PlaylistDialog.IsVisible)
                 throw new InvalidOperationException("Immediate dialog teardown retained clocks or surfaces.");
             Console.WriteLine("MODAL_DIALOG_UI_OK: shared video scrim and bounded matte glass, perspective entrance, quicker content exit, retained overlay, continuous reversal, immediate focus, Tab trap, Escape/outside dismissal, click-through exit, conditional focus restoration and snapshot/clock cleanup");
         }
-        finally { Window.FrameRendered -= Sample; ClosePlaylistPicker(); playlistDialog.Close(true); }
+        finally { Window.FrameRendered -= Sample; _dialogs.ClosePlaylistPicker(); _dialogsView.PlaylistDialog.Close(true); }
     }
 
     private async Task VerifyPlaylistCreationAsync(SoundCloudTrack track, CollectionFixtureTransport transport)
     {
-        var bounds = playlistDialog.Bounds;
+        var bounds = _dialogsView.PlaylistDialog.Bounds;
         var expectedClose = LayoutRounding.SnapRectEdgesToPixels(new Rect(bounds.Right - 64, bounds.Y + 12, 40, 40), Window.DpiScale);
-        if (playlistPickerClose.Bounds != expectedClose ||
-            playlistDialogContent.Bounds.Contains(playlistPickerClose.Bounds.Center) || chats.Viewer.CloseButton.StyleName != TrackButtons.Glass)
-            throw new InvalidOperationException($"Dialog/media close button is not glass or aligned to the overlay corner: actual={playlistPickerClose.Bounds}, expected={expectedClose}, overlaps={playlistDialogContent.Bounds.Contains(playlistPickerClose.Bounds.Center)}, mediaStyle={chats.Viewer.CloseButton.StyleName}.");
-        RouteWaveformClick(SettingsCenter(playlistPickerCreate));
-        if (!playlistCreateName.IsFocused || !playlistDialogPages.Creating || playlistCreateSave.IsEnabled || playlistCreateAction.IsVisible)
+        if (_dialogs.PlaylistPickerClose.Bounds != expectedClose ||
+            _dialogs.PlaylistDialogContent.Bounds.Contains(_dialogs.PlaylistPickerClose.Bounds.Center) || _chat.Page.Viewer.CloseButton.StyleName != TrackButtons.Glass)
+            throw new InvalidOperationException($"Dialog/media close button is not glass or aligned to the overlay corner: actual={_dialogs.PlaylistPickerClose.Bounds}, expected={expectedClose}, overlaps={_dialogs.PlaylistDialogContent.Bounds.Contains(_dialogs.PlaylistPickerClose.Bounds.Center)}, mediaStyle={_chat.Page.Viewer.CloseButton.StyleName}.");
+        RouteWaveformClick(SettingsCenter(_dialogs.PlaylistPickerCreate));
+        if (!_dialogs.PlaylistCreateName.IsFocused || !_dialogs.PlaylistDialogPages.Creating || _dialogs.PlaylistCreateSave.IsEnabled || _dialogs.PlaylistCreateAction.IsVisible)
             throw new InvalidOperationException("Creation did not focus its empty title or allowed a blank write.");
-        await WaitForLikedLayoutAsync(() => playlistDialogPages.Animating && playlistDialogContent.Resizing);
+        await WaitForLikedLayoutAsync(() => _dialogs.PlaylistDialogPages.Animating && _dialogs.PlaylistDialogContent.Resizing);
         CaptureUiPreview("dialog-create-transition");
-        await WaitForLikedLayoutAsync(() => !playlistDialogPages.Animating && !playlistDialogContent.Resizing);
-        playlistCreateName.Text = "Новый 🎵"; SetPlaylistPrivacy(true);
-        if (!playlistCreateSave.IsEnabled) throw new InvalidOperationException("A valid playlist title did not enable creation.");
-        await WaitForDialogFrameAsync(() => playlistCreateAction.Progress is > .1 and < .9 && playlistCreateAction.Animating);
+        await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistDialogPages.Animating && !_dialogs.PlaylistDialogContent.Resizing);
+        _dialogs.PlaylistCreateName.Text = "Новый 🎵"; _dialogs.SetPlaylistPrivacy(true);
+        if (!_dialogs.PlaylistCreateSave.IsEnabled) throw new InvalidOperationException("A valid playlist title did not enable creation.");
+        await WaitForDialogFrameAsync(() => _dialogs.PlaylistCreateAction.Progress is > .1 and < .9 && _dialogs.PlaylistCreateAction.Animating);
         CaptureUiPreview("dialog-create-button-entering");
-        await WaitForLikedLayoutAsync(() => !playlistCreateAction.Animating && !playlistDialogContent.Resizing);
-        if (playlistCreateAction.Progress != 1 || playlistCreateSave.Opacity != 1 ||
-            Math.Abs(playlistDialogContent.BodyBounds.Bottom - playlistCreateSave.Bounds.Bottom - 24) > 1)
+        await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistCreateAction.Animating && !_dialogs.PlaylistDialogContent.Resizing);
+        if (_dialogs.PlaylistCreateAction.Progress != 1 || _dialogs.PlaylistCreateSave.Opacity != 1 ||
+            Math.Abs(_dialogs.PlaylistDialogContent.BodyBounds.Bottom - _dialogs.PlaylistCreateSave.Bounds.Bottom - 24) > 1)
             throw new InvalidOperationException("Typing a title did not reveal its action and grow the card smoothly.");
-        if (playlistCreateSave.StyleName != TrackButtons.Glass || ((MaterialTrackButton)playlistCreateSave).GlassAccentSurface != TrackButtons.BlueGlassAccent ||
-            playlistPickerCreate.Background.A >= 100)
+        if (_dialogs.PlaylistCreateSave.StyleName != TrackButtons.Glass || ((MaterialTrackButton)_dialogs.PlaylistCreateSave).GlassAccentSurface != TrackButtons.BlueGlassAccent ||
+            _dialogs.PlaylistPickerCreate.Background.A >= 100)
             throw new InvalidOperationException("Playlist creation lost its translucent light glass surface.");
         CaptureUiPreview("dialog-create-form");
-        ShowPlaylistCreation(false);
-        await WaitForLikedLayoutAsync(() => !playlistDialogPages.Animating);
-        ShowPlaylistCreation(true);
-        await WaitForLikedLayoutAsync(() => !playlistDialogPages.Animating);
-        if (playlistCreateName.Text != "Новый 🎵" || !playlistCreateIsPrivate)
+        _dialogs.ShowPlaylistCreation(false);
+        await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistDialogPages.Animating);
+        _dialogs.ShowPlaylistCreation(true);
+        await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistDialogPages.Animating);
+        if (_dialogs.PlaylistCreateName.Text != "Новый 🎵" || !_dialogs.PlaylistCreateIsPrivate)
             throw new InvalidOperationException("Returning to creation lost the title or privacy.");
-        var count = playlistChoices.Count;
+        var count = _dialogs.PlaylistChoices.Count;
         var writes = transport.CreateWrites;
         transport.CreateHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var saving = CreatePickerPlaylistAsync();
-        await CreatePickerPlaylistAsync();
-        if (transport.CreateWrites != writes + 1 || playlistCreateName.IsEnabled || playlistCreateSave.IsEnabled)
+        var saving = _dialogs.CreatePickerPlaylistAsync();
+        await _dialogs.CreatePickerPlaylistAsync();
+        if (transport.CreateWrites != writes + 1 || _dialogs.PlaylistCreateName.IsEnabled || _dialogs.PlaylistCreateSave.IsEnabled)
             throw new InvalidOperationException("Playlist creation allowed a duplicate or editable pending request.");
         transport.CreateHold.SetResult(); await saving; transport.CreateHold = null;
-        await WaitForLikedLayoutAsync(() => !playlistDialogPages.Animating && !playlistDialogContent.Resizing);
-        if (playlistDialogPages.Creating || playlistChoices.Count != count + 1 || transport.LastCreate is not { TrackId: > 0, Sharing: "private", Title: "Новый 🎵" } ||
-            transport.LastCreate.TrackId != track.Id || playlistChoices.Children.OfType<Button>().Last().IsEnabled)
+        await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistDialogPages.Animating && !_dialogs.PlaylistDialogContent.Resizing);
+        if (_dialogs.PlaylistDialogPages.Creating || _dialogs.PlaylistChoices.Count != count + 1 || transport.LastCreate is not { TrackId: > 0, Sharing: "private", Title: "Новый 🎵" } ||
+            transport.LastCreate.TrackId != track.Id || _dialogs.PlaylistChoices.Children.OfType<Button>().Last().IsEnabled)
             throw new InvalidOperationException("Created playlist was not added once as a confirmed seeded row.");
         CaptureUiPreview("dialog-created");
-        var created = playlistChoices.Children.OfType<Button>().Last();
+        var created = _dialogs.PlaylistChoices.Children.OfType<Button>().Last();
         if (created.StyleName != TrackButtons.Text) throw new InvalidOperationException("Created playlist retained a green confirmation surface.");
         VisualTree.Visit(created, child =>
         { if (child is TextBlock { Text: "Добавлено" }) throw new InvalidOperationException("Created playlist retained an added label."); });
-        ShowPlaylistCreation(true); playlistCreateName.Text = "Следующий"; transport.CreateFails = true;
-        await CreatePickerPlaylistAsync();
-        if (!playlistCreateUnconfirmed || playlistCreateSave.IsEnabled || playlistCreateMessage.Text.Length == 0 || transport.CreateWrites != writes + 2)
+        _dialogs.ShowPlaylistCreation(true); _dialogs.PlaylistCreateName.Text = "Следующий"; transport.CreateFails = true;
+        await _dialogs.CreatePickerPlaylistAsync();
+        if (!_dialogs.PlaylistCreateUnconfirmed || _dialogs.PlaylistCreateSave.IsEnabled || _dialogs.PlaylistCreateMessage.Text.Length == 0 || transport.CreateWrites != writes + 2)
             throw new InvalidOperationException("An uncertain creation was automatically retried or allowed another POST.");
-        await WaitForLikedLayoutAsync(() => !playlistDialogContent.Resizing);
-        if (Math.Abs(playlistDialogContent.BodyBounds.Bottom - playlistCreateSave.Bounds.Bottom - 24) > 1)
+        await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistDialogContent.Resizing);
+        if (Math.Abs(_dialogs.PlaylistDialogContent.BodyBounds.Bottom - _dialogs.PlaylistCreateSave.Bounds.Bottom - 24) > 1)
             throw new InvalidOperationException("The creation error message left a fixed empty footer.");
-        await CreatePickerPlaylistAsync();
+        await _dialogs.CreatePickerPlaylistAsync();
         if (transport.CreateWrites != writes + 2) throw new InvalidOperationException("An unconfirmed write was replayed.");
         transport.CreateFails = false;
-        await OpenPlaylistPickerAsync(track);
-        await WaitForLikedLayoutAsync(() => !playlistDialogContent.Resizing);
+        await _dialogs.OpenPlaylistPickerAsync(track);
+        await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistDialogContent.Resizing);
         Console.WriteLine("PLAYLIST_CREATE_UI_OK: overlay glass close, animated form/height, retained draft/privacy, single seeded write, confirmed row and no replay after lost response");
     }
 
     private async Task VerifyPlaylistMoreFocusAsync()
     {
-        var row = compactTrackRows.First(row => row.CollectionRow && row.Track != null && row.Root.ActualWidth > 450 &&
+        var row = _rowState.CompactTrackRows.First(row => row.CollectionRow && row.Track != null && row.Root.ActualWidth > 450 &&
             Window.HitTest(row.Cover.Bounds.Center) is { } hit && row.Root.IsAncestorOf(hit));
         MoveActionPointer(row.Cover.Bounds.Center);
         await WaitForLikedLayoutAsync(() => row.More != null && row.Actions.Strength > .999);
@@ -239,9 +239,9 @@ internal sealed partial class MainWindow
             return match;
         });
         RouteWaveformClick(SettingsCenter(command));
-        await WaitForLikedLayoutAsync(() => playlistDialog.IsOpen && !playlistDialog.Running && playlistDialogContent.TrackReveal == 1);
-        MoveActionPointer(new(2, 2)); ClosePlaylistPicker();
-        await WaitForLikedLayoutAsync(() => !playlistDialog.IsVisible);
+        await WaitForLikedLayoutAsync(() => _dialogsView.PlaylistDialog.IsOpen && !_dialogsView.PlaylistDialog.Running && _dialogs.PlaylistDialogContent.TrackReveal == 1);
+        MoveActionPointer(new(2, 2)); _dialogs.ClosePlaylistPicker();
+        await WaitForLikedLayoutAsync(() => !_dialogsView.PlaylistDialog.IsVisible);
         MoveActionPointer(row.Cover.Bounds.Center);
         await WaitForLikedLayoutAsync(() => row.Actions.Strength > .999);
         MoveActionPointer(new(2, 2));
@@ -286,7 +286,7 @@ internal sealed partial class MainWindow
         using var context = Window.GraphicsFactory.CreateContext(surface);
         context.BeginFrame(surface); context.Clear(Color.FromRgb(180, 140, 100));
         using var viewport = WindowPresentation.CaptureViewport(surface);
-        context.Translate(-8, -96); playlistDialog.Render(context); context.EndFrame();
+        context.Translate(-8, -96); _dialogsView.PlaylistDialog.Render(context); context.EndFrame();
         var pixels = ((ICpuPixelSurface)surface).CopyPixels();
         var factor = (255 - ChatVideoSurface.NormalBackdropAlpha) / 255d;
         for (var channel = 0; channel < 3; channel++)

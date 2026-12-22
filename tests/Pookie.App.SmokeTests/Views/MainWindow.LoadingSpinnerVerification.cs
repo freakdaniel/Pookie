@@ -15,7 +15,7 @@ internal sealed partial class MainWindow
             .Background(Color.FromRgb(32, 32, 36)).Padding(24)
             .Child(new StackPanel().Horizontal().Spacing(24).Center().Children(spinners.Select((spinner, index) =>
                 new StackPanel().Vertical().Spacing(10).Width(42).Children(spinner.CenterHorizontal(),
-                    new TextBlock().Text(sizes[index].ToString()).FontSize(11).Foreground(Muted).CenterHorizontal())).ToArray()));
+                    new TextBlock().Text(sizes[index].ToString()).FontSize(11).Foreground(ShellAppearance.Muted).CenterHorizontal())).ToArray()));
         root.Add(host);
         try
         {

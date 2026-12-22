@@ -8,12 +8,12 @@ namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
-    private LibrarySkeleton ArtworkSkeleton(Image image) => covers.Layers.TryGetValue(image, out var presentation)
+    private LibrarySkeleton ArtworkSkeleton(Image image) => _artwork.Covers.Layers.TryGetValue(image, out var presentation)
         ? presentation.Skeleton : throw new InvalidOperationException("Artwork skeleton is not registered.");
 
     private async Task VerifyArtworkLifetimeAsync()
     {
-        timer.Stop();
+        _playback.PollTimer.Stop();
         try
         {
             await Task.Yield();
@@ -28,20 +28,20 @@ internal sealed partial class MainWindow
                 await Task.Yield();
             }
             // Live controls must keep their loading registration across collection.
-            var image = new Image(); var layer = covers.ArtworkLayer(image);
+            var image = new Image(); var layer = _artwork.Covers.ArtworkLayer(image);
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-            if (!covers.Layers.TryGetValue(image, out _)) throw new InvalidOperationException("Live artwork lost its skeleton.");
+            if (!_artwork.Covers.Layers.TryGetValue(image, out _)) throw new InvalidOperationException("Live artwork lost its skeleton.");
             var skeleton = ArtworkSkeleton(image);
             skeleton.SetActive(true);
             if (skeleton.Running) throw new InvalidOperationException("Detached artwork started an infinite clock.");
-            trackDetails.Playlists.Add(layer);
+            _track.Details.Playlists.Add(layer);
             if (!skeleton.Running) throw new InvalidOperationException("Attached loading artwork did not start its shimmer.");
-            trackDetails.Playlists.Clear();
+            _track.Details.Playlists.Clear();
             if (skeleton.Running) throw new InvalidOperationException("Removed artwork retained its shimmer.");
-            trackDetails.Playlists.Add(layer);
+            _track.Details.Playlists.Add(layer);
             if (!skeleton.Running) throw new InvalidOperationException("Reattached loading artwork did not resume its shimmer.");
-            trackDetails.Playlists.Clear();
-            covers.StopCardArtwork(image); layer.Dispose();
+            _track.Details.Playlists.Clear();
+            _artwork.Covers.StopCardArtwork(image); layer.Dispose();
             VerifyRecycledArtworkLifetime();
             VerifyChatMenuOwnership();
             await VerifyUnrestoredVoiceDraftRetentionAsync();
@@ -58,17 +58,17 @@ internal sealed partial class MainWindow
 
     private void VerifyRecycledArtworkLifetime()
     {
-        using var grid = CreateCollectionGrid(preview: false);
+        using var grid = _library.CreateCollectionGrid(preview: false);
         using var context = new TemplateContext();
         using var card = grid.ItemTemplate!.Build(context);
-        var row = CreateCompactTrackRow();
+        var row = _rows.CreateCompactTrackRow();
         var sources = ReleaseRecycledArtwork(grid.ItemTemplate, card, context, row);
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
         if (sources.Any(source => source.IsAlive))
             throw new InvalidOperationException("Recycled collection card or compact row retained its old cover.");
         GC.KeepAlive(card);
         GC.KeepAlive(row);
-        compactTrackRows.Remove(row);
+        _rowState.CompactTrackRows.Remove(row);
         row.Root.Dispose();
         Console.WriteLine("RECYCLED_ARTWORK_LIFETIME_OK: unbound card and row released their covers");
     }
@@ -80,13 +80,13 @@ internal sealed partial class MainWindow
         template.Bind(card, item, 0, context);
         var cover = context.Get<Image>("cover");
         var cardSource = ImageSource.FromBgraPixels(500, 500, new byte[500 * 500 * 4]);
-        covers.SetCardArtwork(cover, cardSource, null);
+        _artwork.Covers.SetCardArtwork(cover, cardSource, null);
         template.Unbind(card, item, 0, context);
 
-        BindCompactTrackRow(row, new SoundCloudTrack { Id = -1, Title = "Artwork fixture" }, loadArtwork: false);
+        _rows.BindCompactTrackRow(row, new SoundCloudTrack { Id = -1, Title = "Artwork fixture" }, loadArtwork: false);
         var rowSource = ImageSource.FromBgraPixels(500, 500, new byte[500 * 500 * 4]);
-        covers.SetCardArtwork(row.Cover, rowSource, null);
-        BindCompactTrackRow(row, null);
+        _artwork.Covers.SetCardArtwork(row.Cover, rowSource, null);
+        _rows.BindCompactTrackRow(row, null);
         return [new WeakReference(cardSource), new WeakReference(rowSource)];
     }
 
@@ -97,17 +97,17 @@ internal sealed partial class MainWindow
         for (var i = 0; i < removed.Length; i++)
         {
             // Same creation path as the sidebar, bypassing download/caches and optionally removing mid-shimmer.
-            var card = CreateCollectionCardView(responsive: true);
+            var card = _library.CreateCollectionCardView(responsive: true);
             card.Cover.Source = ImageSource.FromBgraPixels(500, 500, new byte[500 * 500 * 4]);
             if (pending)
             {
-                trackDetails.Playlists.Add(card.Root);
+                _track.Details.Playlists.Add(card.Root);
                 ArtworkSkeleton(card.Cover).SetActive(true);
                 if (!ArtworkSkeleton(card.Cover).Running) throw new InvalidOperationException("Pending-card fixture did not start its shimmer.");
             }
             removed[i] = new WeakReference(card.Cover);
         }
-        if (pending) trackDetails.Playlists.Clear();
+        if (pending) _track.Details.Playlists.Clear();
         return removed;
     }
 }

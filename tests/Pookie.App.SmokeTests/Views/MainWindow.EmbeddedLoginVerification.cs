@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
     internal void StartEmbeddedLoginVerification(string root, string profile, Task providerSeen, Action continueProvider,
         Task authorizationRequested, Action continueAuthorization, Task formRequested, Action continueForm,
         Action navigateToProvider, Task? previewReleased = null) =>
-        Run(async () =>
+        _runtime.Run(async () =>
         {
             var openingFrames = 0; var capturedOpening = false; var capturedClosing = false;
             var closingFrames = 0; var revealFrames = 0;
@@ -21,11 +21,11 @@ internal sealed partial class MainWindow
             var spinnerPhases = new HashSet<double>();
             void SampleMotion()
             {
-                if (embeddedLoginDialog.IsOpen && embeddedLoginSurface is { } loadingSurface)
+                if (_account.EmbeddedLoginDialog.IsOpen && _account.EmbeddedLoginSurface is { } loadingSurface)
                 {
                     var spinner = loadingSurface.Children.OfType<LoadingSpinner>().Single();
                     var logo = loadingSurface.Children.OfType<Aprillz.MewUI.Controls.Image>().Single();
-                    if (embeddedLoginDialog.Pose is > .1 and < .9)
+                    if (_account.EmbeddedLoginDialog.Pose is > .1 and < .9)
                     {
                         openingBrandFrames++;
                         if (loadingSurface.IntroProgress != 0 || spinner.IsActive || spinner.Opacity != 0 || logo.Opacity != 1)
@@ -34,80 +34,80 @@ internal sealed partial class MainWindow
                     if (loadingSurface.IntroProgress is > 0 and < 1)
                     {
                         expandingFrames++; spinnerPhases.Add(spinner.Phase);
-                        if (embeddedLoginDialog.Pose != 1 || loadingSurface.IntroProgress > .1 &&
+                        if (_account.EmbeddedLoginDialog.Pose != 1 || loadingSurface.IntroProgress > .1 &&
                             (logo.Bounds.Center.Y >= loadingSurface.Bounds.Center.Y || spinner.Bounds.Center.Y <= loadingSurface.Bounds.Center.Y))
-                            expansionFailure ??= $"expanding: pose={embeddedLoginDialog.Pose}, intro={loadingSurface.IntroProgress}, logo={logo.Bounds}, spinner={spinner.Bounds}, surface={loadingSurface.Bounds}";
+                            expansionFailure ??= $"expanding: pose={_account.EmbeddedLoginDialog.Pose}, intro={loadingSurface.IntroProgress}, logo={logo.Bounds}, spinner={spinner.Bounds}, surface={loadingSurface.Bounds}";
                         if (!capturedExpansion && loadingSurface.IntroProgress is > .3 and < .8)
                         { capturedExpansion = true; CaptureUiPreview("embedded-brand-expanding"); }
                     }
                 }
-                if (embeddedLoginSurface?.PageReveal is > 0 and < 1)
+                if (_account.EmbeddedLoginSurface?.PageReveal is > 0 and < 1)
                 {
                     revealFrames++;
-                    if (embeddedLoginSurface.PageReveal is > .1 and < .9 && embeddedLogin?.HasSnapshot == true)
+                    if (_account.EmbeddedLoginSurface.PageReveal is > .1 and < .9 && _account.EmbeddedLogin?.HasSnapshot == true)
                     {
                         try { VerifyEmbeddedFadePixels(); pixelFadeFrames++; }
                         catch (Exception error) { motionFailure ??= error; }
-                        if (!capturedFade && embeddedLoginSurface.PageReveal is > .3 and < .7)
+                        if (!capturedFade && _account.EmbeddedLoginSurface.PageReveal is > .3 and < .7)
                         { capturedFade = true; CaptureUiPreview("embedded-page-reveal"); }
                     }
                 }
-                if (!embeddedLoginDialog.IsOpen && embeddedLoginDialog.Pose is > 0 and < 1)
+                if (!_account.EmbeddedLoginDialog.IsOpen && _account.EmbeddedLoginDialog.Pose is > 0 and < 1)
                 {
                     closingFrames++;
-                    if (!embeddedLoginDialog.HasSnapshots || embeddedLoginContent.Content == null) lostClosingSurface = true;
+                    if (!_account.EmbeddedLoginDialog.HasSnapshots || _account.EmbeddedLoginContent.Content == null) lostClosingSurface = true;
                 }
-                if (embeddedLoginDialog.Pose is <= 0 or >= 1) return;
-                if (embeddedLoginDialog.IsOpen) openingFrames++;
-                if (embeddedLoginDialog.Pose is < .3 or > .8) return;
-                if (embeddedLoginDialog.IsOpen && !capturedOpening) { capturedOpening = true; CaptureUiPreview("embedded-opening"); }
-                if (!embeddedLoginDialog.IsOpen && !capturedClosing) { capturedClosing = true; CaptureUiPreview("embedded-closing"); }
+                if (_account.EmbeddedLoginDialog.Pose is <= 0 or >= 1) return;
+                if (_account.EmbeddedLoginDialog.IsOpen) openingFrames++;
+                if (_account.EmbeddedLoginDialog.Pose is < .3 or > .8) return;
+                if (_account.EmbeddedLoginDialog.IsOpen && !capturedOpening) { capturedOpening = true; CaptureUiPreview("embedded-opening"); }
+                if (!_account.EmbeddedLoginDialog.IsOpen && !capturedClosing) { capturedClosing = true; CaptureUiPreview("embedded-closing"); }
             }
             Window.FrameRendered += SampleMotion;
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(previewReleased == null ? 35 : 90));
                 Window.Activate();
-                while (startupSplash.IsVisible || !loginView.Root.IsVisible) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
-                var signingIn = AuthorizeEmbeddedAsync(timeout.Token, root + "/authorize", profile);
+                while (_startupView.Splash.IsVisible || !_account.LoginView.Root.IsVisible) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
+                var signingIn = _account.AuthorizeEmbeddedAsync(timeout.Token, root + "/authorize", profile);
                 await authorizationRequested.WaitAsync(timeout.Token);
-                while (embeddedLoginDialog.Running || embeddedLoginSurface?.IntroProgress != 1) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
-                if (!embeddedLoginDialog.IsOpen || embeddedLoginSurface is not { Loading: true, PageReveal: 0, NativeVisible: false })
+                while (_account.EmbeddedLoginDialog.Running || _account.EmbeddedLoginSurface?.IntroProgress != 1) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
+                if (!_account.EmbeddedLoginDialog.IsOpen || _account.EmbeddedLoginSurface is not { Loading: true, PageReveal: 0, NativeVisible: false })
                     throw new InvalidOperationException("The loading backdrop did not appear before the delayed authorization document.");
                 CaptureUiPreview("embedded-loading");
                 continueAuthorization();
                 await formRequested.WaitAsync(timeout.Token);
                 await WaitForLoginFrameAsync(); await WaitForLoginFrameAsync();
-                if (embeddedLoginSurface is not { PageReveal: 0, NativeVisible: false } || embeddedLogin!.HasSnapshot)
+                if (_account.EmbeddedLoginSurface is not { PageReveal: 0, NativeVisible: false } || _account.EmbeddedLogin!.HasSnapshot)
                     throw new InvalidOperationException("The SPA shell was mistaken for a painted sign-in form.");
                 continueForm();
-                while (!embeddedLoginDialog.IsOpen || embeddedLoginDialog.Running || embeddedLoginSurface?.NativeVisible != true)
+                while (!_account.EmbeddedLoginDialog.IsOpen || _account.EmbeddedLoginDialog.Running || _account.EmbeddedLoginSurface?.NativeVisible != true)
                 {
                     await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
                 }
                 if (previewReleased != null) { Console.WriteLine("EMBEDDED_PREVIEW_READY"); await previewReleased.WaitAsync(timeout.Token); }
-                if (!embeddedLoginDialog.IsOpen || !loginView.Content.IsVisible || workspace.IsVisible || embeddedLogin == null)
+                if (!_account.EmbeddedLoginDialog.IsOpen || !_account.LoginView.Content.IsVisible || _identity.Workspace.IsVisible || _account.EmbeddedLogin == null)
                     throw new InvalidOperationException("Login browser was not shown inside the main login screen.");
                 await Task.Delay(250, timeout.Token);
                 VerifyEmbeddedNativePixels();
                 await VerifyEmbeddedLiveRepaintAsync(timeout.Token);
-                if (openingFrames < 3 || embeddedLoginDialog.Pose != 1)
-                    throw new InvalidOperationException($"Login did not animate through the existing modal spring: frames={openingFrames}, snapshot={embeddedLogin.HasSnapshot}, pose={embeddedLoginDialog.Pose}.");
-                if (revealFrames < 3 || embeddedLogin.HasSnapshot && pixelFadeFrames < 2 || embeddedLoginSurface!.Loading)
+                if (openingFrames < 3 || _account.EmbeddedLoginDialog.Pose != 1)
+                    throw new InvalidOperationException($"Login did not animate through the existing modal spring: frames={openingFrames}, snapshot={_account.EmbeddedLogin.HasSnapshot}, pose={_account.EmbeddedLoginDialog.Pose}.");
+                if (revealFrames < 3 || _account.EmbeddedLogin.HasSnapshot && pixelFadeFrames < 2 || _account.EmbeddedLoginSurface!.Loading)
                     throw new InvalidOperationException("The ready authorization page skipped its spinner-to-browser crossfade.");
-                if (!embeddedLogin.HasSnapshot)
+                if (!_account.EmbeddedLogin.HasSnapshot)
                 {
-                    await embeddedLogin.CapturePresentedPageForVerificationAsync(Window, timeout.Token);
+                    await _account.EmbeddedLogin.CapturePresentedPageForVerificationAsync(Window, timeout.Token);
                     Console.WriteLine("EMBEDDED_PREVIEW_FALLBACK_OK: native page shown despite unavailable offscreen preview; onscreen page captured successfully");
                 }
                 if (motionFailure != null) throw motionFailure;
                 if (openingBrandFrames < 3 || expandingFrames < 3 || spinnerPhases.Count < 3 || expansionFailure != null)
                     throw new InvalidOperationException($"The centered logo/vertical spinner sequence failed: brandFrames={openingBrandFrames}, expandingFrames={expandingFrames}, phases={spinnerPhases.Count}, failure={expansionFailure}.");
-                var close = embeddedLoginDialog.Children.OfType<MaterialTrackButton>().Single();
+                var close = _account.EmbeddedLoginDialog.Children.OfType<MaterialTrackButton>().Single();
                 if (!close.HasOverlayBlur || KeyboardFocusFeedback.IsVisible(close))
                     throw new InvalidOperationException("A pointer-opened login close button lacks its glass backdrop or acquired a keyboard highlight.");
                 if (Environment.GetEnvironmentVariable("POOKIE_UI_PREVIEW") is { Length: > 0 } preview)
-                    File.WriteAllBytes(Path.Combine(preview, "embedded-native.png"), embeddedLogin.SnapshotPng.ToArray());
+                    File.WriteAllBytes(Path.Combine(preview, "embedded-native.png"), _account.EmbeddedLogin.SnapshotPng.ToArray());
                 CaptureUiPreview("embedded-settled");
                 navigateToProvider();
                 await providerSeen.WaitAsync(timeout.Token);
@@ -116,23 +116,23 @@ internal sealed partial class MainWindow
                 // turns; do not inspect the old viewport after an arbitrary two frames.
                 do { await WaitForLoginFrameAsync().WaitAsync(timeout.Token); }
                 while (Window.ClientSize != new Size(1050, 720) ||
-                    embeddedLoginContent.Height > Window.ClientSize.Height - 128 ||
-                    embeddedLogin.ActualHeight > embeddedLoginContent.Height);
-                var browserBounds = embeddedLogin.TranslateRect(new(0, 0, embeddedLogin.ActualWidth, embeddedLogin.ActualHeight), Window);
-                var backdropBounds = embeddedLoginSurface.TranslateRect(new(0, 0, embeddedLoginSurface.ActualWidth, embeddedLoginSurface.ActualHeight), Window);
+                    _account.EmbeddedLoginContent.Height > Window.ClientSize.Height - 128 ||
+                    _account.EmbeddedLogin.ActualHeight > _account.EmbeddedLoginContent.Height);
+                var browserBounds = _account.EmbeddedLogin.TranslateRect(new(0, 0, _account.EmbeddedLogin.ActualWidth, _account.EmbeddedLogin.ActualHeight), Window);
+                var backdropBounds = _account.EmbeddedLoginSurface.TranslateRect(new(0, 0, _account.EmbeddedLoginSurface.ActualWidth, _account.EmbeddedLoginSurface.ActualHeight), Window);
                 if (Math.Abs(backdropBounds.Width - browserBounds.Width) > .01 || Math.Abs(backdropBounds.Height - browserBounds.Height) > .01 ||
                     Math.Abs(backdropBounds.X - browserBounds.X) > .01 || Math.Abs(backdropBounds.Y - browserBounds.Y) > .01)
                     throw new InvalidOperationException("The opaque backdrop does not match the browser viewport.");
                 if (browserBounds.Width < 600 || browserBounds.Height < 350 || browserBounds.Y < 16 || browserBounds.Bottom > Window.ClientSize.Height - 16 ||
-                    embeddedLoginDialog.SurfaceBounds.Width >= Window.ClientSize.Width - 16)
-                    throw new InvalidOperationException($"Embedded browser escaped its login viewport after resize: browser={browserBounds}, surface={embeddedLoginDialog.SurfaceBounds}, client={Window.ClientSize}.");
+                    _account.EmbeddedLoginDialog.SurfaceBounds.Width >= Window.ClientSize.Width - 16)
+                    throw new InvalidOperationException($"Embedded browser escaped its login viewport after resize: browser={browserBounds}, surface={_account.EmbeddedLoginDialog.SurfaceBounds}, client={Window.ClientSize}.");
                 await Task.Delay(250, timeout.Token);
                 VerifyEmbeddedNativePixels();
                 continueProvider();
                 var result = (WebSession)await signingIn;
-                if (result.AccessToken != "embedded-token" || result.DataDomeClientId != "embedded-cookie" || embeddedLoginDialog.IsOpen || !loginView.Content.IsVisible)
+                if (result.AccessToken != "embedded-token" || result.DataDomeClientId != "embedded-cookie" || _account.EmbeddedLoginDialog.IsOpen || !_account.LoginView.Content.IsVisible)
                     throw new InvalidOperationException("Embedded OAuth lost its callback or did not restore the login screen.");
-                if (closingFrames < 3 || lostClosingSurface || embeddedLoginDialog.IsVisible)
+                if (closingFrames < 3 || lostClosingSurface || _account.EmbeddedLoginDialog.IsVisible)
                     throw new InvalidOperationException("The browser surface was cleared before its modal exit animation completed.");
                 using (BrowserProfile.Open(path: profile)) { /* The browser lease must be released before the API worker starts. */ }
                 Console.WriteLine("EMBEDDED_OAUTH_OK: real in-window browser, provider CSP, resize, callback, cookie and profile handoff");
@@ -141,44 +141,44 @@ internal sealed partial class MainWindow
                 foreach (var loaded in new[] { false, true, false })
                 {
                     using var cancel = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-                    login = cancel;
-                    var pending = RunLoginAttemptAsync(async () => await AuthorizeEmbeddedAsync(cancel.Token,
+                    _account.LoginRequest = cancel;
+                    var pending = _account.RunLoginAttemptAsync(async () => await _account.AuthorizeEmbeddedAsync(cancel.Token,
                         root + (loaded ? "/loaded" : "/wait"), profile));
-                    while (!embeddedLoginDialog.IsOpen || (loaded && embeddedLoginSurface?.NativeVisible != true))
+                    while (!_account.EmbeddedLoginDialog.IsOpen || (loaded && _account.EmbeddedLoginSurface?.NativeVisible != true))
                     {
                         if (pending.IsCompleted) throw new InvalidOperationException("Login ended before its cancellation fixture was ready.");
                         await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
                     }
-                    if (!loaded && embeddedLoginSurface is not { PageReveal: 0, NativeVisible: false })
+                    if (!loaded && _account.EmbeddedLoginSurface is not { PageReveal: 0, NativeVisible: false })
                         throw new InvalidOperationException("A pending document exposed the native view or dismissed its loading spinner early.");
                     if (loaded) { await Task.Delay(250, timeout.Token); VerifyEmbeddedNativePixels(); }
-                    embeddedLoginDialog.DismissRequested!();
+                    _account.EmbeddedLoginDialog.DismissRequested!();
                     try { await pending; throw new InvalidOperationException("Embedded login ignored cancellation."); }
                     catch (OperationCanceledException) when (cancel.IsCancellationRequested)
                     {
-                        if (loginView.Busy.Value || !loginView.Button.IsEnabled || loginView.State != LoginButtonState.Idle || loginView.Spinner.IsActive)
+                        if (_account.LoginView.Busy.Value || !_account.LoginView.Button.IsEnabled || _account.LoginView.State != LoginButtonState.Idle || _account.LoginView.Spinner.IsActive)
                             throw new InvalidOperationException("Cancelling an entry point left the login button waiting or disabled.");
                     }
-                    login = null;
+                    _account.LoginRequest = null;
                 }
                 Console.WriteLine("EMBEDDED_CANCEL_OK: immediate, loaded and repeated cancellation restore an enabled idle login button");
                 try
                 {
-                    await RunLoginAttemptAsync(async () => await AuthorizeEmbeddedAsync(timeout.Token, root + "/wait", profile,
+                    await _account.RunLoginAttemptAsync(async () => await _account.AuthorizeEmbeddedAsync(timeout.Token, root + "/wait", profile,
                         preparationTimeout: TimeSpan.FromMilliseconds(250)));
                     throw new InvalidOperationException("A stalled login preparation never timed out.");
                 }
                 catch (InvalidOperationException error) when (error.Message.Contains("не загрузилась вовремя", StringComparison.Ordinal))
                 {
-                    if (loginView.Busy.Value || !loginView.Button.IsEnabled || embeddedLoginDialog.IsOpen || !loginView.Error.IsVisible ||
-                        !loginView.Error.Text.Contains("не загрузилась вовремя", StringComparison.Ordinal))
+                    if (_account.LoginView.Busy.Value || !_account.LoginView.Button.IsEnabled || _account.EmbeddedLoginDialog.IsOpen || !_account.LoginView.Error.IsVisible ||
+                        !_account.LoginView.Error.Text.Contains("не загрузилась вовремя", StringComparison.Ordinal))
                         throw new InvalidOperationException("Preparation timeout did not restore a retryable login with a visible error.");
                     using (BrowserProfile.Open(path: profile)) { }
                 }
                 Console.WriteLine("EMBEDDED_LOGIN_READINESS_OK: link-only controls without animation frames, bounded stalled-page wait, visible error and reusable profile");
                 if (motionFailure != null) throw motionFailure;
-                var popupLogin = AuthorizeEmbeddedAsync(timeout.Token, root + "/web", profile);
-                await embeddedLogin!.OpenFixturePopupForVerificationAsync(timeout.Token);
+                var popupLogin = _account.AuthorizeEmbeddedAsync(timeout.Token, root + "/web", profile);
+                await _account.EmbeddedLogin!.OpenFixturePopupForVerificationAsync(timeout.Token);
                 var session = (WebSession)await popupLogin;
                 if (session.ClientId != "embeddedid" || session.AccessToken != "embedded-token")
                     throw new InvalidOperationException("Embedded popup did not return its website session.");
@@ -226,7 +226,7 @@ internal sealed partial class MainWindow
 
     private void VerifyEmbeddedFadePixels()
     {
-        var surface = embeddedLoginSurface!;
+        var surface = _account.EmbeddedLoginSurface!;
         if (surface.NativeVisible) throw new InvalidOperationException("The native browser bypassed the snapshot fade.");
         var dpi = Window.DpiScale;
         var graphics = Window.GraphicsFactory;
@@ -251,7 +251,7 @@ internal sealed partial class MainWindow
         if (display == 0) throw new InvalidOperationException("No X11 display for embedded browser visibility verification.");
         try
         {
-            var bounds = embeddedLogin!.TranslateRect(new(0, 0, embeddedLogin.ActualWidth, embeddedLogin.ActualHeight), Window);
+            var bounds = _account.EmbeddedLogin!.TranslateRect(new(0, 0, _account.EmbeddedLogin.ActualWidth, _account.EmbeddedLogin.ActualHeight), Window);
             var point = new Point(bounds.Right - 40, bounds.Bottom - 40);
             var pixel = ReadNativeChatVideoPixel(display, point);
             if (pixel != 0x3355bb)
@@ -270,12 +270,12 @@ internal sealed partial class MainWindow
         {
             foreach (var changed in new[] { true, false })
             {
-                await embeddedLogin!.SetFixtureBackgroundForVerificationAsync(changed);
+                await _account.EmbeddedLogin!.SetFixtureBackgroundForVerificationAsync(changed);
                 var expected = changed ? 0xbb5533u : 0x3355bbu;
                 var deadline = DateTime.UtcNow.AddSeconds(3);
                 while (true)
                 {
-                    var bounds = embeddedLogin.TranslateRect(new(0, 0, embeddedLogin.ActualWidth, embeddedLogin.ActualHeight), Window);
+                    var bounds = _account.EmbeddedLogin.TranslateRect(new(0, 0, _account.EmbeddedLogin.ActualWidth, _account.EmbeddedLogin.ActualHeight), Window);
                     var pixel = ReadNativeChatVideoPixel(display, new Point(bounds.Right - 40, bounds.Bottom - 40));
                     if (pixel == expected) break;
                     if (DateTime.UtcNow >= deadline)

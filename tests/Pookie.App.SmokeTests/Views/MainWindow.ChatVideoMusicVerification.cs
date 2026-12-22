@@ -8,69 +8,69 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyChatVideoMusicAsync(string messageId)
     {
-        await WaitForLikedLayoutAsync(() => videoMusicGain == 1);
-        var originalPlayer = player; var originalTrack = current; var originalStatus = playbackController.Status; var originalPlaying = isPlaying.Value;
-        var originalVolume = volume.Value;
-        var fixture = new VideoMusicFixturePlayer(); player = fixture;
-        current = new SoundCloudTrack { Id = 1234567, Title = "Video music fixture", Duration = 12000 };
-        playbackController.Restore(new(Ready: true, Preparing: false, Paused: false)); isPlaying.Value = true; volume.Value = 63;
-        ApplyMusicVolume();
+        await WaitForLikedLayoutAsync(() => _playback.VideoMusicGain == 1);
+        var originalPlayer = _playbackState.AudioPlayer; var originalTrack = _playbackState.CurrentTrack; var originalStatus = _playbackState.Controller.Status; var originalPlaying = _playbackState.IsPlaying.Value;
+        var originalVolume = _playerControls.Volume.Value;
+        var fixture = new VideoMusicFixturePlayer(); _playbackState.AudioPlayer = fixture;
+        _playbackState.CurrentTrack = new SoundCloudTrack { Id = 1234567, Title = "Video music fixture", Duration = 12000 };
+        _playbackState.Controller.Restore(new(Ready: true, Preparing: false, Paused: false)); _playbackState.IsPlaying.Value = true; _playerControls.Volume.Value = 63;
+        _playback.ApplyMusicVolume();
         try
         {
-            var opening = chats.Viewer.ActivateAsync(messageId, 0);
+            var opening = _chat.Page.Viewer.ActivateAsync(messageId, 0);
             await WaitForLikedLayoutAsync(() => fixture.Level is > 0 and < 63);
-            if (fixture.Paused || volume.Value != 63) throw new InvalidOperationException("Music paused before fading out or changed the selected volume.");
+            if (fixture.Paused || _playerControls.Volume.Value != 63) throw new InvalidOperationException("Music paused before fading out or changed the selected volume.");
             await opening;
-            if (!fixture.Paused || fixture.Level != 0 || !videoMusicPaused) throw new InvalidOperationException("Opening video did not fade/pause music.");
-            await WaitForLikedLayoutAsync(() => chats.Viewer.Version > 0 && chats.Viewer.Surface.Reveal > .999);
+            if (!fixture.Paused || fixture.Level != 0 || !_playback.VideoMusicPaused) throw new InvalidOperationException("Opening video did not fade/pause music.");
+            await WaitForLikedLayoutAsync(() => _chat.Page.Viewer.Version > 0 && _chat.Page.Viewer.Surface.Reveal > .999);
 
             // Actual routed clicks: controls and picture stay open, letterboxing closes.
-            Click(new Point(chats.Viewer.Controls.Bounds.X + 8, chats.Viewer.Controls.Bounds.Y + 8));
-            if (!chats.Viewer.Open.Value) throw new InvalidOperationException("A video control click closed the viewer.");
-            var picture = chats.Viewer.PictureBounds();
+            Click(new Point(_chat.Page.Viewer.Controls.Bounds.X + 8, _chat.Page.Viewer.Controls.Bounds.Y + 8));
+            if (!_chat.Page.Viewer.Open.Value) throw new InvalidOperationException("A video control click closed the viewer.");
+            var picture = _chat.Page.Viewer.PictureBounds();
             Click(new Point(picture.X + picture.Width / 2, picture.Y + picture.Height / 2));
-            if (!chats.Viewer.Open.Value) throw new InvalidOperationException("Clicking the video picture closed the viewer.");
+            if (!_chat.Page.Viewer.Open.Value) throw new InvalidOperationException("Clicking the video picture closed the viewer.");
             // Mixed photo/video galleries also have arrows at the vertical centre.
-            Click(new Point(chats.Viewer.Image.Bounds.X + 4, picture.Y + 16));
-            if (chats.Viewer.Open.Value) throw new InvalidOperationException("Clicking video letterboxing did not close the viewer.");
+            Click(new Point(_chat.Page.Viewer.Image.Bounds.X + 4, picture.Y + 16));
+            if (_chat.Page.Viewer.Open.Value) throw new InvalidOperationException("Clicking video letterboxing did not close the viewer.");
             await WaitForLikedLayoutAsync(() => fixture.Level is > 0 and < 63);
             if (fixture.Paused) throw new InvalidOperationException("Music did not resume during the fade in.");
-            await chats.Viewer.Closing;
+            await _chat.Page.Viewer.Closing;
             await WaitForLikedLayoutAsync(() => fixture.Level == 63);
-            if (volume.Value != 63) throw new InvalidOperationException("Video changed the selected music volume.");
+            if (_playerControls.Volume.Value != 63) throw new InvalidOperationException("Video changed the selected music volume.");
 
             // A paused track stays paused. Rapid close/reopen reverses the fade safely.
-            SetPlaybackPaused(true);
-            await chats.Viewer.ActivateAsync(messageId, 0);
+            _playback.SetPlaybackPaused(true);
+            await _chat.Page.Viewer.ActivateAsync(messageId, 0);
             Click(new Point(4, 200));
-            if (chats.Viewer.Open.Value) throw new InvalidOperationException("Clicking the outer viewer backdrop did not close it.");
-            await chats.Viewer.Closing; await WaitForLikedLayoutAsync(() => fixture.Level == 63);
+            if (_chat.Page.Viewer.Open.Value) throw new InvalidOperationException("Clicking the outer viewer backdrop did not close it.");
+            await _chat.Page.Viewer.Closing; await WaitForLikedLayoutAsync(() => fixture.Level == 63);
             if (!fixture.Paused) throw new InvalidOperationException("Closing video started an initially paused track.");
-            SetPlaybackPaused(false);
-            opening = chats.Viewer.ActivateAsync(messageId, 0);
+            _playback.SetPlaybackPaused(false);
+            opening = _chat.Page.Viewer.ActivateAsync(messageId, 0);
             await WaitForLikedLayoutAsync(() => fixture.Level is > 0 and < 63);
-            chats.Viewer.Close();
-            await chats.Viewer.ActivateAsync(messageId, 0); await opening;
+            _chat.Page.Viewer.Close();
+            await _chat.Page.Viewer.ActivateAsync(messageId, 0); await opening;
             if (!fixture.Paused || fixture.Level != 0) throw new InvalidOperationException("Rapid video reopen lost music suspension.");
-            await chats.Viewer.ActivateAsync(messageId, 0);
+            await _chat.Page.Viewer.ActivateAsync(messageId, 0);
             if (!fixture.Paused || fixture.Level != 0) throw new InvalidOperationException("Video replacement briefly resumed music.");
-            volume.Value = 41;
+            _playerControls.Volume.Value = 41;
             if (fixture.Level != 0) throw new InvalidOperationException("Changing music volume bypassed viewer suspension.");
             // Explicit pause after the automatic pause must revoke automatic resume.
-            await ToggleAsync(); await ToggleAsync();
-            chats.Viewer.Close(); await chats.Viewer.Closing; await WaitForLikedLayoutAsync(() => fixture.Level == 41);
+            await _playback.ToggleAsync(); await _playback.ToggleAsync();
+            _chat.Page.Viewer.Close(); await _chat.Page.Viewer.Closing; await WaitForLikedLayoutAsync(() => fixture.Level == 41);
             if (!fixture.Paused) throw new InvalidOperationException("Closing video undid an explicit music pause.");
-            SetPlaybackPaused(false); await chats.Viewer.ActivateAsync(messageId, 0);
-            await HandleMediaCommandAsync(new(Pookie.Media.MediaAction.Pause));
-            chats.Viewer.Close(); await chats.Viewer.Closing; await WaitForLikedLayoutAsync(() => fixture.Level == 41);
+            _playback.SetPlaybackPaused(false); await _chat.Page.Viewer.ActivateAsync(messageId, 0);
+            await _playback.HandleMediaCommandAsync(new(Pookie.Media.MediaAction.Pause));
+            _chat.Page.Viewer.Close(); await _chat.Page.Viewer.Closing; await WaitForLikedLayoutAsync(() => fixture.Level == 41);
             if (!fixture.Paused) throw new InvalidOperationException("Closing video undid an explicit system media pause.");
         }
         finally
         {
-            chats.Viewer.Close(true); await chats.Viewer.Closing;
-            videoMusicFade.Stop(); videoMusicFadeCompletion?.TrySetResult(); videoMusicGain = 1;
-            videoMusicGeneration = null; videoMusicPaused = false;
-            player = originalPlayer; current = originalTrack; playbackController.Restore(originalStatus); isPlaying.Value = originalPlaying; volume.Value = originalVolume; ApplyMusicVolume();
+            _chat.Page.Viewer.Close(true); await _chat.Page.Viewer.Closing;
+            _playback.VideoMusicFade.Stop(); _playback.VideoMusicFadeCompletion?.TrySetResult(); _playback.VideoMusicGain = 1;
+            _playback.VideoMusicGeneration = null; _playback.VideoMusicPaused = false;
+            _playbackState.AudioPlayer = originalPlayer; _playbackState.CurrentTrack = originalTrack; _playbackState.Controller.Restore(originalStatus); _playbackState.IsPlaying.Value = originalPlaying; _playerControls.Volume.Value = originalVolume; _playback.ApplyMusicVolume();
         }
         void Click(Point point) { MoveActionPointer(point); PressActionPointer(point, true); PressActionPointer(point, false); }
     }

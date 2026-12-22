@@ -8,56 +8,56 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyOverlayFrameBudgetAsync(LibraryItem playlist, SoundCloudTrack track, bool livePlayback = false)
     {
-        if (!livePlayback) await OpenLibraryItemAsync(playlist);
-        var startPosition = progress.Value;
-        await WaitForLikedLayoutAsync(() => collectionShare.ActualWidth > 0 &&
-            compactTrackRows.Any(row => row.CollectionRow && row.Track?.Id == track.Id && row.Root.ActualWidth > 200));
-        await Task.Delay(300, lifetime.Token);
-        var collectionRow = compactTrackRows.First(row => row.CollectionRow && row.Track?.Id == track.Id && row.Root.ActualWidth > 200);
+        if (!livePlayback) await _library.OpenLibraryItemAsync(playlist);
+        var startPosition = _playerControls.Progress.Value;
+        await WaitForLikedLayoutAsync(() => _collection.CollectionShare.ActualWidth > 0 &&
+            _rowState.CompactTrackRows.Any(row => row.CollectionRow && row.Track?.Id == track.Id && row.Root.ActualWidth > 200));
+        await Task.Delay(300, _runtime.Lifetime.Token);
+        var collectionRow = _rowState.CompactTrackRows.First(row => row.CollectionRow && row.Track?.Id == track.Id && row.Root.ActualWidth > 200);
 
-        await MeasureShareAsync("playlist-header", () => RouteWaveformClick(SettingsCenter(collectionShare)), trackExpected: false);
+        await MeasureShareAsync("playlist-header", () => RouteWaveformClick(SettingsCenter(_collection.CollectionShare)), trackExpected: false);
         await MeasurePickerAsync("playlist-row", collectionRow);
 
         if (livePlayback)
         {
-            await trackDetails.OpenAsync(track);
-            await WaitForLikedLayoutAsync(() => trackDetails.State?.Track.Id == track.Id && shellPageScroll.IsReady);
-            await MeasureShareAsync("track", () => sharing.OpenTrack(track));
-            await MeasurePickerDialogAsync("track", () => Run(() => OpenPlaylistPickerAsync(track)));
+            await _track.Details.OpenAsync(track);
+            await WaitForLikedLayoutAsync(() => _track.Details.State?.Track.Id == track.Id && _shellControls.ShellPageScroll.IsReady);
+            await MeasureShareAsync("track", () => _dialogsView.ShareDialog.OpenTrack(track));
+            await MeasurePickerDialogAsync("track", () => _runtime.Run(() => _dialogs.OpenPlaylistPickerAsync(track)));
         }
         else
         {
-            SetQueue(track);
-            PresentPlayerTrack(track, playbackController.Stop(), prepareAudio: false);
+            _queue.SetQueue(track);
+            _playback.PresentPlayerTrack(track, _playbackState.Controller.Stop(), prepareAudio: false);
         }
-        fullPlayer.SetOpen(true);
-        await WaitForLikedLayoutAsync(() => fullPlayer.Host.IsVisible && !fullPlayer.Animation.IsRunning);
-        var transport = (UIElement)((Grid)fullPlayer.Cover.Child!).Children[1];
-        MoveActionPointer(SettingsCenter(fullPlayer.Cover));
+        _playerControls.Expanded.SetOpen(true);
+        await WaitForLikedLayoutAsync(() => _playerControls.Expanded.Host.IsVisible && !_playerControls.Expanded.Animation.IsRunning);
+        var transport = (UIElement)((Grid)_playerControls.Expanded.Cover.Child!).Children[1];
+        MoveActionPointer(SettingsCenter(_playerControls.Expanded.Cover));
         await WaitForLikedLayoutAsync(() => transport.Opacity > .99);
-        await MeasureShareAsync("expanded-player", () => RouteWaveformClick(SettingsCenter(expandedShareButton)));
+        await MeasureShareAsync("expanded-player", () => RouteWaveformClick(SettingsCenter(_dialogs.ExpandedShareButton)));
 
-        fullPlayer.TogglePanel(PlayerPanel.Queue);
-        await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning && fullPlayer.Queue.Rows.Values.Any(VisibleCurrentRow));
-        await MeasurePickerAsync("expanded-queue", fullPlayer.Queue.Rows.Values.First(VisibleCurrentRow));
-        if (!fullPlayer.Host.IsVisible || current?.Id != track.Id)
+        _playerControls.Expanded.TogglePanel(PlayerPanel.Queue);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.PanelAnimation.IsRunning && _playerControls.Expanded.Queue.Rows.Values.Any(VisibleCurrentRow));
+        await MeasurePickerAsync("expanded-queue", _playerControls.Expanded.Queue.Rows.Values.First(VisibleCurrentRow));
+        if (!_playerControls.Expanded.Host.IsVisible || _playbackState.CurrentTrack?.Id != track.Id)
             throw new InvalidOperationException("A dialog dismissed the expanded player or replaced its track.");
-        if (livePlayback && progress.Value <= startPosition)
+        if (livePlayback && _playerControls.Progress.Value <= startPosition)
             throw new InvalidOperationException("Playback did not advance across overlays.");
         Console.WriteLine("OVERLAY_CONTEXTS_OK: both shared overlays, playlist and expanded player entry points");
 
         bool VisibleCurrentRow(CompactTrackRow row) => row.Track?.Id == track.Id && row.Root.IsVisible &&
-            row.Root.FindVisualRoot() == Window && fullPlayer.Queue.Scroll.Bounds.Contains(row.Cover.Bounds.Center);
+            row.Root.FindVisualRoot() == Window && _playerControls.Expanded.Queue.Scroll.Bounds.Contains(row.Cover.Bounds.Center);
 
         async Task MeasureShareAsync(string source, Action open, bool trackExpected = true)
         {
             await MeasureAsync($"{source}/share-open", open,
-                () => sharing.Dialog.IsOpen && !sharing.Dialog.Running && !sharing.Content.Animating);
-            if (trackExpected ? sharing.Target?.Track?.Id != track.Id : sharing.Target?.Playlist?.Id != playlist.Playlist?.Id)
+                () => _dialogsView.ShareDialog.Dialog.IsOpen && !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Animating);
+            if (trackExpected ? _dialogsView.ShareDialog.Target?.Track?.Id != track.Id : _dialogsView.ShareDialog.Target?.Playlist?.Id != playlist.Playlist?.Id)
                 throw new InvalidOperationException("Share opened for the wrong item.");
-            await MeasureAsync($"{source}/share-message", () => sharing.SelectTab(1),
-                () => !sharing.Content.Resizing && !sharing.Pages.Animating);
-            await MeasureAsync($"{source}/share-close", () => sharing.Close(), () => !sharing.Dialog.IsVisible);
+            await MeasureAsync($"{source}/share-message", () => _dialogsView.ShareDialog.SelectTab(1),
+                () => !_dialogsView.ShareDialog.Content.Resizing && !_dialogsView.ShareDialog.Pages.Animating);
+            await MeasureAsync($"{source}/share-close", () => _dialogsView.ShareDialog.Close(), () => !_dialogsView.ShareDialog.Dialog.IsVisible);
         }
 
         async Task MeasurePickerAsync(string source, CompactTrackRow row)
@@ -72,12 +72,12 @@ internal sealed partial class MainWindow
         async Task MeasurePickerDialogAsync(string source, Action open)
         {
             await MeasureAsync($"{source}/picker-open", open,
-                () => playlistDialog.IsOpen && !playlistDialog.Running && !playlistDialogContent.Animating &&
-                    !playlistDialogContent.Resizing && !playlistPickerLoading.Skeleton.IsVisible);
-            if (playlistPickerTarget?.Id != track.Id) throw new InvalidOperationException("Picker opened for the wrong track.");
-            await MeasureAsync($"{source}/picker-create", () => ShowPlaylistCreation(true),
-                () => !playlistDialogContent.Resizing && !playlistDialogPages.Animating);
-            await MeasureAsync($"{source}/picker-close", ClosePlaylistPicker, () => !playlistDialog.IsVisible);
+                () => _dialogsView.PlaylistDialog.IsOpen && !_dialogsView.PlaylistDialog.Running && !_dialogs.PlaylistDialogContent.Animating &&
+                    !_dialogs.PlaylistDialogContent.Resizing && !_dialogs.PlaylistPickerLoading.Skeleton.IsVisible);
+            if (_dialogs.PlaylistPickerTarget?.Id != track.Id) throw new InvalidOperationException("Picker opened for the wrong track.");
+            await MeasureAsync($"{source}/picker-create", () => _dialogs.ShowPlaylistCreation(true),
+                () => !_dialogs.PlaylistDialogContent.Resizing && !_dialogs.PlaylistDialogPages.Animating);
+            await MeasureAsync($"{source}/picker-close", _dialogs.ClosePlaylistPicker, () => !_dialogsView.PlaylistDialog.IsVisible);
         }
 
         async Task MeasureAsync(string name, Action start, Func<bool> complete)
@@ -98,10 +98,10 @@ internal sealed partial class MainWindow
             try
             {
                 start(); input = Stopwatch.GetElapsedTime(previous).TotalMilliseconds;
-                await settled.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
+                await settled.Task.WaitAsync(TimeSpan.FromSeconds(5), _runtime.Lifetime.Token);
             }
             finally { WindowPresentation.FramePresented(Window) -= Presented; }
-            if (livePlayback && (!audioReady || !isPlaying.Value || current?.Id != track.Id))
+            if (livePlayback && (!_playbackState.AudioReady || !_playbackState.IsPlaying.Value || _playbackState.CurrentTrack?.Id != track.Id))
                 throw new InvalidOperationException($"Playback interrupted during {name}.");
             if (intervals.Count < 3) throw new InvalidOperationException($"{name} skipped its animated frames.");
             var first = intervals[0];

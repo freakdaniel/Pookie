@@ -21,32 +21,32 @@ internal sealed partial class MainWindow
         {
             var source = cover.Source;
             var trigger = Trigger(cover, root);
-            var audio = (paused, videoMusicGain, videoMusicPaused, videoMusicGeneration);
+            var audio = (_playbackState.Paused, _playback.VideoMusicGain, _playback.VideoMusicPaused, _playback.VideoMusicGeneration);
             trigger.Focus();
             RouteWaveformClick(trigger.Bounds.Center);
-            await WaitForLikedLayoutAsync(() => chats.Viewer.Open.Value && chats.Viewer.Surface.Reveal > .999);
-            if (!chats.Viewer.ShowingImage || !chats.Viewer.Layout.ImageMode || !ReferenceEquals(chats.Viewer.Image.Source, source) ||
-                chats.Viewer.Title.Text != title || chats.Viewer.Controls.IsVisible || chats.Viewer.Previous.IsVisible || chats.Viewer.Next.IsVisible ||
-                chats.Viewer.Session != null || chats.Viewer.SpeedOpen || chats.Viewer.Expanded.Value ||
-                audio != (paused, videoMusicGain, videoMusicPaused, videoMusicGeneration))
+            await WaitForLikedLayoutAsync(() => _chat.Page.Viewer.Open.Value && _chat.Page.Viewer.Surface.Reveal > .999);
+            if (!_chat.Page.Viewer.ShowingImage || !_chat.Page.Viewer.Layout.ImageMode || !ReferenceEquals(_chat.Page.Viewer.Image.Source, source) ||
+                _chat.Page.Viewer.Title.Text != title || _chat.Page.Viewer.Controls.IsVisible || _chat.Page.Viewer.Previous.IsVisible || _chat.Page.Viewer.Next.IsVisible ||
+                _chat.Page.Viewer.Session != null || _chat.Page.Viewer.SpeedOpen || _chat.Page.Viewer.Expanded.Value ||
+                audio != (_playbackState.Paused, _playback.VideoMusicGain, _playback.VideoMusicPaused, _playback.VideoMusicGeneration))
                 throw new InvalidOperationException("Cover preview changed audio, showed video controls, or displayed the wrong artwork.");
-            var picture = chats.Viewer.PictureBounds();
-            if (picture.Width < 200 || picture.Height < 200 || !chats.Viewer.Surface.Bounds.Contains(picture.Center))
+            var picture = _chat.Page.Viewer.PictureBounds();
+            if (picture.Width < 200 || picture.Height < 200 || !_chat.Page.Viewer.Surface.Bounds.Contains(picture.Center))
                 throw new InvalidOperationException("Artwork preview did not fit the overlay.");
             RouteShareKey(Key.Tab);
-            if (Window.FocusManager.FocusedElement != chats.Viewer.CloseButton)
+            if (Window.FocusManager.FocusedElement != _chat.Page.Viewer.CloseButton)
                 throw new InvalidOperationException("Tab escaped the artwork preview.");
-            CaptureUiPreview("cover-preview-" + (page.Value == Page.Track ? "track" : "playlist"), chats.Viewer.Surface);
-            if (chats.Viewer.PreviewArtwork?.Link is { } link)
-                await VerifyArtworkMenuActionsAsync(chats.Viewer.ArtworkMenu, chats.Viewer.PictureBounds().Center, (ImageSource)source!, link);
-            RouteContextRightClick(new(chats.Viewer.Surface.Bounds.X + 4, chats.Viewer.Surface.Bounds.Y + 4));
-            if (chats.Viewer.ArtworkMenu.IsOpen) throw new InvalidOperationException("Right-click outside the picture opened its menu.");
+            CaptureUiPreview("cover-preview-" + (_navigation.CurrentPage.Value == Page.Track ? "track" : "playlist"), _chat.Page.Viewer.Surface);
+            if (_chat.Page.Viewer.PreviewArtwork?.Link is { } link)
+                await VerifyArtworkMenuActionsAsync(_chat.Page.Viewer.ArtworkMenu, _chat.Page.Viewer.PictureBounds().Center, (ImageSource)source!, link);
+            RouteContextRightClick(new(_chat.Page.Viewer.Surface.Bounds.X + 4, _chat.Page.Viewer.Surface.Bounds.Y + 4));
+            if (_chat.Page.Viewer.ArtworkMenu.IsOpen) throw new InvalidOperationException("Right-click outside the picture opened its menu.");
         }
         async Task Closed(Image cover, FrameworkElement root, bool keyboard = false)
         {
-            await chats.Viewer.Closing;
+            await _chat.Page.Viewer.Closing;
             var trigger = Trigger(cover, root);
-            if (chats.Viewer.Open.Value || chats.Viewer.Image.Source != null || chats.Viewer.Surface.IsVisible ||
+            if (_chat.Page.Viewer.Open.Value || _chat.Page.Viewer.Image.Source != null || _chat.Page.Viewer.Surface.IsVisible ||
                 Window.FocusManager.FocusedElement != trigger)
                 throw new InvalidOperationException("Cover preview did not close or restore focus to its trigger.");
             MoveActionPointer(new(4, 4));
@@ -58,24 +58,24 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Pointer-opened cover returned as keyboard focus and displayed a tooltip under a distant pointer.");
         }
 
-        var trackTrigger = Trigger(trackDetails.Cover, trackDetails.Scroll);
-        var source = trackDetails.Cover.Source;
-        trackDetails.Cover.Source = Icons.Source(Icons.MissingTrackArtwork);
+        var trackTrigger = Trigger(_track.Details.Cover, _track.Details.Scroll);
+        var source = _track.Details.Cover.Source;
+        _track.Details.Cover.Source = Icons.Source(Icons.MissingTrackArtwork);
         RouteWaveformClick(trackTrigger.Bounds.Center);
-        if (chats.Viewer.Open.Value) throw new InvalidOperationException("Placeholder cover opened a preview.");
-        trackDetails.Cover.Source = source;
+        if (_chat.Page.Viewer.Open.Value) throw new InvalidOperationException("Placeholder cover opened a preview.");
+        _track.Details.Cover.Source = source;
         RouteContextRightClick(trackTrigger.Bounds.Center);
-        await WaitForLikedLayoutAsync(() => trackCoverMenu.Reveal > .999);
-        if (chats.Viewer.Open.Value) throw new InvalidOperationException("Right-click opened both the image and its menu.");
-        trackCoverMenu.Close(true);
-        await VerifyArtworkMenuActionsAsync(trackCoverMenu, trackTrigger.Bounds.Center, (ImageSource)source!,
-            new Uri(trackDetails.State!.Track.ArtworkUrl!));
-        await Open(trackDetails.Cover, trackDetails.Scroll, trackDetails.State!.Track.Title);
+        await WaitForLikedLayoutAsync(() => _artwork.CoverMenu.Reveal > .999);
+        if (_chat.Page.Viewer.Open.Value) throw new InvalidOperationException("Right-click opened both the image and its menu.");
+        _artwork.CoverMenu.Close(true);
+        await VerifyArtworkMenuActionsAsync(_artwork.CoverMenu, trackTrigger.Bounds.Center, (ImageSource)source!,
+            new Uri(_track.Details.State!.Track.ArtworkUrl!));
+        await Open(_track.Details.Cover, _track.Details.Scroll, _track.Details.State!.Track.Title);
         RouteShareKey(Key.Escape);
-        await Closed(trackDetails.Cover, trackDetails.Scroll);
-        await Open(trackDetails.Cover, trackDetails.Scroll, trackDetails.State!.Track.Title);
-        RouteWaveformClick(chats.Viewer.CloseButton.Bounds.Center);
-        await Closed(trackDetails.Cover, trackDetails.Scroll);
+        await Closed(_track.Details.Cover, _track.Details.Scroll);
+        await Open(_track.Details.Cover, _track.Details.Scroll, _track.Details.State!.Track.Title);
+        RouteWaveformClick(_chat.Page.Viewer.CloseButton.Bounds.Center);
+        await Closed(_track.Details.Cover, _track.Details.Scroll);
         // A fresh pointer hover still works after the restored focus is cleared.
         MoveActionPointer(trackTrigger.Bounds.Center);
         var coverHints = Window.OverlayLayer.GetService<MaterialTooltipLayer>()!;
@@ -85,41 +85,41 @@ internal sealed partial class MainWindow
         // A genuine keyboard opening must retain its keyboard focus feedback.
         trackTrigger.Focus();
         RouteSettingsKey(Key.Enter);
-        await WaitForLikedLayoutAsync(() => chats.Viewer.Open.Value && chats.Viewer.Surface.Reveal > .999);
+        await WaitForLikedLayoutAsync(() => _chat.Page.Viewer.Open.Value && _chat.Page.Viewer.Surface.Reveal > .999);
         RouteShareKey(Key.Escape);
-        await Closed(trackDetails.Cover, trackDetails.Scroll, keyboard: true);
+        await Closed(_track.Details.Cover, _track.Details.Scroll, keyboard: true);
 
         var transport = new CollectionFixtureTransport();
-        api.BrowserTransport = transport;
+        _runtime.Api.BrowserTransport = transport;
         var item = LibraryData.FromPlaylist(transport.Playlist);
-        artworkLoader.CollectionImages[ArtworkLoader.CollectionArtworkUrl(item)!] = (ImageSource)source!;
-        await OpenLibraryItemAsync(item);
-        await WaitForLikedLayoutAsync(() => collectionCover.Source is ImageSource && collectionCover.ActualWidth > 100);
-        var collectionTrigger = Trigger(collectionCover, collectionHero);
-        await VerifyArtworkMenuActionsAsync(collectionCoverMenu, collectionTrigger.Bounds.Center,
-            (ImageSource)collectionCover.Source!, new Uri(ArtworkLoader.CollectionArtworkUrl(item)!));
-        await Open(collectionCover, collectionHero, transport.Playlist.Title);
+        _artwork.Loader.CollectionImages[ArtworkLoader.CollectionArtworkUrl(item)!] = (ImageSource)source!;
+        await _library.OpenLibraryItemAsync(item);
+        await WaitForLikedLayoutAsync(() => _collection.CollectionCover.Source is ImageSource && _collection.CollectionCover.ActualWidth > 100);
+        var collectionTrigger = Trigger(_collection.CollectionCover, _collection.CollectionHero);
+        await VerifyArtworkMenuActionsAsync(_artwork.CollectionCoverMenu, collectionTrigger.Bounds.Center,
+            (ImageSource)_collection.CollectionCover.Source!, new Uri(ArtworkLoader.CollectionArtworkUrl(item)!));
+        await Open(_collection.CollectionCover, _collection.CollectionHero, transport.Playlist.Title);
         // Clicking the image itself keeps it open; clicking outside dismisses it.
-        RouteWaveformClick(chats.Viewer.PictureBounds().Center);
-        if (!chats.Viewer.Open.Value) throw new InvalidOperationException("Clicking the picture dismissed the cover.");
-        RouteWaveformClick(new(chats.Viewer.Surface.Bounds.X + 4, chats.Viewer.Surface.Bounds.Y + 4));
-        await Closed(collectionCover, collectionHero);
+        RouteWaveformClick(_chat.Page.Viewer.PictureBounds().Center);
+        if (!_chat.Page.Viewer.Open.Value) throw new InvalidOperationException("Clicking the picture dismissed the cover.");
+        RouteWaveformClick(new(_chat.Page.Viewer.Surface.Bounds.X + 4, _chat.Page.Viewer.Surface.Bounds.Y + 4));
+        await Closed(_collection.CollectionCover, _collection.CollectionHero);
 
         // Exercise the same decoder/overlay path used by chat, after image mode.
         using var fixture = typeof(MainWindow).Assembly.GetManifestResourceStream("Pookie.TestFixtures.Media.chat-video.mp4")!;
         using var video = new MemoryStream();
         await fixture.CopyToAsync(video);
-        await chats.Viewer.OpenVideoAsync(new ChatAttachment("clip.mp4", "video/mp4", video.ToArray()), "cover-preview-fixture", 0);
-        await WaitForLikedLayoutAsync(() => chats.Viewer.Version > 0 && chats.Viewer.Surface.Reveal > .999);
-        if (chats.Viewer.ShowingImage || chats.Viewer.Layout.ImageMode || !chats.Viewer.Controls.IsVisible || chats.Viewer.Session == null)
+        await _chat.Page.Viewer.OpenVideoAsync(new ChatAttachment("clip.mp4", "video/mp4", video.ToArray()), "cover-preview-fixture", 0);
+        await WaitForLikedLayoutAsync(() => _chat.Page.Viewer.Version > 0 && _chat.Page.Viewer.Surface.Reveal > .999);
+        if (_chat.Page.Viewer.ShowingImage || _chat.Page.Viewer.Layout.ImageMode || !_chat.Page.Viewer.Controls.IsVisible || _chat.Page.Viewer.Session == null)
             throw new InvalidOperationException("Opening video after a cover did not restore the decoder and controls.");
         // Replace an active video with a cover; the decoder must be released.
-        chats.Viewer.OpenArtwork((ImageSource)collectionCover.Source!, item.Title, Trigger(collectionCover, collectionHero));
-        await chats.Viewer.Closing;
-        if (!chats.Viewer.ShowingImage || chats.Viewer.Session != null || chats.Viewer.Controls.IsVisible)
+        _chat.Page.Viewer.OpenArtwork((ImageSource)_collection.CollectionCover.Source!, item.Title, Trigger(_collection.CollectionCover, _collection.CollectionHero));
+        await _chat.Page.Viewer.Closing;
+        if (!_chat.Page.Viewer.ShowingImage || _chat.Page.Viewer.Session != null || _chat.Page.Viewer.Controls.IsVisible)
             throw new InvalidOperationException("Replacing video with artwork retained the decoder or video controls.");
         RouteShareKey(Key.Escape);
-        await Closed(collectionCover, collectionHero);
+        await Closed(_collection.CollectionCover, _collection.CollectionHero);
         Console.WriteLine("ARTWORK_PREVIEW_OK: track/playlist clicks, placeholders, context menu, image fit, unchanged audio, Tab/Escape/close/backdrop, focus restoration and video/image switching");
     }
 }

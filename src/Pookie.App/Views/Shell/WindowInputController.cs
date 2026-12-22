@@ -62,7 +62,7 @@ internal sealed class WindowInputController : IDisposable
         if (parts.Editor.Dialog.IsOpen && InAppPopup.HandleKey(window, e)) return;
         if (parts.Editor.Dialog.HandleKey(e) || parts.Sharing.HandleKey(e) || input.Playlist.HandleKey(e)) return;
         if (InAppPopup.HandleKey(window, e)) return;
-        if (parts.Chats.HandleOverlayKey(e.Key) || CloseMenu(e.Key) || parts.Chats.HandleMediaKey(e.Key))
+        if (parts.Chats.Overlays.HandleOverlayKey(e.Key) || CloseMenu(e.Key) || parts.Chats.Overlays.HandleMediaKey(e.Key))
         {
             e.Handled = true;
             return;
@@ -96,7 +96,7 @@ internal sealed class WindowInputController : IDisposable
 
     internal bool OverlayActive => input.Blocked() || !window.IsActive || input.Widevine?.IsOpen == true ||
         input.Login.IsOpen || input.PickerClosing() || input.Playlist.IsOpen || parts.Editor.Dialog.IsOpen ||
-        parts.Sharing.Dialog.IsOpen || parts.Chats.BlocksShortcuts || InAppPopup.IsPresenting(window) ||
+        parts.Sharing.Dialog.IsOpen || parts.Chats.Overlays.BlocksShortcuts || InAppPopup.IsPresenting(window) ||
         Application.Current!.AllWindows.Any(child => child.Owner == window && child.IsVisible);
 
     private void Rebuild()

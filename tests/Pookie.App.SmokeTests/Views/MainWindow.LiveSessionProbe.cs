@@ -43,22 +43,22 @@ internal sealed partial class MainWindow
             if (!scroll) return;
 
             var extentWait = Stopwatch.StartNew();
-            while (SmoothScroll.Maximum(shellScroll) <= 1 && extentWait.ElapsedMilliseconds < 750)
+            while (SmoothScroll.Maximum(_shellControls.ShellScroll) <= 1 && extentWait.ElapsedMilliseconds < 750)
                 await Task.Delay(25, token);
             phase = name + "-scroll";
-            if (SmoothScroll.Maximum(shellScroll) <= 1)
+            if (SmoothScroll.Maximum(_shellControls.ShellScroll) <= 1)
             {
                 Console.WriteLine($"LIVE_SESSION_NO_SCROLL {name}");
                 return;
             }
 
-            double minimum = shellScroll.VerticalOffset, maximum = minimum;
+            double minimum = _shellControls.ShellScroll.VerticalOffset, maximum = minimum;
             double previousOffset = minimum;
             long previousFrame = 0;
             void SampleMovement()
             {
                 var now = Stopwatch.GetTimestamp();
-                var offset = shellScroll.VerticalOffset;
+                var offset = _shellControls.ShellScroll.VerticalOffset;
                 minimum = Math.Min(minimum, offset); maximum = Math.Max(maximum, offset);
                 if (previousFrame != 0 && Math.Abs(previousOffset - offset) > .01)
                     samples.Add((phase, "moving-gap", Stopwatch.GetElapsedTime(previousFrame, now).TotalMilliseconds,
@@ -69,44 +69,44 @@ internal sealed partial class MainWindow
             WindowPresentation.FramePresented(Window) += SampleMovement;
             try { await ScrollLiveSessionAsync(token); }
             finally { WindowPresentation.FramePresented(Window) -= SampleMovement; }
-            Console.WriteLine($"LIVE_SESSION_SCROLL {name} distance={maximum - minimum:F1} {Display}");
+            Console.WriteLine($"LIVE_SESSION_SCROLL {name} distance={maximum - minimum:F1} {_lifecycle.Display}");
         }
 
         WindowPresentation.FramePresented(Window) += Frame;
         try
         {
-            await Visit("home", () => NavigateHomeAsync());
-            await Visit("feed", () => OpenFeedAsync());
-            query.Value = "Daft Punk";
-            await Visit("search-all", () => SearchAsync(SearchSection.All));
-            await Visit("search-playlists", () => SearchAsync(SearchSection.Playlists));
-            if (searchResults?.Items.FirstOrDefault(item => item.Playlist != null) is { } playlist)
-                await Visit("playlist", () => OpenLibraryItemAsync(playlist));
-            await Visit("likes", () => LikesAsync(showAll: true));
+            await Visit("home", () => _home.NavigateHomeAsync());
+            await Visit("feed", () => _feed.OpenFeedAsync());
+            _searchState.Query.Value = "Daft Punk";
+            await Visit("search-all", () => _search.SearchAsync(SearchSection.All));
+            await Visit("search-playlists", () => _search.SearchAsync(SearchSection.Playlists));
+            if (_searchState.Results?.Items.FirstOrDefault(item => item.Playlist != null) is { } playlist)
+                await Visit("playlist", () => _library.OpenLibraryItemAsync(playlist));
+            await Visit("likes", () => _likes.LikesAsync(showAll: true));
             await Visit("likes-compact", () =>
             {
-                libraryState.LikesMode.Value = TrackViewMode.List;
-                RestoreNavigationScroll(0);
+                _libraryView.State.LikesMode.Value = TrackViewMode.List;
+                _pages.RestoreNavigationScroll(0);
                 return Task.CompletedTask;
             });
-            var track = await api.GetTrackAsync(1966465007, token);
-            await Visit("track-page", () => trackDetails.OpenAsync(track));
+            var track = await _runtime.Api.GetTrackAsync(1966465007, token);
+            await Visit("track-page", () => _track.Details.OpenAsync(track));
             await Visit("drm-play", async () =>
             {
-                SetQueue(track);
-                var play = PlayAsync(track);
+                _queue.SetQueue(track);
+                var play = _playback.PlayAsync(track);
                 await ScrollLiveSessionAsync(token);
                 await play.WaitAsync(token);
-                await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+                await WaitForTrackPageLiveAsync(() => _playbackState.AudioReady && _playerControls.Progress.Value > .1);
             }, scroll: false);
             await Visit("expanded", () =>
             {
-                fullPlayer.SetOpen(true);
-                return WaitForTrackPageLiveAsync(() => fullPlayer.Host.IsVisible && !fullPlayer.Animation.IsRunning);
+                _playerControls.Expanded.SetOpen(true);
+                return WaitForTrackPageLiveAsync(() => _playerControls.Expanded.Host.IsVisible && !_playerControls.Expanded.Animation.IsRunning);
             }, scroll: false);
-            fullPlayer.SetOpen(false);
-            if (track.User is { } artist) await Visit("artist", () => OpenUserProfileAsync(artist));
-            await Visit("chats-list", chats.OpenAsync, scroll: false);
+            _playerControls.Expanded.SetOpen(false);
+            if (track.User is { } artist) await Visit("artist", () => _profiles.OpenUserProfileAsync(artist));
+            await Visit("chats-list", _chat.Page.Session.OpenAsync, scroll: false);
             Console.WriteLine("LIVE_SESSION_OK");
         }
         finally
@@ -128,7 +128,7 @@ internal sealed partial class MainWindow
 
     private async Task ScrollLiveSessionAsync(CancellationToken token)
     {
-        var point = shellScroll.Bounds.Center;
+        var point = _shellControls.ShellScroll.Bounds.Center;
         if (!OperatingSystem.IsWindows())
         {
             // X11 can ignore synthetic core wheel events on XI2 scroll devices.

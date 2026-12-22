@@ -9,277 +9,277 @@ internal sealed partial class MainWindow
     private async Task VerifyLibraryMixesUiAsync(HomeFixtureTransport transport)
     {
         var reads = transport.MixReads;
-        var mixes = LibraryItems("mixes");
+        var mixes = _library.LibraryItems("mixes");
         if (mixes.Length != 9 || mixes.Select(item => item.Key).Distinct().Count() != 9)
             throw new InvalidOperationException("Library must include all personal mixes, Daily Drops and Weekly Wave, without editorial charts.");
-        await ShowLibrarySectionAsync(Page.LibraryMixes);
-        await WaitForLikedLayoutAsync(() => collectionGrid.ItemsSource.Count == 9 && collectionGrid.ActualWidth > 100 && libraryTabs.IsVisible);
-        if (libraryState.Title.Value != "Миксы" || transport.MixReads != reads)
+        await _library.ShowLibrarySectionAsync(Page.LibraryMixes);
+        await WaitForLikedLayoutAsync(() => _library.CollectionGrid.ItemsSource.Count == 9 && _library.CollectionGrid.ActualWidth > 100 && _likes.Tabs.IsVisible);
+        if (_libraryView.State.Title.Value != "Миксы" || transport.MixReads != reads)
             throw new InvalidOperationException("Library mixes did not reuse the account's discover cache.");
-        await Task.Delay(260, lifetime.Token);
+        await Task.Delay(260, _runtime.Lifetime.Token);
         CaptureUiPreview("library-mixes-wide");
 
         Window.WindowSize = WindowSize.Resizable(1000, 900, minWidth: 1000, minHeight: 680);
-        await WaitForLikedLayoutAsync(() => libraryColumns == 4 && libraryTabs.Children.Last().Bounds.Width > 0);
-        if (libraryTabs.Children.Last().Bounds.Right > contentFrame.Bounds.Right + 1)
+        await WaitForLikedLayoutAsync(() => _likesState.LibraryColumns == 4 && _likes.Tabs.Children.Last().Bounds.Width > 0);
+        if (_likes.Tabs.Children.Last().Bounds.Right > _shellControls.ContentFrame.Bounds.Right + 1)
             throw new InvalidOperationException("The Mixes tab pushes library navigation outside the narrow viewport.");
-        var card = collectionCards.Keys.First(root => collectionGrid.IsAncestorOf(root) && collectionCards[root].Item.Key == mixes[0].Key);
+        var card = _libraryView.CollectionCards.Keys.First(root => _library.CollectionGrid.IsAncestorOf(root) && _libraryView.CollectionCards[root].Item.Key == mixes[0].Key);
         ClickHomeElement(card);
-        await WaitForLikedLayoutAsync(() => page.Value == Page.LibraryCollection && !collectionLoadingView.Skeleton.IsVisible &&
-            collectionCover.ActualWidth is >= 224 and <= 280 && collectionTitle.Bounds.Right < collectionCover.Bounds.X && collectionBackdrop.Opacity == 1);
-        if (libraryTabs.IsVisible || collectionHero.HeroArtworkLeading || collectionHero.HeroFitContent ||
-            !collectionPlay.IsVisible || !collectionPlay.IsEnabled || collectionSocialActions.IsVisible || collectionFollow.IsVisible ||
-            collectionMore.IsVisible || collectionTitle.FontSize != 28 || collectionTitle.Height != 36 || !collectionStats.IsVisible)
+        await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.LibraryCollection && !_library.CollectionLoadingView.Skeleton.IsVisible &&
+            _collection.CollectionCover.ActualWidth is >= 224 and <= 280 && _collection.CollectionTitle.Bounds.Right < _collection.CollectionCover.Bounds.X && _collection.CollectionBackdrop.Opacity == 1);
+        if (_likes.Tabs.IsVisible || _collection.CollectionHero.HeroArtworkLeading || _collection.CollectionHero.HeroFitContent ||
+            !_collection.CollectionPlay.IsVisible || !_collection.CollectionPlay.IsEnabled || _collectionView.CollectionSocialActions.IsVisible || _collection.CollectionFollow.IsVisible ||
+            _collection.CollectionMore.IsVisible || _collection.CollectionTitle.FontSize != 28 || _collection.CollectionTitle.Height != 36 || !_collection.CollectionStats.IsVisible)
             throw new InvalidOperationException("Mix detail did not use the track page's shared header layout.");
         VerifyCollectionArtworkLayout();
-        if (collectionPlay.Bounds.Right >= collectionTitle.Bounds.X || collectionTags.Text != "#Electronic  #Alternative Rock  #ambient" ||
-            collectionMeta.Text != "Исполнитель 1, Исполнитель 2, Исполнитель 3" || collectionDescriptionHost.IsVisible ||
-            collectionCount.Text != "6" || collectionCountLabel.Text != "Треков" || collectionDuration.Text != "18:00")
+        if (_collection.CollectionPlay.Bounds.Right >= _collection.CollectionTitle.Bounds.X || _collection.CollectionTags.Text != "#Electronic  #Alternative Rock  #ambient" ||
+            _collection.CollectionMeta.Text != "Исполнитель 1, Исполнитель 2, Исполнитель 3" || _collection.CollectionDescriptionHost.IsVisible ||
+            _collection.CollectionCount.Text != "6" || _collection.CollectionCountLabel.Text != "Треков" || _collection.CollectionDuration.Text != "18:00")
             throw new InvalidOperationException("The mix lost its title, tags, track count or duration.");
-        if (collectionPlay.ActualWidth != 64 || collectionPlay.ActualHeight != 64 ||
-            collectionPlay.StyleName != TrackButtons.Glass || ((MaterialTrackButton)collectionPlay).GlassAccentSurface != null)
+        if (_collection.CollectionPlay.ActualWidth != 64 || _collection.CollectionPlay.ActualHeight != 64 ||
+            _collection.CollectionPlay.StyleName != TrackButtons.Glass || ((MaterialTrackButton)_collection.CollectionPlay).GlassAccentSurface != null)
             throw new InvalidOperationException("Mix playback must use the shared neutral round glass button.");
         VerifyMixActionAlignment();
         MoveActionPointer(new Point(2, 2));
         if (Environment.GetEnvironmentVariable("POOKIE_GLASS_PERF") == "1") await ProbeMixGlassPerformanceAsync();
         CaptureUiPreview("mix-detail-narrow");
         await VerifyMixSharingAsync(transport);
-        var originalMix = libraryState.Displayed!;
+        var originalMix = _libraryView.State.Displayed!;
         var longMix = originalMix with { Title = "Музыка для долгих поездок, встреч с друзьями и тихих вечеров",
             Playlist = originalMix.Playlist! with { Genre = "Очень длинное название жанра", Tags = ["Ещё одно длинное название", "Третий музыкальный жанр"] } };
-        SetCollectionPresentation(longMix);
-        await WaitForLikedLayoutAsync(() => collectionTitle.ActualHeight == 36 && shellPageScroll.IsReady && collectionTitle.Text == longMix.Title);
+        _collection.SetCollectionPresentation(longMix);
+        await WaitForLikedLayoutAsync(() => _collection.CollectionTitle.ActualHeight == 36 && _shellControls.ShellPageScroll.IsReady && _collection.CollectionTitle.Text == longMix.Title);
         VerifyCollectionArtworkLayout();
         CaptureUiPreview("mix-detail-long-title");
-        SetCollectionPresentation(originalMix);
-        await WaitForLikedLayoutAsync(() => collectionTitle.ActualHeight < 60 && shellPageScroll.IsReady);
-        ClickHomeElement(profileButton);
-        await WaitForLikedLayoutAsync(() => profileOpen.Value &&
-            menus.Entries.Single(menu => ReferenceEquals(menu.State, profileOpen)).Layer.Reveal > .999);
+        _collection.SetCollectionPresentation(originalMix);
+        await WaitForLikedLayoutAsync(() => _collection.CollectionTitle.ActualHeight < 60 && _shellControls.ShellPageScroll.IsReady);
+        ClickHomeElement(_shell.ProfileButton);
+        await WaitForLikedLayoutAsync(() => _shellControls.ProfileOpen.Value &&
+            _shellControls.Menus.Entries.Single(menu => ReferenceEquals(menu.State, _shellControls.ProfileOpen)).Layer.Reveal > .999);
         CaptureUiPreview("mix-profile-glass");
-        menus.CloseAll(true);
-        collectionFilter.Text = "Тихая гавань";
-        await WaitForLikedLayoutAsync(() => pageItems[collectionTrackList].DataCount == 1);
-        if (libraryState.Collection?.Items.Length != transport.Recent.Length)
+        _shellControls.Menus.CloseAll(true);
+        _collection.CollectionFilter.Text = "Тихая гавань";
+        await WaitForLikedLayoutAsync(() => _lists.PageItems[_collection.CollectionTrackList].DataCount == 1);
+        if (_libraryView.State.Collection?.Items.Length != transport.Recent.Length)
             throw new InvalidOperationException("Mix filtering changed its full source track list.");
-        collectionFilter.Text = "";
-        await WaitForLikedLayoutAsync(() => pageItems[collectionTrackList].DataCount == transport.Recent.Length);
-        ClickHomeElement(collectionPlay);
-        await WaitForLikedLayoutAsync(() => playbackQueue.Context?.Key == mixes[0].Key);
-        if (playbackQueue.Snapshot.Source.Count != transport.Recent.Length)
+        _collection.CollectionFilter.Text = "";
+        await WaitForLikedLayoutAsync(() => _lists.PageItems[_collection.CollectionTrackList].DataCount == transport.Recent.Length);
+        ClickHomeElement(_collection.CollectionPlay);
+        await WaitForLikedLayoutAsync(() => _queue.State.Context?.Key == mixes[0].Key);
+        if (_queue.State.Snapshot.Source.Count != transport.Recent.Length)
             throw new InvalidOperationException("The mix playback button did not use the complete mix queue.");
-        var listenBounds = collectionPlay.Bounds;
-        current = playbackQueue.Current!.Track; isPlaying.Value = true; RefreshCollectionPlayback();
+        var listenBounds = _collection.CollectionPlay.Bounds;
+        _playbackState.CurrentTrack = _queue.State.Current!.Track; _playbackState.IsPlaying.Value = true; _collection.RefreshCollectionPlayback();
         await WaitForLoginFrameAsync();
-        if (TooltipHints.TextFor(collectionPlay) != "Приостановить микс" || collectionPlay.Bounds != listenBounds)
+        if (TooltipHints.TextFor(_collection.CollectionPlay) != "Приостановить микс" || _collection.CollectionPlay.Bounds != listenBounds)
             throw new InvalidOperationException("Mix pause changed the button layout or lost its playback feedback.");
         CaptureUiPreview("mix-button-paused");
-        isPlaying.Value = false; RefreshCollectionPlayback();
+        _playbackState.IsPlaying.Value = false; _collection.RefreshCollectionPlayback();
         await WaitForLoginFrameAsync();
-        if (TooltipHints.TextFor(collectionPlay) != "Воспроизвести микс" ||
-            ((MaterialTrackButton)collectionPlay).GlassAccentSurface != null || collectionPlay.Bounds != listenBounds)
+        if (TooltipHints.TextFor(_collection.CollectionPlay) != "Воспроизвести микс" ||
+            ((MaterialTrackButton)_collection.CollectionPlay).GlassAccentSurface != null || _collection.CollectionPlay.Bounds != listenBounds)
             throw new InvalidOperationException("Mix playback changed the shared neutral button style.");
-        current = null; isPlaying.Value = false; playbackQueue.Clear(); RefreshCollectionPlayback();
+        _playbackState.CurrentTrack = null; _playbackState.IsPlaying.Value = false; _queue.State.Clear(); _collection.RefreshCollectionPlayback();
 
-        await pageCoordinator.MoveAsync(-1);
-        await WaitForLikedLayoutAsync(() => page.Value == Page.LibraryMixes && libraryTabs.IsVisible && collectionGrid.ItemsSource.Count == 9);
+        await _navigation.PageCoordinator.MoveAsync(-1);
+        await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.LibraryMixes && _likes.Tabs.IsVisible && _library.CollectionGrid.ItemsSource.Count == 9);
         Window.WindowSize = WindowSize.Resizable(1400, 980, minWidth: 1000, minHeight: 680);
-        await OpenLibraryItemAsync(mixes[0]);
-        await WaitForLikedLayoutAsync(() => collectionCover.ActualWidth is >= 224 and <= 280 && collectionBackdrop.Opacity == 1 &&
-            !collectionLoadingView.Skeleton.IsVisible && shellPageScroll.IsReady);
-        await Task.Delay(260, lifetime.Token);
+        await _library.OpenLibraryItemAsync(mixes[0]);
+        await WaitForLikedLayoutAsync(() => _collection.CollectionCover.ActualWidth is >= 224 and <= 280 && _collection.CollectionBackdrop.Opacity == 1 &&
+            !_library.CollectionLoadingView.Skeleton.IsVisible && _shellControls.ShellPageScroll.IsReady);
+        await Task.Delay(260, _runtime.Lifetime.Token);
         VerifyCollectionArtworkLayout();
         CaptureUiPreview("mix-detail-wide");
         VerifyMixActionAlignment();
         foreach (var personal in mixes.Where(mix => mix.Playlist!.Urn.Contains(":new-for-you:") || mix.Playlist.Urn.Contains(":weekly:")))
         {
-            await OpenLibraryItemAsync(personal);
-            await WaitForLikedLayoutAsync(() => collectionBackdrop.Opacity == 1 && !collectionLoadingView.Skeleton.IsVisible);
-            if (!collectionPlay.IsVisible || !collectionStats.IsVisible || collectionHero.HeroArtworkLeading ||
-                ((MaterialTrackButton)collectionPlay).GlassAccentSurface != null)
+            await _library.OpenLibraryItemAsync(personal);
+            await WaitForLikedLayoutAsync(() => _collection.CollectionBackdrop.Opacity == 1 && !_library.CollectionLoadingView.Skeleton.IsVisible);
+            if (!_collection.CollectionPlay.IsVisible || !_collection.CollectionStats.IsVisible || _collection.CollectionHero.HeroArtworkLeading ||
+                ((MaterialTrackButton)_collection.CollectionPlay).GlassAccentSurface != null)
                 throw new InvalidOperationException("Daily Drops/Weekly Wave did not share the neutral mix presentation.");
         }
         var regularTransport = new CollectionFixtureTransport();
         var regular = LibraryData.FromPlaylist(regularTransport.Playlist);
-        artworkLoader.CollectionImages[ArtworkLoader.CollectionArtworkUrl(regular)!] = artworkLoader.CollectionImages[HomeFixtureTransport.MixArtwork(1)];
-        api.BrowserTransport = regularTransport;
+        _artwork.Loader.CollectionImages[ArtworkLoader.CollectionArtworkUrl(regular)!] = _artwork.Loader.CollectionImages[HomeFixtureTransport.MixArtwork(1)];
+        _runtime.Api.BrowserTransport = regularTransport;
         try
         {
-            await OpenLibraryItemAsync(regular);
-            await WaitForLikedLayoutAsync(() => collectionCover.ActualWidth is >= 224 and <= 280 && shellPageScroll.IsReady &&
-                !collectionLoadingView.Skeleton.IsVisible && collectionBackdrop.Opacity == 1);
-            if (collectionHero.HeroArtworkLeading || collectionTitle.FontSize != 28 || !collectionPlay.IsVisible ||
-                !collectionStats.IsVisible || !collectionTags.IsVisible ||
-                collectionTitle.Bounds.Right >= collectionCover.Bounds.X)
+            await _library.OpenLibraryItemAsync(regular);
+            await WaitForLikedLayoutAsync(() => _collection.CollectionCover.ActualWidth is >= 224 and <= 280 && _shellControls.ShellPageScroll.IsReady &&
+                !_library.CollectionLoadingView.Skeleton.IsVisible && _collection.CollectionBackdrop.Opacity == 1);
+            if (_collection.CollectionHero.HeroArtworkLeading || _collection.CollectionTitle.FontSize != 28 || !_collection.CollectionPlay.IsVisible ||
+                !_collection.CollectionStats.IsVisible || !_collection.CollectionTags.IsVisible ||
+                _collection.CollectionTitle.Bounds.Right >= _collection.CollectionCover.Bounds.X)
                 throw new InvalidOperationException("Ordinary playlist did not share the mix presentation.");
             VerifyCollectionArtworkLayout();
             CaptureUiPreview("playlist-after-mix");
-            SetCollectionPresentation(regular with { Title = "Музыка для долгой дороги и прогулок по вечернему городу с друзьями" });
-            await WaitForLikedLayoutAsync(() => collectionTitle.ActualHeight > 45 && !collectionTitleBlock.IsArrangeDirty);
+            _collection.SetCollectionPresentation(regular with { Title = "Музыка для долгой дороги и прогулок по вечернему городу с друзьями" });
+            await WaitForLikedLayoutAsync(() => _collection.CollectionTitle.ActualHeight > 45 && !_collection.CollectionTitleBlock.IsArrangeDirty);
             VerifyCollectionArtworkLayout();
             var avatarUrl = HomeFixtureTransport.MixArtwork(2);
             var coverless = regularTransport.Playlist with { ArtworkUrl = null, User = regularTransport.Playlist.User! with { AvatarUrl = avatarUrl } };
-            SetCollectionPresentation(LibraryData.FromPlaylist(coverless));
-            await WaitForLikedLayoutAsync(() => ReferenceEquals(collectionCover.Source, artworkLoader.CollectionImages[avatarUrl]));
+            _collection.SetCollectionPresentation(LibraryData.FromPlaylist(coverless));
+            await WaitForLikedLayoutAsync(() => ReferenceEquals(_collection.CollectionCover.Source, _artwork.Loader.CollectionImages[avatarUrl]));
             VerifyCollectionArtworkLayout();
         }
-        finally { api.BrowserTransport = transport; }
-        await pageCoordinator.OpenAsync(Page.Library);
-        await WaitForLikedLayoutAsync(() => libraryMixGrid.Children.Count == 7 && libraryMixGrid.Children[^1].Bounds.Width > 0 && !libraryMixLoading.Loading);
-        if (!libraryTabs.IsVisible || !libraryMixItems.Select(item => item.Key).SequenceEqual(mixes.Take(7).Select(item => item.Key)) ||
-            libraryMixGrid.Children.Any(card => card.Bounds.Y != libraryMixGrid.Children[0].Bounds.Y || card.Bounds.Right > libraryMixGrid.Bounds.Right + 1))
+        finally { _runtime.Api.BrowserTransport = transport; }
+        await _navigation.PageCoordinator.OpenAsync(Page.Library);
+        await WaitForLikedLayoutAsync(() => _library.LibraryMixGrid.Children.Count == 7 && _library.LibraryMixGrid.Children[^1].Bounds.Width > 0 && !_library.LibraryMixLoading.Loading);
+        if (!_likes.Tabs.IsVisible || !_library.LibraryMixItems.Select(item => item.Key).SequenceEqual(mixes.Take(7).Select(item => item.Key)) ||
+            _library.LibraryMixGrid.Children.Any(card => card.Bounds.Y != _library.LibraryMixGrid.Children[0].Bounds.Y || card.Bounds.Right > _library.LibraryMixGrid.Bounds.Right + 1))
             throw new InvalidOperationException("The first seven mixes must fit in one overview row.");
-        shellScroll.SetScrollOffsets(0, Math.Max(0, shellScroll.VerticalOffset + libraryMixGrid.Bounds.Y - startupHeader.Bounds.Bottom - 80));
+        _shellControls.ShellScroll.SetScrollOffsets(0, Math.Max(0, _shellControls.ShellScroll.VerticalOffset + _library.LibraryMixGrid.Bounds.Y - _shellControls.StartupHeader.Bounds.Bottom - 80));
         await WaitForLoginFrameAsync();
         CaptureUiPreview("library-mixes-overview");
 
-        library.Invalidate("mixes"); overview.Ready.Remove("mixes");
+        _library.Catalog.Invalidate("mixes"); _library.Overview.Ready.Remove("mixes");
         transport.FailMixes = true;
-        try { await ShowLibrarySectionAsync(Page.LibraryMixes); }
+        try { await _library.ShowLibrarySectionAsync(Page.LibraryMixes); }
         catch (Exception error) when (error is HttpRequestException or Pookie.SoundCloud.SoundCloudException) { }
-        if (!libraryState.Retry.Value) throw new InvalidOperationException("Failed library mixes have no retry action.");
+        if (!_libraryView.State.Retry.Value) throw new InvalidOperationException("Failed library mixes have no retry action.");
         transport.FailMixes = false;
-        await RetryLibrarySectionAsync();
-        await WaitForLikedLayoutAsync(() => collectionGrid.ItemsSource.Count == 9 && !collectionLoadingView.Loading);
-        if (libraryState.Retry.Value) throw new InvalidOperationException("Library mix retry did not recover.");
-        await NavigateHomeAsync();
-        shellScroll.SetScrollOffsets(0, 0);
+        await _library.RetryLibrarySectionAsync();
+        await WaitForLikedLayoutAsync(() => _library.CollectionGrid.ItemsSource.Count == 9 && !_library.CollectionLoadingView.Loading);
+        if (_libraryView.State.Retry.Value) throw new InvalidOperationException("Library mix retry did not recover.");
+        await _home.NavigateHomeAsync();
+        _shellControls.ShellScroll.SetScrollOffsets(0, 0);
         await WaitForLoginFrameAsync();
         Console.WriteLine("LIBRARY_MIXES_OK: all personal mixes, overview shelf, detail actions, playback, filtering, back and retry");
     }
 
     private async Task VerifyMixSharingAsync(HomeFixtureTransport transport)
     {
-        var mix = libraryState.Displayed!;
-        var messageTab = sharing.Tabs[1];
-        bool DestinationsFadingWithTab() => sharing.DestinationsPanel.IsVisible && messageTab.IsVisible &&
-            messageTab.Opacity is > 0 and < 1 && sharing.DestinationsPanel.Opacity == messageTab.Opacity;
-        ClickHomeElement(collectionShare);
-        await WaitForLikedLayoutAsync(() => sharing.Dialog.IsOpen && !sharing.Dialog.Running && !sharing.Content.Resizing &&
-            sharing.Preview.Opacity == 1 && !sharing.MixShareLoading && sharing.AccessButton.IsEnabled);
-        if (sharing.MixLockOpen.Opacity != 0 || sharing.MixLockClosed.Opacity != 1 || !sharing.MixLinkPlaceholder.IsVisible || sharing.Link.Text.Length != 0 || sharing.Copy.IsEnabled ||
-            sharing.DestinationsPanel.IsVisible || !sharing.PrivatePanel.IsVisible || !sharing.AccessButton.IsVisible || sharing.ResetIcon.IsVisible ||
-            sharing.Tabs[1].IsVisible || sharing.Tabs[1].IsEnabled || sharing.Tabs[2].IsVisible || transport.MixPrivacyWrites != 0)
+        var mix = _libraryView.State.Displayed!;
+        var messageTab = _dialogsView.ShareDialog.Tabs[1];
+        bool DestinationsFadingWithTab() => _dialogsView.ShareDialog.DestinationsPanel.IsVisible && messageTab.IsVisible &&
+            messageTab.Opacity is > 0 and < 1 && _dialogsView.ShareDialog.DestinationsPanel.Opacity == messageTab.Opacity;
+        ClickHomeElement(_collection.CollectionShare);
+        await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.Dialog.IsOpen && !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Resizing &&
+            _dialogsView.ShareDialog.Preview.Opacity == 1 && !_dialogsView.ShareDialog.MixShareLoading && _dialogsView.ShareDialog.AccessButton.IsEnabled);
+        if (_dialogsView.ShareDialog.MixLockOpen.Opacity != 0 || _dialogsView.ShareDialog.MixLockClosed.Opacity != 1 || !_dialogsView.ShareDialog.MixLinkPlaceholder.IsVisible || _dialogsView.ShareDialog.Link.Text.Length != 0 || _dialogsView.ShareDialog.Copy.IsEnabled ||
+            _dialogsView.ShareDialog.DestinationsPanel.IsVisible || !_dialogsView.ShareDialog.PrivatePanel.IsVisible || !_dialogsView.ShareDialog.AccessButton.IsVisible || _dialogsView.ShareDialog.ResetIcon.IsVisible ||
+            _dialogsView.ShareDialog.Tabs[1].IsVisible || _dialogsView.ShareDialog.Tabs[1].IsEnabled || _dialogsView.ShareDialog.Tabs[2].IsVisible || transport.MixPrivacyWrites != 0)
             throw new InvalidOperationException("Opening a private mix exposed sharing or changed its privacy.");
-        var field = sharing.LinkGlass.Bounds;
-        if (!sharing.LinkGlass.IsAncestorOf(sharing.AccessButton) || !field.Contains(sharing.AccessButton.Bounds) ||
-            sharing.MixLinkPlaceholder.Bounds.X > field.X + 17 || sharing.MixLinkPlaceholder.Bounds.Right > sharing.AccessButton.Bounds.Left ||
-            sharing.Copy.Bounds.X <= field.Right || sharing.PrivatePanel.Bounds.Y < field.Bottom ||
-            Math.Abs(sharing.PrivatePanel.Bounds.X - field.X) > 1 || sharing.PrivateTitle.Text != "Приватный микс")
+        var field = _dialogsView.ShareDialog.LinkGlass.Bounds;
+        if (!_dialogsView.ShareDialog.LinkGlass.IsAncestorOf(_dialogsView.ShareDialog.AccessButton) || !field.Contains(_dialogsView.ShareDialog.AccessButton.Bounds) ||
+            _dialogsView.ShareDialog.MixLinkPlaceholder.Bounds.X > field.X + 17 || _dialogsView.ShareDialog.MixLinkPlaceholder.Bounds.Right > _dialogsView.ShareDialog.AccessButton.Bounds.Left ||
+            _dialogsView.ShareDialog.Copy.Bounds.X <= field.Right || _dialogsView.ShareDialog.PrivatePanel.Bounds.Y < field.Bottom ||
+            Math.Abs(_dialogsView.ShareDialog.PrivatePanel.Bounds.X - field.X) > 1 || _dialogsView.ShareDialog.PrivateTitle.Text != "Приватный микс")
             throw new InvalidOperationException("Private mix controls do not follow the private playlist link layout.");
-        await WaitForLikedLayoutAsync(() => !sharing.Content.Animating && !sharing.Dialog.Running);
+        await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Content.Animating && !_dialogsView.ShareDialog.Dialog.Running);
         await WaitForLoginFrameAsync();
         CaptureUiPreview("mix-share-private");
-        var header = startupHeader.NavigationCard;
+        var header = _shellControls.StartupHeader.NavigationCard;
         var painted = header.PopupBackdropPaintVersion;
         await WaitForLoginFrameAsync();
-        if (contentSurface.CacheMode == null || header.PopupBackdropPaintVersion != painted)
+        if (_shellControls.ContentSurface.CacheMode == null || header.PopupBackdropPaintVersion != painted)
             throw new InvalidOperationException("A stationary page was repainted into the header while sharing.");
-        contentSurface.InvalidateVisual();
+        _shellControls.ContentSurface.InvalidateVisual();
         await WaitForLikedLayoutAsync(() => header.PopupBackdropPaintVersion > painted);
         async Task OpenConfirmation(ShareAccessAction action)
         {
-            await WaitForLikedLayoutAsync(() => sharing.AccessPopup?.IsVisible != true && !sharing.Content.Resizing);
-            var bounds = sharing.Content.Bounds;
-            RouteWaveformClick(SettingsCenter(sharing.AccessButton));
-            await WaitForLikedLayoutAsync(() => sharing.AccessPopup?.Reveal == 1 && sharing.AccessCancel.IsFocused);
-            if (sharing.AccessAction != action || sharing.Content.Bounds != bounds ||
-                sharing.AccessLabel.Text != (action == ShareAccessAction.PublishMix ? "Открыть" : "Закрыть ссылку"))
+            await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.AccessPopup?.IsVisible != true && !_dialogsView.ShareDialog.Content.Resizing);
+            var bounds = _dialogsView.ShareDialog.Content.Bounds;
+            RouteWaveformClick(SettingsCenter(_dialogsView.ShareDialog.AccessButton));
+            await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.AccessPopup?.Reveal == 1 && _dialogsView.ShareDialog.AccessCancel.IsFocused);
+            if (_dialogsView.ShareDialog.AccessAction != action || _dialogsView.ShareDialog.Content.Bounds != bounds ||
+                _dialogsView.ShareDialog.AccessLabel.Text != (action == ShareAccessAction.PublishMix ? "Открыть" : "Закрыть ссылку"))
                 throw new InvalidOperationException("Mix link confirmation has the wrong action or resized the share dialog.");
         }
         await OpenConfirmation(ShareAccessAction.PublishMix);
-        CaptureUiPreview("mix-open-confirm", sharing.AccessPopup);
+        CaptureUiPreview("mix-open-confirm", _dialogsView.ShareDialog.AccessPopup);
         RouteShareKey(Key.Enter);
-        if (transport.MixPrivacyWrites != 0 || sharing.Copy.IsEnabled || sharing.DestinationsPanel.IsVisible || !sharing.Dialog.IsOpen)
+        if (transport.MixPrivacyWrites != 0 || _dialogsView.ShareDialog.Copy.IsEnabled || _dialogsView.ShareDialog.DestinationsPanel.IsVisible || !_dialogsView.ShareDialog.Dialog.IsOpen)
             throw new InvalidOperationException("Cancelling public access changed the mix.");
         await OpenConfirmation(ShareAccessAction.PublishMix);
         transport.MixWriteGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        RouteWaveformClick(SettingsCenter(sharing.AccessConfirm));
-        if (sharing.Copy.IsEnabled || sharing.AccessButton.IsEnabled || transport.MixPrivacyWrites != 1 || sharing.MixLockClosed.Opacity != 1)
+        RouteWaveformClick(SettingsCenter(_dialogsView.ShareDialog.AccessConfirm));
+        if (_dialogsView.ShareDialog.Copy.IsEnabled || _dialogsView.ShareDialog.AccessButton.IsEnabled || transport.MixPrivacyWrites != 1 || _dialogsView.ShareDialog.MixLockClosed.Opacity != 1)
             throw new InvalidOperationException("Mix link was usable before the privacy change was confirmed.");
         await VerifyAccessResizeAsync(opening: true);
-        await WaitForLikedLayoutAsync(() => !sharing.MixShareLoading && sharing.Copy.IsEnabled && sharing.AccessButton.IsEnabled && sharing.MixLockOpen.Opacity == 1);
-        if (sharing.MixLockClosed.Opacity != 0 || sharing.Link.Text != "https://soundcloud.com/discover/sets/your-moods:42:1" ||
-            !sharing.Tabs[1].IsEnabled || !sharing.DestinationsPanel.IsVisible || sharing.Destinations.Any(button => !button.IsEnabled) || sharing.Tabs[2].IsVisible)
+        await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.MixShareLoading && _dialogsView.ShareDialog.Copy.IsEnabled && _dialogsView.ShareDialog.AccessButton.IsEnabled && _dialogsView.ShareDialog.MixLockOpen.Opacity == 1);
+        if (_dialogsView.ShareDialog.MixLockClosed.Opacity != 0 || _dialogsView.ShareDialog.Link.Text != "https://soundcloud.com/discover/sets/your-moods:42:1" ||
+            !_dialogsView.ShareDialog.Tabs[1].IsEnabled || !_dialogsView.ShareDialog.DestinationsPanel.IsVisible || _dialogsView.ShareDialog.Destinations.Any(button => !button.IsEnabled) || _dialogsView.ShareDialog.Tabs[2].IsVisible)
             throw new InvalidOperationException("Reopening did not restore public sharing for the same mix.");
-        await WaitForLikedLayoutAsync(() => !sharing.Dialog.Running && !sharing.Content.Resizing && sharing.Preview.Opacity == 1);
-        if (sharing.MixLinkPlaceholder.IsVisible || sharing.PrivateTitle.Text != "Публичный микс" ||
-            sharing.PrivatePanel.Bounds.Y < sharing.LinkRow.Bounds.Bottom)
+        await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Resizing && _dialogsView.ShareDialog.Preview.Opacity == 1);
+        if (_dialogsView.ShareDialog.MixLinkPlaceholder.IsVisible || _dialogsView.ShareDialog.PrivateTitle.Text != "Публичный микс" ||
+            _dialogsView.ShareDialog.PrivatePanel.Bounds.Y < _dialogsView.ShareDialog.LinkRow.Bounds.Bottom)
             throw new InvalidOperationException("Public mix link and explanation are out of order.");
-        await WaitForLikedLayoutAsync(() => !sharing.Content.Animating && !sharing.Dialog.Running);
+        await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Content.Animating && !_dialogsView.ShareDialog.Dialog.Running);
         await WaitForLoginFrameAsync();
         CaptureUiPreview("mix-share-public");
         transport.MixWriteGate = null;
         transport.FailMixPrivacy = true;
         await OpenConfirmation(ShareAccessAction.HideMix);
-        CaptureUiPreview("mix-close-confirm", sharing.AccessPopup);
+        CaptureUiPreview("mix-close-confirm", _dialogsView.ShareDialog.AccessPopup);
         RouteShareKey(Key.Escape);
-        if (transport.MixPrivacyWrites != 1 || !sharing.Copy.IsEnabled)
+        if (transport.MixPrivacyWrites != 1 || !_dialogsView.ShareDialog.Copy.IsEnabled)
             throw new InvalidOperationException("Dismissed confirmation revoked the public link.");
         await OpenConfirmation(ShareAccessAction.HideMix);
         RouteShareKey(Key.Tab); RouteShareKey(Key.Enter);
-        await WaitForLikedLayoutAsync(() => sharing.AccessButton.IsEnabled && sharing.Message.IsVisible);
-        if (transport.MixPrivacyWrites != 2 || !sharing.Copy.IsEnabled || sharing.MixLockOpen.Opacity != 1 || !messageTab.IsVisible || messageTab.Opacity != 1 || !sharing.DestinationsPanel.IsVisible || sharing.Destinations.Any(button => !button.IsEnabled))
+        await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.AccessButton.IsEnabled && _dialogsView.ShareDialog.Message.IsVisible);
+        if (transport.MixPrivacyWrites != 2 || !_dialogsView.ShareDialog.Copy.IsEnabled || _dialogsView.ShareDialog.MixLockOpen.Opacity != 1 || !messageTab.IsVisible || messageTab.Opacity != 1 || !_dialogsView.ShareDialog.DestinationsPanel.IsVisible || _dialogsView.ShareDialog.Destinations.Any(button => !button.IsEnabled))
             throw new InvalidOperationException("Failed privacy change did not restore the public mix state.");
         transport.FailMixPrivacy = false;
         await OpenConfirmation(ShareAccessAction.HideMix);
         transport.MixWriteGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        RouteWaveformClick(SettingsCenter(sharing.AccessConfirm));
-        if (!messageTab.IsVisible || messageTab.Opacity != 1 || messageTab.IsEnabled || sharing.DestinationsPanel.Opacity != 1 || sharing.Destinations.Any(button => button.IsEnabled))
+        RouteWaveformClick(SettingsCenter(_dialogsView.ShareDialog.AccessConfirm));
+        if (!messageTab.IsVisible || messageTab.Opacity != 1 || messageTab.IsEnabled || _dialogsView.ShareDialog.DestinationsPanel.Opacity != 1 || _dialogsView.ShareDialog.Destinations.Any(button => button.IsEnabled))
             throw new InvalidOperationException("Pending revocation changed the confirmed tab visibility or allowed sending.");
         await VerifyAccessResizeAsync(opening: false);
-        if (messageTab.IsVisible || messageTab.IsEnabled || sharing.DestinationsPanel.IsVisible)
+        if (messageTab.IsVisible || messageTab.IsEnabled || _dialogsView.ShareDialog.DestinationsPanel.IsVisible)
             throw new InvalidOperationException("Revocation retained public sharing controls.");
         await OpenConfirmation(ShareAccessAction.PublishMix);
         transport.MixWriteGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        RouteWaveformClick(SettingsCenter(sharing.AccessConfirm));
-        sharing.Close(true); sharing.Open(mix);
-        if (sharing.Copy.IsEnabled) throw new InvalidOperationException("Reopening exposed a pending link.");
+        RouteWaveformClick(SettingsCenter(_dialogsView.ShareDialog.AccessConfirm));
+        _dialogsView.ShareDialog.Close(true); _dialogsView.ShareDialog.Open(mix);
+        if (_dialogsView.ShareDialog.Copy.IsEnabled) throw new InvalidOperationException("Reopening exposed a pending link.");
         transport.MixWriteGate.SetResult();
-        await WaitForLikedLayoutAsync(() => !sharing.MixShareLoading && sharing.Copy.IsEnabled && messageTab.IsVisible && messageTab.Opacity == 1);
+        await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.MixShareLoading && _dialogsView.ShareDialog.Copy.IsEnabled && messageTab.IsVisible && messageTab.Opacity == 1);
         if (!messageTab.IsEnabled || !transport.MixPublic || transport.MixPrivacyWrites != 4)
             throw new InvalidOperationException("Reopening the mix lost the confirmed sharing state or replayed a write.");
         // Reverse a committed close while the row and the card are still moving.
-        await WaitForLikedLayoutAsync(() => !sharing.Dialog.Running && !sharing.Content.Resizing);
-        var publicHeight = sharing.Content.BodyBounds.Height;
+        await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Resizing);
+        var publicHeight = _dialogsView.ShareDialog.Content.BodyBounds.Height;
         transport.MixWriteGate = null;
-        sharing.ToggleAccessMenu(); sharing.ConfirmAccess();
-        await WaitForLikedLayoutAsync(() => DestinationsFadingWithTab() && sharing.Content.BodyBounds.Height < publicHeight - 2);
+        _dialogsView.ShareDialog.ToggleAccessMenu(); _dialogsView.ShareDialog.ConfirmAccess();
+        await WaitForLikedLayoutAsync(() => DestinationsFadingWithTab() && _dialogsView.ShareDialog.Content.BodyBounds.Height < publicHeight - 2);
         var partialOpacity = messageTab.Opacity;
-        var partialHeight = sharing.Content.BodyBounds.Height;
-        sharing.ToggleAccessMenu(); sharing.ConfirmAccess();
-        if (Math.Abs(messageTab.Opacity - partialOpacity) > .01 || Math.Abs(sharing.Content.BodyBounds.Height - partialHeight) > 1)
+        var partialHeight = _dialogsView.ShareDialog.Content.BodyBounds.Height;
+        _dialogsView.ShareDialog.ToggleAccessMenu(); _dialogsView.ShareDialog.ConfirmAccess();
+        if (Math.Abs(messageTab.Opacity - partialOpacity) > .01 || Math.Abs(_dialogsView.ShareDialog.Content.BodyBounds.Height - partialHeight) > 1)
             throw new InvalidOperationException("Reversing mix access restarted the transition from an endpoint.");
-        await WaitForLikedLayoutAsync(() => !sharing.ActionsFade.IsRunning && !sharing.Content.Resizing && sharing.Copy.IsEnabled);
-        if (!transport.MixPublic || !sharing.DestinationsPanel.IsVisible || messageTab.Opacity != 1 ||
-            Math.Abs(sharing.Content.BodyBounds.Height - publicHeight) > 1 || transport.MixPrivacyWrites != 6)
+        await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.ActionsFade.IsRunning && !_dialogsView.ShareDialog.Content.Resizing && _dialogsView.ShareDialog.Copy.IsEnabled);
+        if (!transport.MixPublic || !_dialogsView.ShareDialog.DestinationsPanel.IsVisible || messageTab.Opacity != 1 ||
+            Math.Abs(_dialogsView.ShareDialog.Content.BodyBounds.Height - publicHeight) > 1 || transport.MixPrivacyWrites != 6)
             throw new InvalidOperationException("Interrupted mix resize settled at the wrong height or access state.");
-        sharing.Close(true);
+        _dialogsView.ShareDialog.Close(true);
         transport.MixListener = 77; transport.MixPublic = true;
-        sharing.Open(mix);
-        await WaitForLikedLayoutAsync(() => !sharing.MixShareLoading && sharing.Copy.IsEnabled);
-        if (sharing.AccessButton.IsVisible) throw new InvalidOperationException("Another listener can change the mix privacy.");
-        sharing.Close(true);
+        _dialogsView.ShareDialog.Open(mix);
+        await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.MixShareLoading && _dialogsView.ShareDialog.Copy.IsEnabled);
+        if (_dialogsView.ShareDialog.AccessButton.IsVisible) throw new InvalidOperationException("Another listener can change the mix privacy.");
+        _dialogsView.ShareDialog.Close(true);
         transport.MixListener = 42; transport.MixPublic = false;
-        if (contentSurface.CacheMode != null) throw new InvalidOperationException("Closed mix dialog retained the page bitmap.");
+        if (_shellControls.ContentSurface.CacheMode != null) throw new InvalidOperationException("Closed mix dialog retained the page bitmap.");
         Console.WriteLine("MIX_SHARING_OK");
 
         async Task VerifyAccessResizeAsync(bool opening)
         {
             // Isolate the privacy acknowledgement from popup dismissal and previous error feedback.
-            await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && sharing.AccessPopup?.IsVisible != true);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Content.Resizing && _dialogsView.ShareDialog.AccessPopup?.IsVisible != true);
             var samples = new List<(double Height, double Opacity, long Time)>();
-            var backdrop = sharing.Dialog.BackdropVersion;
-            var allocations = sharing.Dialog.OpticalAllocations;
+            var backdrop = _dialogsView.ShareDialog.Dialog.BackdropVersion;
+            var allocations = _dialogsView.ShareDialog.Dialog.OpticalAllocations;
             var fadedTogether = false;
             var lockFaded = false;
             var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             void Frame()
             {
-                samples.Add((sharing.Content.BodyBounds.Height, sharing.DestinationsPanel.Opacity, System.Diagnostics.Stopwatch.GetTimestamp()));
+                samples.Add((_dialogsView.ShareDialog.Content.BodyBounds.Height, _dialogsView.ShareDialog.DestinationsPanel.Opacity, System.Diagnostics.Stopwatch.GetTimestamp()));
                 fadedTogether |= DestinationsFadingWithTab();
-                lockFaded |= sharing.MixLockOpen.Opacity is > 0 and < 1 && sharing.MixLockClosed.Opacity is > 0 and < 1;
-                if (!sharing.MixShareLoading && !sharing.ActionsFade.IsRunning && !sharing.Content.Resizing && sharing.DestinationsPanel.IsVisible == opening)
+                lockFaded |= _dialogsView.ShareDialog.MixLockOpen.Opacity is > 0 and < 1 && _dialogsView.ShareDialog.MixLockClosed.Opacity is > 0 and < 1;
+                if (!_dialogsView.ShareDialog.MixShareLoading && !_dialogsView.ShareDialog.ActionsFade.IsRunning && !_dialogsView.ShareDialog.Content.Resizing && _dialogsView.ShareDialog.DestinationsPanel.IsVisible == opening)
                     settled.TrySetResult();
             }
             Frame();
@@ -287,7 +287,7 @@ internal sealed partial class MainWindow
             try
             {
                 transport.MixWriteGate!.SetResult();
-                await settled.Task.WaitAsync(TimeSpan.FromSeconds(4), lifetime.Token);
+                await settled.Task.WaitAsync(TimeSpan.FromSeconds(4), _runtime.Lifetime.Token);
             }
             finally { Window.FrameRendered -= Frame; }
 
@@ -299,40 +299,40 @@ internal sealed partial class MainWindow
             var finalOpacity = opening ? 1 : 0;
             var late = samples.Where(f => f.Opacity == finalOpacity).Max(f => Math.Abs(end - f.Height));
             var gaps = samples.Zip(samples.Skip(1), (a, b) => System.Diagnostics.Stopwatch.GetElapsedTime(a.Time, b.Time).TotalMilliseconds).Order().ToArray();
-            Console.WriteLine($"MIX_ACCESS_RESIZE open={opening} height={start:F1}->{end:F1} sizes={distinct} late={late:F2}dip p95={gaps[(int)((gaps.Length - 1) * .95)]:F2}ms max={gaps[^1]:F2}ms backdrops={sharing.Dialog.BackdropVersion - backdrop} optical_allocations={sharing.Dialog.OpticalAllocations - allocations}");
+            Console.WriteLine($"MIX_ACCESS_RESIZE open={opening} height={start:F1}->{end:F1} sizes={distinct} late={late:F2}dip p95={gaps[(int)((gaps.Length - 1) * .95)]:F2}ms max={gaps[^1]:F2}ms backdrops={_dialogsView.ShareDialog.Dialog.BackdropVersion - backdrop} optical_allocations={_dialogsView.ShareDialog.Dialog.OpticalAllocations - allocations}");
             if (!fadedTogether || !lockFaded || distinct < 4 || direction * (end - start) < 24 ||
-                steps.Min() < -1 || late > 2 || sharing.Dialog.BackdropVersion != backdrop || sharing.Dialog.OpticalAllocations != allocations)
+                steps.Min() < -1 || late > 2 || _dialogsView.ShareDialog.Dialog.BackdropVersion != backdrop || _dialogsView.ShareDialog.Dialog.OpticalAllocations != allocations)
                 throw new InvalidOperationException("Mix access resize reversed, jumped after fading, or rebuilt its glass surface.");
         }
     }
 
     private void VerifyCollectionArtworkLayout()
     {
-        VerifyDetailHeadingCentered(collectionPlay, collectionTitle, collectionMetadataLine);
-        foreach (var label in new[] { collectionAuthor, collectionMeta })
-            if (label.FontSize != trackDetails.Author.FontSize || label.FontWeight != trackDetails.Author.FontWeight ||
-                label.FontFamily != trackDetails.Author.FontFamily)
+        VerifyDetailHeadingCentered(_collection.CollectionPlay, _collection.CollectionTitle, _collection.CollectionMetadataLine);
+        foreach (var label in new[] { _collection.CollectionAuthorLabel, _collection.CollectionMeta })
+            if (label.FontSize != _track.Details.Author.FontSize || label.FontWeight != _track.Details.Author.FontWeight ||
+                label.FontFamily != _track.Details.Author.FontFamily)
                 throw new InvalidOperationException("Collection subtitle typography differs from the track subtitle.");
-        var cover = collectionCover.Bounds;
-        var circle = collectionStats.Bounds;
-        if (collectionDuration.IsVisible && (Math.Abs((collectionCountLabel.Bounds.Top - collectionCount.Bounds.Bottom) -
-                (collectionDuration.Bounds.Top - collectionCountLabel.Bounds.Bottom - 2)) > 1 || collectionDuration.Opacity >= collectionCountLabel.Opacity))
+        var cover = _collection.CollectionCover.Bounds;
+        var circle = _collection.CollectionStats.Bounds;
+        if (_collection.CollectionDuration.IsVisible && (Math.Abs((_collection.CollectionCountLabel.Bounds.Top - _collection.CollectionCount.Bounds.Bottom) -
+                (_collection.CollectionDuration.Bounds.Top - _collection.CollectionCountLabel.Bounds.Bottom - 2)) > 1 || _collection.CollectionDuration.Opacity >= _collection.CollectionCountLabel.Opacity))
             throw new InvalidOperationException("The collection duration lost its spacing or secondary contrast.");
         if (Math.Abs(cover.Width - cover.Height) > 1 || cover.Width <= 208 ||
-            Math.Abs(circle.Width - 100) > 1 || circle.Width != circle.Height || collectionStats.CornerRadius != circle.Width / 2 ||
+            Math.Abs(circle.Width - 100) > 1 || circle.Width != circle.Height || _collection.CollectionStats.CornerRadius != circle.Width / 2 ||
             circle.Right >= cover.X || Math.Abs(circle.Bottom - cover.Bottom) > 1 ||
-            (collectionMore.IsVisible ? collectionMore : collectionMixQueue).Bounds.Right >= circle.X ||
-            collectionStats.IsHitTestVisible || collectionTags.IsVisible && (Math.Abs(collectionTags.Bounds.Y - cover.Y) > 1 ||
-                Math.Abs(collectionTags.Bounds.Right - circle.Right) > 1 || collectionTitle.Bounds.Right >= collectionTags.Bounds.X ||
-                collectionTags.Bounds.Width > 169 || collectionTags.Bounds.Bottom >= circle.Y))
-            throw new InvalidOperationException($"Collection artwork layout: tags={collectionTags.Bounds}, cover={cover}, stats={circle}, hero={collectionHero.Bounds}");
+            (_collection.CollectionMore.IsVisible ? _collection.CollectionMore : _collection.CollectionMixQueue).Bounds.Right >= circle.X ||
+            _collection.CollectionStats.IsHitTestVisible || _collection.CollectionTags.IsVisible && (Math.Abs(_collection.CollectionTags.Bounds.Y - cover.Y) > 1 ||
+                Math.Abs(_collection.CollectionTags.Bounds.Right - circle.Right) > 1 || _collection.CollectionTitle.Bounds.Right >= _collection.CollectionTags.Bounds.X ||
+                _collection.CollectionTags.Bounds.Width > 169 || _collection.CollectionTags.Bounds.Bottom >= circle.Y))
+            throw new InvalidOperationException($"Collection artwork layout: tags={_collection.CollectionTags.Bounds}, cover={cover}, stats={circle}, hero={_collection.CollectionHero.Bounds}");
     }
 
     private void VerifyMixActionAlignment()
     {
-        if (Math.Abs(collectionShare.Bounds.X - collectionPlay.Bounds.X) > 1 ||
-            Math.Abs(collectionMixQueue.Bounds.X - collectionShare.Bounds.Right - TrackButtons.ActionSpacing) > 1 ||
-            Math.Abs(collectionMixQueue.Bounds.Y - collectionShare.Bounds.Y) > 1)
+        if (Math.Abs(_collection.CollectionShare.Bounds.X - _collection.CollectionPlay.Bounds.X) > 1 ||
+            Math.Abs(_collection.CollectionMixQueue.Bounds.X - _collection.CollectionShare.Bounds.Right - TrackButtons.ActionSpacing) > 1 ||
+            Math.Abs(_collection.CollectionMixQueue.Bounds.Y - _collection.CollectionShare.Bounds.Y) > 1)
             throw new InvalidOperationException("Mix bottom actions moved away from the leading edge of the content column.");
     }
 
@@ -342,7 +342,7 @@ internal sealed partial class MainWindow
         long last = 0, index = -1, openedAt = 0;
         var openings = new List<double>();
         var menuTiming = true;
-        var menu = menus.Entries.Single(value => ReferenceEquals(value.State, profileOpen)).Layer;
+        var menu = _shellControls.Menus.Entries.Single(value => ReferenceEquals(value.State, _shellControls.ProfileOpen)).Layer;
         void Sample()
         {
             var now = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -363,7 +363,7 @@ internal sealed partial class MainWindow
             frames.Clear(); gaps.Clear(); last = 0;
         }
         Window.FrameRendered += Sample;
-        var mode = libraryState.CollectionMode.Value;
+        var mode = _libraryView.State.CollectionMode.Value;
         try
         {
             // Include the first opening and subsequent reversals with no preview
@@ -371,25 +371,25 @@ internal sealed partial class MainWindow
             for (var i = 0; i < 5; i++)
             {
                 openedAt = System.Diagnostics.Stopwatch.GetTimestamp();
-                profileOpen.Value = true; await Task.Delay(300, lifetime.Token);
-                profileOpen.Value = false; await Task.Delay(300, lifetime.Token);
+                _shellControls.ProfileOpen.Value = true; await Task.Delay(300, _runtime.Lifetime.Token);
+                _shellControls.ProfileOpen.Value = false; await Task.Delay(300, _runtime.Lifetime.Token);
             }
             Report("menus");
             Console.WriteLine($"GLASS_PERF menu-first-paint: cold={openings[0]:F2}ms, max={openings.Max():F2}ms");
             menuTiming = false;
-            libraryState.CollectionMode.Value = TrackViewMode.Waveform;
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 100);
+            _libraryView.State.CollectionMode.Value = TrackViewMode.Waveform;
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && SmoothScroll.Maximum(_shellControls.ShellScroll) > 100);
             frames.Clear(); gaps.Clear(); last = 0;
-            var motion = smoothScrolls[shellScroll];
+            var motion = _navigation.SmoothScrolls[_shellControls.ShellScroll];
             for (var i = 0; i < 160; i++)
             {
                 motion.Scroll(i % 80 < 40 ? 18 : -18);
-                await Task.Delay(16, lifetime.Token);
+                await Task.Delay(16, _runtime.Lifetime.Token);
             }
             Report("mix-scroll");
-            motion.Stop(); shellScroll.SetScrollOffsets(0, 0);
+            motion.Stop(); _shellControls.ShellScroll.SetScrollOffsets(0, 0);
         }
-        finally { Window.FrameRendered -= Sample; menus.CloseAll(true); libraryState.CollectionMode.Value = mode; }
+        finally { Window.FrameRendered -= Sample; _shellControls.Menus.CloseAll(true); _libraryView.State.CollectionMode.Value = mode; }
     }
 
 }

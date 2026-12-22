@@ -8,23 +8,23 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyUserHeaderGlassAsync()
     {
-        var glass = userHeaderGlass!;
-        var original = userBanner.Source as ImageSource;
-        var avatar = userAvatar.Source;
-        var palette = userHeader.Backdrop.Target;
+        var glass = _artwork.UserHeaderGlass!;
+        var original = _profiles.UserBanner.Source as ImageSource;
+        var avatar = _profiles.UserAvatar.Source;
+        var palette = _profiles.UserHeader.Backdrop.Target;
         var buttons = new List<MaterialTrackButton>();
-        VisualTree.Visit(userHeader, element => { if (element is MaterialTrackButton button) buttons.Add(button); });
+        VisualTree.Visit(_profiles.UserHeader, element => { if (element is MaterialTrackButton button) buttons.Add(button); });
         if (buttons.Count != 3) throw new InvalidOperationException("Profile header lost one of its three glass actions");
         var follow = buttons.Single(button => button.Content is StackPanel);
         byte[] Read(bool blur)
         {
             glass.Prepare();
-            var bounds = userHeader.BackgroundLayer.Bounds;
+            var bounds = _profiles.UserHeader.BackgroundLayer.Bounds;
             using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
             using var surface = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.CpuPixels((int)Math.Ceiling(bounds.Width), (int)Math.Ceiling(bounds.Height), 1));
             using var context = Window.GraphicsFactory.CreateContext(surface);
             context.BeginFrame(surface); context.Clear(Color.Transparent); context.Translate(-bounds.X, -bounds.Y);
-            if (blur) glass.Draw(context, bounds, new CornerRadius(0)); else userHeader.BackgroundLayer.Render(context);
+            if (blur) glass.Draw(context, bounds, new CornerRadius(0)); else _profiles.UserHeader.BackgroundLayer.Render(context);
             context.EndFrame();
             var cpu = (ICpuPixelSurface)surface;
             var pixels = cpu.GetReadOnlyPixelSpan();
@@ -56,9 +56,9 @@ internal sealed partial class MainWindow
                 stripes[index] = stripes[index + 1] = stripes[index + 2] = (byte)(x % 40 < 20 ? 255 : 0);
                 stripes[index + 3] = 255;
             }
-            userHeader.SetBanner(ImageSource.FromBgraPixels(width, height, stripes, hasAlpha: false));
+            _profiles.UserHeader.SetBanner(ImageSource.FromBgraPixels(width, height, stripes, hasAlpha: false));
             // Blur is processed on a worker and can finish after the banner's transition.
-            await WaitForLikedLayoutAsync(() => !userHeader.Revealing && !userHeader.Backdrop.Running && glass.IsCurrent);
+            await WaitForLikedLayoutAsync(() => !_profiles.UserHeader.Revealing && !_profiles.UserHeader.Backdrop.Running && glass.IsCurrent);
             var raw = Read(false); var blurred = Read(true);
             int Edge(byte[] row) => Enumerable.Range(20, row.Length - 41).Max(x => Math.Abs(row[x + 1] - row[x]));
             if (!glass.HasBlurredArtwork || Edge(raw) < 30 || Edge(blurred) >= Edge(raw) * .7 || blurred.Max() - blurred.Min() < 10)
@@ -67,7 +67,7 @@ internal sealed partial class MainWindow
             TrackButtons.SetConfirmed(follow, true, TrackButtons.Glass);
             await WaitForLikedLayoutAsync(() => follow.Background == TrackButtons.ConfirmedSurface);
             CheckButtons(); CaptureUiPreview("user-profile-glass-following");
-            userAvatar.Source = ImageSource.FromBgraPixels(1, 1, [0, 255, 0, 255], hasAlpha: false);
+            _profiles.UserAvatar.Source = ImageSource.FromBgraPixels(1, 1, [0, 255, 0, 255], hasAlpha: false);
             glass.Invalidate();
             if (!Read(true).SequenceEqual(blurred)) throw new InvalidOperationException("Profile glass sampled the avatar or foreground content instead of the header background");
             var snapshots = 0;
@@ -75,14 +75,14 @@ internal sealed partial class MainWindow
             glass.Changed += Changed;
             try { Read(true); Read(true); if (snapshots != 0) throw new InvalidOperationException("Stable header glass kept rebuilding its snapshot"); }
             finally { glass.Changed -= Changed; }
-            userHeader.SetBanner(null);
-            userHeader.SetPalette(new(Color.FromRgb(80, 15, 15), Color.FromRgb(80, 15, 15), Color.FromRgb(80, 15, 15)));
-            await WaitForLikedLayoutAsync(() => !userHeader.Backdrop.Running);
+            _profiles.UserHeader.SetBanner(null);
+            _profiles.UserHeader.SetPalette(new(Color.FromRgb(80, 15, 15), Color.FromRgb(80, 15, 15), Color.FromRgb(80, 15, 15)));
+            await WaitForLikedLayoutAsync(() => !_profiles.UserHeader.Backdrop.Running);
             var red = Read(true);
-            userHeader.SetPalette(new(Color.FromRgb(15, 75, 15), Color.FromRgb(15, 75, 15), Color.FromRgb(15, 75, 15)));
-            await WaitForLikedLayoutAsync(() => userHeader.Backdrop.Running && userHeader.Backdrop.BlendAmount > .25 && userHeader.Backdrop.BlendAmount < .9);
+            _profiles.UserHeader.SetPalette(new(Color.FromRgb(15, 75, 15), Color.FromRgb(15, 75, 15), Color.FromRgb(15, 75, 15)));
+            await WaitForLikedLayoutAsync(() => _profiles.UserHeader.Backdrop.Running && _profiles.UserHeader.Backdrop.BlendAmount > .25 && _profiles.UserHeader.Backdrop.BlendAmount < .9);
             var middle = Read(true);
-            await WaitForLikedLayoutAsync(() => !userHeader.Backdrop.Running);
+            await WaitForLikedLayoutAsync(() => !_profiles.UserHeader.Backdrop.Running);
             var green = Read(true);
             if (green.Average(value => (double)value) - red.Average(value => (double)value) < 40 ||
                 middle.Average(value => (double)value) <= red.Average(value => (double)value) + 2 ||
@@ -91,8 +91,8 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            userAvatar.Source = avatar; userHeader.SetPalette(palette); userHeader.SetBanner(original); RefreshFollowingButtons();
-            await WaitForLikedLayoutAsync(() => !userHeader.Revealing && !userHeader.Backdrop.Running);
+            _profiles.UserAvatar.Source = avatar; _profiles.UserHeader.SetPalette(palette); _profiles.UserHeader.SetBanner(original); _social.RefreshFollowingButtons();
+            await WaitForLikedLayoutAsync(() => !_profiles.UserHeader.Revealing && !_profiles.UserHeader.Backdrop.Running);
             glass.Prepare();
         }
         Console.WriteLine("USER_HEADER_GLASS_OK: pixel-verified banner blur, all three controls including confirmed follow, no avatar/text sampling, cached stable snapshots and animated fallback palette updates");

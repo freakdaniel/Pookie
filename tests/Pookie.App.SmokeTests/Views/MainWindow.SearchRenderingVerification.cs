@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
     private async Task VerifySearchRenderingAsync(int passes)
     {
         Window.WindowSize = WindowSize.Resizable(1536, 795, minWidth: 1000, minHeight: 680);
-        playerVisible.Value = true;
+        _playerControls.PlayerVisible.Value = true;
         await WaitForLikedLayoutAsync(() => Math.Abs(Window.ClientSize.Width - 1536) < 1);
         var display = XOpenDisplay(0);
         if (display == 0) throw new InvalidOperationException("The search rendering probe needs an X11 display.");
@@ -42,19 +42,19 @@ internal sealed partial class MainWindow
                     User = new() { Id = 42, Username = "Test" }
                 }).ToArray();
                 var art = ImageSource.FromBytes(ArtworkFixtureBitmap(184));
-                foreach (var track in tracks) artworkLoader.LibraryCoverCache[track.Id] = art;
-                current = tracks[0];
-                var items = tracks.Select(LibraryItem.FromTrack).Append(UserItem(new() { Id = 77, Username = "Test" })).ToArray();
-                await pageCoordinator.LoadAsync(new(Page.Search, Search: $"test{pass}", Section: SearchSection.All), async _ =>
+                foreach (var track in tracks) _artwork.Loader.LibraryCoverCache[track.Id] = art;
+                _playbackState.CurrentTrack = tracks[0];
+                var items = tracks.Select(LibraryItem.FromTrack).Append(LibraryItemRules.ForUser(new() { Id = 77, Username = "Test" })).ToArray();
+                await _navigation.PageCoordinator.LoadAsync(new(Page.Search, Search: $"test{pass}", Section: SearchSection.All), async _ =>
                 {
-                    searchSection.Value = SearchSection.All;
-                    searchHeading.Value = $"Search results for test{pass}";
-                    searchLoading.Value = true;
-                    SetSearchResults(new([], null));
-                    await Task.Delay(85 + pass % 7 * 8, lifetime.Token);
-                    SetSearchResults(new(items, null));
+                    _searchState.Section.Value = SearchSection.All;
+                    _search.SearchHeading.Value = $"Search results for test{pass}";
+                    _search.SearchLoading.Value = true;
+                    _search.SetSearchResults(new([], null));
+                    await Task.Delay(85 + pass % 7 * 8, _runtime.Lifetime.Token);
+                    _search.SetSearchResults(new(items, null));
                 });
-                await WaitForLikedLayoutAsync(() => !searchLoadingView.Skeleton.IsVisible);
+                await WaitForLikedLayoutAsync(() => !_searchState.SearchLoadingView.Skeleton.IsVisible);
                 await WaitForLoginFrameAsync();
                 if (failure != null) throw new InvalidOperationException(failure);
                 if ((pass + 1) % 20 == 0)

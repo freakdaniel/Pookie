@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
     private void VerifyWindowsGlassAndFont()
     {
         var factory = Window.GraphicsFactory;
-        var overview = (TextBlock?)VisualTree.Find(libraryTabs, element => element is TextBlock)
+        var overview = (TextBlock?)VisualTree.Find(_likes.Tabs, element => element is TextBlock)
             ?? throw new InvalidOperationException("The library tab label is missing.");
         using var font = factory.CreateFont(overview.FontFamily, 100);
         // Design advances in GoogleSans.ttf (hmtx, 1000 units per em).
@@ -70,8 +70,8 @@ internal sealed partial class MainWindow
     {
         try
         {
-            timer.Stop();
-            await ShowWorkspaceAsync();
+            _playback.PollTimer.Stop();
+            await _account.ShowWorkspaceAsync();
             if (OperatingSystem.IsWindows()) VerifyWindowsGlassAndFont();
             async Task ClickMenuAsync(Point point)
             {
@@ -79,23 +79,23 @@ internal sealed partial class MainWindow
                 RouteWaveformClick(point);
             }
             Window.Activate();
-            playerVisible.Value = true;
-            var fixture = tracks.Concat(Enumerable.Range(4, 9).Select(id => new SoundCloudTrack
+            _playerControls.PlayerVisible.Value = true;
+            var fixture = _likesState.Tracks.Concat(Enumerable.Range(4, 9).Select(id => new SoundCloudTrack
                 { Id = id, Title = "Тестовый звук " + id, Duration = 180000, User = new() { Username = "Pookie audio test" } })).ToArray();
-            StartQueueContext(new("menu-fixture", "Понравившиеся треки", "Из подборки"), fixture, fixture[0]);
-            playbackQueue.Enqueue(new() { Id = 50, Title = "Добавленный трек", Duration = 120000, User = new() { Username = "Твой выбор" } });
-            RefreshQueue();
-            playerBackdrop.SetPalette(new(Color.FromRgb(35, 47, 62), Color.FromRgb(43, 40, 60), Color.FromRgb(51, 37, 47)));
-            await WaitForLikedLayoutAsync(() => Window.IsActive && workspace.IsVisible && startupHeader.Opacity > .999 &&
-                queueButton.ActualWidth > 0 && playerChrome.ActualHeight >= PlayerBarHeight - 1);
+            _queue.StartQueueContext(new("menu-fixture", "Понравившиеся треки", "Из подборки"), fixture, fixture[0]);
+            _queue.State.Enqueue(new() { Id = 50, Title = "Добавленный трек", Duration = 120000, User = new() { Username = "Твой выбор" } });
+            _queue.RefreshQueue();
+            _playerControls.Backdrop.SetPalette(new(Color.FromRgb(35, 47, 62), Color.FromRgb(43, 40, 60), Color.FromRgb(51, 37, 47)));
+            await WaitForLikedLayoutAsync(() => Window.IsActive && _identity.Workspace.IsVisible && _shellControls.StartupHeader.Opacity > .999 &&
+                _shellControls.QueueButton.ActualWidth > 0 && _shellControls.PlayerChrome.ActualHeight >= PlayerAppearance.BarHeight - 1);
             MoveActionPointer(new Point(2, 2));
             var context = PopupAppearance.CreateMenu();
             var contextCommand = new Command("pookie.menu.style-probe", "Настройки меню");
             var contextExecutions = 0;
-            profileButton.Commands.Register(contextCommand, () => contextExecutions++);
+            _shell.ProfileButton.Commands.Register(contextCommand, () => contextExecutions++);
             context.Item(contextCommand);
             var disabledCommand = new Command("pookie.menu.disabled-probe", "Недоступный пункт");
-            profileButton.Commands.Register(disabledCommand, () => throw new InvalidOperationException("Disabled menu command executed."), () => false);
+            _shell.ProfileButton.Commands.Register(disabledCommand, () => throw new InvalidOperationException("Disabled menu command executed."), () => false);
             context.Item(disabledCommand);
             var contextFrames = new List<double>();
             var openingPixels = false;
@@ -106,7 +106,7 @@ internal sealed partial class MainWindow
                 { VerifyMenuSurfaceAlpha(context); openingPixels = true; CaptureUiPreview("menu-context-opening", context); }
             }
             Window.FrameRendered += ContextFrame;
-            context.Show(profileButton);
+            context.Show(_shell.ProfileButton);
             await WaitForLikedLayoutAsync(() => context.Card.ActualWidth > 100 && context.Reveal == 1);
             Window.FrameRendered -= ContextFrame;
             if (context.Parent != Window.Content || context.FindVisualRoot() != Window)
@@ -152,7 +152,7 @@ internal sealed partial class MainWindow
             try { await WaitForLikedLayoutAsync(() => !context.IsOpen && contextExecutions == 1); }
             catch (InvalidOperationException error)
             {
-                throw new InvalidOperationException($"Context command failed: open={context.IsOpen}, clicks={contextClicks}, executed={contextExecutions}, enabled={contextButton.IsEnabled}/{contextButton.IsEffectivelyEnabled}, ownerCan={Window.CommandRouter.CanExecute(contextCommand, CommandTarget.From(profileButton))}, rowCan={Window.CommandRouter.CanExecute(contextCommand, CommandTarget.From(contextButton))}, root={contextButton.FindVisualRoot()?.GetType().Name}.", error);
+                throw new InvalidOperationException($"Context command failed: open={context.IsOpen}, clicks={contextClicks}, executed={contextExecutions}, enabled={contextButton.IsEnabled}/{contextButton.IsEffectivelyEnabled}, ownerCan={Window.CommandRouter.CanExecute(contextCommand, CommandTarget.From(_shell.ProfileButton))}, rowCan={Window.CommandRouter.CanExecute(contextCommand, CommandTarget.From(contextButton))}, root={contextButton.FindVisualRoot()?.GetType().Name}.", error);
             }
             await WaitForLikedLayoutAsync(() => !context.IsVisible && context.Parent == null);
             Window.FrameRendered -= ClosingFrame;
@@ -161,20 +161,20 @@ internal sealed partial class MainWindow
             Console.WriteLine("CONTEXT_MENU_SURFACE_OK: same main-window overlay as chat; opening/closing alpha pixels without opaque backing");
             Console.WriteLine("CONTEXT_MENU_MOTION_OK: intermediate entrance and hover colours, original owner command executes once and dismisses popup");
             var contextRows = context.Buttons.ToArray();
-            PopupAppearance.Attach(profileButton, context);
-            var trigger = Center(profileButton);
+            PopupAppearance.Attach(_shell.ProfileButton, context);
+            var trigger = Center(_shell.ProfileButton);
             RouteContextRightClick(trigger);
             await WaitForLikedLayoutAsync(() => context.IsOpen && context.Reveal == 1);
             if (context.Model.FindVisualRoot() is Window || !context.Buttons.SequenceEqual(contextRows) || context.Buttons[1].IsEffectivelyEnabled)
                 throw new InvalidOperationException("Right click opened the native fallback, rebuilt rows, or enabled a disabled command.");
-            RouteContextRightClick(new(profileButton.Bounds.X + 3, profileButton.Bounds.Y + 3));
+            RouteContextRightClick(new(_shell.ProfileButton.Bounds.X + 3, _shell.ProfileButton.Bounds.Y + 3));
             if (context.IsOpen) throw new InvalidOperationException("Repeated right click on the same owner reopened its menu.");
             await WaitForLikedLayoutAsync(() => !context.IsVisible);
             RouteContextRightClick(trigger);
             await WaitForLikedLayoutAsync(() => context.IsOpen && context.Reveal == 1);
-            PopupAppearance.Attach(queueButton, context);
-            RouteContextRightClick(new(queueButton.Bounds.X + 3, queueButton.Bounds.Y + 3));
-            await WaitForLikedLayoutAsync(() => context.IsOpen && context.PlacementTarget == queueButton && context.Reveal == 1);
+            PopupAppearance.Attach(_shellControls.QueueButton, context);
+            RouteContextRightClick(new(_shellControls.QueueButton.Bounds.X + 3, _shellControls.QueueButton.Bounds.Y + 3));
+            await WaitForLikedLayoutAsync(() => context.IsOpen && context.PlacementTarget == _shellControls.QueueButton && context.Reveal == 1);
             context.Close(true); RouteContextRightClick(trigger);
             await WaitForLikedLayoutAsync(() => context.IsOpen && context.Reveal == 1);
             RouteSettingsKey(Key.End);
@@ -183,12 +183,12 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => !context.IsOpen && contextExecutions == 2);
             Console.WriteLine("CONTEXT_MENU_INPUT_OK: native right click, reused rows, disabled-command skipping and keyboard Enter use the original command scope");
             await WaitForLikedLayoutAsync(() => !context.IsVisible);
-            await VerifyPopupReopenAsync(profileButton);
+            await VerifyPopupReopenAsync(_shell.ProfileButton);
             foreach (var (button, state, name) in new[] {
-                (profileButton, profileOpen, "profile"), (queueButton, queueOpen, "queue") })
+                (_shell.ProfileButton, _shellControls.ProfileOpen, "profile"), (_shellControls.QueueButton, _queue.QueueOpen, "queue") })
             {
-                menus.CloseAll(true); MoveActionPointer(new Point(2, 2));
-                var layer = menus.Entries.Single(menu => ReferenceEquals(menu.State, state)).Layer;
+                _shellControls.Menus.CloseAll(true); MoveActionPointer(new Point(2, 2));
+                var layer = _shellControls.Menus.Entries.Single(menu => ReferenceEquals(menu.State, state)).Layer;
                 var opening = new List<double>(); var closing = new List<double>();
                 var drawerHeights = new List<double>();
                 var samples = opening;
@@ -205,7 +205,7 @@ internal sealed partial class MainWindow
                 try
                 {
                     MoveActionPointer(Center(button));
-                    await Task.Delay(350, lifetime.Token);
+                    await Task.Delay(350, _runtime.Lifetime.Token);
                     if (state.Value || layer.IsVisible)
                         throw new InvalidOperationException(name + " menu opened on hover without a click.");
                     await ClickMenuAsync(Center(button));
@@ -214,7 +214,7 @@ internal sealed partial class MainWindow
                         layer is FloatingMenuLayer && (layer.Card.Background != PopupAppearance.Surface || layer.Card.CornerRadius != PopupAppearance.Radius))
                         throw new InvalidOperationException(name + " menu lost its surface styling.");
                     if (layer is PlayerQueueDrawer drawer && (drawerHeights.Distinct().Count() < 3 || drawer.ContentReveal < .99 ||
-                        drawer.RenderedGradient != playerBackdrop.CurrentGradient))
+                        drawer.RenderedGradient != _playerControls.Backdrop.CurrentGradient))
                         throw new InvalidOperationException("Queue drawer lost its expanding reveal, content fade or shared player gradient.");
                     CheckAnchor();
                     if (layer.HitTest(Center(button)) != null || layer.HitTest(new Point(2, 2)) != null)
@@ -224,7 +224,7 @@ internal sealed partial class MainWindow
                     CaptureUiPreview("menu-" + name);
                     if (layer is PlayerQueueDrawer)
                     {
-                        var scroll = (ScrollViewer)queueList.FindVisualChild<ScrollViewer>()!;
+                        var scroll = (ScrollViewer)_queue.QueueList.FindVisualChild<ScrollViewer>()!;
                         await WaitForLikedLayoutAsync(() => SmoothScroll.Maximum(scroll) > 100);
                         var offset = Math.Min(140, SmoothScroll.Maximum(scroll));
                         scroll.SetScrollOffsets(0, offset);
@@ -232,16 +232,16 @@ internal sealed partial class MainWindow
                         CaptureUiPreview("queue-drawer-scrolled");
                         scroll.SetScrollOffsets(0, 0);
                         await WaitForLikedLayoutAsync(() => scroll.VerticalOffset == 0);
-                        var expected = new[] { playbackQueue.Current! }.Concat(playbackQueue.Snapshot.Upcoming).Select(entry => (long?)entry.EntryId);
-                        if (!popupQueueData.Where(block => block.Kind == QueueBlockKind.Track).Select(block => block.EntryId).SequenceEqual(expected) ||
-                            !popupQueueData.Any(block => block.Key == "now") || !popupQueueData.Any(block => block.Key == "manual"))
+                        var expected = new[] { _queue.State.Current! }.Concat(_queue.State.Snapshot.Upcoming).Select(entry => (long?)entry.EntryId);
+                        if (!_queue.PopupQueueData.Where(block => block.Kind == QueueBlockKind.Track).Select(block => block.EntryId).SequenceEqual(expected) ||
+                            !_queue.PopupQueueData.Any(block => block.Key == "now") || !_queue.PopupQueueData.Any(block => block.Key == "manual"))
                             throw new InvalidOperationException("Queue drawer lost the current/manual/next groups or actual playback order.");
                     }
                     MoveActionPointer(Center(layer.Card));
-                    await Task.Delay(320, lifetime.Token);
+                    await Task.Delay(320, _runtime.Lifetime.Token);
                     if (!state.Value) throw new InvalidOperationException(name + " menu closed while its content was hovered.");
                     MoveActionPointer(new Point(2, 2));
-                    await Task.Delay(400, lifetime.Token);
+                    await Task.Delay(400, _runtime.Lifetime.Token);
                     if (!state.Value) throw new InvalidOperationException(name + " menu closed merely because the pointer left.");
                     await ClickMenuAsync(new Point(layer.Card.Bounds.X + 20, layer.Card.Bounds.Y + 20));
                     await WaitForLikedLayoutAsync(() => state.Value && layer.IsFocusWithin);
@@ -251,7 +251,7 @@ internal sealed partial class MainWindow
                     if (state.Value || closing.Count(value => value > 0 && value < 1) < 3)
                         throw new InvalidOperationException(name + " menu did not fade out after clicking its trigger again.");
                     MoveActionPointer(Center(button));
-                    await Task.Delay(350, lifetime.Token);
+                    await Task.Delay(350, _runtime.Lifetime.Token);
                     if (state.Value) throw new InvalidOperationException(name + " menu reopened on hover after being toggled off.");
                     await ClickMenuAsync(Center(button));
                     await WaitForLikedLayoutAsync(() => state.Value && layer.Reveal > .999);
@@ -260,27 +260,27 @@ internal sealed partial class MainWindow
                     if (state.Value) throw new InvalidOperationException(name + " menu did not dismiss after an outside click.");
                     await ClickMenuAsync(Center(button));
                     await WaitForLikedLayoutAsync(() => state.Value && layer.Reveal > .999);
-                    settingsButton.Focus();
+                    _shell.SettingsButton.Focus();
                     await WaitForLikedLayoutAsync(() => !layer.IsVisible);
                     if (state.Value) throw new InvalidOperationException(name + " menu retained focus after focus moved to another control.");
                     await ClickMenuAsync(Center(button));
                     await WaitForLikedLayoutAsync(() => state.Value && layer.Reveal > .999);
                     // Crossing the small gap must not collapse the card.
-                    var gapY = ReferenceEquals(state, queueOpen) ? button.Bounds.Y - 4 : button.Bounds.Bottom + 4;
+                    var gapY = ReferenceEquals(state, _queue.QueueOpen) ? button.Bounds.Y - 4 : button.Bounds.Bottom + 4;
                     MoveActionPointer(new Point(button.Bounds.X + button.ActualWidth / 2, gapY));
-                    await Task.Delay(100, lifetime.Token);
+                    await Task.Delay(100, _runtime.Lifetime.Token);
                     if (!state.Value) throw new InvalidOperationException(name + " menu closed while crossing its gap.");
                     MoveActionPointer(Center(layer.Card));
                     foreach (var (width, height) in new[] { (1000, 680), (1280, 840), (1600, 900) })
                     {
                         Window.WindowSize = WindowSize.Resizable(width, height, minWidth: 1000, minHeight: 680);
                         await WaitForLikedLayoutAsync(() => Math.Abs(Window.ClientSize.Width - width) < 1 && Math.Abs(Window.ClientSize.Height - height) < 1 &&
-                            Math.Abs(layer.ActualWidth - width) < 1 && !workspace.IsArrangeDirty && !layer.IsArrangeDirty);
+                            Math.Abs(layer.ActualWidth - width) < 1 && !_identity.Workspace.IsArrangeDirty && !layer.IsArrangeDirty);
                         VerifyHeaderCardLayout();
                         CheckAnchor(); MoveActionPointer(Center(layer.Card));
                         if (layer is PlayerQueueDrawer) CaptureUiPreview($"queue-drawer-{width}x{height}");
                     }
-                    state.Value = false; await Task.Delay(50, lifetime.Token);
+                    state.Value = false; await Task.Delay(50, _runtime.Lifetime.Token);
                     var interrupted = layer.Reveal; state.Value = true;
                     if (Math.Abs(layer.Reveal - interrupted) > .0001)
                         throw new InvalidOperationException(name + " menu jumped when its dismissal was interrupted.");
@@ -317,38 +317,38 @@ internal sealed partial class MainWindow
                     var card = layer.Card.Bounds;
                     if (layer is PlayerQueueDrawer)
                     {
-                        if (Math.Abs(card.Bottom - playerChrome.Bounds.Y) > .5 || Math.Abs(card.Right - playerContentFrame.Bounds.Right) > .5 ||
-                            Math.Abs(card.Width - 460) > 1 / Window.DpiScale || card.Y < startupHeader.Bounds.Bottom || card.Right > Window.ClientSize.Width + .5)
-                            throw new InvalidOperationException($"Queue drawer detached from the player: card={card}, bar={playerChrome.Bounds}.");
+                        if (Math.Abs(card.Bottom - _shellControls.PlayerChrome.Bounds.Y) > .5 || Math.Abs(card.Right - _shellControls.PlayerContentFrame.Bounds.Right) > .5 ||
+                            Math.Abs(card.Width - 460) > 1 / Window.DpiScale || card.Y < _shellControls.StartupHeader.Bounds.Bottom || card.Right > Window.ClientSize.Width + .5)
+                            throw new InvalidOperationException($"Queue drawer detached from the player: card={card}, bar={_shellControls.PlayerChrome.Bounds}.");
                         return;
                     }
-                    var gap = ReferenceEquals(state, queueOpen) ? button.Bounds.Y - card.Bottom : card.Y - button.Bounds.Bottom;
+                    var gap = ReferenceEquals(state, _queue.QueueOpen) ? button.Bounds.Y - card.Bottom : card.Y - button.Bounds.Bottom;
                     if (Math.Abs(card.Right - button.Bounds.Right) > 1 || Math.Abs(gap - 8) > 1 ||
                         card.X < 0 || card.Y < 0 || card.Right > Window.ClientSize.Width || card.Bottom > Window.ClientSize.Height)
                         throw new InvalidOperationException($"{name} menu lost its anchor after layout: card={card}, button={button.Bounds}.");
                 }
             }
             MoveActionPointer(new Point(2, 2));
-            await ClickMenuAsync(Center(profileButton));
-            await WaitForLikedLayoutAsync(() => menus.Entries.Single(menu => ReferenceEquals(menu.State, profileOpen)).Layer.Reveal > .999);
-            await ClickMenuAsync(Center(queueButton));
-            if (profileOpen.Value || !queueOpen.Value) throw new InvalidOperationException("Opening a shell menu left another menu open.");
-            menus.CloseAll(true);
-            if (menus.Entries.Any(menu => menu.Layer.IsVisible || menu.Layer.IsOpen)) throw new InvalidOperationException("Immediate dismissal left an interactive menu behind.");
-            queueOpen.Value = true;
-            await WaitForLikedLayoutAsync(() => menus.Entries.Single(menu => ReferenceEquals(menu.State, queueOpen)).Layer.Reveal > .999);
-            playerVisible.Value = false;
-            if (queueOpen.Value || menus.Entries.Single(menu => ReferenceEquals(menu.State, queueOpen)).Layer.IsVisible)
+            await ClickMenuAsync(Center(_shell.ProfileButton));
+            await WaitForLikedLayoutAsync(() => _shellControls.Menus.Entries.Single(menu => ReferenceEquals(menu.State, _shellControls.ProfileOpen)).Layer.Reveal > .999);
+            await ClickMenuAsync(Center(_shellControls.QueueButton));
+            if (_shellControls.ProfileOpen.Value || !_queue.QueueOpen.Value) throw new InvalidOperationException("Opening a shell menu left another menu open.");
+            _shellControls.Menus.CloseAll(true);
+            if (_shellControls.Menus.Entries.Any(menu => menu.Layer.IsVisible || menu.Layer.IsOpen)) throw new InvalidOperationException("Immediate dismissal left an interactive menu behind.");
+            _queue.QueueOpen.Value = true;
+            await WaitForLikedLayoutAsync(() => _shellControls.Menus.Entries.Single(menu => ReferenceEquals(menu.State, _queue.QueueOpen)).Layer.Reveal > .999);
+            _playerControls.PlayerVisible.Value = false;
+            if (_queue.QueueOpen.Value || _shellControls.Menus.Entries.Single(menu => ReferenceEquals(menu.State, _queue.QueueOpen)).Layer.IsVisible)
                 throw new InvalidOperationException("Hiding the player left its queue drawer visible.");
             Console.WriteLine("UI_FLOATING_MENUS_OK: player-attached queue morph and gradient, grouped playback order, scroll, close/hide, 1000x680/1280x840/1600x900 bounds; profile click/focus dismissal, animated reversal and keyboard Escape");
         }
         catch (Exception error)
         {
             VerificationFailure = error; Environment.ExitCode = 1;
-            Console.Error.WriteLine($"UI_FLOATING_MENUS_STATE: active={Window.IsActive}, workspace={workspace.IsVisible}/{workspace.IsEnabled}, header={startupHeader.Opacity}, queue={queueButton.Bounds}, player={playerChrome.ActualHeight}");
+            Console.Error.WriteLine($"UI_FLOATING_MENUS_STATE: active={Window.IsActive}, workspace={_identity.Workspace.IsVisible}/{_identity.Workspace.IsEnabled}, header={_shellControls.StartupHeader.Opacity}, queue={_shellControls.QueueButton.Bounds}, player={_shellControls.PlayerChrome.ActualHeight}");
             Console.Error.WriteLine("UI_FLOATING_MENUS_FAILED: " + error);
         }
-        finally { menus.CloseAll(true); Window.Close(); }
+        finally { _shellControls.Menus.CloseAll(true); Window.Close(); }
         static Point Center(FrameworkElement element) => new(element.Bounds.X + element.ActualWidth / 2, element.Bounds.Y + element.ActualHeight / 2);
     }
 

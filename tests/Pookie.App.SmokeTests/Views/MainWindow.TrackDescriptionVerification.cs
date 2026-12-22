@@ -10,12 +10,12 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyTrackDescriptionAsync()
     {
-        var original = trackDetails.DescriptionText.Text;
-        var open = trackDetails.DescriptionLinks.OpenLink;
-        var loadIcon = trackDetails.DescriptionLinks.LoadIcon;
+        var original = _track.Details.DescriptionText.Text;
+        var open = _track.Details.DescriptionLinks.OpenLink;
+        var loadIcon = _track.Details.DescriptionLinks.LoadIcon;
         using var favicon = ImageSource.FromBgraPixels(1, 1, [70, 170, 240, 255]);
         var iconRequests = new List<string>();
-        var clipboard = trackDetails.DescriptionText.ClipboardService;
+        var clipboard = _track.Details.DescriptionText.ClipboardService;
         var fixtureClipboard = new MusicComposerClipboard("");
         var opened = new List<Uri>();
         var url = "https://example.com/music/" + new string('x', 120) + "?q=привет";
@@ -23,7 +23,7 @@ internal sealed partial class MainWindow
         try
         {
             await VerifyFaviconCacheAsync();
-            timer.Stop();
+            _playback.PollTimer.Stop();
             if (OperatingSystem.IsWindows())
             {
                 ProbeShowWindow(Window.Handle, 5);
@@ -31,46 +31,46 @@ internal sealed partial class MainWindow
             }
             Window.Activate();
             await WaitForLikedLayoutAsync(() => Window.IsActive);
-            trackDetails.DescriptionLinks.LoadIcon = async (uri, token) =>
+            _track.Details.DescriptionLinks.LoadIcon = async (uri, token) =>
             {
                 iconRequests.Add(uri.Host); await Task.Yield(); token.ThrowIfCancellationRequested();
                 return uri.Host == "example.com" ? favicon : null;
             };
-            trackDetails.DescriptionLinks.OpenLink = opened.Add;
-            trackDetails.DescriptionText.ClipboardService = fixtureClipboard;
-            trackDetails.DescriptionText.Text = fixture;
-            await WaitForLikedLayoutAsync(() => trackDetails.DescriptionLinks.Links.Count == 2 &&
-                trackDetails.DescriptionText.ActualHeight > 70 && !trackDetails.DescriptionText.IsArrangeDirty);
-            await WaitForLikedLayoutAsync(() => trackDetails.DescriptionLinks.Icons.Count == 2 && trackDetails.DescriptionLinks.Icons.Any(icon => icon.HasSource));
-            if (iconRequests.Count != 2 || trackDetails.DescriptionLinks.Icons.Count(icon => !icon.HasSource) != 1)
+            _track.Details.DescriptionLinks.OpenLink = opened.Add;
+            _track.Details.DescriptionText.ClipboardService = fixtureClipboard;
+            _track.Details.DescriptionText.Text = fixture;
+            await WaitForLikedLayoutAsync(() => _track.Details.DescriptionLinks.Links.Count == 2 &&
+                _track.Details.DescriptionText.ActualHeight > 70 && !_track.Details.DescriptionText.IsArrangeDirty);
+            await WaitForLikedLayoutAsync(() => _track.Details.DescriptionLinks.Icons.Count == 2 && _track.Details.DescriptionLinks.Icons.Any(icon => icon.HasSource));
+            if (iconRequests.Count != 2 || _track.Details.DescriptionLinks.Icons.Count(icon => !icon.HasSource) != 1)
                 throw new InvalidOperationException("Description favicons did not load or retain the offline fallback.");
-            if (trackDetails.DescriptionLinks.Inlines.Length != 2 || trackDetails.DescriptionLinks.PaintSpans.Any(span => span.Decoration != default))
+            if (_track.Details.DescriptionLinks.Inlines.Length != 2 || _track.Details.DescriptionLinks.PaintSpans.Any(span => span.Decoration != default))
                 throw new InvalidOperationException("Description links retained underlines or omitted their inline favicon.");
-            var link = trackDetails.DescriptionLinks.Links[0];
-            var rects = trackDetails.DescriptionLinks.BoundsFor(link);
-            if (rects.Length < 2 || trackDetails.DescriptionLinks.Links[1].Uri.AbsoluteUri != "https://www.example.org/artist")
+            var link = _track.Details.DescriptionLinks.Links[0];
+            var rects = _track.Details.DescriptionLinks.BoundsFor(link);
+            if (rects.Length < 2 || _track.Details.DescriptionLinks.Links[1].Uri.AbsoluteUri != "https://www.example.org/artist")
                 throw new InvalidOperationException("Description URLs did not wrap or remove adjacent prose punctuation.");
             var point = new Point(rects[0].X + Math.Min(12, rects[0].Width / 2), rects[0].Y + rects[0].Height / 2);
-            var normal = trackDetails.DescriptionLinks.ColorFor(link);
+            var normal = _track.Details.DescriptionLinks.ColorFor(link);
             MoveActionPointer(point);
-            await WaitForLikedLayoutAsync(() => trackDetails.DescriptionText.Cursor == CursorType.Hand && trackDetails.DescriptionLinks.HoveredUri == link.Uri);
-            if (trackDetails.DescriptionLinks.ColorFor(link) != normal)
+            await WaitForLikedLayoutAsync(() => _track.Details.DescriptionText.Cursor == CursorType.Hand && _track.Details.DescriptionLinks.HoveredUri == link.Uri);
+            if (_track.Details.DescriptionLinks.ColorFor(link) != normal)
                 throw new InvalidOperationException("Description hover colour jumped instead of animating.");
-            await WaitForLikedLayoutAsync(() => trackDetails.DescriptionLinks.ColorFor(link).R > normal.R && trackDetails.DescriptionLinks.ColorFor(link).R < 218);
-            await WaitForLikedLayoutAsync(() => trackDetails.DescriptionLinks.ColorFor(link).R == 218);
+            await WaitForLikedLayoutAsync(() => _track.Details.DescriptionLinks.ColorFor(link).R > normal.R && _track.Details.DescriptionLinks.ColorFor(link).R < 218);
+            await WaitForLikedLayoutAsync(() => _track.Details.DescriptionLinks.ColorFor(link).R == 218);
             CaptureUiPreview("track-description-link-hover");
             RouteWaveformClick(point);
             if (opened.Count != 1 || opened[0] != new Uri(url)) throw new InvalidOperationException("Clicking a description URL did not activate the correct link.");
-            if (trackDetails.DescriptionText.IsFocused || Window.FocusManager.FocusedElement == trackDetails.DescriptionText)
+            if (_track.Details.DescriptionText.IsFocused || Window.FocusManager.FocusedElement == _track.Details.DescriptionText)
                 throw new InvalidOperationException("Clicking a description URL left the text caret focused.");
 
             var start = new Point(rects[0].X + 2, rects[0].Y + rects[0].Height / 2);
             var last = rects[^1]; var end = new Point(last.Right - 2, last.Y + last.Height / 2);
             MoveActionPointer(start); PressActionPointer(start, true);
-            await WaitForLikedLayoutAsync(() => trackDetails.DescriptionText.IsFocused);
+            await WaitForLikedLayoutAsync(() => _track.Details.DescriptionText.IsFocused);
             RouteActionHeldPointer(end); PressActionPointer(end, false);
             await WaitForLoginFrameAsync();
-            if (!trackDetails.DescriptionText.IsFocused || trackDetails.DescriptionText.SelectionLength < 10 || opened.Count != 1)
+            if (!_track.Details.DescriptionText.IsFocused || _track.Details.DescriptionText.SelectionLength < 10 || opened.Count != 1)
                 throw new InvalidOperationException("Dragging through a description link opened it or failed to select text.");
             CaptureUiPreview("track-description-selected");
 
@@ -78,13 +78,13 @@ internal sealed partial class MainWindow
             RouteSelectableTextKey(Key.C, ModifierKeys.Control);
             if (!fixtureClipboard.TryGetText(out var copied) || copied != fixture)
                 throw new InvalidOperationException("Copying the selected description lost Unicode, line breaks or source URLs.");
-            if (typeof(ITextInputClient).IsAssignableFrom(trackDetails.DescriptionText.GetType()))
+            if (typeof(ITextInputClient).IsAssignableFrom(_track.Details.DescriptionText.GetType()))
                 throw new InvalidOperationException("The description is still an input control.");
             MoveActionPointer(new Point(2, 2));
-            await WaitForLikedLayoutAsync(() => trackDetails.DescriptionLinks.ColorFor(link) == normal);
-            if (trackDetails.DescriptionLinks.HoveredUri != null) throw new InvalidOperationException("Description link hover did not clear.");
-            trackDetails.DescriptionText.Text = "Описание без ссылок";
-            if (trackDetails.DescriptionLinks.Links.Count != 0 || trackDetails.DescriptionLinks.Icons.Count != 0 || trackDetails.DescriptionText.SelectionLength != 0)
+            await WaitForLikedLayoutAsync(() => _track.Details.DescriptionLinks.ColorFor(link) == normal);
+            if (_track.Details.DescriptionLinks.HoveredUri != null) throw new InvalidOperationException("Description link hover did not clear.");
+            _track.Details.DescriptionText.Text = "Описание без ссылок";
+            if (_track.Details.DescriptionLinks.Links.Count != 0 || _track.Details.DescriptionLinks.Icons.Count != 0 || _track.Details.DescriptionText.SelectionLength != 0)
                 throw new InvalidOperationException("Description links or selection survived changing the track text.");
             await VerifyTelegramDescriptionAsync(fixtureClipboard, opened);
             await VerifyDescriptionReplacementAsync();
@@ -95,16 +95,16 @@ internal sealed partial class MainWindow
         finally
         {
             Window.ReleaseMouseCapture(); Window.FocusManager.ClearFocus();
-            trackDetails.DescriptionText.ClipboardService = clipboard;
-            trackDetails.DescriptionLinks.LoadIcon = loadIcon;
-            trackDetails.DescriptionLinks.OpenLink = open; trackDetails.DescriptionText.Text = original;
-            timer.Start();
+            _track.Details.DescriptionText.ClipboardService = clipboard;
+            _track.Details.DescriptionLinks.LoadIcon = loadIcon;
+            _track.Details.DescriptionLinks.OpenLink = open; _track.Details.DescriptionText.Text = original;
+            _playback.PollTimer.Start();
         }
     }
 
     private async Task VerifyDescriptionCaretAsync()
     {
-        var description = trackDetails.DescriptionText;
+        var description = _track.Details.DescriptionText;
         if (typeof(TextBase).IsAssignableFrom(description.GetType()) || typeof(ITextInputClient).IsAssignableFrom(description.GetType()))
             throw new InvalidOperationException("Selectable description retained an editor or text input client.");
         byte[] Pixels()
@@ -151,19 +151,19 @@ internal sealed partial class MainWindow
         Window.Activate();
         await WaitForLikedLayoutAsync(()=>Window.IsActive);
         Window.FocusManager.ClearFocus();
-        trackDetails.DescriptionText.Text=string.Join('\n',Enumerable.Range(1,120).Select(i=>$"Строка длинного описания {i}"));
-        await WaitForLikedLayoutAsync(()=>trackDetails.DescriptionText.ActualHeight>shellScroll.ViewportHeight*2 && !trackDetails.DescriptionText.IsArrangeDirty);
-        shellScroll.SetScrollOffsets(0,Math.Max(0,shellScroll.VerticalOffset+trackDetails.DescriptionText.Bounds.Y-shellScroll.Bounds.Y-100));
+        _track.Details.DescriptionText.Text=string.Join('\n',Enumerable.Range(1,120).Select(i=>$"Строка длинного описания {i}"));
+        await WaitForLikedLayoutAsync(()=>_track.Details.DescriptionText.ActualHeight>_shellControls.ShellScroll.ViewportHeight*2 && !_track.Details.DescriptionText.IsArrangeDirty);
+        _shellControls.ShellScroll.SetScrollOffsets(0,Math.Max(0,_shellControls.ShellScroll.VerticalOffset+_track.Details.DescriptionText.Bounds.Y-_shellControls.ShellScroll.Bounds.Y-100));
         await WaitForLoginFrameAsync();
         var positions=new List<(ScrollViewer Viewer,double Offset)>();
-        for(Element? node=trackDetails.DescriptionText.Parent;node!=null;node=node.Parent)
+        for(Element? node=_track.Details.DescriptionText.Parent;node!=null;node=node.Parent)
             if(node is ScrollViewer viewer)positions.Add((viewer,viewer.VerticalOffset));
-        var point=new Point(trackDetails.DescriptionText.Bounds.X+30,Math.Max(trackDetails.DescriptionText.Bounds.Y,shellScroll.Bounds.Y)+30);
+        var point=new Point(_track.Details.DescriptionText.Bounds.X+30,Math.Max(_track.Details.DescriptionText.Bounds.Y,_shellControls.ShellScroll.Bounds.Y)+30);
         RouteWaveformClick(point);await WaitForLoginFrameAsync();
-        if(!trackDetails.DescriptionText.IsFocused || positions.Any(p=>Math.Abs(p.Viewer.VerticalOffset-p.Offset)>1/Window.DpiScale))
-            throw new InvalidOperationException($"Clicking a tall description moved or missed its viewport: focused={trackDetails.DescriptionText.IsFocused}, point={point}, text={trackDetails.DescriptionText.Bounds}, offsets={string.Join(';',positions.Select(p=>$"{p.Offset}->{p.Viewer.VerticalOffset}"))}.");
+        if(!_track.Details.DescriptionText.IsFocused || positions.Any(p=>Math.Abs(p.Viewer.VerticalOffset-p.Offset)>1/Window.DpiScale))
+            throw new InvalidOperationException($"Clicking a tall description moved or missed its viewport: focused={_track.Details.DescriptionText.IsFocused}, point={point}, text={_track.Details.DescriptionText.Bounds}, offsets={string.Join(';',positions.Select(p=>$"{p.Offset}->{p.Viewer.VerticalOffset}"))}.");
         RouteSelectableTextKey(Key.A,ModifierKeys.Control);
-        if(trackDetails.DescriptionText.SelectionLength!=trackDetails.DescriptionText.Text.Length)
+        if(_track.Details.DescriptionText.SelectionLength!=_track.Details.DescriptionText.Text.Length)
             throw new InvalidOperationException("Stable description focus lost keyboard selection.");
         Console.WriteLine("DESCRIPTION_FOCUS_SCROLL_OK: tall text remains at the clicked viewport; keyboard selection retained");
     }
@@ -177,15 +177,15 @@ internal sealed partial class MainWindow
     {
         foreach (var replacement in new[] { "🎧 Новый трек", "e\u0301 Описание с диакритикой", "\r\nНовое описание", "" })
         {
-            trackDetails.DescriptionText.Text = "https://example.com/previous-track";
-            await WaitForLikedLayoutAsync(() => trackDetails.DescriptionText.GetTextLayout(trackDetails.DescriptionText.ActualWidth).Lines.Count > 0 && !trackDetails.DescriptionText.IsArrangeDirty);
-            var link = trackDetails.DescriptionLinks.Links.Single();
-            var rect = trackDetails.DescriptionLinks.BoundsFor(link).First();
+            _track.Details.DescriptionText.Text = "https://example.com/previous-track";
+            await WaitForLikedLayoutAsync(() => _track.Details.DescriptionText.GetTextLayout(_track.Details.DescriptionText.ActualWidth).Lines.Count > 0 && !_track.Details.DescriptionText.IsArrangeDirty);
+            var link = _track.Details.DescriptionLinks.Links.Single();
+            var rect = _track.Details.DescriptionLinks.BoundsFor(link).First();
             MoveActionPointer(new(rect.X + 8, rect.Y + rect.Height / 2));
             // Previous link/icon ranges must never decorate replacement text.
-            trackDetails.DescriptionText.Text = replacement;
-            await WaitForLikedLayoutAsync(() => !trackDetails.DescriptionText.IsArrangeDirty);
-            if (trackDetails.DescriptionLinks.Links.Count != 0 || trackDetails.DescriptionLinks.Icons.Count != 0 || trackDetails.DescriptionLinks.HoveredUri != null)
+            _track.Details.DescriptionText.Text = replacement;
+            await WaitForLikedLayoutAsync(() => !_track.Details.DescriptionText.IsArrangeDirty);
+            if (_track.Details.DescriptionLinks.Links.Count != 0 || _track.Details.DescriptionLinks.Icons.Count != 0 || _track.Details.DescriptionLinks.HoveredUri != null)
                 throw new InvalidOperationException("Old description decorations survived a document replacement.");
         }
         Console.WriteLine("DESCRIPTION_REPLACEMENT_OK: changing tracks during hover safely replaces links with emoji, combining characters, CRLF and empty descriptions");
@@ -195,33 +195,33 @@ internal sealed partial class MainWindow
     {
         var forms = new[] { "tgk: kurokovvv", "tg kurokovvv", "tg: kurokovvv", "тг kurokovvv", "тг: kurokovvv", "тгк kurokovvv" };
         var text = string.Join('\n', forms);
-        trackDetails.DescriptionText.Text = text;
-        await WaitForLikedLayoutAsync(() => !trackDetails.DescriptionText.IsArrangeDirty && trackDetails.DescriptionLinks.Links.Count == forms.Length);
+        _track.Details.DescriptionText.Text = text;
+        await WaitForLikedLayoutAsync(() => !_track.Details.DescriptionText.IsArrangeDirty && _track.Details.DescriptionLinks.Links.Count == forms.Length);
         for (var i = 0; i < forms.Length; i++)
         {
-            var link = trackDetails.DescriptionLinks.Links[i];
+            var link = _track.Details.DescriptionLinks.Links[i];
             if (text.Substring(link.Start, link.Length) != forms[i] || link.Uri.AbsoluteUri != "https://t.me/kurokovvv")
                 throw new InvalidOperationException($"Telegram shorthand did not preserve its source or resolve correctly: {forms[i]}");
-            var rect = trackDetails.DescriptionLinks.BoundsFor(link).First();
+            var rect = _track.Details.DescriptionLinks.BoundsFor(link).First();
             var point = new Point(rect.X + 8, rect.Y + rect.Height / 2);
             MoveActionPointer(point);
-            if (trackDetails.DescriptionLinks.HoveredUri != link.Uri || trackDetails.DescriptionText.Cursor != CursorType.Hand)
+            if (_track.Details.DescriptionLinks.HoveredUri != link.Uri || _track.Details.DescriptionText.Cursor != CursorType.Hand)
                 throw new InvalidOperationException("Telegram shorthand did not behave as a hovered link.");
             var previous = opened.Count; RouteWaveformClick(point);
-            if (opened.Count != previous + 1 || opened[^1] != link.Uri || trackDetails.DescriptionText.IsFocused)
+            if (opened.Count != previous + 1 || opened[^1] != link.Uri || _track.Details.DescriptionText.IsFocused)
                 throw new InvalidOperationException("Telegram shorthand did not open on click or left a focused caret.");
         }
-        trackDetails.DescriptionText.SelectAll(); trackDetails.DescriptionText.Copy();
+        _track.Details.DescriptionText.SelectAll(); _track.Details.DescriptionText.Copy();
         if (!clipboard.TryGetText(out var copied) || copied != text)
             throw new InvalidOperationException("Copying Telegram shorthand replaced the original description with generated URLs.");
 
-        trackDetails.DescriptionText.Text = "ТГК: @Kurokovvv, TG:\tkuro_kovvv. тгк\u00a0kurokovvv";
-        if (!trackDetails.DescriptionLinks.Links.Select(link => link.Uri.AbsoluteUri).SequenceEqual(
+        _track.Details.DescriptionText.Text = "ТГК: @Kurokovvv, TG:\tkuro_kovvv. тгк\u00a0kurokovvv";
+        if (!_track.Details.DescriptionLinks.Links.Select(link => link.Uri.AbsoluteUri).SequenceEqual(
             new[] { "https://t.me/Kurokovvv", "https://t.me/kuro_kovvv", "https://t.me/kurokovvv" }))
             throw new InvalidOperationException("Telegram shorthand lost case, @ prefixes, underscores or horizontal whitespace.");
-        trackDetails.DescriptionText.Text = "notg kurokovvv\nтг\nkurokovvv\nтг: коротко\ntg kurokovvv-suffix\ntg: " + new string('a', 33) +
+        _track.Details.DescriptionText.Text = "notg kurokovvv\nтг\nkurokovvv\nтг: коротко\ntg kurokovvv-suffix\ntg: " + new string('a', 33) +
             "\ntg kurokovvv.example\nhttps://example.com/tg:kurokovvv";
-        if (trackDetails.DescriptionLinks.Links.Count != 1 || trackDetails.DescriptionLinks.Links[0].Uri.AbsoluteUri != "https://example.com/tg:kurokovvv")
+        if (_track.Details.DescriptionLinks.Links.Count != 1 || _track.Details.DescriptionLinks.Links[0].Uri.AbsoluteUri != "https://example.com/tg:kurokovvv")
             throw new InvalidOperationException("Telegram shorthand matched inside a word, invalid handle, adjacent line or explicit URL.");
         Console.WriteLine("TELEGRAM_DESCRIPTION_OK: all six shorthand formats, native hover/click, unchanged clipboard, @/case/whitespace, boundaries and explicit URL precedence");
     }
@@ -250,15 +250,15 @@ internal sealed partial class MainWindow
         if (dib == null || pixel[3] != 0) throw new InvalidOperationException("ICO transparency mask was lost.");
         var endpoint = new Uri("https://" + Guid.NewGuid().ToString("N") + ".invalid/private-path?q=track");
         var handler = new FaviconFixtureHandler(ico);
-        using (var loader = new Storage.FaviconLoader(imageDiskCache, handler))
+        using (var loader = new Storage.FaviconLoader(_runtime.ImageDiskCache, handler))
         {
-            if (await loader.LoadAsync(endpoint, lifetime.Token) == null ||
-                await loader.LoadAsync(endpoint, lifetime.Token) == null || handler.Requests != 1)
+            if (await loader.LoadAsync(endpoint, _runtime.Lifetime.Token) == null ||
+                await loader.LoadAsync(endpoint, _runtime.Lifetime.Token) == null || handler.Requests != 1)
                 throw new InvalidOperationException("Favicon fetch or per-site memory cache failed.");
         }
         var diskHandler = new FaviconFixtureHandler(ico);
-        using var fromDisk = new Storage.FaviconLoader(imageDiskCache, diskHandler);
-        if (await fromDisk.LoadAsync(endpoint, lifetime.Token) == null || diskHandler.Requests != 0)
+        using var fromDisk = new Storage.FaviconLoader(_runtime.ImageDiskCache, diskHandler);
+        if (await fromDisk.LoadAsync(endpoint, _runtime.Lifetime.Token) == null || diskHandler.Requests != 0)
             throw new InvalidOperationException("Favicon disk cache fetched the site again.");
     }
 

@@ -14,7 +14,7 @@ internal sealed partial class MainWindow
         using var actual = new CommentTextBlock { TextWrapping = TextWrapping.Wrap };
         using var expected = new TextBlock { TextWrapping = TextWrapping.Wrap };
         foreach (var block in new TextBlock[] { actual, expected })
-        { block.Text = text; block.FontFamily = trackDetails.Comments.Input.FontFamily; block.FontSize = 14; block.FontWeight = FontWeight.Normal; block.Foreground = Muted; }
+        { block.Text = text; block.FontFamily = _track.Details.Comments.Input.FontFamily; block.FontSize = 14; block.FontWeight = FontWeight.Normal; block.Foreground = ShellAppearance.Muted; }
         foreach (var fixture in new[]
         {
             (text, TextWrapping.Wrap, TextTrimming.None),
@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
             using (block)
             {
                 if (fixture != attack && block.GetType() == typeof(TextBlock)) continue;
-                block.Text = fixture; block.FontFamily = trackDetails.Comments.Input.FontFamily;
+                block.Text = fixture; block.FontFamily = _track.Details.Comments.Input.FontFamily;
                 block.FontSize = 14; block.Foreground = Color.White; block.TextWrapping = TextWrapping.Wrap;
                 block.Measure(new Size(320, double.PositiveInfinity));
                 if (block.DesiredSize.Height > 64) throw new InvalidOperationException($"Combining text inflated {block.GetType().Name}: {block.DesiredSize}.");

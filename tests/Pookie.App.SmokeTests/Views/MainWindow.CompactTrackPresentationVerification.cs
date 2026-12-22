@@ -18,14 +18,14 @@ internal sealed partial class MainWindow
         var expectedPlays = $"{123.5:0.#}K";
         foreach (var seconds in new[] { 59, 200, 3341, 6000 })
         {
-            BindCompactTrackRow(row, original with { Duration = seconds * 1000, PlaybackCount = 123456 });
+            _rows.BindCompactTrackRow(row, original with { Duration = seconds * 1000, PlaybackCount = 123456 });
             await WaitForLoginFrameAsync();
             if (Math.Abs(LikeX() - likeX) > 1 / Window.DpiScale || Math.Abs(row.Duration.Bounds.Right - right) > 1 / Window.DpiScale ||
                 row.PlayCountLine.Children[0] is not Image { Source: not null, ActualWidth: > 0 } glyph ||
                 glyph.Bounds.Right >= row.Plays.Bounds.X || row.Plays.Text != expectedPlays || row.Plays.Bounds.Y < row.Duration.Bounds.Bottom)
                 throw new InvalidOperationException("Track statistics changed action columns or lost playback counts below the duration.");
         }
-        BindCompactTrackRow(row, original);
+        _rows.BindCompactTrackRow(row, original);
         var opening = new List<double>(); var closing = new List<double>(); var positions = new List<double>();
         void SampleOpen() { opening.Add(row.Actions.Strength); positions.Add(LikeX()); }
         void SampleClose() => closing.Add(row.Actions.Strength);
@@ -55,13 +55,13 @@ internal sealed partial class MainWindow
         }
         VerifyCompactCoverDimming(row);
 
-        var next = compactTrackRows.Single(candidate => candidate.CollectionRow && candidate.Track != null &&
+        var next = _rowState.CompactTrackRows.Single(candidate => candidate.CollectionRow && candidate.Track != null &&
             candidate.SourceIndex == row.SourceIndex + 1 && candidate.Root.FindVisualRoot() == Window);
-        var savedTrack = current;
+        var savedTrack = _playbackState.CurrentTrack;
         try
         {
-            current = next.Track;
-            RefreshCompactTrackRow(next);
+            _playbackState.CurrentTrack = next.Track;
+            _rows.RefreshCompactTrackRow(next);
             await WaitForLikedLayoutAsync(() => row.HoverFill.Strength > .999 && next.HoverFill.Strength > .999);
             var gap = next.HoverFill.Bounds.Y - row.HoverFill.Bounds.Bottom;
             if (Math.Abs(gap - 4) > 1 / Window.DpiScale)
@@ -70,8 +70,8 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            current = savedTrack;
-            RefreshCompactTrackRow(next);
+            _playbackState.CurrentTrack = savedTrack;
+            _rows.RefreshCompactTrackRow(next);
         }
 
         row.More!.Focus(); MoveActionPointer(new Point(1, 1)); await WaitForLoginFrameAsync();
@@ -84,43 +84,43 @@ internal sealed partial class MainWindow
         if (Math.Abs(LikeX() - likeX) > 1 / Window.DpiScale) throw new InvalidOperationException("Like did not return beside its statistics.");
         MoveActionPointer(new(row.Cover.Bounds.X + 4, row.Cover.Bounds.Y + 4));
         await WaitForLikedLayoutAsync(() => row.Trailing.Reveal > .999);
-        var origin = row.Like.TranslatePoint(default, Window); var wasLiked = likedIds.Contains(original.Id);
+        var origin = row.Like.TranslatePoint(default, Window); var wasLiked = _social.LikedIds.Contains(original.Id);
         var likePoint = new Point(origin.X + 16, origin.Y + 16);
         transport.TrackLikeCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             MoveActionPointer(likePoint); RouteWaveformClick(likePoint);
-            await WaitForLikedLayoutAsync(() => IsLikePending(original));
+            await WaitForLikedLayoutAsync(() => _social.IsLikePending(original));
             MoveActionPointer(new Point(1, 1));
             await WaitForLikedLayoutAsync(() => !row.Like.IsMouseOver && row.Like.Background == Color.Transparent);
-            if (!IsLikePending(original)) throw new InvalidOperationException("Like hover check did not retain its delayed request.");
+            if (!_social.IsLikePending(original)) throw new InvalidOperationException("Like hover check did not retain its delayed request.");
         }
         finally { transport.TrackLikeCompletion.TrySetResult(); transport.TrackLikeCompletion = null; }
-        await WaitForLikedLayoutAsync(() => row.Summary.Strength > .999 && row.Actions.Strength < .001 && !IsLikePending(original) && likedIds.Contains(original.Id) != wasLiked);
+        await WaitForLikedLayoutAsync(() => row.Summary.Strength > .999 && row.Actions.Strength < .001 && !_social.IsLikePending(original) && _social.LikedIds.Contains(original.Id) != wasLiked);
         await WaitForLikedLayoutAsync(() => !row.Like.IsPressed && row.Like.Background == Color.Transparent);
         Window.FocusManager.ClearFocus();
         CaptureUiPreview("track-row-statistics");
 
-        var likesView = libraryState.LikesMode.Value; var queueVersion = playbackQueue.SourceVersion; var filter = collectionFilter.Text;
-        libraryState.CollectionMode.Value = TrackViewMode.Cards;
-        await WaitForLikedLayoutAsync(() => collectionTrackCards.IsVisible && collectionTrackTiles.Values.Any(entry => entry.Tile.Track != null && entry.Tile.Root.ActualWidth > 80));
-        if (collectionTrackList.IsVisible || libraryState.LikesMode.Value != likesView || pageItems[collectionTrackCards].DataCount != 12 ||
-            !ReferenceEquals(PageContentScroll(), CollectionScroll))
+        var likesView = _libraryView.State.LikesMode.Value; var queueVersion = _queue.State.SourceVersion; var filter = _collection.CollectionFilter.Text;
+        _libraryView.State.CollectionMode.Value = TrackViewMode.Cards;
+        await WaitForLikedLayoutAsync(() => _collection.CollectionTrackCards.IsVisible && _collection.CollectionTrackTiles.Values.Any(entry => entry.Tile.Track != null && entry.Tile.Root.ActualWidth > 80));
+        if (_collection.CollectionTrackList.IsVisible || _libraryView.State.LikesMode.Value != likesView || _lists.PageItems[_collection.CollectionTrackCards].DataCount != 12 ||
+            !ReferenceEquals(_pages.PageContentScroll(), _collection.CollectionScroll))
             throw new InvalidOperationException("Playlist card mode changed the likes preference or kept scrolling the hidden list.");
         CaptureUiPreview("playlist-track-cards");
-        collectionFilter.Text = "Трек 10";
-        await WaitForLikedLayoutAsync(() => pageItems[collectionTrackCards].DataCount == 1 && collectionTrackTiles.Values.Any(entry => entry.Position == 9 && entry.Tile.Track?.Id == 9009));
-        libraryState.CollectionMode.Value = TrackViewMode.Waveform;
-        await WaitForLikedLayoutAsync(() => collectionTrackWaves.IsVisible && collectionWaveRows.Values.Any(entry => entry.Position == 9 && entry.Row.Track?.Id == 9009 && entry.Row.Root.ActualHeight > 180));
-        if (pageItems[collectionTrackWaves].DataCount != 1 || collectionTrackCards.IsVisible || collectionTrackList.IsVisible)
+        _collection.CollectionFilter.Text = "Трек 10";
+        await WaitForLikedLayoutAsync(() => _lists.PageItems[_collection.CollectionTrackCards].DataCount == 1 && _collection.CollectionTrackTiles.Values.Any(entry => entry.Position == 9 && entry.Tile.Track?.Id == 9009));
+        _libraryView.State.CollectionMode.Value = TrackViewMode.Waveform;
+        await WaitForLikedLayoutAsync(() => _collection.CollectionTrackWaves.IsVisible && _collection.CollectionWaveRows.Values.Any(entry => entry.Position == 9 && entry.Row.Track?.Id == 9009 && entry.Row.Root.ActualHeight > 180));
+        if (_lists.PageItems[_collection.CollectionTrackWaves].DataCount != 1 || _collection.CollectionTrackCards.IsVisible || _collection.CollectionTrackList.IsVisible)
             throw new InvalidOperationException("Playlist waveform mode lost filtering or overlaps another view.");
         CaptureUiPreview("playlist-track-waveforms");
-        libraryState.CollectionMode.Value = TrackViewMode.List;
-        await WaitForLikedLayoutAsync(() => collectionTrackList.IsVisible && !collectionTrackCards.IsVisible && pageItems[collectionTrackList].DataCount == 1);
-        if (collectionFilter.Text != "Трек 10" || playbackQueue.SourceVersion != queueVersion || libraryState.Collection?.Items.Length != 12)
+        _libraryView.State.CollectionMode.Value = TrackViewMode.List;
+        await WaitForLikedLayoutAsync(() => _collection.CollectionTrackList.IsVisible && !_collection.CollectionTrackCards.IsVisible && _lists.PageItems[_collection.CollectionTrackList].DataCount == 1);
+        if (_collection.CollectionFilter.Text != "Трек 10" || _queue.State.SourceVersion != queueVersion || _libraryView.State.Collection?.Items.Length != 12)
             throw new InvalidOperationException("Playlist view switching lost the filter, original source positions or playback queue.");
-        collectionFilter.Text = filter;
-        await WaitForLikedLayoutAsync(() => pageItems[collectionTrackList].DataCount == 12);
+        _collection.CollectionFilter.Text = filter;
+        await WaitForLikedLayoutAsync(() => _lists.PageItems[_collection.CollectionTrackList].DataCount == 12);
         Console.WriteLine("COMPACT_TRACK_PRESENTATION_OK: fixed columns, counts, full-cover dimming, animated reversible actions, focus and hidden hit targets; virtualized playlist card/list switching preserves filtering and queue");
     }
 

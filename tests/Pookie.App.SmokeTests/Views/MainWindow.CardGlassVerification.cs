@@ -8,23 +8,23 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyTrackPlayGlassEntranceAsync()
     {
-        var glass = trackDetails.Glass!;
-        var original = trackDetails.Backdrop.Source;
-        var customArt = trackDetails.Waveform.OnArtwork;
-        Element? ancestor = trackDetails.PlayButton.Parent;
+        var glass = _track.Details.Glass!;
+        var original = _track.Details.Backdrop.Source;
+        var customArt = _track.Details.Waveform.OnArtwork;
+        Element? ancestor = _track.Details.PlayButton.Parent;
         while (ancestor != null && ancestor is not TrackPageColumns) ancestor = ancestor.Parent;
         var hero = (TrackPageColumns)ancestor!;
 
         int ReadRim()
         {
-            var bounds = trackDetails.PlayButton.Bounds;
+            var bounds = _track.Details.PlayButton.Bounds;
             using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
             using var surface = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.CpuPixels(8, 8, 1));
             using var context = Window.GraphicsFactory.CreateContext(surface);
             context.BeginFrame(surface);
             context.Translate(4 - bounds.Center.X, -bounds.Y);
             hero.RenderGlassBackground(context);
-            trackDetails.PlayButton.Render(context);
+            _track.Details.PlayButton.Render(context);
             context.EndFrame();
             var cpu = (ICpuPixelSurface)surface;
             return cpu.GetReadOnlyPixelSpan()[cpu.StrideBytes + 4 * 4 + 2];
@@ -32,19 +32,19 @@ internal sealed partial class MainWindow
 
         try
         {
-            trackDetails.SetTrackDetailBackdrop(null, customArt: false);
+            _track.Details.SetTrackDetailBackdrop(null, customArt: false);
             glass.Reset();
             var firstRim = ReadRim();
             await WaitForLikedLayoutAsync(() => { glass.Prepare(); return glass.IsCurrent; });
             var readyRim = ReadRim();
             if (Math.Abs(firstRim - readyRim) > 8)
                 throw new InvalidOperationException($"The play button rim flashes when its first sample arrives ({firstRim} → {readyRim}).");
-            trackDetails.SetTrackDetailBackdrop(ImageSource.FromBgraPixels(1, 1, [128, 160, 192, 255]), customArt: false);
+            _track.Details.SetTrackDetailBackdrop(ImageSource.FromBgraPixels(1, 1, [128, 160, 192, 255]), customArt: false);
             if (!glass.HasBlurredArtwork || glass.IsCurrent)
                 throw new InvalidOperationException("The play button discarded its glass while preparing new artwork.");
             await WaitForLikedLayoutAsync(() => { glass.Prepare(); return glass.IsCurrent; });
         }
-        finally { trackDetails.SetTrackDetailBackdrop(original as ImageSource, customArt); }
+        finally { _track.Details.SetTrackDetailBackdrop(original as ImageSource, customArt); }
         Console.WriteLine("TRACK_PLAY_GLASS_ENTRANCE_OK: stable rim before and after first sample, retained glass during artwork replacement");
     }
 

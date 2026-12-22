@@ -12,28 +12,28 @@ internal sealed partial class MainWindow
     {
         if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_PLAYING") != "1")
         { await ProbeDetailScrollingCoreAsync(); return; }
-        var original = player;
+        var original = _playbackState.AudioPlayer;
         var fixture = new BufferFixturePlayer();
         var watch = Stopwatch.StartNew();
         void Advance() => fixture.State = fixture.State with { Position = 20 + watch.Elapsed.TotalSeconds };
-        timer.Stop(); player = fixture;
+        _playback.PollTimer.Stop(); _playbackState.AudioPlayer = fixture;
         try
         {
-            var track = trackDetails.State!.Track;
-            SetQueue(track); await PlayAsync(track);
+            var track = _track.Details.State!.Track;
+            _queue.SetQueue(track); await _playback.PlayAsync(track);
             fixture.State = new(20, track.DurationSeconds, true, false, false) { BufferedEnd = track.DurationSeconds };
             Window.FrameRendered += Advance;
-            timer.Start(); Poll();
+            _playback.PollTimer.Start(); _playback.Poll();
             Console.WriteLine("DETAIL_SCROLL_PLAYING: real Poll/progress animation with advancing fixture position");
             if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_SETTLED") == "1")
             {
-                await WaitForLikedLayoutAsync(() => artwork.Source is ImageSource && !playerBackdrop.Running &&
-                    !playbackLoading.Value && Math.Abs(playerChrome.ActualHeight - PlayerBarHeight) < 1 / Window.DpiScale);
+                await WaitForLikedLayoutAsync(() => _playerControls.Artwork.Source is ImageSource && !_playerControls.Backdrop.Running &&
+                    !_playbackState.Loading.Value && Math.Abs(_shellControls.PlayerChrome.ActualHeight - PlayerAppearance.BarHeight) < 1 / Window.DpiScale);
                 Console.WriteLine("DETAIL_SCROLL_SETTLED: initial player height/artwork/palette transitions finished");
             }
             await ProbeDetailScrollingCoreAsync();
         }
-        finally { timer.Stop(); Window.FrameRendered -= Advance; player = original; }
+        finally { _playback.PollTimer.Stop(); Window.FrameRendered -= Advance; _playbackState.AudioPlayer = original; }
     }
 
     private async Task ProbeDetailScrollingCoreAsync()
@@ -52,19 +52,19 @@ internal sealed partial class MainWindow
             Timestamp = i * 100, CreatedAt = "2026-10-20T12:00:00Z",
             Replies = i % 4 == 0 ? [new() { Id = 20000 + i, Body = "Ответ на комментарий", User = new() { Username = "Автор ответа" } }] : []
         }).ToArray();
-        trackDetails.State = trackDetails.State! with { Comments = new(comments, null), CommentsLoading = false };
+        _track.Details.State = _track.Details.State! with { Comments = new(comments, null), CommentsLoading = false };
         Console.WriteLine("DETAIL_SCROLL_SETUP comments=500");
-        trackDetails.Comments.Render();
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
+        _track.Details.Comments.Render();
+        await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
         if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_CONTINUOUS_ONLY") != "1") await ProbeScrollPathAsync("track-comments", 240);
         if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_TOUCHPAD") == "1") await ProbeNativeTouchpadScrollingAsync("track-500");
         else await ProbeContinuousScrollAsync("track-500");
         // Appending a page must preserve the viewport and allow both directions.
-        var offset = shellScroll.VerticalOffset;
-        trackDetails.State = trackDetails.State with { Comments = new(comments.Concat(comments.Take(50).Select(c => c with { Id = c.Id + 40000 })).ToArray(), null) };
-        trackDetails.Comments.Render();
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
-        if (Math.Abs(shellScroll.VerticalOffset - offset) > 1) throw new InvalidOperationException("Appending comments moved the viewport.");
+        var offset = _shellControls.ShellScroll.VerticalOffset;
+        _track.Details.State = _track.Details.State with { Comments = new(comments.Concat(comments.Take(50).Select(c => c with { Id = c.Id + 40000 })).ToArray(), null) };
+        _track.Details.Comments.Render();
+        await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
+        if (Math.Abs(_shellControls.ShellScroll.VerticalOffset - offset) > 1) throw new InvalidOperationException("Appending comments moved the viewport.");
         if (Environment.GetEnvironmentVariable("POOKIE_SCROLL_CONTINUOUS_ONLY") != "1") await ProbeScrollPathAsync("track-appended", 120);
 
     }
@@ -73,19 +73,19 @@ internal sealed partial class MainWindow
     {
         var transport = new CollectionFixtureTransport();
         var fixture = transport.Playlist.Tracks[0];
-        api.BrowserTransport = transport; me = new() { Id = 42, Username = "Scroll fixture" }; signedIn.Value = true;
-        await OpenLibraryItemAsync(LibraryData.FromPlaylist(transport.Playlist));
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && libraryState.PlaylistVisible.Value);
+        _runtime.Api.BrowserTransport = transport; _identity.User = new() { Id = 42, Username = "Scroll fixture" }; _identity.SignedIn.Value = true;
+        await _library.OpenLibraryItemAsync(LibraryData.FromPlaylist(transport.Playlist));
+        await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && _libraryView.State.PlaylistVisible.Value);
         var playlistTracks = Enumerable.Range(0, 1000).Select(i => fixture with { Id = 70000 + i, Title = "Трек " + i }).ToArray();
-        libraryState.Collection = new(playlistTracks.Select(LibraryItem.FromTrack).ToArray(), null);
-        RefreshCollectionTracks();
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
-        if (OperatingSystem.IsWindows() && demo)
+        _libraryView.State.Collection = new(playlistTracks.Select(LibraryItem.FromTrack).ToArray(), null);
+        _collection.RefreshCollectionTracks();
+        await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
+        if (OperatingSystem.IsWindows() && _runtime.Demo)
         {
-            await WaitForLikedLayoutAsync(() => compactTrackRows.Any(row => row.CollectionRow && row.Track != null && row.Root.ActualWidth > 200));
-            var row = compactTrackRows.First(row => row.CollectionRow && row.Track != null && row.Root.ActualWidth > 200);
+            await WaitForLikedLayoutAsync(() => _rowState.CompactTrackRows.Any(row => row.CollectionRow && row.Track != null && row.Root.ActualWidth > 200));
+            var row = _rowState.CompactTrackRows.First(row => row.CollectionRow && row.Track != null && row.Root.ActualWidth > 200);
             if (row.Like.IsEffectivelyEnabled || row.Heart.Opacity != 1 ||
-                !ReferenceEquals(row.Heart.Source, Icons.Source("heart", row.Hovered ? Color.White : MutedIcon, dimmed: true)))
+                !ReferenceEquals(row.Heart.Source, Icons.Source("heart", row.Hovered ? Color.White : ShellAppearance.MutedIcon, dimmed: true)))
                 throw new InvalidOperationException("The disabled playlist glyph should be dimmed in its shared raster.");
             VerifyScrollingIconRaster();
             Console.WriteLine("PLAYLIST_DISABLED_GLYPH_OK: cached dimmed ink without a per-row opacity layer");
@@ -134,7 +134,7 @@ internal sealed partial class MainWindow
         LikedActionPoint saved = default;
         var restoreCursor = GetLikedActionCursor(out saved);
         var indicator = new PresentationProbe().Width(20).Height(20).Top().Right().Margin(0, 74, 8, 0).Row(0).RowSpan(3).IsHitTestVisible(false);
-        workspace.Add(indicator);
+        _identity.Workspace.Add(indicator);
         var frames = 0;
         var times = new List<double>();
         var maximumMovement = 0d;
@@ -143,9 +143,9 @@ internal sealed partial class MainWindow
             ProbeShowWindow(Window.Handle, 5);
             if (!ProbeSetWindowPos(Window.Handle, -1, 0, 0, 0, 0, 0x53)) throw new InvalidOperationException("Cannot expose touchpad probe.");
             Window.Activate();
-            await WaitForLikedLayoutAsync(() => Window.IsActive && shellPageScroll.IsReady && indicator.ActualWidth > 10);
-            var maximum = SmoothScroll.Maximum(shellScroll);
-            var point = new Point(Window.ClientSize.Width * .5, Math.Min(500, shellScroll.Bounds.Bottom - 40));
+            await WaitForLikedLayoutAsync(() => Window.IsActive && _shellControls.ShellPageScroll.IsReady && indicator.ActualWidth > 10);
+            var maximum = SmoothScroll.Maximum(_shellControls.ShellScroll);
+            var point = new Point(Window.ClientSize.Width * .5, Math.Min(500, _shellControls.ShellScroll.Bounds.Bottom - 40));
             MoveLikedActionCursor(point);
             var screen = Window.ClientToScreen(point);
             var coordinates = (nint)(((int)Math.Round(screen.Y) << 16) | ((int)Math.Round(screen.X) & 0xffff));
@@ -162,7 +162,7 @@ internal sealed partial class MainWindow
                     for (var burst = 0; burst < (wheelNotches ? 1 : 4) && wheelDelta != 0; burst++)
                         if (!PostLikedActionMessage(Window.Handle, 0x20A, unchecked((nuint)(uint)(wheelDelta << 16)), coordinates))
                             throw new InvalidOperationException("Cannot post precision wheel input.");
-                    await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
+                    await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5), _runtime.Lifetime.Token);
                 }
                 finally { Window.FrameRendered -= Frame; }
                 var pixel = Window.ClientToScreen(new Point(indicator.Bounds.X + 10, indicator.Bounds.Y + 10));
@@ -202,12 +202,12 @@ internal sealed partial class MainWindow
             foreach (var start in new[] { 0d, maximum / 2, Math.Max(0, maximum - 2500) })
             {
                 var contentFrames = new HashSet<ulong>();
-                smoothScrolls[shellScroll].Stop(); shellScroll.SetScrollOffsets(0, start);
-                await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
+                _navigation.SmoothScrolls[_shellControls.ShellScroll].Stop(); _shellControls.ShellScroll.SetScrollOffsets(0, start);
+                await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
                 for (var step = 0; step < 180; step++)
                 {
                     await PresentedFrame((step < 90 ? -1 : 1) * (wheelNotches ? 120 : 18));
-                    maximumMovement = Math.Max(maximumMovement, Math.Abs(shellScroll.VerticalOffset - start));
+                    maximumMovement = Math.Max(maximumMovement, Math.Abs(_shellControls.ShellScroll.VerticalOffset - start));
                     // GetPixel on the desktop synchronizes with DWM. Sample
                     // page contents periodically so the probe still generates
                     // frequent wheel bursts instead of spending each frame in
@@ -221,7 +221,7 @@ internal sealed partial class MainWindow
                         for (var x = 0; x < 6; x++)
                         {
                             var sample = Window.ClientToScreen(new Point(100 + x * 80,
-                                140 + y * Math.Max(20, (shellScroll.Bounds.Bottom - 200) / 8)));
+                                140 + y * Math.Max(20, (_shellControls.ShellScroll.Bounds.Bottom - 200) / 8)));
                             hash = unchecked((hash ^ ProbeGetPixel(dc, (int)sample.X, (int)sample.Y)) * 1099511628211UL);
                         }
                         contentFrames.Add(hash);
@@ -231,15 +231,15 @@ internal sealed partial class MainWindow
                 if (contentFrames.Count < 5) throw new InvalidOperationException($"The page body did not repaint while scrolling: {name}, region={start}, distinct desktop samples={contentFrames.Count}.");
             }
             if (maximumMovement < 200) throw new InvalidOperationException("Native precision wheel messages did not scroll the page.");
-            if (page.Value == Page.Track)
+            if (_navigation.CurrentPage.Value == Page.Track)
             {
-                smoothScrolls[shellScroll].Stop(); shellScroll.SetScrollOffsets(0, 0);
+                _navigation.SmoothScrolls[_shellControls.ShellScroll].Stop(); _shellControls.ShellScroll.SetScrollOffsets(0, 0);
                 await WaitForLoginFrameAsync();
-                await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && trackDetails.Comments.Markers.Count > 0 &&
-                    trackDetails.Comments.Markers[^1].Button.Bounds.Y > ShellHeader.HeaderHeight);
+                await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && _track.Details.Comments.Markers.Count > 0 &&
+                    _track.Details.Comments.Markers[^1].Button.Bounds.Y > ShellHeader.HeaderHeight);
                 // The clustered timed avatars overlap: the last marker is the
                 // topmost hit target, so hovering the first can hit a later one.
-                var marker = trackDetails.Comments.Markers[^1].Button;
+                var marker = _track.Details.Comments.Markers[^1].Button;
                 var hover = new Point(marker.Bounds.X + 12, marker.Bounds.Y + 12);
                 MoveLikedActionCursor(hover); SendLikedActionMouse(0x200, 0, hover);
                 await WaitForLikedLayoutAsync(() => marker.IsMouseOver);
@@ -251,7 +251,7 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            smoothScrolls[shellScroll].Stop(); workspace.Remove(indicator);
+            _navigation.SmoothScrolls[_shellControls.ShellScroll].Stop(); _identity.Workspace.Remove(indicator);
             ProbeSetWindowPos(Window.Handle, -2, 0, 0, 0, 0, 0x13);
             if (restoreCursor && !SetLikedActionCursor(saved.X, saved.Y)) throw new InvalidOperationException("Cannot restore pointer after touchpad probe.");
         }
@@ -271,12 +271,12 @@ internal sealed partial class MainWindow
 
     private async Task ProbeContinuousScrollAsync(string name)
     {
-        var maximum = SmoothScroll.Maximum(shellScroll);
+        var maximum = SmoothScroll.Maximum(_shellControls.ShellScroll);
         var times = new List<double>();
         foreach (var start in new[] { 100d, maximum / 2, Math.Max(0, maximum - 1600) })
         {
-            shellScroll.SetScrollOffsets(0, start);
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
+            _shellControls.ShellScroll.SetScrollOffsets(0, start);
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
             await WaitForLoginFrameAsync();
             var firstFrame = Window.LastFramePerformanceStats.FrameIndex;
             var firstStep = times.Count;
@@ -303,11 +303,11 @@ internal sealed partial class MainWindow
                 watch.Restart();
                 try
                 {
-                    var before = shellScroll.VerticalOffset;
-                    shellScroll.SetScrollOffsets(0, start + step * 12);
-                    if (shellScroll.VerticalOffset == before) Window.InvalidateVisual();
+                    var before = _shellControls.ShellScroll.VerticalOffset;
+                    _shellControls.ShellScroll.SetScrollOffsets(0, start + step * 12);
+                    if (_shellControls.ShellScroll.VerticalOffset == before) Window.InvalidateVisual();
                     changed = watch.Elapsed.TotalMilliseconds;
-                    await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
+                    await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5), _runtime.Lifetime.Token);
                 }
                 finally
                 {
@@ -324,7 +324,7 @@ internal sealed partial class MainWindow
                     var stats = Window.LastFramePerformanceStats;
                     Console.WriteLine($"SCROLL_SLOW {name} start={start:F0} step={i} time={times[^1]:F1} frame={stats.FrameMs:F1} layout={stats.LayoutMs:F1} draw={stats.RenderBodyMs:F1} present={stats.PresentMs:F1} calls={stats.DrawCalls} bytes={stats.AllocatedBytes} input={changed:F2} to_render={drawn - changed:F2} outer_present={submitted - drawn:F2} resume={times[^1] - submitted:F2}");
                 }
-                if (shellScroll.ViewportHeight < 600) throw new InvalidOperationException($"Scroll probe viewport collapsed: window={Window.ClientSize} workspace={workspace.Bounds} shell={shellScroll.Bounds} player={playerChrome.Bounds} content={contentSurface.Bounds}.");
+                if (_shellControls.ShellScroll.ViewportHeight < 600) throw new InvalidOperationException($"Scroll probe viewport collapsed: window={Window.ClientSize} workspace={_identity.Workspace.Bounds} shell={_shellControls.ShellScroll.Bounds} player={_shellControls.PlayerChrome.Bounds} content={_shellControls.ContentSurface.Bounds}.");
             }
             if (Window.LastFramePerformanceStats.FrameIndex > firstFrame)
             {
@@ -341,8 +341,8 @@ internal sealed partial class MainWindow
     private async Task ProbeScrollPathAsync(string name, int steps)
     {
         var times = new List<double>();
-        var maximum = SmoothScroll.Maximum(shellScroll);
-        Console.WriteLine($"DETAIL_SCROLL_START {name} max={maximum:F1} viewport={shellScroll.ViewportHeight:F1}");
+        var maximum = SmoothScroll.Maximum(_shellControls.ShellScroll);
+        Console.WriteLine($"DETAIL_SCROLL_START {name} max={maximum:F1} viewport={_shellControls.ShellScroll.ViewportHeight:F1}");
         for (var i = 0; i < steps; i++)
         {
             // Fine scroll through the hero, deep comments, then reverse to the top.
@@ -357,16 +357,16 @@ internal sealed partial class MainWindow
             Window.FrameRendered += Frame;
             try
             {
-                var previous = shellScroll.VerticalOffset;
-                shellScroll.SetScrollOffsets(0, Math.Clamp(offset, 0, maximum));
-                if (shellScroll.VerticalOffset == previous) Window.InvalidateVisual();
-                await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
+                var previous = _shellControls.ShellScroll.VerticalOffset;
+                _shellControls.ShellScroll.SetScrollOffsets(0, Math.Clamp(offset, 0, maximum));
+                if (_shellControls.ShellScroll.VerticalOffset == previous) Window.InvalidateVisual();
+                await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5), _runtime.Lifetime.Token);
             }
             finally { Window.FrameRendered -= Frame; }
             times.Add(watch.Elapsed.TotalMilliseconds);
             if (trace || times[^1] > 100) Console.WriteLine($"SCROLL_END {name} i={i} time={times[^1]:F1}ms gc={GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)} memory={GC.GetTotalMemory(false)}");
-            if (shellScroll.ViewportHeight < 600) throw new InvalidOperationException($"Scroll probe viewport collapsed: window={Window.ClientSize} workspace={workspace.Bounds} shell={shellScroll.Bounds} player={playerChrome.Bounds} content={contentSurface.Bounds}.");
-            if (i % 30 == 0) Console.WriteLine($"DETAIL_SCROLL_FRAME {name} i={i} time={times[^1]:F1} offset={shellScroll.VerticalOffset:F1}");
+            if (_shellControls.ShellScroll.ViewportHeight < 600) throw new InvalidOperationException($"Scroll probe viewport collapsed: window={Window.ClientSize} workspace={_identity.Workspace.Bounds} shell={_shellControls.ShellScroll.Bounds} player={_shellControls.PlayerChrome.Bounds} content={_shellControls.ContentSurface.Bounds}.");
+            if (i % 30 == 0) Console.WriteLine($"DETAIL_SCROLL_FRAME {name} i={i} time={times[^1]:F1} offset={_shellControls.ShellScroll.VerticalOffset:F1}");
         }
         times.Sort();
         Console.WriteLine($"DETAIL_SCROLL_RESULT {name} mean={times.Average():F1}ms p95={times[(int)(times.Count * .95)]:F1}ms max={times[^1]:F1}ms frames={times.Count}");

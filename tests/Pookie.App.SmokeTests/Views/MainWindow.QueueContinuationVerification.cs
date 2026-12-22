@@ -9,100 +9,100 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyQueueContinuationAsync()
     {
-        var originalPlayer = player;
+        var originalPlayer = _playbackState.AudioPlayer;
         try
         {
-            timer.Stop(); player = new QueueVerificationPlayer();
-            api.Session = new("continuationfixture", "fixture-token", "Test");
-            var transport = new ContinuationFixtureTransport(); api.BrowserTransport = transport;
-            me = new() { Id = 42, Username = "Continuation fixture" }; signedIn.Value = true; likedIdsReady = true;
-            await ShowWorkspaceAsync();
+            _playback.PollTimer.Stop(); _playbackState.AudioPlayer = new QueueVerificationPlayer();
+            _runtime.Api.Session = new("continuationfixture", "fixture-token", "Test");
+            var transport = new ContinuationFixtureTransport(); _runtime.Api.BrowserTransport = transport;
+            _identity.User = new() { Id = 42, Username = "Continuation fixture" }; _identity.SignedIn.Value = true; _social.LikedIdsReady = true;
+            await _account.ShowWorkspaceAsync();
             static SoundCloudTrack Track(long id) => new() { Id = id, Title = "Fixture " + id, Duration = 12000, User = new() { Id = id, Username = "Artist " + id } };
             var source = new[] { Track(101), Track(102) };
-            StartQueueContext(new("fixture:playlist", "Исходный плейлист", "Сейчас играет из плейлиста", Kind: PlaybackContextKind.Playlist), source, source[0]);
-            var version = playbackQueue.SourceVersion;
-            await PlayAsync(source[0]); await queueLoader.EnsureAheadAsync();
-            if (AssertRecommendations()[0].Track.Id != 201 || !playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).SequenceEqual(new long[] { 101, 102 }))
+            _queue.StartQueueContext(new("fixture:playlist", "Исходный плейлист", "Сейчас играет из плейлиста", Kind: PlaybackContextKind.Playlist), source, source[0]);
+            var version = _queue.State.SourceVersion;
+            await _playback.PlayAsync(source[0]); await _queue.QueueLoader.EnsureAheadAsync();
+            if (AssertRecommendations()[0].Track.Id != 201 || !_queue.State.Snapshot.Source.Select(entry => entry.Track.Id).SequenceEqual(new long[] { 101, 102 }))
                 throw new InvalidOperationException("Default continuation replaced the original source or was not prefetched.");
-            var manual = playbackQueue.Enqueue(Track(800)); RefreshQueue();
-            await SkipAsync(1, naturalEnd: true);
-            if (playbackQueue.Current?.EntryId != manual.EntryId) throw new InvalidOperationException("Continuation jumped ahead of a manual addition.");
-            await SkipAsync(1, naturalEnd: true);
-            if (current?.Id != 102) throw new InvalidOperationException("Continuation jumped ahead of the source tail.");
-            await SkipAsync(1, naturalEnd: true); await queueLoader.EnsureAheadAsync();
-            if (playbackQueue.Current?.Origin != PlaybackEntryOrigin.Recommendation || current?.Id is 101 or 102 or 201 or 800 ||
-                !audioReady || !isPlaying.Value || AllowsRecommendation(Track(201)) || playbackQueue.SourceVersion != version ||
-                playbackQueue.Context?.Title != "Исходный плейлист" || playbackHistory.Context != null)
+            var manual = _queue.State.Enqueue(Track(800)); _queue.RefreshQueue();
+            await _queue.SkipAsync(1, naturalEnd: true);
+            if (_queue.State.Current?.EntryId != manual.EntryId) throw new InvalidOperationException("Continuation jumped ahead of a manual addition.");
+            await _queue.SkipAsync(1, naturalEnd: true);
+            if (_playbackState.CurrentTrack?.Id != 102) throw new InvalidOperationException("Continuation jumped ahead of the source tail.");
+            await _queue.SkipAsync(1, naturalEnd: true); await _queue.QueueLoader.EnsureAheadAsync();
+            if (_queue.State.Current?.Origin != PlaybackEntryOrigin.Recommendation || _playbackState.CurrentTrack?.Id is 101 or 102 or 201 or 800 ||
+                !_playbackState.AudioReady || !_playbackState.IsPlaying.Value || _playback.AllowsRecommendation(Track(201)) || _queue.State.SourceVersion != version ||
+                _queue.State.Context?.Title != "Исходный плейлист" || _playback.PlaybackHistory.Context != null)
                 throw new InvalidOperationException("Source completion or missing recommendation did not continue with independent playback/history identity.");
             AssertRecommendations();
-            queueOpen.Value = true;
-            await WaitForLikedLayoutAsync(() => popupQueueData.Any(block => block.Key == "recommendations" && block.Title == "Похожие дальше") &&
-                menus.Entries.Single(menu => ReferenceEquals(menu.State, queueOpen)).Layer.Reveal > .999);
+            _queue.QueueOpen.Value = true;
+            await WaitForLikedLayoutAsync(() => _queue.PopupQueueData.Any(block => block.Key == "recommendations" && block.Title == "Похожие дальше") &&
+                _shellControls.Menus.Entries.Single(menu => ReferenceEquals(menu.State, _queue.QueueOpen)).Layer.Reveal > .999);
             CaptureUiPreview("queue-continuation");
-            var selection = playbackQueue.Snapshot.Upcoming.First();
-            await PlayQueueEntryAsync(selection.EntryId);
+            var selection = _queue.State.Snapshot.Upcoming.First();
+            await _queue.PlayQueueEntryAsync(selection.EntryId);
             await WaitForLoginFrameAsync();
-            menus.DismissUnfocused();
-            if (!queueOpen.Value) throw new InvalidOperationException("Selecting a queue track dismissed the queue panel.");
-            fullPlayer.SetOpen(true); fullPlayer.TogglePanel(PlayerPanel.Queue);
-            await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning && !fullPlayer.PanelAnimation.IsRunning && fullPlayer.PanelReveal > .999);
-            if (!fullPlayer.Queue.Data.Any(block => block.Key == "recommendations" && block.Title == "Похожие дальше") ||
-                fullPlayer.Queue.Data.Single(block => block.Key == "source").Title != "Исходный плейлист" ||
-                fullPlayer.Queue.Data.Any(block => block.Key == "upcoming") || fullPlayer.Queue.Data.Any(block => block.Track?.Id == 201))
+            _shellControls.Menus.DismissUnfocused();
+            if (!_queue.QueueOpen.Value) throw new InvalidOperationException("Selecting a queue track dismissed the queue panel.");
+            _playerControls.Expanded.SetOpen(true); _playerControls.Expanded.TogglePanel(PlayerPanel.Queue);
+            await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Animation.IsRunning && !_playerControls.Expanded.PanelAnimation.IsRunning && _playerControls.Expanded.PanelReveal > .999);
+            if (!_playerControls.Expanded.Queue.Data.Any(block => block.Key == "recommendations" && block.Title == "Похожие дальше") ||
+                _playerControls.Expanded.Queue.Data.Single(block => block.Key == "source").Title != "Исходный плейлист" ||
+                _playerControls.Expanded.Queue.Data.Any(block => block.Key == "upcoming") || _playerControls.Expanded.Queue.Data.Any(block => block.Track?.Id == 201))
                 throw new InvalidOperationException("Expanded queue did not distinguish continuation from the original playlist.");
             await WaitForExpandedQueueSettledAsync();
             VerifyNowPlayingAnchor();
             for (var i = 0; i < 6; i++)
             {
-                var previousEntry = playbackQueue.Current!.EntryId;
-                await SkipAsync(1, naturalEnd: true);
-                await queueLoader.EnsureAheadAsync();
+                var previousEntry = _queue.State.Current!.EntryId;
+                await _queue.SkipAsync(1, naturalEnd: true);
+                await _queue.QueueLoader.EnsureAheadAsync();
                 await WaitForExpandedQueueSettledAsync();
-                if (playbackQueue.Current is not { Origin: PlaybackEntryOrigin.Recommendation } next || next.EntryId == previousEntry)
+                if (_queue.State.Current is not { Origin: PlaybackEntryOrigin.Recommendation } next || next.EntryId == previousEntry)
                     throw new InvalidOperationException("The next recommended occurrence did not start playing.");
                 VerifyNowPlayingAnchor();
             }
             var previousSize = Window.WindowSize;
-            var previousViewport = fullPlayer.Host.Bounds.Size;
+            var previousViewport = _playerControls.Expanded.Host.Bounds.Size;
             try
             {
                 Window.WindowSize = WindowSize.Resizable(1000, 681, minWidth: 1000, minHeight: 680);
-                await WaitForLikedLayoutAsync(() => Math.Abs(fullPlayer.Host.ActualHeight - 681) <= 1 / Window.DpiScale);
+                await WaitForLikedLayoutAsync(() => Math.Abs(_playerControls.Expanded.Host.ActualHeight - 681) <= 1 / Window.DpiScale);
                 await WaitForExpandedQueueSettledAsync();
                 VerifyNowPlayingAnchor();
                 CaptureExpandedPanelPreview("queue-continuation-expanded");
             }
             finally { Window.WindowSize = previousSize; }
-            await WaitForLikedLayoutAsync(() => fullPlayer.Host.Bounds.Size == previousViewport);
+            await WaitForLikedLayoutAsync(() => _playerControls.Expanded.Host.Bounds.Size == previousViewport);
             await WaitForExpandedQueueSettledAsync();
-            fullPlayer.Queue.Rows.Values.Single(row => row.EntryId == playbackQueue.Current!.EntryId && row.Track != null)
+            _playerControls.Expanded.Queue.Rows.Values.Single(row => row.EntryId == _queue.State.Current!.EntryId && row.Track != null)
                 .PlaybackButton.Focus();
-            for (var step = 0; step < 6 && fullPlayer.Queue.Scroll.VerticalOffset > 1; step++)
+            for (var step = 0; step < 6 && _playerControls.Expanded.Queue.Scroll.VerticalOffset > 1; step++)
             {
-                RouteSearchTestWheel(fullPlayer.Queue.Scroll.Bounds.Center, 6);
-                await WaitForLikedLayoutAsync(() => !smoothScrolls[fullPlayer.Queue.Scroll].IsRunning);
+                RouteSearchTestWheel(_playerControls.Expanded.Queue.Scroll.Bounds.Center, 6);
+                await WaitForLikedLayoutAsync(() => !_navigation.SmoothScrolls[_playerControls.Expanded.Queue.Scroll].IsRunning);
             }
-            if (fullPlayer.Queue.Scroll.VerticalOffset > 1)
-                throw new InvalidOperationException($"Could not scroll to the beginning of the queue history: offset={fullPlayer.Queue.Scroll.VerticalOffset}.");
-            fullPlayer.SetOpen(false);
-            await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible);
-            fullPlayer.SetOpen(true);
-            await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning);
+            if (_playerControls.Expanded.Queue.Scroll.VerticalOffset > 1)
+                throw new InvalidOperationException($"Could not scroll to the beginning of the queue history: offset={_playerControls.Expanded.Queue.Scroll.VerticalOffset}.");
+            _playerControls.Expanded.SetOpen(false);
+            await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Host.IsVisible);
+            _playerControls.Expanded.SetOpen(true);
+            await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Animation.IsRunning);
             await WaitForExpandedQueueSettledAsync();
             VerifyNowPlayingAnchor();
-            fullPlayer.SetOpen(false);
+            _playerControls.Expanded.SetOpen(false);
             var retained = AssertRecommendations().ToArray();
-            CycleRepeat();
-            await queueLoader.EnsureAheadAsync();
-            if (!playbackQueue.Snapshot.Recommendations.SequenceEqual(retained) || playbackQueue.Snapshot.CanLoadRecommendations ||
-                !playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).SequenceEqual(new long[] { 101, 102 }))
+            _queue.CycleRepeat();
+            await _queue.QueueLoader.EnsureAheadAsync();
+            if (!_queue.State.Snapshot.Recommendations.SequenceEqual(retained) || _queue.State.Snapshot.CanLoadRecommendations ||
+                !_queue.State.Snapshot.Source.Select(entry => entry.Track.Id).SequenceEqual(new long[] { 101, 102 }))
                 throw new InvalidOperationException("Repeat cleared retained recommendations, kept refilling them or replaced the original source.");
-            await SkipAsync(1, naturalEnd: true);
-            if (current?.Id != 101 || playbackQueue.Current?.Origin != PlaybackEntryOrigin.Context ||
-                !playbackQueue.Snapshot.Recommendations.SequenceEqual(retained))
+            await _queue.SkipAsync(1, naturalEnd: true);
+            if (_playbackState.CurrentTrack?.Id != 101 || _queue.State.Current?.Origin != PlaybackEntryOrigin.Context ||
+                !_queue.State.Snapshot.Recommendations.SequenceEqual(retained))
                 throw new InvalidOperationException("Repeat played a retained recommendation instead of restarting the original source.");
-            await HandleMediaCommandAsync(new(Pookie.Media.MediaAction.Stop));
-            if (audioReady || isPlaying.Value)
+            await _playback.HandleMediaCommandAsync(new(Pookie.Media.MediaAction.Stop));
+            if (_playbackState.AudioReady || _playbackState.IsPlaying.Value)
                 throw new InvalidOperationException("System Stop did not stop playback.");
             Console.WriteLine("UI_QUEUE_CONTINUATION_OK: default prefetch, manual/source/recommendation priority, missing-track advance, retained source/history identity, popup/expanded sections and repeat priority");
         }
@@ -111,11 +111,11 @@ internal sealed partial class MainWindow
             VerificationFailure = error; Environment.ExitCode = 1;
             Console.Error.WriteLine("UI_QUEUE_CONTINUATION_FAILED: " + error);
         }
-        finally { player = originalPlayer; Window.Close(); }
+        finally { _playbackState.AudioPlayer = originalPlayer; Window.Close(); }
 
         IReadOnlyList<PlaybackEntry> AssertRecommendations()
         {
-            var state = playbackQueue.Snapshot;
+            var state = _queue.State.Snapshot;
             if (state.Recommendations.Count == 0 || state.Recommendations.Any(entry => entry.Origin != PlaybackEntryOrigin.Recommendation ||
                 state.Source.Concat(state.History).Any(previous => previous.Track.Id == entry.Track.Id)))
                 throw new InvalidOperationException("Continuation is empty or repeats the original/played tracks.");

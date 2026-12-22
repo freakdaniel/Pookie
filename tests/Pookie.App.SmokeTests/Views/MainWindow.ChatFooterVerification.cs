@@ -9,9 +9,9 @@ internal sealed partial class MainWindow
     private async Task VerifyChatFooterUiAsync(ChatMessage target)
     {
         const string wrapped = "Длинное сообщение проверяет переносы строк и положение времени. Мы оставляем текст на полной ширине пузыря, а отметку отправки ставим рядом с последними словами, если для неё хватает места. Всё готово. Подтверждаю.";
-        await WaitForLikedLayoutAsync(() => !chats.Data.WindowBusy && !chats.Data.ThreadBusy);
-        var originals = chats.Data.Messages.ToArray(); var dpi = Window.Dpi;
-        var originalHistory = chats.Data.History; var originalCursor = chats.Data.MessageCursor;
+        await WaitForLikedLayoutAsync(() => !_chat.Page.Data.WindowBusy && !_chat.Page.Data.ThreadBusy);
+        var originals = _chat.Page.Data.Messages.ToArray(); var dpi = Window.Dpi;
+        var originalHistory = _chat.Page.Data.History; var originalCursor = _chat.Page.Data.MessageCursor;
         var stamp = DateTimeOffset.UtcNow.AddSeconds(1);
         ChatMessage[] fixtures = [new("footer-wrapped",42,wrapped,stamp),
             new("footer-break",90,wrapped+"\nГотово 👨‍👩‍👧‍👦",stamp.AddSeconds(1)),
@@ -20,22 +20,22 @@ internal sealed partial class MainWindow
         // This test replaces the timeline with four synthetic messages. Give it
         // matching complete history so automatic paging cannot mix in the real
         // conversation behind the fixture while DPI changes realize new rows.
-        await using var fixtureHistory = new ChatHistoryStore(new Storage.AppDataPaths(Path.Combine(dataPaths.Root,"FooterFixture-"+Guid.NewGuid().ToString("N"))),42);
+        await using var fixtureHistory = new ChatHistoryStore(new Storage.AppDataPaths(Path.Combine(_runtime.DataPaths.Root,"FooterFixture-"+Guid.NewGuid().ToString("N"))),42);
         await fixtureHistory.SavePageAsync(42,90,new(fixtures,null));
         try
         {
-            chats.Data.History = fixtureHistory; chats.Data.OlderCacheBoundary = null;
-            chats.Data.Thread.Replace(fixtures, null, chats.Data.WindowHasNewer); chats.RefreshChatTimeline(); chats.RequestChatBottom();
+            _chat.Page.Data.History = fixtureHistory; _chat.Page.Data.OlderCacheBoundary = null;
+            _chat.Page.Data.Thread.Replace(fixtures, null, _chat.Page.Data.WindowHasNewer); _chat.Page.Thread.Refresh(); _chat.Page.Scroll.RequestBottom();
             foreach (var scale in new uint[]{96,110,144,192})
             {
                 typeof(Window).GetMethod("SetDpi",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(Window,[scale]);
                 Window.PerformLayout();
-                await WaitForLikedLayoutAsync(() => !chats.chatScroll.ToBottom && fixtures.All(m => chats.ChatRows.Any(r => r.Bound && r.Message?.Id == m.Id && r.Body.ActualWidth > 0)));
+                await WaitForLikedLayoutAsync(() => !_chat.Page.Scroll.State.ToBottom && fixtures.All(m => _chat.Page.Messages.Rows.Any(r => r.Bound && r.Message?.Id == m.Id && r.Body.ActualWidth > 0)));
                 await WaitForLoginFrameAsync();
                 CaptureUiPreview("chats-last-line-time-"+scale);
                 foreach (var message in fixtures)
                 {
-                    var row = chats.ChatRows.Single(r => r.Bound && r.Message?.Id == message.Id);
+                    var row = _chat.Page.Messages.Rows.Single(r => r.Bound && r.Message?.Id == message.Id);
                     var last = row.Body.LastLineAt(row.Body.ActualWidth) ?? throw new InvalidOperationException("Message has no text line geometry.");
                     if (row.Content.InlineFooter)
                     {
@@ -51,10 +51,10 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            chats.Data.History = originalHistory; chats.Data.OlderCacheBoundary = null;
+            _chat.Page.Data.History = originalHistory; _chat.Page.Data.OlderCacheBoundary = null;
             typeof(Window).GetMethod("SetDpi",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.Invoke(Window,[dpi]);
-            chats.Data.Thread.Replace(originals, originalCursor, chats.Data.WindowHasNewer); chats.RefreshChatTimeline(); chats.RequestChatBottom();
+            _chat.Page.Data.Thread.Replace(originals, originalCursor, _chat.Page.Data.WindowHasNewer); _chat.Page.Thread.Refresh(); _chat.Page.Scroll.RequestBottom();
         }
-        await WaitForLikedLayoutAsync(() => !chats.chatScroll.ToBottom);
+        await WaitForLikedLayoutAsync(() => !_chat.Page.Scroll.State.ToBottom);
     }
 }

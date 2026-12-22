@@ -56,10 +56,10 @@ internal sealed partial class MainWindow
             for (var iteration = 0; iteration < 60; iteration++)
             {
                 TrackButtons.SetGlyph(icon,"heart",iteration%2==0 ? selected : normal);
-                await Task.Delay(13+iteration%4*7,lifetime.Token);
+                await Task.Delay(13+iteration%4*7,_runtime.Lifetime.Token);
             }
             TrackButtons.SetGlyph(icon,"heart",normal);
-            await Task.Delay(300,lifetime.Token);
+            await Task.Delay(300,_runtime.Lifetime.Token);
             var growth = Icons.CachedSourceCount-baseline;
             Console.WriteLine($"GPU_ICON_ANIMATION: permanent_sources_added={growth}");
             if (growth > 2) throw new InvalidOperationException("Intermediate icon colours were retained in the global SVG/GPU cache.");

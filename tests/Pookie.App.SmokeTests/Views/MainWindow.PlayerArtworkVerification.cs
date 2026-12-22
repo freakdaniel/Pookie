@@ -10,55 +10,55 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyPlayerArtworkAsync()
     {
-        var original = player;
+        var original = _playbackState.AudioPlayer;
         using var audio = new BufferFixturePlayer();
-        timer.Stop(); player = audio;
+        _playback.PollTimer.Stop(); _playbackState.AudioPlayer = audio;
         try
         {
             const string url = "https://i1.sndcdn.com/player-artwork-fixture-large.jpg";
             const string fullUrl = "https://i1.sndcdn.com/player-artwork-fixture-t500x500.jpg";
             var fullBytes = ArtworkFixtureBitmap(500);
-            await imageDiskCache.WriteAsync(url, ArtworkFixtureBitmap(100), lifetime.Token);
-            await imageDiskCache.WriteAsync(fullUrl, fullBytes, lifetime.Token);
+            await _runtime.ImageDiskCache.WriteAsync(url, ArtworkFixtureBitmap(100), _runtime.Lifetime.Token);
+            await _runtime.ImageDiskCache.WriteAsync(fullUrl, fullBytes, _runtime.Lifetime.Token);
             var track = new SoundCloudTrack { Id = 79001, Title = "Проверка обложки", ArtworkUrl = url,
                 Duration = 180000, User = new() { Username = "Pookie preview" } };
-            ReplaceTracks(new([track], null)); SetQueue(track);
-            await PlayAsync(track);
-            await WaitForLikedLayoutAsync(() => artwork.Source is ImageSource image && image.PixelWidth == 500);
-            var shared = artworkLoader.LibraryCoverCache[track.Id];
-            if (!ReferenceEquals(artwork.Source, shared) || !ReferenceEquals(fullPlayer.Artwork.Source, shared) ||
-                !ReferenceEquals(await artworkLoader.GetLibraryArtworkAsync(track), shared))
+            _likes.ReplaceTracks(new([track], null)); _queue.SetQueue(track);
+            await _playback.PlayAsync(track);
+            await WaitForLikedLayoutAsync(() => _playerControls.Artwork.Source is ImageSource image && image.PixelWidth == 500);
+            var shared = _artwork.Loader.LibraryCoverCache[track.Id];
+            if (!ReferenceEquals(_playerControls.Artwork.Source, shared) || !ReferenceEquals(_playerControls.Expanded.Artwork.Source, shared) ||
+                !ReferenceEquals(await _artwork.Loader.GetLibraryArtworkAsync(track), shared))
                 throw new InvalidOperationException("Player and card used different cover sources.");
             await VerifyMainPlaybackGlassAsync();
-            fullPlayer.SetOpen(true);
-            await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning && fullPlayer.Artwork.ActualWidth > 200);
+            _playerControls.Expanded.SetOpen(true);
+            await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Animation.IsRunning && _playerControls.Expanded.Artwork.ActualWidth > 200);
             VerifyExpandedArtworkPixels(); CaptureUiPreview("artwork-first-open");
-            fullPlayer.SetOpen(false); await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning);
-            fullPlayer.SetOpen(true); await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning);
+            _playerControls.Expanded.SetOpen(false); await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Animation.IsRunning);
+            _playerControls.Expanded.SetOpen(true); await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Animation.IsRunning);
             VerifyExpandedArtworkPixels(); CaptureUiPreview("artwork-reopened");
-            fullPlayer.SetOpen(false); await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning);
+            _playerControls.Expanded.SetOpen(false); await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Animation.IsRunning);
 
             await VerifyMiniArtworkFadeAsync(track, shared);
             // A compact-row cache from earlier playback cannot lock in a thumbnail.
             var next = track with { Id = 79002 };
-            artworkLoader.CoverCache[next.Id] = ImageSource.FromBytes(ArtworkFixtureBitmap(100));
-            SetQueue(next); await PlayAsync(next);
-            await WaitForLikedLayoutAsync(() => artwork.Source is ImageSource image && image.PixelWidth == 500);
-            if (!ReferenceEquals(artwork.Source, shared) || !ReferenceEquals(artworkLoader.CoverCache[next.Id], shared))
+            _artwork.Loader.CoverCache[next.Id] = ImageSource.FromBytes(ArtworkFixtureBitmap(100));
+            _queue.SetQueue(next); await _playback.PlayAsync(next);
+            await WaitForLikedLayoutAsync(() => _playerControls.Artwork.Source is ImageSource image && image.PixelWidth == 500);
+            if (!ReferenceEquals(_playerControls.Artwork.Source, shared) || !ReferenceEquals(_artwork.Loader.CoverCache[next.Id], shared))
                 throw new InvalidOperationException("A thumbnail cache suppressed full-size playback artwork.");
 
             const string arrivingUrl = "https://i1.sndcdn.com/player-artwork-arriving-large.jpg";
             var arrivingReply = new TaskCompletionSource<ImageSource?>();
-            artworkLoader.ArtworkRequests[arrivingUrl] = arrivingReply.Task;
+            _artwork.Loader.ArtworkRequests[arrivingUrl] = arrivingReply.Task;
             var arriving = track with { Id = 79004, ArtworkUrl = arrivingUrl };
-            fullPlayer.SetOpen(true);
-            await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning);
-            SetQueue(arriving); await PlayAsync(arriving);
+            _playerControls.Expanded.SetOpen(true);
+            await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Animation.IsRunning);
+            _queue.SetQueue(arriving); await _playback.PlayAsync(arriving);
             await WaitForLoginFrameAsync();
-            if (!ReferenceEquals(fullPlayer.Artwork.Source, shared) || fullPlayer.ArtworkFade.ContentOpacity != 0)
+            if (!ReferenceEquals(_playerControls.Expanded.Artwork.Source, shared) || _playerControls.Expanded.ArtworkFade.ContentOpacity != 0)
                 throw new InvalidOperationException("The fullscreen player replaced its cover while the next one was pending.");
-            await WaitForLikedLayoutAsync(() => fullPlayer.GlassBackdrop.IsCurrent);
-            var center = fullPlayer.Artwork.Bounds.Center;
+            await WaitForLikedLayoutAsync(() => _playerControls.Expanded.GlassBackdrop.IsCurrent);
+            var center = _playerControls.Expanded.Artwork.Bounds.Center;
             var lensBounds = new Rect(center.X - 24, center.Y - 24, 48, 48);
             using var lens = new LiquidGlassLens();
             var beforeGlass = ReadArtworkLens(lensBounds, lens);
@@ -73,11 +73,11 @@ internal sealed partial class MainWindow
             var previousOpacity = 0d;
             void SampleCover()
             {
-                if (blended || !ReferenceEquals(fullPlayer.Artwork.Source, arrivingSource) ||
-                    !ReferenceEquals(fullPlayer.OutgoingArtwork.Source, shared) || fullPlayer.ArtworkFade.ContentOpacity is not (> .35 and < .65)) return;
+                if (blended || !ReferenceEquals(_playerControls.Expanded.Artwork.Source, arrivingSource) ||
+                    !ReferenceEquals(_playerControls.Expanded.OutgoingArtwork.Source, shared) || _playerControls.Expanded.ArtworkFade.ContentOpacity is not (> .35 and < .65)) return;
                 blended = true;
-                previousOpacity = fullPlayer.ArtworkFade.ContentOpacity;
-                if (!fullPlayer.GlassBackdrop.IsBlending || !fullPlayer.GlassBackdrop.IsCurrent)
+                previousOpacity = _playerControls.Expanded.ArtworkFade.ContentOpacity;
+                if (!_playerControls.Expanded.GlassBackdrop.IsBlending || !_playerControls.Expanded.GlassBackdrop.IsCurrent)
                     throw new InvalidOperationException("The artwork started to fade before both glass samples were ready.");
                 duringGlass = ReadArtworkLens(lensBounds, lens);
                 CaptureUiPreview("artwork-crossfade");
@@ -86,18 +86,18 @@ internal sealed partial class MainWindow
             try
             {
                 arrivingReply.SetResult(arrivingSource);
-                await WaitForLikedLayoutAsync(() => ReferenceEquals(fullPlayer.Artwork.Source, arrivingSource) &&
-                    fullPlayer.ArtworkFade.ContentOpacity == 0 && !fullPlayer.Artwork.IsMeasureDirty && !fullPlayer.Artwork.IsArrangeDirty);
+                await WaitForLikedLayoutAsync(() => ReferenceEquals(_playerControls.Expanded.Artwork.Source, arrivingSource) &&
+                    _playerControls.Expanded.ArtworkFade.ContentOpacity == 0 && !_playerControls.Expanded.Artwork.IsMeasureDirty && !_playerControls.Expanded.Artwork.IsArrangeDirty);
             }
             finally { Window.FrameRendered -= SampleCover; }
-            if (!blended || fullPlayer.OutgoingArtwork.Source != null)
+            if (!blended || _playerControls.Expanded.OutgoingArtwork.Source != null)
                 throw new InvalidOperationException("The new artwork skipped intermediate blend frames or retained the previous cover.");
             await WaitForLoginFrameAsync();
             var afterGlass = ReadArtworkLens(lensBounds, lens);
             var expectedGlass = beforeGlass.Lerp(afterGlass, 1 - previousOpacity);
             if (Math.Abs(beforeGlass.R - afterGlass.R) < 30 ||
                 Math.Abs(duringGlass.R - expectedGlass.R) > 4 || Math.Abs(duringGlass.G - expectedGlass.G) > 4 ||
-                Math.Abs(duringGlass.B - expectedGlass.B) > 4 || fullPlayer.GlassBackdrop.IsBlending)
+                Math.Abs(duringGlass.B - expectedGlass.B) > 4 || _playerControls.Expanded.GlassBackdrop.IsBlending)
                 throw new InvalidOperationException($"Glass pixels did not follow the artwork fade: {beforeGlass} → {duringGlass} → {afterGlass}, expected {expectedGlass}.");
             VerifyExpandedArtworkPixels(); CaptureUiPreview("artwork-arrives-while-open");
             await VerifyQueueArtworkRevealAsync(arriving);
@@ -105,19 +105,19 @@ internal sealed partial class MainWindow
             // Rapid changes finish the current blend and discard stale completions.
             const string delayedUrl = "https://i1.sndcdn.com/player-artwork-delayed-large.jpg";
             var reply = new TaskCompletionSource<ImageSource?>();
-            artworkLoader.ArtworkRequests[delayedUrl] = reply.Task;
-            var oldGeneration = playGeneration;
-            var delayed = LoadArtworkAsync(track with { Id = 79003, ArtworkUrl = delayedUrl }, oldGeneration);
-            SetPlayerArtwork(shared, oldGeneration);
-            await WaitForLikedLayoutAsync(() => ReferenceEquals(fullPlayer.Artwork.Source, shared) && fullPlayer.ArtworkFade.ContentOpacity > 0);
-            playbackController.Stop();
+            _artwork.Loader.ArtworkRequests[delayedUrl] = reply.Task;
+            var oldGeneration = _playbackState.PlayGeneration;
+            var delayed = _artwork.LoadArtworkAsync(track with { Id = 79003, ArtworkUrl = delayedUrl }, oldGeneration);
+            _artwork.SetPlayerArtwork(shared, oldGeneration);
+            await WaitForLikedLayoutAsync(() => ReferenceEquals(_playerControls.Expanded.Artwork.Source, shared) && _playerControls.Expanded.ArtworkFade.ContentOpacity > 0);
+            _playbackState.Controller.Stop();
             var latest = ImageSource.FromBytes(ArtworkFixtureBitmap(300));
-            SetPlayerArtwork(latest, playGeneration);
-            if (!ReferenceEquals(fullPlayer.Artwork.Source, shared) || !ReferenceEquals(fullPlayer.OutgoingArtwork.Source, arrivingSource))
+            _artwork.SetPlayerArtwork(latest, _playbackState.PlayGeneration);
+            if (!ReferenceEquals(_playerControls.Expanded.Artwork.Source, shared) || !ReferenceEquals(_playerControls.Expanded.OutgoingArtwork.Source, arrivingSource))
                 throw new InvalidOperationException("A rapid cover change interrupted the current blend.");
             reply.SetResult(shared); await delayed;
-            await WaitForLikedLayoutAsync(() => ReferenceEquals(fullPlayer.Artwork.Source, latest) && fullPlayer.ArtworkFade.ContentOpacity == 0);
-            if (!ReferenceEquals(artwork.Source, latest) || !ReferenceEquals(fullPlayer.Artwork.Source, latest))
+            await WaitForLikedLayoutAsync(() => ReferenceEquals(_playerControls.Expanded.Artwork.Source, latest) && _playerControls.Expanded.ArtworkFade.ContentOpacity == 0);
+            if (!ReferenceEquals(_playerControls.Artwork.Source, latest) || !ReferenceEquals(_playerControls.Expanded.Artwork.Source, latest))
                 throw new InvalidOperationException("A stale cover replaced the selected track.");
             await VerifyPlayerColorsAsync();
             CaptureUiPreview("artwork-missing-fullscreen");
@@ -125,63 +125,63 @@ internal sealed partial class MainWindow
             Console.WriteLine("ARTWORK_UI_OK: full-size shared sources, sharp fullscreen textures, delayed and rapid cover crossfades, queue thumbnail reveal, thumbnail-cache upgrades and stale completion rejection");
         }
         catch (Exception error) { VerificationFailure = error; Environment.ExitCode = 1; Console.Error.WriteLine("ARTWORK_UI_FAILED: " + error); }
-        finally { player = original; Window.Close(); }
+        finally { _playbackState.AudioPlayer = original; Window.Close(); }
     }
 
     private async Task VerifyMiniArtworkFadeAsync(SoundCloudTrack track, ImageSource original)
     {
         const string url = "https://i1.sndcdn.com/mini-fade-fixture-large.jpg";
         var reply = new TaskCompletionSource<ImageSource?>();
-        artworkLoader.ArtworkRequests[url] = reply.Task;
+        _artwork.Loader.ArtworkRequests[url] = reply.Task;
         var next = track with { Id = 79007, ArtworkUrl = url };
-        StartQueueContext(new("mini-artwork", "Проверка очереди", ""), [track, next], track);
-        await SkipAsync(1, naturalEnd: true);
+        _queue.StartQueueContext(new("mini-artwork", "Проверка очереди", ""), [track, next], track);
+        await _queue.SkipAsync(1, naturalEnd: true);
         await WaitForLoginFrameAsync();
-        if (!ReferenceEquals(artwork.Source, original) || miniArtworkFade.ContentOpacity != 0)
+        if (!ReferenceEquals(_playerControls.Artwork.Source, original) || _playerControls.MiniArtworkFade.ContentOpacity != 0)
             throw new InvalidOperationException("A pending mini cover replaced the displayed artwork.");
         var incoming = ImageSource.FromBytes(ArtworkFixtureBitmap(256));
         reply.SetResult(incoming);
-        await WaitForLikedLayoutAsync(() => ReferenceEquals(artwork.Source, incoming) && miniArtworkFade.ContentOpacity is > 0 and < 1);
-        if (!ReferenceEquals(outgoingMiniArtwork.Source, original))
+        await WaitForLikedLayoutAsync(() => ReferenceEquals(_playerControls.Artwork.Source, incoming) && _playerControls.MiniArtworkFade.ContentOpacity is > 0 and < 1);
+        if (!ReferenceEquals(_playerControls.OutgoingMiniArtwork.Source, original))
             throw new InvalidOperationException("The mini cover fade did not retain the previous artwork.");
         var newer = ImageSource.FromBytes(ArtworkFixtureBitmap(64));
-        SetPlayerArtwork(newer, playbackController.Stop());
-        SetPlayerArtwork(original, playGeneration - 1);
-        await WaitForLikedLayoutAsync(() => ReferenceEquals(artwork.Source, newer) && miniArtworkFade.ContentOpacity == 0);
-        if (outgoingMiniArtwork.Source != null) throw new InvalidOperationException("Mini cover retained the faded image.");
-        SetPlayerArtwork(null, playGeneration);
-        await WaitForLikedLayoutAsync(() => ReferenceEquals(artwork.Source, Icons.Source(Icons.MissingTrackArtwork)) && miniArtworkFade.ContentOpacity == 0);
+        _artwork.SetPlayerArtwork(newer, _playbackState.Controller.Stop());
+        _artwork.SetPlayerArtwork(original, _playbackState.PlayGeneration - 1);
+        await WaitForLikedLayoutAsync(() => ReferenceEquals(_playerControls.Artwork.Source, newer) && _playerControls.MiniArtworkFade.ContentOpacity == 0);
+        if (_playerControls.OutgoingMiniArtwork.Source != null) throw new InvalidOperationException("Mini cover retained the faded image.");
+        _artwork.SetPlayerArtwork(null, _playbackState.PlayGeneration);
+        await WaitForLikedLayoutAsync(() => ReferenceEquals(_playerControls.Artwork.Source, Icons.Source(Icons.MissingTrackArtwork)) && _playerControls.MiniArtworkFade.ContentOpacity == 0);
         Console.WriteLine("MINI_ARTWORK_FADE_OK: delayed, rapid, stale and missing covers");
     }
 
     private async Task VerifyPausedPlayerRestoreAsync(SoundCloudTrack track, BufferFixturePlayer audio)
     {
         var owner = new SoundCloudUser { Id = 71, Username = "Fixture" };
-        me = owner;
-        if (!preferences.RestoreLastTrack) throw new InvalidOperationException("Restore must default to on.");
-        await PlayAsync(track);
-        await configuration.FlushAsync();
-        var saved = configuration.Load();
+        _identity.User = owner;
+        if (!_options.Preferences.RestoreLastTrack) throw new InvalidOperationException("Restore must default to on.");
+        await _playback.PlayAsync(track);
+        await _settings.Configuration.FlushAsync();
+        var saved = _settings.Configuration.Load();
         if (saved.LastTrack?.Id != track.Id) throw new InvalidOperationException("Played track did not persist.");
-        EndPlayback();
-        current = null; playerVisible.Value = false; playbackQueue.Clear();
-        me = owner with { Id = 72 };
-        preferences = saved;
-        RestoreLastPlayerTrack();
-        if (current != null) throw new InvalidOperationException("Another account restored the saved player.");
-        me = owner;
-        preferences = saved with { RestoreLastTrack = false };
-        RestoreLastPlayerTrack();
-        if (current != null) throw new InvalidOperationException("Disabled restoration opened the player.");
-        preferences = saved;
+        _queue.EndPlayback();
+        _playbackState.CurrentTrack = null; _playerControls.PlayerVisible.Value = false; _queue.State.Clear();
+        _identity.User = owner with { Id = 72 };
+        _options.Preferences = saved;
+        _playback.RestoreLastPlayerTrack();
+        if (_playbackState.CurrentTrack != null) throw new InvalidOperationException("Another account restored the saved player.");
+        _identity.User = owner;
+        _options.Preferences = saved with { RestoreLastTrack = false };
+        _playback.RestoreLastPlayerTrack();
+        if (_playbackState.CurrentTrack != null) throw new InvalidOperationException("Disabled restoration opened the player.");
+        _options.Preferences = saved;
         var plays = audio.PlayCount;
-        RestoreLastPlayerTrack(); Poll();
-        if (audio.PlayCount != plays || audio.State.Playing || audioReady || audioPreparing || !paused || isPlaying.Value ||
-            !playerVisible.Value || current?.Id != track.Id || title.Value != track.Title || artist.Value != track.Author ||
-            playbackQueue.Current?.Track.Id != track.Id || progress.Value != 0 || totalTime.Value != TrackText.FormatTime(track.DurationSeconds))
+        _playback.RestoreLastPlayerTrack(); _playback.Poll();
+        if (audio.PlayCount != plays || audio.State.Playing || _playbackState.AudioReady || _playbackState.AudioPreparing || !_playbackState.Paused || _playbackState.IsPlaying.Value ||
+            !_playerControls.PlayerVisible.Value || _playbackState.CurrentTrack?.Id != track.Id || _playerControls.Title.Value != track.Title || _playerControls.Artist.Value != track.Author ||
+            _queue.State.Current?.Track.Id != track.Id || _playerControls.Progress.Value != 0 || _playerControls.TotalTime.Value != TrackText.FormatTime(track.DurationSeconds))
             throw new InvalidOperationException("Restoring must show the last track without preparing or starting audio.");
-        await ToggleAsync();
-        if (audio.PlayCount != plays + 1 || !audioReady || !isPlaying.Value || current?.Id != track.Id)
+        await _playback.ToggleAsync();
+        if (audio.PlayCount != plays + 1 || !_playbackState.AudioReady || !_playbackState.IsPlaying.Value || _playbackState.CurrentTrack?.Id != track.Id)
             throw new InvalidOperationException("Play did not start the restored track.");
         Console.WriteLine("PLAYER_RESTORE_OK: persisted selection, account isolation, opt-out, paused startup and explicit play");
     }
@@ -189,23 +189,23 @@ internal sealed partial class MainWindow
     private async Task VerifyMainPlaybackGlassAsync()
     {
         var scale = Window.DpiScale;
-        await WaitForLikedLayoutAsync(() => Math.Abs(playerPlayButton.ActualWidth - 34) < 1 / scale &&
-            playerChrome.Opacity == 1 && !playerBackdrop.Running);
-        var bounds = playerPlayButton.Bounds;
-        var palette = playerBackdrop.Target;
+        await WaitForLikedLayoutAsync(() => Math.Abs(_playerControls.PlayerPlayButton.ActualWidth - 34) < 1 / scale &&
+            _shellControls.PlayerChrome.Opacity == 1 && !_playerControls.Backdrop.Running);
+        var bounds = _playerControls.PlayerPlayButton.Bounds;
+        var palette = _playerControls.Backdrop.Target;
         var red = await SampleAsync(Color.FromRgb(73, 22, 28));
         var blue = await SampleAsync(Color.FromRgb(22, 33, 73));
-        if (red.R - red.B < 20 || blue.B - blue.R < 20 || playerPlayButton.Bounds != bounds)
+        if (red.R - red.B < 20 || blue.B - blue.R < 20 || _playerControls.PlayerPlayButton.Bounds != bounds)
             throw new InvalidOperationException($"Main play glass did not sample the player gradient in place: {red}, {blue}.");
-        playerBackdrop.SetPalette(palette);
+        _playerControls.Backdrop.SetPalette(palette);
 
         Window.Activate();
-        await WaitForLikedLayoutAsync(() => Window.IsActive && isPlaying.Value);
+        await WaitForLikedLayoutAsync(() => Window.IsActive && _playbackState.IsPlaying.Value);
         RouteWaveformClick(bounds.Center);
-        await WaitForLikedLayoutAsync(() => !isPlaying.Value);
+        await WaitForLikedLayoutAsync(() => !_playbackState.IsPlaying.Value);
         await VerifyGlyphCenterAsync("play");
         RouteWaveformClick(bounds.Center);
-        await WaitForLikedLayoutAsync(() => isPlaying.Value);
+        await WaitForLikedLayoutAsync(() => _playbackState.IsPlaying.Value);
         await VerifyGlyphCenterAsync("pause");
         CaptureUiPreview("player-play-glass");
         Console.WriteLine("PLAYER_PLAY_GLASS_OK: gradient follows the player palette; play/pause still works in place");
@@ -213,7 +213,7 @@ internal sealed partial class MainWindow
         async Task VerifyGlyphCenterAsync(string name)
         {
             await WaitForLoginFrameAsync();
-            var pixels = CaptureSectionButton(playerPlayButton);
+            var pixels = CaptureSectionButton(_playerControls.PlayerPlayButton);
             var width = (int)Math.Ceiling(bounds.Width * scale);
             var height = (int)Math.Ceiling(bounds.Height * scale);
             var count = 0;
@@ -238,9 +238,9 @@ internal sealed partial class MainWindow
 
         async Task<Color> SampleAsync(Color color)
         {
-            playerBackdrop.SetPalette(new(color, color, color));
-            await WaitForLikedLayoutAsync(() => !playerBackdrop.Running);
-            var pixels = CaptureSectionButton(playerPlayButton);
+            _playerControls.Backdrop.SetPalette(new(color, color, color));
+            await WaitForLikedLayoutAsync(() => !_playerControls.Backdrop.Running);
+            var pixels = CaptureSectionButton(_playerControls.PlayerPlayButton);
             var width = (int)Math.Ceiling(bounds.Width * scale);
             // Read the glass to the left of the centered play/pause glyph.
             var i = ((int)(17 * scale) * width + (int)(6 * scale)) * 4;
@@ -256,7 +256,7 @@ internal sealed partial class MainWindow
         context.BeginFrame(surface);
         context.Clear(Color.Transparent);
         context.Translate(-bounds.X, -bounds.Y);
-        fullPlayer.GlassBackdrop.Draw(context, bounds, new CornerRadius(24), lens: lens);
+        _playerControls.Expanded.GlassBackdrop.Draw(context, bounds, new CornerRadius(24), lens: lens);
         context.EndFrame();
         var cpu = (ICpuPixelSurface)surface;
         var pixels = cpu.GetReadOnlyPixelSpan();
@@ -268,29 +268,29 @@ internal sealed partial class MainWindow
     {
         const string queuedUrl = "https://i1.sndcdn.com/queue-artwork-arriving-large.jpg";
         var queued = playing with { Id = 79005, ArtworkUrl = queuedUrl };
-        var thumbnail = ImageSource.FromBytes(ArtworkFixtureBitmap(artworkLoader.CompactArtworkSide(CompactCoverSize)));
+        var thumbnail = ImageSource.FromBytes(ArtworkFixtureBitmap(_artwork.Loader.CompactArtworkSide(CompactTrackRow.CoverSize)));
         var reply = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        artworkLoader.CompactArtworkRequests[(queuedUrl, artworkLoader.CompactArtworkSide(CompactCoverSize))] = reply.Task;
-        playbackQueue.Enqueue(queued, false);
-        RefreshQueue();
-        fullPlayer.SetOpen(false);
-        await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible);
-        ToggleCompactQueue();
+        _artwork.Loader.CompactArtworkRequests[(queuedUrl, _artwork.Loader.CompactArtworkSide(CompactTrackRow.CoverSize))] = reply.Task;
+        _queue.State.Enqueue(queued, false);
+        _queue.RefreshQueue();
+        _playerControls.Expanded.SetOpen(false);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Host.IsVisible);
+        _shell.ToggleCompactQueue();
         CompactTrackRow? compact = null;
         await WaitForLikedLayoutAsync(() =>
         {
-            compact = compactTrackRows.FirstOrDefault(item => item.Track?.Id == queued.Id && queueList.IsAncestorOf(item.Root));
+            compact = _rowState.CompactTrackRows.FirstOrDefault(item => item.Track?.Id == queued.Id && _queue.QueueList.IsAncestorOf(item.Root));
             return compact != null && compact.Cover.ActualWidth > 0 && ArtworkSkeleton(compact.Cover).Running;
         });
         VerifyShimmer(compact!.Cover);
-        fullPlayer.SetOpen(true);
-        await WaitForLikedLayoutAsync(() => !fullPlayer.Animation.IsRunning);
-        fullPlayer.TogglePanel(PlayerPanel.Queue);
+        _playerControls.Expanded.SetOpen(true);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Animation.IsRunning);
+        _playerControls.Expanded.TogglePanel(PlayerPanel.Queue);
         CompactTrackRow? row = null;
         await WaitForLikedLayoutAsync(() =>
         {
-            row = fullPlayer.Queue.Rows.Values.FirstOrDefault(item => item.Track?.Id == queued.Id);
-            return !fullPlayer.PanelAnimation.IsRunning && row != null && ArtworkSkeleton(row.Cover).Running;
+            row = _playerControls.Expanded.Queue.Rows.Values.FirstOrDefault(item => item.Track?.Id == queued.Id);
+            return !_playerControls.Expanded.PanelAnimation.IsRunning && row != null && ArtworkSkeleton(row.Cover).Running;
         });
         var cover = row!.Cover;
         var skeleton = ArtworkSkeleton(cover);
@@ -308,8 +308,8 @@ internal sealed partial class MainWindow
         finally { Window.FrameRendered -= Sample; }
         if (!blended || skeleton.Opacity != 1 || cover.Opacity != 1)
             throw new InvalidOperationException("A delayed queue thumbnail skipped its reveal or left the recycled skeleton translucent.");
-        fullPlayer.TogglePanel(PlayerPanel.Queue);
-        await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning);
+        _playerControls.Expanded.TogglePanel(PlayerPanel.Queue);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.PanelAnimation.IsRunning);
 
         void VerifyShimmer(Image image)
         {
@@ -323,7 +323,7 @@ internal sealed partial class MainWindow
     private void VerifyExpandedArtworkPixels()
     {
         // Inspect the actual native resource before a CPU preview can realize its own image.
-        var native = typeof(Image).GetField("_cachedImage", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(fullPlayer.Artwork) as IImage;
+        var native = typeof(Image).GetField("_cachedImage", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(_playerControls.Expanded.Artwork) as IImage;
         if (native == null || native.PixelWidth < 500 || native.PixelHeight < 500)
             throw new InvalidOperationException($"Fullscreen retained a thumbnail texture: {native?.PixelWidth}x{native?.PixelHeight}.");
     }

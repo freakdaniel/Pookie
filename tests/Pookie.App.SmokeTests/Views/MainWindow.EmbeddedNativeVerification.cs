@@ -12,7 +12,7 @@ internal sealed partial class MainWindow
         nint children = 0;
         try
         {
-            var bounds = embeddedLogin!.TranslateRect(new(0, 0, embeddedLogin.ActualWidth, embeddedLogin.ActualHeight), Window);
+            var bounds = _account.EmbeddedLogin!.TranslateRect(new(0, 0, _account.EmbeddedLogin.ActualWidth, _account.EmbeddedLogin.ActualHeight), Window);
             var scale = Window.DpiScale;
             if (EmbeddedXQueryTree(display, Window.Handle, out _, out _, out children, out var count) == 0)
                 throw new InvalidOperationException("Could not inspect native login children.");

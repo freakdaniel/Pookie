@@ -12,9 +12,9 @@ internal sealed partial class MainWindow
     private async Task VerifySearchInputAsync()
     {
         if (!OperatingSystem.IsLinux()) return;
-        if (searchInput == null) throw new InvalidOperationException("Native search input is unavailable");
+        if (_shell.SearchInput == null) throw new InvalidOperationException("Native search input is unavailable");
         var selection = "POOKIE_TEST_" + Guid.NewGuid().ToString("N");
-        var originalClipboard = windowClipboard!;
+        var originalClipboard = _shellControls.WindowClipboard!;
         using var clipboard = originalClipboard.ForSelection(null, selection);
         var start = new ProcessStartInfo(Environment.ProcessPath!)
         { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -35,14 +35,14 @@ internal sealed partial class MainWindow
             // Linux registers an async Paste command that reads the window's
             // selection owner. Route it to this fixture's isolated selection as
             // well as the fields' synchronous clipboard/undo commands.
-            windowClipboard = clipboard;
-            topSearchInput.ClipboardService = clipboard;
-            likedFilter.ClipboardService = clipboard;
-            foreach (var field in new[] { topSearchInput, likedFilter })
+            _shellControls.WindowClipboard = clipboard;
+            _shell.TopSearchInput.ClipboardService = clipboard;
+            _likes.LikedFilter.ClipboardService = clipboard;
+            foreach (var field in new[] { _shell.TopSearchInput, _likes.LikedFilter })
             {
-                if (field == topSearchInput) OpenTopSearch();
-                else { CloseTopSearch(true); ShowLibraryTracks(); }
-                await Task.Delay(300, lifetime.Token);
+                if (field == _shell.TopSearchInput) _shell.OpenTopSearch();
+                else { _shell.CloseTopSearch(true); _likes.ShowLibraryTracks(); }
+                await Task.Delay(300, _runtime.Lifetime.Token);
                 Window.Activate();
                 await WaitForLikedLayoutAsync(() => Window.IsActive);
                 field.Focus();
@@ -50,13 +50,13 @@ internal sealed partial class MainWindow
                 ((ITextInputClient)field).HandleTextInput(new("prefix to replace"));
                 field.SelectAll();
                 if (field.SelectedText != "prefix to replace")
-                    throw new InvalidOperationException($"Could not select the original text in {(field == topSearchInput ? "search" : "the likes filter")}.");
+                    throw new InvalidOperationException($"Could not select the original text in {(field == _shell.TopSearchInput ? "search" : "the likes filter")}.");
                 SendCharacter(display, 'v', 4);
                 await WaitForInputAsync(field, ClipboardFixture.Text);
-                if (field == likedFilter) await WaitForLikedLayoutAsync(() => !likedFilterDebounce.Pending);
-                if (field == topSearchInput && query.Value != ClipboardFixture.Text ||
-                    field == likedFilter && libraryState.LikesFilter != ClipboardFixture.Text)
-                    throw new InvalidOperationException($"Pasted text bypassed search binding/filter: top={field == topSearchInput}, query='{query.Value}', filter='{libraryState.LikesFilter}'");
+                if (field == _likes.LikedFilter) await WaitForLikedLayoutAsync(() => !_likes.LikedFilterDebounce.Pending);
+                if (field == _shell.TopSearchInput && _searchState.Query.Value != ClipboardFixture.Text ||
+                    field == _likes.LikedFilter && _libraryView.State.LikesFilter != ClipboardFixture.Text)
+                    throw new InvalidOperationException($"Pasted text bypassed search binding/filter: top={field == _shell.TopSearchInput}, query='{_searchState.Query.Value}', filter='{_libraryView.State.LikesFilter}'");
                 SendCharacter(display, 'z', 4);
                 await WaitForInputAsync(field, "prefix to replace");
 
@@ -67,7 +67,7 @@ internal sealed partial class MainWindow
                 foreach (var character in typed) SendCharacter(display, character);
                 await WaitForInputAsync(field, typed);
                 SendCharacter(display, 'a', 4);
-                await Task.Delay(50, lifetime.Token);
+                await Task.Delay(50, _runtime.Lifetime.Token);
                 SendCharacter(display, russianAvailable ? 'я' : 'a');
                 await WaitForInputAsync(field, russianAvailable ? "я" : "a");
 
@@ -82,12 +82,12 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            windowClipboard = originalClipboard;
-            topSearchInput.ClipboardService = originalClipboard;
-            likedFilter.ClipboardService = originalClipboard;
-            CloseTopSearch(true);
+            _shellControls.WindowClipboard = originalClipboard;
+            _shell.TopSearchInput.ClipboardService = originalClipboard;
+            _likes.LikedFilter.ClipboardService = originalClipboard;
+            _shell.CloseTopSearch(true);
             Window.FocusManager.ClearFocus();
-            await pageCoordinator.OpenAsync(Page.Home);
+            await _navigation.PageCoordinator.OpenAsync(Page.Home);
             XCloseDisplay(display);
             await owner.StandardInput.WriteLineAsync("stop");
             try { await owner.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
@@ -99,7 +99,7 @@ internal sealed partial class MainWindow
     {
         // Assigning Text directly detaches a MewUI binding. Seed the bound
         // field through its observable, just as opening/clearing search does.
-        if (field == topSearchInput) query.Value = text;
+        if (field == _shell.TopSearchInput) _searchState.Query.Value = text;
         else field.Text = text;
     }
 
@@ -108,9 +108,9 @@ internal sealed partial class MainWindow
         for (var attempt = 0; attempt < 40; attempt++)
         {
             if (field.Text == expected) return;
-            await Task.Delay(25, lifetime.Token);
+            await Task.Delay(25, _runtime.Lifetime.Token);
         }
-        throw new InvalidOperationException($"Input mismatch in {(field == topSearchInput ? "search" : "the likes filter")}: expected '{expected}', got '{field.Text}', active={Window.IsActive}, focused={field.IsFocused}");
+        throw new InvalidOperationException($"Input mismatch in {(field == _shell.TopSearchInput ? "search" : "the likes filter")}: expected '{expected}', got '{field.Text}', active={Window.IsActive}, focused={field.IsFocused}");
     }
 
     private void SendCharacter(nint display, char character, uint extraModifiers = 0)

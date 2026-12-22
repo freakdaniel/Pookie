@@ -69,12 +69,14 @@ internal sealed partial class ChatDataController
         var idle = ThreadIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var read = CancellationTokenSource.CreateLinkedTokenSource(ReadToken(), PollingToken());
         TimelineRead = read;
+        bool StillReading() => !read.IsCancellationRequested && navigation == TimelineNavigation &&
+            Current(session, user.Id, revision) && Recipient?.Id == recipient.Id && app.InChats() && MayRefresh;
         try
         {
             var result = prefetched ?? await GetMessagesAsync(user.Id, recipient.Id, cursor, read.Token);
-            if (!Current(session, user.Id, revision) || !app.InChats() || read.IsCancellationRequested || !MayRefresh) return;
+            if (!StillReading()) return;
             await CachePageAsync(user.Id, recipient.Id, result, cursor, read.Token);
-            if (!Current(session, user.Id, revision)) return;
+            if (!StillReading()) return;
             if (!older)
             {
                 result = await Thread.FillGapAsync(result, async (next, token) =>
@@ -85,10 +87,11 @@ internal sealed partial class ChatDataController
                     return segment;
                 }, read.Token);
             }
-            if (!Current(session, user.Id, revision) || navigation != TimelineNavigation || read.IsCancellationRequested) return;
+            if (!StillReading()) return;
             var nearBottom = present(result);
             await ui.ReconcileAsync();
-            if ((nearBottom || initial) && ui.AtBottom()) await MarkReadAsync(session, user.Id, recipient.Id, revision);
+            if ((nearBottom || initial) && StillReading())
+                await MarkReadAsync(session, user.Id, recipient.Id, revision, read.Token);
         }
         catch (OperationCanceledException) { }
         catch (SoundCloudException error) when (error.StatusCode == 404 && Current(session, user.Id, revision))
@@ -114,11 +117,22 @@ internal sealed partial class ChatDataController
             await RefreshThreadAsync();
     }
 
-    internal async Task MarkReadAsync(WebSession session, long account, long recipient, long revision)
+    internal async Task MarkReadAsync(WebSession session, long account, long recipient, long revision,
+        CancellationToken refresh = default)
     {
-        if (!ActiveInbox || !ui.ThreadVisible()) return;
-        if (await Inbox.MarkReadAsync(recipient, () => api.MarkConversationReadAsync(account, recipient, app.Lifetime),
-                () => Current(session, account, revision)))
+        if (refresh.IsCancellationRequested || !Current(session, account, revision) || Recipient?.Id != recipient) return;
+        var navigation = TimelineNavigation;
+        using var scope = refresh.CanBeCanceled ? null :
+            CancellationTokenSource.CreateLinkedTokenSource(ReadToken(), PollingToken());
+        var token = scope?.Token ?? refresh;
+        bool CanMarkRead() => !token.IsCancellationRequested && navigation == TimelineNavigation &&
+            Current(session, account, revision) && Recipient?.Id == recipient &&
+            (api.Session?.VerifiedUserId is not { } verified || verified == account) &&
+            ActiveInbox && !app.Blocked() && ThreadLoaded && !WindowHasNewer && !WindowBusy &&
+            ui.ThreadVisible() && ui.AtBottom();
+
+        if (await Inbox.MarkReadAsync(recipient, () => api.MarkConversationReadAsync(account, recipient, token),
+                CanMarkRead, id => Messages.Any(message => message.Id == id)))
         {
             SaveState();
             ui.RenderInbox();

@@ -11,40 +11,40 @@ internal sealed partial class MainWindow
     {
         try
         {
-            timer.Stop();
-            var fixture = new FeedFixture(); api.Session = new("fixture", "fixture-token", "Test"); api.BrowserTransport = fixture;
+            _playback.PollTimer.Stop();
+            var fixture = new FeedFixture(); _runtime.Api.Session = new("fixture", "fixture-token", "Test"); _runtime.Api.BrowserTransport = fixture;
             var performance = Environment.GetEnvironmentVariable("POOKIE_FEED_SCROLL_PERF") == "1";
             if (performance) fixture.Tracks = fixture.Tracks.Select(track => track with
             { Visuals = new(true, [new("https://i1.sndcdn.com/feed-fixture-art.jpg")]) }).ToArray();
-            me = new() { Id = 42, Username = "Мой профиль" }; signedIn.Value = true;
+            _identity.User = new() { Id = 42, Username = "Мой профиль" }; _identity.SignedIn.Value = true;
             var art = TrackArtFixture();
-            artworkLoader.CollectionImages["https://i1.sndcdn.com/feed-playlist.jpg"] = ImageSource.FromBytes(ArtworkFixtureBitmap(184));
+            _artwork.Loader.CollectionImages["https://i1.sndcdn.com/feed-playlist.jpg"] = ImageSource.FromBytes(ArtworkFixtureBitmap(184));
             foreach (var track in fixture.Tracks)
             {
-                artworkLoader.LibraryCoverCache[track.Id] = performance ? await Task.Run(() => ArtworkLoader.PrepareImage(ArtworkFixtureBitmap(500), 500)) : ImageSource.FromBytes(ArtworkFixtureBitmap(184));
-                if (track.WaveformUrl != null) waveformRequests[track.WaveformUrl] = Task.FromResult<float[]?>(Enumerable.Range(0, 240).Select(i => (float)(.3 + .6 * Math.Abs(Math.Sin(i * .3)))).ToArray());
-                if (track.TrackArtUrl != null) artworkLoader.TrackArtRequests[track.TrackArtUrl] = Task.FromResult<ImageSource?>(art);
+                _artwork.Loader.LibraryCoverCache[track.Id] = performance ? await Task.Run(() => ArtworkLoader.PrepareImage(ArtworkFixtureBitmap(500), 500)) : ImageSource.FromBytes(ArtworkFixtureBitmap(184));
+                if (track.WaveformUrl != null) _rows.WaveformRequests[track.WaveformUrl] = Task.FromResult<float[]?>(Enumerable.Range(0, 240).Select(i => (float)(.3 + .6 * Math.Abs(Math.Sin(i * .3)))).ToArray());
+                if (track.TrackArtUrl != null) _artwork.Loader.TrackArtRequests[track.TrackArtUrl] = Task.FromResult<ImageSource?>(art);
             }
-            library.ClearRecent(); library.Played(fixture.Tracks[1]);
+            _library.Catalog.ClearRecent(); _library.Catalog.Played(fixture.Tracks[1]);
             Window.WindowSize = WindowSize.Resizable(1440, 900, minWidth: 1000, minHeight: 680);
-            await ShowWorkspaceAsync();
-            await OpenFeedAsync();
-            await WaitForLikedLayoutAsync(() => feedState?.Entries.Length == 30 && feedViews.Values.Any(view => view.Track?.Cover.ActualWidth > 100) && shellPageScroll.IsReady);
+            await _account.ShowWorkspaceAsync();
+            await _feed.OpenFeedAsync();
+            await WaitForLikedLayoutAsync(() => _feed.State?.Entries.Length == 30 && _feed.FeedViews.Values.Any(view => view.Track?.Cover.ActualWidth > 100) && _shellControls.ShellPageScroll.IsReady);
             if (performance)
             {
                 await MeasureScrollCaseAsync("feed-Waveform-art");
-                await VerifyScrollRasterReuseAsync(shellScroll, 0, SmoothScroll.Maximum(shellScroll) - 1);
+                await VerifyScrollRasterReuseAsync(_shellControls.ShellScroll, 0, SmoothScroll.Maximum(_shellControls.ShellScroll) - 1);
                 Console.WriteLine("FEED_SCROLL_PERF_OK"); return;
             }
-            if (feedViews.Count > 15 || !feedSidebar.IsVisible || !feedViews.Values.Any(view => view.Entry.IsRepost) || feedSidebarRows.Count != 1)
+            if (_feed.FeedViews.Count > 15 || !_feed.FeedSidebar.IsVisible || !_feed.FeedViews.Values.Any(view => view.Entry.IsRepost) || _feed.FeedSidebarRows.Count != 1)
                 throw new InvalidOperationException("Feed did not virtualize publications or show the responsive sidebar.");
-            var recentSection = feedSidebar.Children.OfType<StackPanel>().Last();
+            var recentSection = _feed.FeedSidebar.Children.OfType<StackPanel>().Last();
             var recentHeader = recentSection.Children.OfType<Button>().First();
-            var recentRow = feedSidebarRows.Single();
+            var recentRow = _feed.FeedSidebarRows.Single();
             if (Math.Abs(recentHeader.Bounds.X - recentRow.Cover.Bounds.X) > 1 || recentRow.Root.Bounds.X >= recentHeader.Bounds.X ||
-                recentHeader.FindVisualChild<Image>() is not Image { Opacity: < .01 } || feedFilters.Bounds.Y < ShellHeader.HeaderHeight)
+                recentHeader.FindVisualChild<Image>() is not Image { Opacity: < .01 } || _feed.FeedFilters.Bounds.Y < ShellHeader.HeaderHeight)
                 throw new InvalidOperationException("Feed history alignment/hover heading diverged from the shared section style");
-            var first = feedViews.Values.First(view => view.Track?.Track?.TrackArtUrl != null).Track!;
+            var first = _feed.FeedViews.Values.First(view => view.Track?.Track?.TrackArtUrl != null).Track!;
             TextBlock? counter = null;
             VisualTree.Visit(first.Root, element => { if (element is TextBlock { Text: "944" } text) counter = text; });
             await WaitForLikedLayoutAsync(() => counter is { IsVisible: true, ActualWidth: > 0 });
@@ -52,71 +52,71 @@ internal sealed partial class MainWindow
             if (Math.Abs(first.Cover.ActualWidth - TrackRowLayout.CoverSize) > 1 / Window.DpiScale ||
                 Math.Abs(first.Root.ActualHeight - TrackRowLayout.Height) > 1 / Window.DpiScale || first.TrackArt.Source != art)
                 throw new InvalidOperationException("Feed did not reuse the shared artwork/waveform geometry or custom track art.");
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 800);
-            shellScroll.SetScrollOffsets(0, 800);
-            await WaitForLikedLayoutAsync(() => shellScroll.VerticalOffset > 799 && shellPageScroll.IsReady && feedViews.Values.Any(view => view.Entry.Item.Playlist != null && view.Preview.Count == 3));
-            var playlistView = feedViews.Values.First(view => view.Entry.Item.Playlist != null);
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && SmoothScroll.Maximum(_shellControls.ShellScroll) > 800);
+            _shellControls.ShellScroll.SetScrollOffsets(0, 800);
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellScroll.VerticalOffset > 799 && _shellControls.ShellPageScroll.IsReady && _feed.FeedViews.Values.Any(view => view.Entry.Item.Playlist != null && view.Preview.Count == 3));
+            var playlistView = _feed.FeedViews.Values.First(view => view.Entry.Item.Playlist != null);
             if (playlistView.Preview.Any(row => row.Root.Height != 24) ||
                 Math.Abs(playlistView.Covers[0].ActualHeight - TrackRowLayout.CoverSize) > 1 / Window.DpiScale)
                 throw new InvalidOperationException("Playlist preview did not fit the shared 184px publication geometry.");
             await WaitForLoginFrameAsync();
-            var pinnedTop = shellScroll.Bounds.Y + ShellHeader.HeaderHeight + 16;
-            try { await WaitForLikedLayoutAsync(() => Math.Abs(feedSidebar.Bounds.Y - pinnedTop) <= 1); }
+            var pinnedTop = _shellControls.ShellScroll.Bounds.Y + ShellHeader.HeaderHeight + 16;
+            try { await WaitForLikedLayoutAsync(() => Math.Abs(_feed.FeedSidebar.Bounds.Y - pinnedTop) <= 1); }
             catch (Exception error)
             {
-                throw new InvalidOperationException($"Feed sidebar did not pin below the chrome: side={feedSidebar.Bounds}, headerBottom={pinnedTop}, columns={feedColumns.Bounds}, shell={shellPageScroll.Bounds}, content={contentFrame.Bounds}, inner={PageContentScroll()?.Bounds}, scroll={shellScroll.VerticalOffset}/{SmoothScroll.Maximum(shellScroll)}.", error);
+                throw new InvalidOperationException($"Feed sidebar did not pin below the chrome: side={_feed.FeedSidebar.Bounds}, headerBottom={pinnedTop}, columns={_feed.FeedColumns.Bounds}, shell={_shellControls.ShellPageScroll.Bounds}, content={_shellControls.ContentFrame.Bounds}, inner={_pages.PageContentScroll()?.Bounds}, scroll={_shellControls.ShellScroll.VerticalOffset}/{SmoothScroll.Maximum(_shellControls.ShellScroll)}.", error);
             }
             CaptureUiPreview("feed-playlist");
-            shellScroll.SetScrollOffsets(0, 0);
-            SetFeedReposts(false);
-            await WaitForLikedLayoutAsync(() => feedViews.Count > 0 && feedViews.Values.All(view => !view.Entry.IsRepost));
-            if (VisibleFeedEntries.Length != 15) throw new InvalidOperationException("Repost filter removed originals or retained reposts.");
-            await PlayFeedTrackAsync(fixture.Tracks[1]);
-            if (playbackQueue.Context?.Key != "feed:originals" || playbackQueue.Snapshot.Source.Any(entry => entry.Track.Id % 2 == 0))
+            _shellControls.ShellScroll.SetScrollOffsets(0, 0);
+            _feed.SetFeedReposts(false);
+            await WaitForLikedLayoutAsync(() => _feed.FeedViews.Count > 0 && _feed.FeedViews.Values.All(view => !view.Entry.IsRepost));
+            if (_feed.VisibleFeedEntries.Length != 15) throw new InvalidOperationException("Repost filter removed originals or retained reposts.");
+            await _feed.PlayFeedTrackAsync(fixture.Tracks[1]);
+            if (_queue.State.Context?.Key != "feed:originals" || _queue.State.Snapshot.Source.Any(entry => entry.Track.Id % 2 == 0))
                 throw new InvalidOperationException("Feed playback included filtered reposts.");
-            await queueLoader.EnsureAheadAsync(force: true);
-            if (playbackQueue.Context?.NextHref != null || playbackQueue.Snapshot.Source.Count != 19 ||
-                playbackQueue.Snapshot.Source.Any(entry => entry.Track.Id % 2 == 0))
+            await _queue.QueueLoader.EnsureAheadAsync(force: true);
+            if (_queue.State.Context?.NextHref != null || _queue.State.Snapshot.Source.Count != 19 ||
+                _queue.State.Snapshot.Source.Any(entry => entry.Track.Id % 2 == 0))
                 throw new InvalidOperationException("Queue pagination lost the feed's repost filter.");
-            SetFeedReposts(true);
-            await LoadNextVisiblePageAsync();
-            if (feedState!.Entries.Length != 40 || feedState.Cursor != null) throw new InvalidOperationException("Feed pagination lost order, duplicated events or retained the final cursor.");
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
-            shellScroll.SetScrollOffsets(0, 600);
-            await WaitForLikedLayoutAsync(() => shellScroll.VerticalOffset > 500 && !feedList.IsArrangeDirty);
-            var saved = shellScroll.VerticalOffset;
-            await pageCoordinator.LoadAsync(new(Page.Settings), _ => Task.CompletedTask);
-            await pageCoordinator.MoveAsync(-1);
-            await WaitForLikedLayoutAsync(() => pageScroll.PendingOffset == null && Math.Abs(shellScroll.VerticalOffset - saved) < 2);
+            _feed.SetFeedReposts(true);
+            await _pages.LoadNextVisiblePageAsync();
+            if (_feed.State!.Entries.Length != 40 || _feed.State.Cursor != null) throw new InvalidOperationException("Feed pagination lost order, duplicated events or retained the final cursor.");
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
+            _shellControls.ShellScroll.SetScrollOffsets(0, 600);
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellScroll.VerticalOffset > 500 && !_feed.FeedList.IsArrangeDirty);
+            var saved = _shellControls.ShellScroll.VerticalOffset;
+            await _navigation.PageCoordinator.LoadAsync(new(Page.Settings), _ => Task.CompletedTask);
+            await _navigation.PageCoordinator.MoveAsync(-1);
+            await WaitForLikedLayoutAsync(() => _pages.PageScroll.PendingOffset == null && Math.Abs(_shellControls.ShellScroll.VerticalOffset - saved) < 2);
             Window.WindowSize = WindowSize.Resizable(1000, 760, minWidth: 1000, minHeight: 680);
-            await WaitForLikedLayoutAsync(() => !feedSidebar.IsVisible && feedList.ActualWidth > 850 && shellPageScroll.IsReady);
-            shellScroll.SetScrollOffsets(0, 0);
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && shellScroll.VerticalOffset < .5 && feedFilters.Bounds.Y > ShellHeader.HeaderHeight);
+            await WaitForLikedLayoutAsync(() => !_feed.FeedSidebar.IsVisible && _feed.FeedList.ActualWidth > 850 && _shellControls.ShellPageScroll.IsReady);
+            _shellControls.ShellScroll.SetScrollOffsets(0, 0);
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && _shellControls.ShellScroll.VerticalOffset < .5 && _feed.FeedFilters.Bounds.Y > ShellHeader.HeaderHeight);
             await WaitForLoginFrameAsync(); CaptureUiPreview("feed-narrow");
             await VerifyFeedRecyclingAsync(fixture);
             // No new page can overwrite a route selected while a refresh is pending.
             fixture.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            var retained = feedState;
-            var refresh = OpenFeedAsync(true);
-            await WaitForLikedLayoutAsync(() => feedLoading);
-            await pageCoordinator.LoadAsync(new(Page.Settings), _ => Task.CompletedTask);
+            var retained = _feed.State;
+            var refresh = _feed.OpenFeedAsync(true);
+            await WaitForLikedLayoutAsync(() => _feed.FeedLoading);
+            await _navigation.PageCoordinator.LoadAsync(new(Page.Settings), _ => Task.CompletedTask);
             fixture.Hold.SetResult(); await refresh;
-            if (page.Value != Page.Settings || feedState != retained) throw new InvalidOperationException("A late feed response replaced a newer route.");
-            fixture.Hold = null; await OpenFeedAsync();
+            if (_navigation.CurrentPage.Value != Page.Settings || _feed.State != retained) throw new InvalidOperationException("A late feed response replaced a newer route.");
+            fixture.Hold = null; await _feed.OpenFeedAsync();
             fixture.Fail = true;
-            try { await OpenFeedAsync(true); throw new InvalidOperationException("Refresh error was not reported"); }
+            try { await _feed.OpenFeedAsync(true); throw new InvalidOperationException("Refresh error was not reported"); }
             catch (SoundCloudException) { }
-            if (feedState != retained || !feedNotice.IsVisible || !feedRetry.IsVisible) throw new InvalidOperationException("Failed refresh discarded the previous feed or omitted retry.");
-            fixture.Fail = false; await OpenFeedAsync(true);
-            SetFeedReposts(false); feedState = feedState! with { Entries = feedState.Entries.Where(entry => entry.IsRepost).ToArray(), Cursor = null }; RenderFeed();
-            if (!feedEmpty.IsVisible) throw new InvalidOperationException("Filtered empty feed has no explanation.");
-            var retainedRows = feedPublicationPool.Values.Select(view => view.Track).OfType<LikedTrackRow>().ToArray();
-            var retainedPreviews = feedPublicationPool.Values.SelectMany(view => view.Preview).ToArray();
-            DisposeFeed();
+            if (_feed.State != retained || !_feed.FeedNotice.IsVisible || !_feed.FeedRetry.IsVisible) throw new InvalidOperationException("Failed refresh discarded the previous feed or omitted retry.");
+            fixture.Fail = false; await _feed.OpenFeedAsync(true);
+            _feed.SetFeedReposts(false); _feed.State = _feed.State! with { Entries = _feed.State.Entries.Where(entry => entry.IsRepost).ToArray(), Cursor = null }; _feed.RenderFeed();
+            if (!_feed.FeedEmpty.IsVisible) throw new InvalidOperationException("Filtered empty feed has no explanation.");
+            var retainedRows = _feed.FeedPublicationPool.Values.Select(view => view.Track).OfType<LikedTrackRow>().ToArray();
+            var retainedPreviews = _feed.FeedPublicationPool.Values.SelectMany(view => view.Preview).ToArray();
+            _feed.DisposeFeed();
             var raster = typeof(TrackWaveform).GetField("raster", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-            if (feedViews.Count != 0 || feedPublicationPool.Count != 0 || feedPlaylistActions.Count != 0 ||
-                retainedRows.Any(row => likedRows.ContainsKey(row.Root) || raster.GetValue(row.Waveform) != null) ||
-                retainedPreviews.Any(compactTrackRows.Contains))
+            if (_feed.FeedViews.Count != 0 || _feed.FeedPublicationPool.Count != 0 || _feed.FeedPlaylistActions.Count != 0 ||
+                retainedRows.Any(row => _rowState.LikedRows.ContainsKey(row.Root) || raster.GetValue(row.Waveform) != null) ||
+                retainedPreviews.Any(_rowState.CompactTrackRows.Contains))
                 throw new InvalidOperationException("Disposing the feed retained pooled controls/render resources.");
             Console.WriteLine("FEED_UI_OK: virtualized shared track/playlist publications, actor/repost/date, custom art, sidebar, responsive widths, filtering, pagination/dedup, history scroll and stale response isolation");
         }

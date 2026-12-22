@@ -8,12 +8,12 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyHistoryTrackCardsAsync(SoundCloudTrack[] fixtures)
     {
-        await WaitForLikedLayoutAsync(() => collectionCards.Values.Where(card => collectionGrid.IsAncestorOf(card.Frame)).Count(card => card.Item.Track != null && card.Cover.ActualWidth > 100) >= 6);
-        var active = collectionCards.Values.Where(card => collectionGrid.IsAncestorOf(card.Frame)).Single(card => card.Item.Track?.Id == current?.Id && card.Cover.ActualWidth > 100);
-        if (!active.Playback.IsVisible || active.Playback.ShowsPause != isPlaying.Value)
+        await WaitForLikedLayoutAsync(() => _libraryView.CollectionCards.Values.Where(card => _library.CollectionGrid.IsAncestorOf(card.Frame)).Count(card => card.Item.Track != null && card.Cover.ActualWidth > 100) >= 6);
+        var active = _libraryView.CollectionCards.Values.Where(card => _library.CollectionGrid.IsAncestorOf(card.Frame)).Single(card => card.Item.Track?.Id == _playbackState.CurrentTrack?.Id && card.Cover.ActualWidth > 100);
+        if (!active.Playback.IsVisible || active.Playback.ShowsPause != _playbackState.IsPlaying.Value)
             throw new InvalidOperationException("History did not initialize the current track's active overlay");
         await WaitForLikedLayoutAsync(() => active.Playback.Opacity > .999);
-        var next = collectionCards.Values.Where(card => collectionGrid.IsAncestorOf(card.Frame)).Single(card => card.Item.Track?.Id == fixtures[1].Id && card.Cover.ActualWidth > 100);
+        var next = _libraryView.CollectionCards.Values.Where(card => _library.CollectionGrid.IsAncestorOf(card.Frame)).Single(card => card.Item.Track?.Id == fixtures[1].Id && card.Cover.ActualWidth > 100);
         if (next.Playback.Opacity > .001 || next.Playback.ShowsPause)
             throw new InvalidOperationException("History initialized an idle card as active");
         var hoverFrames = new List<double>();
@@ -46,30 +46,30 @@ internal sealed partial class MainWindow
         RouteWaveformClick(SettingsCenter(next.Playback.PlaybackButton!));
         // Playing a history track moves it to the front and can rebind the same card views.
         RouteWaveformPointer(new Point(2, 2));
-        TrackArtworkOverlay? PlaybackFor(long id) => collectionCards.Values.FirstOrDefault(card =>
-            card.Item.Track?.Id == id && collectionGrid.IsAncestorOf(card.Frame)).Playback;
-        await WaitForLikedLayoutAsync(() => current?.Id == fixtures[1].Id && isPlaying.Value && !playbackLoading.Value &&
+        TrackArtworkOverlay? PlaybackFor(long id) => _libraryView.CollectionCards.Values.FirstOrDefault(card =>
+            card.Item.Track?.Id == id && _library.CollectionGrid.IsAncestorOf(card.Frame)).Playback;
+        await WaitForLikedLayoutAsync(() => _playbackState.CurrentTrack?.Id == fixtures[1].Id && _playbackState.IsPlaying.Value && !_playbackState.Loading.Value &&
             PlaybackFor(fixtures[1].Id) is { ShowsPause: true, Opacity: > .999 } && PlaybackFor(active.Item.Track!.Id) is { Opacity: < .001 });
-        if (!playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).SequenceEqual(libraryState.Collection!.Items.Where(item => item.Track != null).Select(item => item.Track!.Id)))
+        if (!_queue.State.Snapshot.Source.Select(entry => entry.Track.Id).SequenceEqual(_libraryView.State.Collection!.Items.Where(item => item.Track != null).Select(item => item.Track!.Id)))
             throw new InvalidOperationException("Clicking history did not preserve the history playback queue");
         var playingCard = PlaybackFor(fixtures[1].Id)!;
         RouteWaveformPointer(SettingsCenter(playingCard.PlaybackButton!));
         RouteWaveformClick(SettingsCenter(playingCard.PlaybackButton!));
-        await WaitForLikedLayoutAsync(() => !isPlaying.Value && !playingCard.ShowsPause);
+        await WaitForLikedLayoutAsync(() => !_playbackState.IsPlaying.Value && !playingCard.ShowsPause);
         RouteWaveformPointer(new Point(2, 2));
         if (playingCard.Opacity < .999) throw new InvalidOperationException("Paused current history track lost its active overlay");
         CaptureUiPreview("history-paused");
-        await ToggleAsync();
-        await ShowLibrarySectionAsync(Page.LibraryPlaylists);
-        await WaitForLikedLayoutAsync(() => collectionCards.Values.Where(card => collectionGrid.IsAncestorOf(card.Frame)).Any(card => card.Item.Playlist != null && card.Frame.ActualWidth > 100));
-        if (collectionCards.Values.Where(card => collectionGrid.IsAncestorOf(card.Frame)).Any(card =>
+        await _playback.ToggleAsync();
+        await _library.ShowLibrarySectionAsync(Page.LibraryPlaylists);
+        await WaitForLikedLayoutAsync(() => _libraryView.CollectionCards.Values.Where(card => _library.CollectionGrid.IsAncestorOf(card.Frame)).Any(card => card.Item.Playlist != null && card.Frame.ActualWidth > 100));
+        if (_libraryView.CollectionCards.Values.Where(card => _library.CollectionGrid.IsAncestorOf(card.Frame)).Any(card =>
             card.Item.User != null && card.Playback.IsVisible || card.Item.Playlist != null && (!card.Playback.IsVisible || card.Playback.ShowsPause)))
             throw new InvalidOperationException("Recycled history controls leaked state into artist cards or playable playlist cards");
-        await ShowLibrarySectionAsync(Page.LibraryHistory);
-        await WaitForLikedLayoutAsync(() => collectionCards.Values.Where(card => collectionGrid.IsAncestorOf(card.Frame)).Any(card => card.Item.Track?.Id == fixtures[1].Id && card.Frame.ActualWidth > 100));
-        var restored = collectionCards.Values.Where(card => collectionGrid.IsAncestorOf(card.Frame)).First(card => card.Item.Track?.Id == fixtures[1].Id && card.Frame.ActualWidth > 100);
+        await _library.ShowLibrarySectionAsync(Page.LibraryHistory);
+        await WaitForLikedLayoutAsync(() => _libraryView.CollectionCards.Values.Where(card => _library.CollectionGrid.IsAncestorOf(card.Frame)).Any(card => card.Item.Track?.Id == fixtures[1].Id && card.Frame.ActualWidth > 100));
+        var restored = _libraryView.CollectionCards.Values.Where(card => _library.CollectionGrid.IsAncestorOf(card.Frame)).First(card => card.Item.Track?.Id == fixtures[1].Id && card.Frame.ActualWidth > 100);
         if (!restored.Playback.IsVisible || !restored.Playback.ShowsPause)
-            throw new InvalidOperationException($"Returning to history changed its active overlay: current={current?.Id}, expected={fixtures[1].Id}, playing={isPlaying.Value}, paused={paused}, showsPause={restored.Playback.ShowsPause}, opacity={restored.Playback.Opacity}");
+            throw new InvalidOperationException($"Returning to history changed its active overlay: current={_playbackState.CurrentTrack?.Id}, expected={fixtures[1].Id}, playing={_playbackState.IsPlaying.Value}, paused={_playbackState.Paused}, showsPause={restored.Playback.ShowsPause}, opacity={restored.Playback.Opacity}");
         await WaitForLikedLayoutAsync(() => restored.Playback.Opacity > .999);
         Console.WriteLine("UI_HISTORY_CARDS_OK: shared likes playback overlay, current track on entry, animated centered hover, immediate track selection, play/pause, history queue, recycled non-track cards and stable overlay on return");
     }

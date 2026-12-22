@@ -16,7 +16,7 @@ internal sealed partial class MainWindow
         using var json = JsonDocument.Parse(fixture);
         var waveform = row.Waveform;
         var savedProgress = waveform.Progress; var savedPlaying = waveform.IsPlaying;
-        timer.Stop();
+        _playback.PollTimer.Stop();
         try
         {
             RouteWaveformPointer(new Point(2, 2));
@@ -35,7 +35,7 @@ internal sealed partial class MainWindow
                     var immediate = CaptureWaveformBar(waveform, .2);
                     if (Math.Abs(immediate - from) > 2)
                         throw new InvalidOperationException($"Waveform {label} jumped immediately: {from} -> {immediate}");
-                    await Task.Delay(450, lifetime.Token);
+                    await Task.Delay(450, _runtime.Lifetime.Token);
                     var final = CaptureWaveformBar(waveform, .2);
                     if (Math.Abs(final - to) > 2 || !colors.Any(color => color > Math.Min(from, to) + 1 && color < Math.Max(from, to) - 1))
                         throw new InvalidOperationException($"Waveform {label} missed intermediate rendered colors: final={final}, expected={to}, frames={string.Join(',', colors)}");
@@ -59,16 +59,16 @@ internal sealed partial class MainWindow
             // Retarget a hover before its first transition completes. It must keep
             // the displayed color instead of flashing to either hover endpoint.
             RouteWaveformPointer(At(.8));
-            await Task.Delay(50, lifetime.Token);
+            await Task.Delay(50, _runtime.Lifetime.Token);
             var beforeRetarget = CaptureWaveformBar(waveform, .2);
             RouteWaveformPointer(At(.15));
             if (Math.Abs(CaptureWaveformBar(waveform, .2) - beforeRetarget) > 2)
                 throw new InvalidOperationException("Rapid waveform hover restarted from an endpoint");
-            await Task.Delay(450, lifetime.Token);
+            await Task.Delay(450, _runtime.Lifetime.Token);
             RouteWaveformPointer(new Point(2, 2));
-            await Task.Delay(450, lifetime.Token);
+            await Task.Delay(450, _runtime.Lifetime.Token);
             await Fade(() => RouteWaveformClick(At(.7)), 146, 235, "click seek");
-            await WaitForLikedLayoutAsync(() => !seeking);
+            await WaitForLikedLayoutAsync(() => !_playback.Seeking);
             if (Math.Abs(waveform.Progress - .7) > .01)
                 throw new InvalidOperationException("Waveform click did not update its seek position immediately");
             CaptureUiPreview("waveform-clicked");
@@ -89,7 +89,7 @@ internal sealed partial class MainWindow
             RouteWaveformPointer(new Point(2, 2));
             waveform.SetSamples(WaveformData.Parse(json.RootElement));
             waveform.Progress = savedProgress; waveform.IsPlaying = savedPlaying;
-            timer.Start();
+            _playback.PollTimer.Start();
         }
     }
 

@@ -10,7 +10,7 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyWaveformRevealAsync(TrackWaveform waveform, string name)
     {
-        timer.Stop(); RouteWaveformPointer(new Point(2, 2));
+        _playback.PollTimer.Stop(); RouteWaveformPointer(new Point(2, 2));
         using var fixture = typeof(MainWindow).Assembly.GetManifestResourceStream("Pookie.TestFixtures.MalchikWaveform.json")!;
         using var json = JsonDocument.Parse(fixture);
         var values = WaveformData.Parse(json.RootElement);

@@ -15,35 +15,35 @@ internal sealed partial class MainWindow
         {
             using var vault = SessionVault.Open(new AppDataPaths());
             var account = vault.Load() ?? throw new InvalidOperationException("No saved account for the live carousel probe.");
-            AttachBrowser(new NativeBrowserSession(account, profilePath: Path.Combine(dataPaths.Browser, "MixProbe")));
-            me = await browser!.GetMeAsync(lifetime.Token);
-            api.Session = browser.Account;
+            _account.AttachBrowser(new NativeBrowserSession(account, profilePath: Path.Combine(_runtime.DataPaths.Browser, "MixProbe")));
+            _identity.User = await _identity.BrowserSession!.GetMeAsync(_runtime.Lifetime.Token);
+            _runtime.Api.Session = _identity.BrowserSession.Account;
         }
         else
         {
             var fixture = new HomeFixtureTransport(); fixture.RelatedReady.SetResult();
-            api.Session = new("homefixture", "fixture-token", "Test"); api.BrowserTransport = fixture;
-            me = new() { Id = 42, Username = "Home fixture" };
-            await imageDiskCache.WriteAsync(HomeFixtureTransport.Artwork, ArtworkFixtureBitmap(500), lifetime.Token);
+            _runtime.Api.Session = new("homefixture", "fixture-token", "Test"); _runtime.Api.BrowserTransport = fixture;
+            _identity.User = new() { Id = 42, Username = "Home fixture" };
+            await _runtime.ImageDiskCache.WriteAsync(HomeFixtureTransport.Artwork, ArtworkFixtureBitmap(500), _runtime.Lifetime.Token);
             SeedHomeMixArtwork();
         }
-        signedIn.Value = true;
-        await ShowWorkspaceAsync();
-        await NavigateHomeAsync();
+        _identity.SignedIn.Value = true;
+        await _account.ShowWorkspaceAsync();
+        await _home.NavigateHomeAsync();
         Window.Activate();
-        await WaitForLikedLayoutAsync(() => Window.IsActive && homeMix.Carousel.ActualHeight > 265 && HomeItems("mixes").Length > 1);
-        await Task.WhenAll(HomeItems("mixes").Select(artworkLoader.GetCollectionArtworkAsync));
-        MoveActionPointer(new Point(homeMix.Carousel.Bounds.X + 2, homeMix.Carousel.Bounds.Y + 2));
+        await WaitForLikedLayoutAsync(() => Window.IsActive && _home.HomeMix.Carousel.ActualHeight > 265 && _home.HomeItems("mixes").Length > 1);
+        await Task.WhenAll(_home.HomeItems("mixes").Select(_artwork.Loader.GetCollectionArtworkAsync));
+        MoveActionPointer(new Point(_home.HomeMix.Carousel.Bounds.X + 2, _home.HomeMix.Carousel.Bounds.Y + 2));
         await ObserveAsync(TimeSpan.FromSeconds(2));
         Action? beginInput = null;
-        Console.WriteLine($"MIX_PROBE_SETUP live={live}; mixes={HomeItems("mixes").Length}; {Display}");
+        Console.WriteLine($"MIX_PROBE_SETUP live={live}; mixes={_home.HomeItems("mixes").Length}; {_lifecycle.Display}");
         await MeasureAsync("idle", async () => await ObserveAsync(TimeSpan.FromSeconds(4)));
         await MeasureAsync("side-click", async () =>
         {
             for (var i = 0; i < 5; i++)
             {
-                var count = HomeItems("mixes").Length;
-                var side = (homeMix.Carousel.FrontIndex + Math.Min(2, count - 1)) % count;
+                var count = _home.HomeItems("mixes").Length;
+                var side = (_home.HomeMix.Carousel.FrontIndex + Math.Min(2, count - 1)) % count;
                 var inputStarted = Stopwatch.GetTimestamp();
                 var point = FindHomeMixPoint(side);
                 var searchMs = Stopwatch.GetElapsedTime(inputStarted).TotalMilliseconds;
@@ -55,7 +55,7 @@ internal sealed partial class MainWindow
                 await ObserveAsync(TimeSpan.FromSeconds(1.1));
             }
         });
-        MoveActionPointer(FindHomeMixPoint(homeMix.Carousel.FrontIndex));
+        MoveActionPointer(FindHomeMixPoint(_home.HomeMix.Carousel.FrontIndex));
         await ObserveAsync(TimeSpan.FromSeconds(1));
         await MeasureAsync("hover-idle", async () => await ObserveAsync(TimeSpan.FromSeconds(1)));
         CaptureUiPreview("mix-carousel-probe");
@@ -97,7 +97,7 @@ internal sealed partial class MainWindow
         {
             using var ticks = new PeriodicTimer(TimeSpan.FromMilliseconds(25));
             var watch = Stopwatch.StartNew();
-            while (watch.Elapsed < duration) await ticks.WaitForNextTickAsync(lifetime.Token);
+            while (watch.Elapsed < duration) await ticks.WaitForNextTickAsync(_runtime.Lifetime.Token);
         }
     }
 }

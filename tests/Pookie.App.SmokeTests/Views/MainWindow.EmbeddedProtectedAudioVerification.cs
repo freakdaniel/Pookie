@@ -25,7 +25,7 @@ internal sealed partial class MainWindow
         {
             if (direct)
             {
-                using var isolatedVault = SessionVault.Open(window.dataPaths);
+                using var isolatedVault = SessionVault.Open(window._runtime.DataPaths);
                 isolatedVault.Save(account);
             }
             window.Window.Loaded += () => verification = window.VerifyProtectedAudioAsync(urls, account, direct);
@@ -37,28 +37,28 @@ internal sealed partial class MainWindow
     {
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_runtime.Lifetime.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
             NativeBrowserSession connected;
             EmbeddedWebWorker worker;
             if (direct)
             {
-                while (startupSplash.IsVisible) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
-                if (!signedIn.Value || api.Transport is not SoundCloudHttpTransport || browser is not { Embedded: { } embedded })
+                while (_startupView.Splash.IsVisible) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
+                if (!_identity.SignedIn.Value || _runtime.Api.Transport is not SoundCloudHttpTransport || _identity.BrowserSession is not { Embedded: { } embedded })
                     throw new InvalidOperationException("Pookie did not restore the saved account through native HTTP.");
-                connected = browser;
+                connected = _identity.BrowserSession;
                 worker = embedded;
                 if (worker.DiagnosticInstance != "uninitialized")
                     throw new InvalidOperationException("WebView2 started while restoring the saved session.");
             }
             else
             {
-                var profile = Path.Combine(dataPaths.Browser, "ProtectedAudioProbe");
+                var profile = Path.Combine(_runtime.DataPaths.Browser, "ProtectedAudioProbe");
                 connected = new(account, profilePath: profile);
                 worker = new(Window, account, profilePath: profile);
                 connected.UseEmbedded(worker);
-                AttachBrowser(connected, useNativeHttp: false);
-                signedIn.Value = true;
+                _account.AttachBrowser(connected, useNativeHttp: false);
+                _identity.SignedIn.Value = true;
             }
             var browserAudioEvents = 0;
             string? stage = null;
@@ -70,13 +70,13 @@ internal sealed partial class MainWindow
                     Console.WriteLine($"WEBVIEW_AUDIO: stage={audio.Stage} error={audio.Error} media={audio.MediaError} license={audio.LicenseHttpStatus}");
                 stage = audio.Stage;
             };
-            preferences = preferences with { SendPlaybackHistory = false };
-            var audioPlayer = player as WindowsPlayReadyAudioPlayer ?? throw new InvalidOperationException("Pookie is not using its native Windows player.");
+            _options.Preferences = _options.Preferences with { SendPlaybackHistory = false };
+            var audioPlayer = _playbackState.AudioPlayer as WindowsPlayReadyAudioPlayer ?? throw new InvalidOperationException("Pookie is not using its native Windows player.");
             audioPlayer.Volume(0);
             var uiThread = Environment.CurrentManagedThreadId;
             foreach (var url in urls)
             {
-                var track = await api.ResolveAsync(url, timeout.Token);
+                var track = await _runtime.Api.ResolveAsync(url, timeout.Token);
                 if (!direct && browserAudioEvents == 0)
                 {
 #if WINDOWS
@@ -85,8 +85,8 @@ internal sealed partial class MainWindow
                     await worker.ResetAsync(); // Start playback with a cold API worker.
                 }
                 var previousEvents = Volatile.Read(ref browserAudioEvents);
-                SetQueue(track);
-                await PlayAsync(track).WaitAsync(timeout.Token);
+                _queue.SetQueue(track);
+                await _playback.PlayAsync(track).WaitAsync(timeout.Token);
                 await WaitForStateAsync(state => state is { Playing: true, Position: >= .5 });
                 var playReady = audioPlayer.HasProtectedSession;
                 if (!playReady && Volatile.Read(ref browserAudioEvents) == previousEvents)
@@ -123,7 +123,7 @@ internal sealed partial class MainWindow
                 using var samples = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
                 while (!condition(audioPlayer.Poll()))
                 {
-                    if (!audioReady && !audioPreparing) throw new InvalidOperationException("Protected playback stopped during verification.");
+                    if (!_playbackState.AudioReady && !_playbackState.AudioPreparing) throw new InvalidOperationException("Protected playback stopped during verification.");
                     await samples.WaitForNextTickAsync(timeout.Token);
                 }
             }

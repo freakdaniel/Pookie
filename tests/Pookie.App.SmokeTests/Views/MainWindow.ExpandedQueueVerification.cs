@@ -12,37 +12,37 @@ internal sealed partial class MainWindow
     {
         await WaitForExpandedQueueSettledAsync();
         VerifyNowPlayingAnchor();
-        var source = fullPlayer.Queue.Blocks.Single(pair => pair.Value?.Key == "source");
-        var playing = fullPlayer.Queue.Rows.Values.Single(row => row.Track?.Id == current?.Id);
+        var source = _playerControls.Expanded.Queue.Blocks.Single(pair => pair.Value?.Key == "source");
+        var playing = _playerControls.Expanded.Queue.Rows.Values.Single(row => row.Track?.Id == _playbackState.CurrentTrack?.Id);
         var heading = ((StackPanel)((Grid)source.Key.Content!).Children[1]).Children.OfType<TextBlock>().Last();
         if (Math.Abs(playing.Cover.Bounds.X - heading.Bounds.X) > 1 ||
             playing.HoverFill.Bounds.X >= heading.Bounds.X || playing.HoverFill.Bounds.Right <= playing.Duration.Bounds.Right)
             throw new InvalidOperationException("Queue row background does not extend beyond the heading alignment.");
-        if (!fullPlayer.Queue.Scroll.Bounds.Contains(playing.HoverFill.Bounds) || !playing.Root.Bounds.Contains(playing.HoverFill.Bounds) ||
-            !fullPlayer.Panel.Parent!.Bounds.Contains(playing.HoverFill.Bounds))
+        if (!_playerControls.Expanded.Queue.Scroll.Bounds.Contains(playing.HoverFill.Bounds) || !playing.Root.Bounds.Contains(playing.HoverFill.Bounds) ||
+            !_playerControls.Expanded.Panel.Parent!.Bounds.Contains(playing.HoverFill.Bounds))
             throw new InvalidOperationException("Queue hover background escapes its row or scroll viewport and clips its rounded edges.");
         VerifyCompactTrackCorners(playing);
-        ((IVisualTreeHost)fullPlayer.Queue.Scroll).VisitChildren(element =>
+        ((IVisualTreeHost)_playerControls.Expanded.Queue.Scroll).VisitChildren(element =>
         {
             if (element is ScrollBar bar && (bar.Opacity != 0 || bar.IsHitTestVisible))
                 throw new InvalidOperationException("Fullscreen queue scrollbar is visible or interactive.");
             return true;
         });
-        var origin = queueOriginTitle;
-        var originalPage = page.Value;
-        page.Value = Page.Search; fullPlayer.Queue.Refresh(playbackQueue, queueOriginTitle, queueOriginKind);
-        if (fullPlayer.Queue.Data.Single(block => block.Kind == QueueBlockKind.Source).Title != origin)
+        var origin = _queue.QueueOriginTitle;
+        var originalPage = _navigation.CurrentPage.Value;
+        _navigation.CurrentPage.Value = Page.Search; _playerControls.Expanded.Queue.Refresh(_queue.State, _queue.QueueOriginTitle, _queue.QueueOriginKind);
+        if (_playerControls.Expanded.Queue.Data.Single(block => block.Kind == QueueBlockKind.Source).Title != origin)
             throw new InvalidOperationException("Playback origin followed page navigation instead of the queue.");
-        page.Value = originalPage;
+        _navigation.CurrentPage.Value = originalPage;
 
         var positions = new List<double>();
         var intervals = new List<double>();
         long previousMotionFrame = 0;
         void Sample()
         {
-            var previous = fullPlayer.Queue.Blocks.FirstOrDefault(pair => pair.Value?.Track?.Id == tracks[0].Id).Key;
+            var previous = _playerControls.Expanded.Queue.Blocks.FirstOrDefault(pair => pair.Value?.Track?.Id == _likesState.Tracks[0].Id).Key;
             if (previous != null) positions.Add(previous.VisualY);
-            if (fullPlayer.Queue.Blocks.Keys.Any(row => row.Animating))
+            if (_playerControls.Expanded.Queue.Blocks.Keys.Any(row => row.Animating))
             {
                 var now = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (previousMotionFrame != 0) intervals.Add(System.Diagnostics.Stopwatch.GetElapsedTime(previousMotionFrame, now).TotalMilliseconds);
@@ -53,26 +53,26 @@ internal sealed partial class MainWindow
         Window.FrameRendered += Sample;
         try
         {
-            await PlayAsync(tracks[1]);
-            await WaitForLikedLayoutAsync(() => positions.Count >= 3 && fullPlayer.Queue.Blocks.Keys.Any(row => row.Animating));
-            var moving = fullPlayer.Queue.Blocks.Single(pair => pair.Value?.Track?.Id == tracks[0].Id).Key;
+            await _playback.PlayAsync(_likesState.Tracks[1]);
+            await WaitForLikedLayoutAsync(() => positions.Count >= 3 && _playerControls.Expanded.Queue.Blocks.Keys.Any(row => row.Animating));
+            var moving = _playerControls.Expanded.Queue.Blocks.Single(pair => pair.Value?.Track?.Id == _likesState.Tracks[0].Id).Key;
             if (!moving.Animating) throw new InvalidOperationException("Previous queue row did not start moving.");
             typeof(ItemsControl).GetMethod("InvalidateItemBindings", System.Reflection.BindingFlags.Instance |
-                System.Reflection.BindingFlags.NonPublic)!.Invoke(fullPlayer.Queue.List, [true]);
+                System.Reflection.BindingFlags.NonPublic)!.Invoke(_playerControls.Expanded.Queue.List, [true]);
             await WaitForLoginFrameAsync();
             if (!moving.Animating) throw new InvalidOperationException("Rebinding the same queue row interrupted its movement.");
-            var motionProgress = fullPlayer.Queue.Animation.Progress;
-            var entry = playbackQueue.Current!;
+            var motionProgress = _playerControls.Expanded.Queue.Animation.Progress;
+            var entry = _queue.State.Current!;
             var resolvedTrack = entry.Track with { Title = entry.Track.Title + " (resolved)" };
-            playbackQueue.SetPreparation(entry.EntryId, PlaybackPreparation.Ready, resolvedTrack);
-            RefreshQueue();
-            if (fullPlayer.Queue.Animation.Progress != motionProgress || !moving.Animating)
+            _queue.State.SetPreparation(entry.EntryId, PlaybackPreparation.Ready, resolvedTrack);
+            _queue.RefreshQueue();
+            if (_playerControls.Expanded.Queue.Animation.Progress != motionProgress || !moving.Animating)
                 throw new InvalidOperationException("Resolved track metadata restarted the queue animation.");
             await WaitForLoginFrameAsync();
-            var retained = fullPlayer.Queue.Blocks.Single(pair => pair.Value?.Track?.Id == tracks[0].Id).Key;
-            if (!ReferenceEquals(retained, moving) || fullPlayer.Queue.Animation.Progress < motionProgress || !moving.Animating)
+            var retained = _playerControls.Expanded.Queue.Blocks.Single(pair => pair.Value?.Track?.Id == _likesState.Tracks[0].Id).Key;
+            if (!ReferenceEquals(retained, moving) || _playerControls.Expanded.Queue.Animation.Progress < motionProgress || !moving.Animating)
                 throw new InvalidOperationException("Metadata refresh recycled an animated row or reset its shared timeline.");
-            if (!fullPlayer.Queue.Rows.Values.Any(row => row.Track?.Title == resolvedTrack.Title))
+            if (!_playerControls.Expanded.Queue.Rows.Values.Any(row => row.Track?.Title == resolvedTrack.Title))
                 throw new InvalidOperationException("Retained queue rows did not receive resolved metadata.");
             await WaitForExpandedQueueSettledAsync();
             VerifyNowPlayingAnchor();
@@ -86,42 +86,42 @@ internal sealed partial class MainWindow
         CaptureExpandedPanelPreview("expanded-queue-advanced");
 
         var offsets = new List<double>();
-        void SampleScroll() => offsets.Add(fullPlayer.Queue.Scroll.VerticalOffset);
+        void SampleScroll() => offsets.Add(_playerControls.Expanded.Queue.Scroll.VerticalOffset);
         Window.FrameRendered += SampleScroll;
-        var offset = fullPlayer.Queue.Scroll.VerticalOffset;
+        var offset = _playerControls.Expanded.Queue.Scroll.VerticalOffset;
         try
         {
-            RouteSearchTestWheel(new Point(fullPlayer.Queue.List.Bounds.X + fullPlayer.Queue.List.ActualWidth * .5,
-                fullPlayer.Queue.List.Bounds.Y + fullPlayer.Queue.List.ActualHeight * .5));
-            if (Math.Abs(fullPlayer.Queue.Scroll.VerticalOffset - offset) > 1)
+            RouteSearchTestWheel(new Point(_playerControls.Expanded.Queue.List.Bounds.X + _playerControls.Expanded.Queue.List.ActualWidth * .5,
+                _playerControls.Expanded.Queue.List.Bounds.Y + _playerControls.Expanded.Queue.List.ActualHeight * .5));
+            if (Math.Abs(_playerControls.Expanded.Queue.Scroll.VerticalOffset - offset) > 1)
                 throw new InvalidOperationException("Queue wheel input skipped directly to its target.");
-            await WaitForLikedLayoutAsync(() => offsets.Select(y => Math.Round(y, 1)).Distinct().Count() >= 4 && fullPlayer.Queue.Scroll.VerticalOffset > offset + 20);
-            if (fullPlayer.Queue.Scroll.VerticalOffset <= offset + 20 || offsets.Select(y => Math.Round(y, 1)).Distinct().Count() < 4)
+            await WaitForLikedLayoutAsync(() => offsets.Select(y => Math.Round(y, 1)).Distinct().Count() >= 4 && _playerControls.Expanded.Queue.Scroll.VerticalOffset > offset + 20);
+            if (_playerControls.Expanded.Queue.Scroll.VerticalOffset <= offset + 20 || offsets.Select(y => Math.Round(y, 1)).Distinct().Count() < 4)
                 throw new InvalidOperationException("Fullscreen queue did not render smooth wheel scrolling.");
         }
         finally { Window.FrameRendered -= SampleScroll; }
-        smoothScrolls[fullPlayer.Queue.Scroll].Stop();
-        fullPlayer.Queue.Scroll.SetScrollOffsets(0, 1200);
+        _navigation.SmoothScrolls[_playerControls.Expanded.Queue.Scroll].Stop();
+        _playerControls.Expanded.Queue.Scroll.SetScrollOffsets(0, 1200);
         await WaitForLoginFrameAsync();
-        await PlayAsync(tracks[2]);
+        await _playback.PlayAsync(_likesState.Tracks[2]);
         await WaitForExpandedQueueSettledAsync();
         VerifyNowPlayingAnchor();
         // The new current occurrence may be outside the realized rows.
-        await PlayAsync(tracks[500]);
+        await _playback.PlayAsync(_likesState.Tracks[500]);
         await WaitForExpandedQueueSettledAsync();
         VerifyNowPlayingAnchor();
-        await PlayAsync(tracks[501]);
+        await _playback.PlayAsync(_likesState.Tracks[501]);
         await WaitForExpandedQueueSettledAsync();
         VerifyNowPlayingAnchor();
         CaptureExpandedPanelPreview("expanded-queue-scrolled");
         await VerifyQueuePaletteTransitionAsync();
         await VerifyExpandedManualQueueAsync();
         await VerifyNativeQueueAdvanceAsync();
-        await PlayAsync(tracks[^1]);
+        await _playback.PlayAsync(_likesState.Tracks[^1]);
         await WaitForExpandedQueueSettledAsync();
         VerifyNowPlayingAnchor();
-        SetQueue(tracks[0]);
-        await PlayAsync(tracks[0]);
+        _queue.SetQueue(_likesState.Tracks[0]);
+        await _playback.PlayAsync(_likesState.Tracks[0]);
         await WaitForExpandedQueueSettledAsync();
         VerifyNowPlayingAnchor();
         Console.WriteLine("EXPANDED_QUEUE_DESIGN_OK: heading outsets, hidden scrollbar, retained playback origin, animated previous rows, smooth wheel scrolling and centered current occurrence through the first and last tracks");
@@ -129,36 +129,36 @@ internal sealed partial class MainWindow
 
     private async Task VerifyNativeQueueAdvanceAsync()
     {
-        var previous = player;
+        var previous = _playbackState.AudioPlayer;
         await using var native = new Pookie.Audio.SoundFlowPlayer(silent: true);
         var intervals = new List<double>();
         long lastFrame = 0;
         void Sample()
         {
-            if (!fullPlayer.Queue.Blocks.Keys.Any(row => row.Animating)) { lastFrame = 0; return; }
+            if (!_playerControls.Expanded.Queue.Blocks.Keys.Any(row => row.Animating)) { lastFrame = 0; return; }
             var now = System.Diagnostics.Stopwatch.GetTimestamp();
             if (lastFrame != 0) intervals.Add(System.Diagnostics.Stopwatch.GetElapsedTime(lastFrame, now).TotalMilliseconds);
             lastFrame = now;
         }
-        player = native;
+        _playbackState.AudioPlayer = native;
         Window.FrameRendered += Sample;
         try
         {
-            SetQueue(tracks[0]);
-            await PlayAsync(tracks[0]);
+            _queue.SetQueue(_likesState.Tracks[0]);
+            await _playback.PlayAsync(_likesState.Tracks[0]);
             await WaitForExpandedQueueSettledAsync();
             for (var index = 1; index <= 3; index++)
             {
-                var transport = (Grid)((Grid)fullPlayer.Cover.Child!).Children[1];
+                var transport = (Grid)((Grid)_playerControls.Expanded.Cover.Child!).Children[1];
                 var next = ((StackPanel)transport.Children[1]).Children[2];
-                RouteExpandedPointer(new Point(fullPlayer.Cover.Bounds.X + fullPlayer.Cover.Bounds.Width / 2,
-                    fullPlayer.Cover.Bounds.Y + fullPlayer.Cover.Bounds.Height / 2));
+                RouteExpandedPointer(new Point(_playerControls.Expanded.Cover.Bounds.X + _playerControls.Expanded.Cover.Bounds.Width / 2,
+                    _playerControls.Expanded.Cover.Bounds.Y + _playerControls.Expanded.Cover.Bounds.Height / 2));
                 await WaitForLikedLayoutAsync(() => transport.Opacity > .999);
                 RouteWaveformClick(new Point(next.Bounds.X + next.Bounds.Width / 2, next.Bounds.Y + next.Bounds.Height / 2));
-                await WaitForLikedLayoutAsync(() => current?.Id == tracks[index].Id && audioReady);
+                await WaitForLikedLayoutAsync(() => _playbackState.CurrentTrack?.Id == _likesState.Tracks[index].Id && _playbackState.AudioReady);
                 await WaitForExpandedQueueSettledAsync();
                 VerifyNowPlayingAnchor();
-                if (!native.Poll().Playing || playbackQueue.Current?.Track.Id != current?.Id)
+                if (!native.Poll().Playing || _queue.State.Current?.Track.Id != _playbackState.CurrentTrack?.Id)
                     throw new InvalidOperationException("Native audio and fullscreen queue diverged after Next on the cover.");
             }
             if (intervals.Count < 12) throw new InvalidOperationException("Native track changes did not render intermediate queue frames.");
@@ -169,7 +169,7 @@ internal sealed partial class MainWindow
         {
             Window.FrameRendered -= Sample;
             await native.StopAsync();
-            player = previous;
+            _playbackState.AudioPlayer = previous;
         }
     }
 
@@ -181,19 +181,19 @@ internal sealed partial class MainWindow
         Window.FrameRendered += Sample;
         try
         {
-            await WaitForLikedLayoutAsync(() => fullPlayer.Queue.Anchor == null &&
-                !fullPlayer.Queue.Blocks.Keys.Any(row => row.Animating) &&
-                !fullPlayer.Queue.List.IsMeasureDirty && !fullPlayer.Queue.List.IsArrangeDirty);
+            await WaitForLikedLayoutAsync(() => _playerControls.Expanded.Queue.Anchor == null &&
+                !_playerControls.Expanded.Queue.Blocks.Keys.Any(row => row.Animating) &&
+                !_playerControls.Expanded.Queue.List.IsMeasureDirty && !_playerControls.Expanded.Queue.List.IsArrangeDirty);
         }
         catch (Exception error)
         {
-            var anchor = fullPlayer.Queue.Anchor == null ? null : fullPlayer.Queue.Blocks.FirstOrDefault(pair => pair.Value?.Key == fullPlayer.Queue.Anchor.Value.Key).Key;
+            var anchor = _playerControls.Expanded.Queue.Anchor == null ? null : _playerControls.Expanded.Queue.Blocks.FirstOrDefault(pair => pair.Value?.Key == _playerControls.Expanded.Queue.Anchor.Value.Key).Key;
             var ancestors = new List<string>();
-            for (Element? element = fullPlayer.Queue.List; element != null; element = element.Parent)
+            for (Element? element = _playerControls.Expanded.Queue.List; element != null; element = element.Parent)
                 ancestors.Add($"{element.GetType().Name}:{element.IsMeasureDirty}/{element.IsArrangeDirty}:{(element as UIElement)?.IsVisible}");
             Console.Error.WriteLine("QUEUE_LAYOUT_CHAIN " + string.Join(" -> ", ancestors));
-            Console.Error.WriteLine($"QUEUE_INNER_STATE dirty={fullPlayer.Queue.Scroll.IsMeasureDirty}/{fullPlayer.Queue.Scroll.IsArrangeDirty}, rows={string.Join(';', fullPlayer.Queue.Blocks.Where(pair => pair.Value != null).Select(pair => $"{pair.Value!.Key}:{pair.Key.IsMeasureDirty}/{pair.Key.IsArrangeDirty}:{pair.Key.Bounds}"))}");
-            throw new InvalidOperationException($"Queue settle: anchor={fullPlayer.Queue.Anchor}, anchorBounds={anchor?.Bounds}, viewport={fullPlayer.Queue.Scroll.Bounds}, offset={fullPlayer.Queue.Scroll.VerticalOffset}/{SmoothScroll.Maximum(fullPlayer.Queue.Scroll)}, dirty={fullPlayer.Queue.List.IsMeasureDirty}/{fullPlayer.Queue.List.IsArrangeDirty}, moving={fullPlayer.Queue.Blocks.Keys.Count(row => row.Animating)}, following={fullPlayer.Queue.Following}, shown={fullPlayer.IsOpen}/{fullPlayer.Host.IsVisible}, mode={fullPlayer.Mode}, reveal={fullPlayer.PanelReveal}, frames={frames}.", error);
+            Console.Error.WriteLine($"QUEUE_INNER_STATE dirty={_playerControls.Expanded.Queue.Scroll.IsMeasureDirty}/{_playerControls.Expanded.Queue.Scroll.IsArrangeDirty}, rows={string.Join(';', _playerControls.Expanded.Queue.Blocks.Where(pair => pair.Value != null).Select(pair => $"{pair.Value!.Key}:{pair.Key.IsMeasureDirty}/{pair.Key.IsArrangeDirty}:{pair.Key.Bounds}"))}");
+            throw new InvalidOperationException($"Queue settle: anchor={_playerControls.Expanded.Queue.Anchor}, anchorBounds={anchor?.Bounds}, viewport={_playerControls.Expanded.Queue.Scroll.Bounds}, offset={_playerControls.Expanded.Queue.Scroll.VerticalOffset}/{SmoothScroll.Maximum(_playerControls.Expanded.Queue.Scroll)}, dirty={_playerControls.Expanded.Queue.List.IsMeasureDirty}/{_playerControls.Expanded.Queue.List.IsArrangeDirty}, moving={_playerControls.Expanded.Queue.Blocks.Keys.Count(row => row.Animating)}, following={_playerControls.Expanded.Queue.Following}, shown={_playerControls.Expanded.IsOpen}/{_playerControls.Expanded.Host.IsVisible}, mode={_playerControls.Expanded.Mode}, reveal={_playerControls.Expanded.PanelReveal}, frames={frames}.", error);
         }
         finally { Window.FrameRendered -= Sample; }
         await WaitForLoginFrameAsync();
@@ -201,19 +201,19 @@ internal sealed partial class MainWindow
 
     private void VerifyNowPlayingAnchor()
     {
-        var entryId = playbackQueue.Current!.EntryId;
-        var playing = fullPlayer.Queue.Rows.Values.SingleOrDefault(row => row.Track != null && row.EntryId == entryId);
-        var center = fullPlayer.Queue.Scroll.Bounds.Center;
+        var entryId = _queue.State.Current!.EntryId;
+        var playing = _playerControls.Expanded.Queue.Rows.Values.SingleOrDefault(row => row.Track != null && row.EntryId == entryId);
+        var center = _playerControls.Expanded.Queue.Scroll.Bounds.Center;
         // At 125% DPI one physical pixel is 0.8 DIP. Subtracting two
         // positions can turn that into 1.0000000000000142 pixels.
         if (playing == null || Math.Abs(playing.HoverFill.Bounds.Center.Y - center.Y) * Window.DpiScale > 1 + 1e-9 ||
-            fullPlayer.Queue.Scroll.HitTest(center) is not { } hit || hit != playing.Root && !playing.Root.IsAncestorOf(hit))
-            throw new InvalidOperationException($"Current queue entry {entryId} is off center: row={playing?.HoverFill.Bounds}, viewport={fullPlayer.Queue.Scroll.Bounds}, offset={fullPlayer.Queue.Scroll.VerticalOffset}.");
+            _playerControls.Expanded.Queue.Scroll.HitTest(center) is not { } hit || hit != playing.Root && !playing.Root.IsAncestorOf(hit))
+            throw new InvalidOperationException($"Current queue entry {entryId} is off center: row={playing?.HoverFill.Bounds}, viewport={_playerControls.Expanded.Queue.Scroll.Bounds}, offset={_playerControls.Expanded.Queue.Scroll.VerticalOffset}.");
     }
 
     private async Task VerifyQueuePaletteTransitionAsync()
     {
-        var palette = fullPlayer.Backdrop.Source;
+        var palette = _playerControls.Expanded.Backdrop.Source;
         var original = palette.Target;
         var rendered = new HashSet<PlayerPalette>();
         var stale = 0;
@@ -242,11 +242,11 @@ internal sealed partial class MainWindow
                 }
                 return;
             }
-            rendered.Add(fullPlayer.Queue.Fade.RenderedPalette);
-            if (fullPlayer.Queue.Fade.RenderedGradient != palette.CurrentGradient) stale++;
+            rendered.Add(_playerControls.Expanded.Queue.Fade.RenderedPalette);
+            if (_playerControls.Expanded.Queue.Fade.RenderedGradient != palette.CurrentGradient) stale++;
             lastRaster = baseField.GetValue(palette);
             if (lastRaster is { } texture) backdropTextures.Add(texture);
-            if (fadeField.GetValue(fullPlayer.Queue.Fade) is { } fade) fadeTextures.Add(fade);
+            if (fadeField.GetValue(_playerControls.Expanded.Queue.Fade) is { } fade) fadeTextures.Add(fade);
             var stage = (int)(palette.BlendAmount * 8);
             if (nativeSupported && nativeStages.Add(stage))
             {
@@ -268,8 +268,8 @@ internal sealed partial class MainWindow
             var edges = SampleExpandedBackdropPixels(includeQueueFade: true);
             for (var i = 0; i < edges.Length; i++)
             {
-                var x = fullPlayer.Queue.Fade.Bounds.X - fullPlayer.Backdrop.Bounds.X + (i + .5) / edges.Length * fullPlayer.Queue.Fade.Bounds.Width;
-                var expected = palette.CurrentGradient.Sample(x / fullPlayer.Backdrop.ActualWidth);
+                var x = _playerControls.Expanded.Queue.Fade.Bounds.X - _playerControls.Expanded.Backdrop.Bounds.X + (i + .5) / edges.Length * _playerControls.Expanded.Queue.Fade.Bounds.Width;
+                var expected = palette.CurrentGradient.Sample(x / _playerControls.Expanded.Backdrop.ActualWidth);
                 if (Math.Abs(edges[i].R - expected.X) > 2 || Math.Abs(edges[i].G - expected.Y) > 2 || Math.Abs(edges[i].B - expected.Z) > 2)
                     pixelMismatch++;
             }
@@ -291,8 +291,8 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => rendered.Count >= 4 && palette.BlendAmount > .2 && palette.CurrentGradient != PlayerGradient.FromPalette(original));
             nativeStages.Clear();
             waitingForSettled = true; palette.SetPalette(interruptedTarget);
-            await settledReady.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
-            if (rendered.Count < 4 || stale != 0 || fullPlayer.Queue.Fade.RenderedPalette != palette.Target)
+            await settledReady.Task.WaitAsync(TimeSpan.FromSeconds(5), _runtime.Lifetime.Token);
+            if (rendered.Count < 4 || stale != 0 || _playerControls.Expanded.Queue.Fade.RenderedPalette != palette.Target)
                 throw new InvalidOperationException($"Queue edge fades did not follow the live background palette: intermediate={rendered.Count}, stale={stale}");
             if (backdropTextures.Count != 1)
                 throw new InvalidOperationException($"Player replaced its gradient image {backdropTextures.Count} times during animation.");
@@ -304,7 +304,7 @@ internal sealed partial class MainWindow
             {
                 var expected = PlayerGradient.FromPalette(palette.Target).Sample((i + .5) / settled.Length);
                 if (Math.Abs(settled[i].R - expected.X) > 2 || Math.Abs(settled[i].G - expected.Y) > 2 || Math.Abs(settled[i].B - expected.Z) > 2)
-                    throw new InvalidOperationException($"Settled backdrop pixels differ from the transition target: sample={i}, expected={expected}, presented={settled[i]}, current={palette.CurrentGradient}, target={palette.Target}, bounds={fullPlayer.Backdrop.Bounds}, queue={fullPlayer.Queue.Fade.Bounds}.");
+                    throw new InvalidOperationException($"Settled backdrop pixels differ from the transition target: sample={i}, expected={expected}, presented={settled[i]}, current={palette.CurrentGradient}, target={palette.Target}, bounds={_playerControls.Expanded.Backdrop.Bounds}, queue={_playerControls.Expanded.Queue.Fade.Bounds}.");
             }
             if (pixelMismatch != 0)
                 throw new InvalidOperationException($"Rendered backdrop pixels disagreed with the displayed transition in {pixelMismatch} samples.");
@@ -327,7 +327,7 @@ internal sealed partial class MainWindow
     private Color[] SamplePresentedBackdropPixels()
     {
         var result = new Color[5];
-        var bounds = fullPlayer.Backdrop.Bounds;
+        var bounds = _playerControls.Expanded.Backdrop.Bounds;
         var y = Math.Min(bounds.Bottom, Window.ClientSize.Height) - 8 / Window.DpiScale;
         if (OperatingSystem.IsLinux())
         {
@@ -367,7 +367,7 @@ internal sealed partial class MainWindow
 
     private Color[] SampleExpandedBackdropPixels(bool includeQueueFade = false)
     {
-        var bounds = includeQueueFade ? fullPlayer.Queue.Fade.Bounds : fullPlayer.Backdrop.Bounds;
+        var bounds = includeQueueFade ? _playerControls.Expanded.Queue.Fade.Bounds : _playerControls.Expanded.Backdrop.Bounds;
         var width = (int)Math.Ceiling(bounds.Width * Window.DpiScale);
         using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
         using var surface = Window.GraphicsFactory.CreateSurface(RenderSurfaceDescriptor.Offscreen(width, 1, Window.DpiScale));
@@ -375,8 +375,8 @@ internal sealed partial class MainWindow
         using var context = Window.GraphicsFactory.CreateContext(surface);
         context.BeginFrame(surface);
         context.Translate(-bounds.X, -bounds.Y);
-        fullPlayer.Backdrop.Render(context);
-        if (includeQueueFade) fullPlayer.Queue.Fade.Render(context);
+        _playerControls.Expanded.Backdrop.Render(context);
+        if (includeQueueFade) _playerControls.Expanded.Queue.Fade.Render(context);
         context.EndFrame();
         var pixels = new byte[width * 4];
         if (!Window.GraphicsFactory.TryReadPixels(surface, pixels, width * 4))
@@ -392,41 +392,41 @@ internal sealed partial class MainWindow
 
     private async Task VerifyExpandedManualQueueAsync()
     {
-        var first = playbackQueue.Enqueue(tracks[1]);
-        var second = playbackQueue.Enqueue(tracks[1]);
-        RefreshQueue();
-        await WaitForLikedLayoutAsync(() => fullPlayer.Queue.Rows.Values.Any(row => row.EntryId == first.EntryId && row.Root.ActualHeight > 0) &&
-            fullPlayer.Queue.Rows.Values.Any(row => row.EntryId == second.EntryId && row.Root.ActualHeight > 0));
-        if (fullPlayer.Queue.Data.Select(block => block.Key).Distinct().Count() != fullPlayer.Queue.Data.Length)
+        var first = _queue.State.Enqueue(_likesState.Tracks[1]);
+        var second = _queue.State.Enqueue(_likesState.Tracks[1]);
+        _queue.RefreshQueue();
+        await WaitForLikedLayoutAsync(() => _playerControls.Expanded.Queue.Rows.Values.Any(row => row.EntryId == first.EntryId && row.Root.ActualHeight > 0) &&
+            _playerControls.Expanded.Queue.Rows.Values.Any(row => row.EntryId == second.EntryId && row.Root.ActualHeight > 0));
+        if (_playerControls.Expanded.Queue.Data.Select(block => block.Key).Distinct().Count() != _playerControls.Expanded.Queue.Data.Length)
             throw new InvalidOperationException("Manual duplicate rows shared keys.");
-        var offset = fullPlayer.Queue.Scroll.VerticalOffset;
-        var selected = playbackQueue.Current!.EntryId;
+        var offset = _playerControls.Expanded.Queue.Scroll.VerticalOffset;
+        var selected = _queue.State.Current!.EntryId;
         await WaitForExpandedQueueSettledAsync();
         CaptureExpandedPanelPreview("expanded-manual-queue");
-        trackMenu.ChangeManualQueue(playbackQueue.ClearManual);
-        await WaitForLikedLayoutAsync(() => playbackQueue.Snapshot.ManualUpcoming.Count == 0);
-        if (playbackQueue.Current.EntryId != selected || Math.Abs(fullPlayer.Queue.Scroll.VerticalOffset - offset) > 2)
+        _rowState.Menu.ChangeManualQueue(_queue.State.ClearManual);
+        await WaitForLikedLayoutAsync(() => _queue.State.Snapshot.ManualUpcoming.Count == 0);
+        if (_queue.State.Current.EntryId != selected || Math.Abs(_playerControls.Expanded.Queue.Scroll.VerticalOffset - offset) > 2)
             throw new InvalidOperationException("Clearing manual entries changed the current track or viewport.");
 
-        var origin = playbackQueue.Context!;
-        StartQueueContext(origin with { NextHref = "fixture-page" }, tracks.ToArray(), current!);
-        await PlayAsync(current!);
+        var origin = _queue.State.Context!;
+        _queue.StartQueueContext(origin with { NextHref = "fixture-page" }, _likesState.Tracks.ToArray(), _playbackState.CurrentTrack!);
+        await _playback.PlayAsync(_playbackState.CurrentTrack!);
         await WaitForExpandedQueueSettledAsync();
         VerifyNowPlayingAnchor();
-        RouteSearchTestWheel(fullPlayer.Queue.Scroll.Bounds.Center);
-        await WaitForLikedLayoutAsync(() => !smoothScrolls[fullPlayer.Queue.Scroll].IsRunning);
-        fullPlayer.Queue.Scroll.SetScrollOffsets(0, 400);
+        RouteSearchTestWheel(_playerControls.Expanded.Queue.Scroll.Bounds.Center);
+        await WaitForLikedLayoutAsync(() => !_navigation.SmoothScrolls[_playerControls.Expanded.Queue.Scroll].IsRunning);
+        _playerControls.Expanded.Queue.Scroll.SetScrollOffsets(0, 400);
         await WaitForLoginFrameAsync();
-        offset = fullPlayer.Queue.Scroll.VerticalOffset;
-        playbackQueue.Append(playbackQueue.SourceVersion, "fixture-page", new([tracks[0]], null));
-        RefreshQueue();
+        offset = _playerControls.Expanded.Queue.Scroll.VerticalOffset;
+        _queue.State.Append(_queue.State.SourceVersion, "fixture-page", new([_likesState.Tracks[0]], null));
+        _queue.RefreshQueue();
         await WaitForLoginFrameAsync();
-        if (Math.Abs(fullPlayer.Queue.Scroll.VerticalOffset - offset) > 2)
+        if (Math.Abs(_playerControls.Expanded.Queue.Scroll.VerticalOffset - offset) > 2)
             throw new InvalidOperationException("Appending a source page pulled the expanded queue back to now-playing.");
-        fullPlayer.TogglePanel(PlayerPanel.Queue);
-        await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning);
-        fullPlayer.TogglePanel(PlayerPanel.Queue);
-        await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning);
+        _playerControls.Expanded.TogglePanel(PlayerPanel.Queue);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.PanelAnimation.IsRunning);
+        _playerControls.Expanded.TogglePanel(PlayerPanel.Queue);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.PanelAnimation.IsRunning);
         VerifyNowPlayingAnchor();
         Console.WriteLine("EXPANDED_MANUAL_QUEUE_OK: duplicate occurrence keys, edits preserve current/viewport, and source pagination preserves a scrolled viewport");
     }
@@ -444,13 +444,13 @@ internal sealed partial class MainWindow
         context.Translate(-bounds.X, -bounds.Y);
         // Render the real clipping ancestor, not just the border: an individually
         // rounded fill can still lose its corners at the panel's viewport edge.
-        var cachedRows = fullPlayer.Queue.Blocks.Keys.Select(motion => (UIElement)motion.Content!).ToArray();
+        var cachedRows = _playerControls.Expanded.Queue.Blocks.Keys.Select(motion => (UIElement)motion.Content!).ToArray();
         var caches = cachedRows.Select(element => element.CacheMode).ToArray();
         try
         {
             // CPU reference surfaces cannot read the native GPU row caches.
             foreach (var element in cachedRows) element.CacheMode = null;
-            ((UIElement)fullPlayer.Panel.Parent!).Render(context);
+            ((UIElement)_playerControls.Expanded.Panel.Parent!).Render(context);
         }
         finally
         {

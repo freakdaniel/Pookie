@@ -12,7 +12,7 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyHomeUiAsync()
     {
-        var originalPlayer = player;
+        var originalPlayer = _playbackState.AudioPlayer;
         try
         {
             if (OperatingSystem.IsWindows() && !ProbeSetWindowPos(Window.Handle, -1, 0, 0, 0, 0, 0x53))
@@ -24,221 +24,221 @@ internal sealed partial class MainWindow
             }
             Window.WindowSize = WindowSize.Resizable(1400, 980, minWidth: 1000, minHeight: 680);
             var transport = new HomeFixtureTransport { ChartReady = new(TaskCreationOptions.RunContinuationsAsynchronously) };
-            api.Session = new("newfixture", "fixture-token", "Test"); api.BrowserTransport = transport;
-            me = new() { Id = 43 }; signedIn.Value = true;
-            await imageDiskCache.WriteAsync(HomeFixtureTransport.Artwork, ArtworkFixtureBitmap(500), lifetime.Token);
+            _runtime.Api.Session = new("newfixture", "fixture-token", "Test"); _runtime.Api.BrowserTransport = transport;
+            _identity.User = new() { Id = 43 }; _identity.SignedIn.Value = true;
+            await _runtime.ImageDiskCache.WriteAsync(HomeFixtureTransport.Artwork, ArtworkFixtureBitmap(500), _runtime.Lifetime.Token);
             SeedHomeMixArtwork();
-            await ShowWorkspaceAsync();
+            await _account.ShowWorkspaceAsync();
             Window.Activate();
             if (!libraryMixesUiSmoke)
             {
                 await VerifyNewAccountHomeAsync(transport);
-                ClearLibraryData();
+                _library.ClearLibraryData();
                 SeedHomeMixArtwork();
                 transport.NewAccount = false;
-                likedIdsReady = false;
+                _social.LikedIdsReady = false;
             }
-            api.Session = new("homefixture", "fixture-token", "Test"); me = new() { Id = 42, Username = "Home fixture" };
-            var load = NavigateHomeAsync();
-            await WaitForLikedLayoutAsync(() => HomeItems("recent").Length == 6 && homePending.Contains("recommendations"));
-            if (!homeSections.Single(section => section.Key == "recommendations").Loading.Skeleton.IsVisible)
+            _runtime.Api.Session = new("homefixture", "fixture-token", "Test"); _identity.User = new() { Id = 42, Username = "Home fixture" };
+            var load = _home.NavigateHomeAsync();
+            await WaitForLikedLayoutAsync(() => _home.HomeItems("recent").Length == 6 && _home.HomePending.Contains("recommendations"));
+            if (!_home.HomeSections.Single(section => section.Key == "recommendations").Loading.Skeleton.IsVisible)
                 throw new InvalidOperationException("Slow recommendation request hid the loaded recent section or lost its skeleton.");
             transport.RelatedReady.SetResult(); await load;
             var readsAfterHome = transport.HomeReads;
-            await overview.LoadAsync("history");
-            await LoadFollowingAsync();
+            await _library.Overview.LoadAsync("history");
+            await _social.LoadFollowingAsync();
             if (transport.HomeReads != readsAfterHome)
                 throw new InvalidOperationException("Fresh Home history or following IDs fetched twice.");
             Console.WriteLine("HOME_LIBRARY_REUSE_OK: opening history and loading follow buttons reused Home results");
-            await WaitForLikedLayoutAsync(() => homeChartLeftLoading.Loading && homeChartRightLoading.Loading &&
-                homeChartLeftLoading.Skeleton.Running && homeChartLeftLoading.Skeleton.ActualHeight > 300);
-            if (homeChartStatus.IsVisible || !homeChart.IsVisible || homeChartRows.Count != 0)
+            await WaitForLikedLayoutAsync(() => _home.HomeChartLeftLoading.Loading && _home.HomeChartRightLoading.Loading &&
+                _home.HomeChartLeftLoading.Skeleton.Running && _home.HomeChartLeftLoading.Skeleton.ActualHeight > 300);
+            if (_home.HomeChartStatus.IsVisible || !_home.HomeChart.IsVisible || _home.HomeChartRows.Count != 0)
                 throw new InvalidOperationException("Slow trends must show row skeletons without a loading label or stale tracks.");
             transport.ChartReady.SetResult();
-            await WaitForLikedLayoutAsync(() => homeSections.All(section => section.Root.IsVisible == (section.Key != "buzzing")) && libraryColumns == 6 &&
-                collectionCards.Keys.Any(root => homeSections[0].Cards!.IsAncestorOf(root) && root.ActualWidth > 100));
-            if (HomeItems("recommendations").Length != 12 || HomeItems("releases").Length != 6 || HomeItems("mixes").Length != 7 ||
-                !HomeItems("made-for-you").Select(item => item.Title).SequenceEqual(new[] { "Daily Drops", "Weekly Wave" }) ||
-                !HomeItems("trends").Select(item => item.Title).Take(3).SequenceEqual(new[] { "Hip Hop", "All Genres", "Electronic" }) || homePending.Count != 0)
+            await WaitForLikedLayoutAsync(() => _home.HomeSections.All(section => section.Root.IsVisible == (section.Key != "buzzing")) && _likesState.LibraryColumns == 6 &&
+                _libraryView.CollectionCards.Keys.Any(root => _home.HomeSections[0].Cards!.IsAncestorOf(root) && root.ActualWidth > 100));
+            if (_home.HomeItems("recommendations").Length != 12 || _home.HomeItems("releases").Length != 6 || _home.HomeItems("mixes").Length != 7 ||
+                !_home.HomeItems("made-for-you").Select(item => item.Title).SequenceEqual(new[] { "Daily Drops", "Weekly Wave" }) ||
+                !_home.HomeItems("trends").Select(item => item.Title).Take(3).SequenceEqual(new[] { "Hip Hop", "All Genres", "Electronic" }) || _home.HomePending.Count != 0)
                 throw new InvalidOperationException("Personal Home did not bind the expected independent sections.");
-            if (homeSections.Any(section => section.Key == "recent"))
+            if (_home.HomeSections.Any(section => section.Key == "recent"))
                 throw new InvalidOperationException("Removed Continue section is still on Home.");
-            await WaitForLikedLayoutAsync(() => homeSections.All(section => !section.Loading.Skeleton.IsVisible));
-            if (homeLikesCard.CornerRadius != 16 || homeLikesCard.Height != 88 || homeHistoryCard.CornerRadius != 16 ||
-                homeLikesSubtitle.Text != "6 треков" || homeHistorySubtitle.Text.Length == 0)
+            await WaitForLikedLayoutAsync(() => _home.HomeSections.All(section => !section.Loading.Skeleton.IsVisible));
+            if (_home.HomeLikesCard.CornerRadius != 16 || _home.HomeLikesCard.Height != 88 || _home.HomeHistoryCard.CornerRadius != 16 ||
+                _home.HomeLikesSubtitle.Text != "6 треков" || _home.HomeHistorySubtitle.Text.Length == 0)
                 throw new InvalidOperationException("Home shortcuts lost their card shape or personal captions.");
             MoveActionPointer(new Point(2, 2));
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.ActualHeight > 300 && !homeMix.Carousel.MotionActive && homeChartRows.Count == 10 &&
-                !homeChartLeftLoading.Skeleton.IsVisible && !homeChartRightLoading.Skeleton.IsVisible);
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.ActualHeight > 300 && !_home.HomeMix.Carousel.MotionActive && _home.HomeChartRows.Count == 10 &&
+                !_home.HomeChartLeftLoading.Skeleton.IsVisible && !_home.HomeChartRightLoading.Skeleton.IsVisible);
             if (Environment.GetEnvironmentVariable("POOKIE_TRENDS_PROBE") == "1")
             {
                 await ShowTrendsInViewportAsync();
-                await VerifyTrendingActionsAsync(homeChartRows[0]);
+                await VerifyTrendingActionsAsync(_home.HomeChartRows[0]);
                 await VerifyTrendingQueueOriginAsync();
                 await VerifyHomeGenreMenuAsync();
                 return;
             }
-            if (homeMix.Carousel.VisibleCoverCount != 5 || homeMix.Root.Children.OfType<Button>().Any())
+            if (_home.HomeMix.Carousel.VisibleCoverCount != 5 || _home.HomeMix.Root.Children.OfType<Button>().Any())
                 throw new InvalidOperationException("The hero must show five covers without a separate playback button.");
             if (libraryMixesUiSmoke)
             {
-                player = null;
+                _playbackState.AudioPlayer = null;
                 await VerifyLibraryMixesUiAsync(transport);
                 return;
             }
             await WaitForLoginFrameAsync(); CaptureUiPreview("home-wide");
-            player = null;
-            var still = homeMix.Carousel.FrontIndex;
-            var stage = homeMix.Carousel.Bounds;
+            _playbackState.AudioPlayer = null;
+            var still = _home.HomeMix.Carousel.FrontIndex;
+            var stage = _home.HomeMix.Carousel.Bounds;
             MoveActionPointer(new Point(stage.Center.X + stage.Width * .26, stage.Center.Y - stage.Height * .24));
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.ParallaxOffset.X > .4f && homeMix.Carousel.ParallaxOffset.Y < -.35f);
-            await WaitForLikedLayoutAsync(() => !homeMix.Carousel.MotionActive);
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.ParallaxOffset.X > .4f && _home.HomeMix.Carousel.ParallaxOffset.Y < -.35f);
+            await WaitForLikedLayoutAsync(() => !_home.HomeMix.Carousel.MotionActive);
             CaptureUiPreview("home-parallax");
-            var aimed = homeMix.Carousel.ParallaxOffset;
+            var aimed = _home.HomeMix.Carousel.ParallaxOffset;
             MoveActionPointer(new Point(2, 2));
-            if (homeMix.Carousel.ParallaxOffset != aimed)
+            if (_home.HomeMix.Carousel.ParallaxOffset != aimed)
                 throw new InvalidOperationException("Parallax snapped when the pointer left.");
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.ParallaxOffset.X > 0 && homeMix.Carousel.ParallaxOffset.X < aimed.X);
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.ParallaxOffset == Vector2.Zero && !homeMix.Carousel.MotionActive);
-            if (homeMix.Carousel.FrontIndex != still) throw new InvalidOperationException("Parallax changed the selected mix.");
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.ParallaxOffset.X > 0 && _home.HomeMix.Carousel.ParallaxOffset.X < aimed.X);
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.ParallaxOffset == Vector2.Zero && !_home.HomeMix.Carousel.MotionActive);
+            if (_home.HomeMix.Carousel.FrontIndex != still) throw new InvalidOperationException("Parallax changed the selected mix.");
 
             var neighbor = (still + 2) % 7;
-            var selectedMix = HomeItems("mixes")[neighbor];
+            var selectedMix = _home.HomeItems("mixes")[neighbor];
             RouteWaveformClick(FindHomeMixPoint(neighbor));
             MoveActionPointer(FindHomeMixPoint(still, play: true));
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.FrontIndex == neighbor && homeMix.Carousel.SelectedOverlayOpacity > .05);
-            if (!homeMix.Carousel.MotionActive || !homeMix.Carousel.SelectedGlassReady)
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.FrontIndex == neighbor && _home.HomeMix.Carousel.SelectedOverlayOpacity > .05);
+            if (!_home.HomeMix.Carousel.MotionActive || !_home.HomeMix.Carousel.SelectedGlassReady)
                 throw new InvalidOperationException("The new mix did not reveal its glass button during the turn.");
             CaptureUiPreview("home-glass-during-turn");
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.FrontIndex == neighbor && !homeMix.Carousel.MotionActive);
-            if (page.Value != Page.Home || playbackQueue.Context != null || homeMix.Carousel.VisibleCoverCount != 5)
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.FrontIndex == neighbor && !_home.HomeMix.Carousel.MotionActive);
+            if (_navigation.CurrentPage.Value != Page.Home || _queue.State.Context != null || _home.HomeMix.Carousel.VisibleCoverCount != 5)
                 throw new InvalidOperationException("Selecting a side cover changed the page, playback or the number of visible covers.");
             CaptureUiPreview("home-mix-selected");
             RouteWaveformClick(FindHomeMixPoint(neighbor));
-            await WaitForLikedLayoutAsync(() => page.Value == Page.LibraryCollection && libraryState.Displayed?.Key == selectedMix.Key);
-            if (playbackQueue.Context != null) throw new InvalidOperationException("Opening the centered mix launched playback.");
-            await NavigateHomeAsync();
-            shellScroll.SetScrollOffsets(0, 0);
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && homeMix.Carousel.ActualHeight > 300 && !homeMix.Carousel.MotionActive);
-            var playIndex = homeMix.Carousel.FrontIndex;
+            await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.LibraryCollection && _libraryView.State.Displayed?.Key == selectedMix.Key);
+            if (_queue.State.Context != null) throw new InvalidOperationException("Opening the centered mix launched playback.");
+            await _home.NavigateHomeAsync();
+            _shellControls.ShellScroll.SetScrollOffsets(0, 0);
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && _home.HomeMix.Carousel.ActualHeight > 300 && !_home.HomeMix.Carousel.MotionActive);
+            var playIndex = _home.HomeMix.Carousel.FrontIndex;
             var playPoint = FindHomeMixPoint(playIndex, play: true);
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.SelectedGlassReady);
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.SelectedGlassReady);
             MoveActionPointer(playPoint);
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.SelectedOverlayOpacity > .999 && !homeMix.Carousel.MotionActive);
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.SelectedOverlayOpacity > .999 && !_home.HomeMix.Carousel.MotionActive);
             CaptureUiPreview("home-glass-play");
             RouteWaveformClick(playPoint);
-            await WaitForLikedLayoutAsync(() => playbackQueue.Context?.Key == HomeItems("mixes")[playIndex].Key && homeMix.Carousel.FrontIndex == playIndex);
-            current = playbackQueue.Current!.Track;
-            isPlaying.Value = true;
-            RefreshHomeMixPlayback();
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.SelectedMixIsPlaying && homeMix.Carousel.PlayingEmphasis > .99 && !homeMix.Carousel.MotionActive);
-            homeMix.Carousel.Focus();
+            await WaitForLikedLayoutAsync(() => _queue.State.Context?.Key == _home.HomeItems("mixes")[playIndex].Key && _home.HomeMix.Carousel.FrontIndex == playIndex);
+            _playbackState.CurrentTrack = _queue.State.Current!.Track;
+            _playbackState.IsPlaying.Value = true;
+            _home.RefreshHomeMixPlayback();
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.SelectedMixIsPlaying && _home.HomeMix.Carousel.PlayingEmphasis > .99 && !_home.HomeMix.Carousel.MotionActive);
+            _home.HomeMix.Carousel.Focus();
             RouteSettingsKey(Key.Right);
             var manualIndex = (playIndex + 1) % 7;
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.FrontIndex == manualIndex && homeMix.Carousel.FrontCoverEmphasis > .99 && !homeMix.Carousel.MotionActive);
-            await Task.Delay(3400, lifetime.Token);
-            if (homeMix.Carousel.FrontIndex != manualIndex || homeMix.Carousel.MotionActive || homeMix.Carousel.SelectedMixIsPlaying)
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.FrontIndex == manualIndex && _home.HomeMix.Carousel.FrontCoverEmphasis > .99 && !_home.HomeMix.Carousel.MotionActive);
+            await Task.Delay(3400, _runtime.Lifetime.Token);
+            if (_home.HomeMix.Carousel.FrontIndex != manualIndex || _home.HomeMix.Carousel.MotionActive || _home.HomeMix.Carousel.SelectedMixIsPlaying)
                 throw new InvalidOperationException("Playback moved the orbit away from a settled manual selection.");
-            current = null;
-            isPlaying.Value = false;
-            playbackQueue.Clear();
-            RefreshHomeMixPlayback();
-            var mixPoint = FindHomeMixPoint(homeMix.Carousel.FrontIndex);
+            _playbackState.CurrentTrack = null;
+            _playbackState.IsPlaying.Value = false;
+            _queue.State.Clear();
+            _home.RefreshHomeMixPlayback();
+            var mixPoint = FindHomeMixPoint(_home.HomeMix.Carousel.FrontIndex);
             MoveActionPointer(mixPoint);
             RouteHomeCarouselDrag(mixPoint, new Point(mixPoint.X - 160, mixPoint.Y));
-            await WaitForLikedLayoutAsync(() => homeMix.Carousel.FrontIndex != manualIndex && !homeMix.Carousel.MotionActive);
-            if (playbackQueue.Context != null)
+            await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.FrontIndex != manualIndex && !_home.HomeMix.Carousel.MotionActive);
+            if (_queue.State.Context != null)
                 throw new InvalidOperationException("Dragging a mix launched playback.");
             CaptureUiPreview("home-mixes");
             await ShowTrendsInViewportAsync();
-            var picker = homeChartGenreSlot.Children.OfType<MaterialSelect>().Single();
-            if (picker.SelectedText != "Все жанры" || !homeChartRows.Select(row => row.Track!.Id).SequenceEqual(transport.Chart.Take(10).Select(track => track.Id)) ||
-                homeChartLeft.Children.Count != 5 || homeChartRight.Children.Count != 5)
+            var picker = _home.HomeChartGenreSlot.Children.OfType<MaterialSelect>().Single();
+            if (picker.SelectedText != "Все жанры" || !_home.HomeChartRows.Select(row => row.Track!.Id).SequenceEqual(transport.Chart.Take(10).Select(track => track.Id)) ||
+                _home.HomeChartLeft.Children.Count != 5 || _home.HomeChartRight.Children.Count != 5)
                 throw new InvalidOperationException("Home did not default to the general chart in SoundCloud order.");
             CaptureUiPreview("home-trending");
-            await VerifyTrendingActionsAsync(homeChartRows[0]);
+            await VerifyTrendingActionsAsync(_home.HomeChartRows[0]);
             await VerifyTrendingQueueOriginAsync();
             await VerifyHomeChartRefreshAsync(transport, picker);
             await VerifyHomeGenreMenuAsync();
-            var chartScroll = shellScroll.VerticalOffset;
+            var chartScroll = _shellControls.ShellScroll.VerticalOffset;
             transport.ChartReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
             picker.SelectedIndex = 0;
-            await WaitForLikedLayoutAsync(() => homeChartLeftLoading.Loading && homeChartRightLoading.Loading &&
-                homeChartLeftLoading.Skeleton.ActualHeight > 300 && shellPageScroll.IsReady);
-            if (homeChartStatus.IsVisible || homeChartLeft.IsHitTestVisible || homeChartRight.IsHitTestVisible)
+            await WaitForLikedLayoutAsync(() => _home.HomeChartLeftLoading.Loading && _home.HomeChartRightLoading.Loading &&
+                _home.HomeChartLeftLoading.Skeleton.ActualHeight > 300 && _shellControls.ShellPageScroll.IsReady);
+            if (_home.HomeChartStatus.IsVisible || _home.HomeChartLeft.IsHitTestVisible || _home.HomeChartRight.IsHitTestVisible)
                 throw new InvalidOperationException("Changing trends genres retained a loading label or interactive stale rows.");
             CaptureUiPreview("home-trending-loading");
             transport.ChartReady.SetResult();
-            await WaitForLikedLayoutAsync(() => homeChartRows.Count == 10 && homeChartRows[0].Track?.Id == transport.Chart[^1].Id && shellPageScroll.IsReady &&
-                !homeChartLeftLoading.Skeleton.IsVisible && !homeChartRightLoading.Skeleton.IsVisible);
-            if (Math.Abs(shellScroll.VerticalOffset - chartScroll) > 1)
+            await WaitForLikedLayoutAsync(() => _home.HomeChartRows.Count == 10 && _home.HomeChartRows[0].Track?.Id == transport.Chart[^1].Id && _shellControls.ShellPageScroll.IsReady &&
+                !_home.HomeChartLeftLoading.Skeleton.IsVisible && !_home.HomeChartRightLoading.Skeleton.IsVisible);
+            if (Math.Abs(_shellControls.ShellScroll.VerticalOffset - chartScroll) > 1)
                 throw new InvalidOperationException("Switching genres moved the page vertically.");
-            ClickHomeElement(homeChartOpen);
-            await WaitForLikedLayoutAsync(() => page.Value == Page.LibraryCollection &&
-                libraryState.Displayed?.Key == "playlist:soundcloud:system-playlists:trending-by-genre:genre-0" &&
-                libraryState.Collection?.Items.Length == transport.Chart.Length);
-            await NavigateHomeAsync();
-            shellScroll.SetScrollOffsets(0, 0);
+            ClickHomeElement(_home.HomeChartOpen);
+            await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.LibraryCollection &&
+                _libraryView.State.Displayed?.Key == "playlist:soundcloud:system-playlists:trending-by-genre:genre-0" &&
+                _libraryView.State.Collection?.Items.Length == transport.Chart.Length);
+            await _home.NavigateHomeAsync();
+            _shellControls.ShellScroll.SetScrollOffsets(0, 0);
             await WaitForLoginFrameAsync();
-            homeScroll.SetScrollOffsets(0, 400); await WaitForLoginFrameAsync(); CaptureUiPreview("home-recommendations");
-            if (homeScroll.VerticalOffset < 350) throw new InvalidOperationException("Home sections are not vertically scrollable.");
-            shellScroll.SetScrollOffsets(0, 0);
+            _home.HomeScroll.SetScrollOffsets(0, 400); await WaitForLoginFrameAsync(); CaptureUiPreview("home-recommendations");
+            if (_home.HomeScroll.VerticalOffset < 350) throw new InvalidOperationException("Home sections are not vertically scrollable.");
+            _shellControls.ShellScroll.SetScrollOffsets(0, 0);
             Window.WindowSize = WindowSize.Resizable(1000, 980, minWidth: 1000, minHeight: 680);
-            var recommendations = homeSections.Single(section => section.Key == "recommendations");
+            var recommendations = _home.HomeSections.Single(section => section.Key == "recommendations");
             // A 1000-DIP native window rounds to physical pixels at fractional display DPI.
-            await WaitForLikedLayoutAsync(() => libraryColumns == 4 && Math.Abs(homeMix.Carousel.ActualHeight - 310) < 1 &&
+            await WaitForLikedLayoutAsync(() => _likesState.LibraryColumns == 4 && Math.Abs(_home.HomeMix.Carousel.ActualHeight - 310) < 1 &&
                 recommendations.Cards!.ItemsSource.Count == 4);
             await WaitForLoginFrameAsync(); CaptureUiPreview("home-narrow");
             Window.WindowSize = WindowSize.Resizable(1400, 980, minWidth: 1000, minHeight: 680);
-            await WaitForLikedLayoutAsync(() => libraryColumns == 6 && recommendations.Cards!.ItemsSource.Count == 6);
-            shellScroll.SetScrollOffsets(0, 0);
+            await WaitForLikedLayoutAsync(() => _likesState.LibraryColumns == 6 && recommendations.Cards!.ItemsSource.Count == 6);
+            _shellControls.ShellScroll.SetScrollOffsets(0, 0);
             await WaitForLoginFrameAsync();
-            if (homeChart.Bounds.Bottom > recommendations.Root.Bounds.Top)
+            if (_home.HomeChart.Bounds.Bottom > recommendations.Root.Bounds.Top)
                 throw new InvalidOperationException("The chart must appear above the discovery shelf.");
-            shellScroll.SetScrollOffsets(0, shellScroll.VerticalOffset + recommendations.Root.Bounds.Y - startupHeader.Bounds.Bottom - 20);
+            _shellControls.ShellScroll.SetScrollOffsets(0, _shellControls.ShellScroll.VerticalOffset + recommendations.Root.Bounds.Y - _shellControls.StartupHeader.Bounds.Bottom - 20);
             await WaitForLoginFrameAsync();
-            await WaitForLikedLayoutAsync(() => collectionCards.Keys.Any(root => recommendations.Cards!.IsAncestorOf(root) && root.ActualWidth > 100));
-            var root = collectionCards.Keys.First(root => recommendations.Cards!.IsAncestorOf(root) && root.ActualWidth > 100);
-            var card = CollectionCard(root)!; var id = card.Item!.Track!.Id;
+            await WaitForLikedLayoutAsync(() => _libraryView.CollectionCards.Keys.Any(root => recommendations.Cards!.IsAncestorOf(root) && root.ActualWidth > 100));
+            var root = _libraryView.CollectionCards.Keys.First(root => recommendations.Cards!.IsAncestorOf(root) && root.ActualWidth > 100);
+            var card = _library.CollectionCard(root)!; var id = card.Item!.Track!.Id;
             CaptureUiPreview("home-card-before-hover");
             MoveActionPointer(new(card.Frame.Bounds.X + 12, card.Frame.Bounds.Y + 12));
             await WaitForLikedLayoutAsync(() => card.Playback.Opacity > .999);
             ClickHomeElement(card.Playback.PlaybackButton!);
-            await WaitForLikedLayoutAsync(() => playbackQueue.Context?.Key == "home:recommendations");
-            if (page.Value != Page.Home || playbackQueue.Current?.Track.Id != id || playbackQueue.Snapshot.Source.Count != 12)
+            await WaitForLikedLayoutAsync(() => _queue.State.Context?.Key == "home:recommendations");
+            if (_navigation.CurrentPage.Value != Page.Home || _queue.State.Current?.Track.Id != id || _queue.State.Snapshot.Source.Count != 12)
                 throw new InvalidOperationException("Home play button navigated or copied the wrong queue.");
-            var queueIds = playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id).ToArray();
+            var queueIds = _queue.State.Snapshot.Source.Select(entry => entry.Track.Id).ToArray();
             var reads = transport.HomeReads;
             ClickHomeElement(card.Title);
-            await WaitForLikedLayoutAsync(() => page.Value == Page.Track && trackDetails.State?.Track.Id == id && !trackDetails.State.MetadataLoading);
-            if (current != null || !queueIds.SequenceEqual(playbackQueue.Snapshot.Source.Select(entry => entry.Track.Id)))
+            await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.Track && _track.Details.State?.Track.Id == id && !_track.Details.State.MetadataLoading);
+            if (_playbackState.CurrentTrack != null || !queueIds.SequenceEqual(_queue.State.Snapshot.Source.Select(entry => entry.Track.Id)))
                 throw new InvalidOperationException("Home card navigation started playback or replaced its queue.");
-            library.Played(transport.Recent[5]);
-            await NavigateHomeAsync();
-            if (HomeItems("recent")[0].Track?.Id != 106) throw new InvalidOperationException("Cached Home did not include the latest local playback.");
+            _library.Catalog.Played(transport.Recent[5]);
+            await _home.NavigateHomeAsync();
+            if (_home.HomeItems("recent")[0].Track?.Id != 106) throw new InvalidOperationException("Cached Home did not include the latest local playback.");
             if (transport.HomeReads != reads) throw new InvalidOperationException("Cached Home repeated section requests on return.");
             await VerifyLibraryMixesUiAsync(transport);
             transport.FailMixes = true;
-            var chartBeforeError = homeChartRows.ToArray();
-            await NavigateHomeAsync(force: true);
-            if (!homeErrors.Contains("mixes") || HomeItems("recent").Length != 6 || HomeItems("recommendations").Length != 12 ||
-                homeSections.Any(section => section.Shelf == null && !section.Root.IsVisible) ||
-                !homeChartRows.SequenceEqual(chartBeforeError) || homeChartLeftLoading.Loading)
+            var chartBeforeError = _home.HomeChartRows.ToArray();
+            await _home.NavigateHomeAsync(force: true);
+            if (!_home.HomeErrors.Contains("mixes") || _home.HomeItems("recent").Length != 6 || _home.HomeItems("recommendations").Length != 12 ||
+                _home.HomeSections.Any(section => section.Shelf == null && !section.Root.IsVisible) ||
+                !_home.HomeChartRows.SequenceEqual(chartBeforeError) || _home.HomeChartLeftLoading.Loading)
                 throw new InvalidOperationException("One failed section cleared other Home content or has no retry indication.");
             transport.FailMixes = false;
-            await NavigateHomeAsync(force: true);
-            if (homeErrors.Count != 0 || HomeItems("mixes").Length != 7) throw new InvalidOperationException("Home refresh did not recover a failed section.");
+            await _home.NavigateHomeAsync(force: true);
+            if (_home.HomeErrors.Count != 0 || _home.HomeItems("mixes").Length != 7) throw new InvalidOperationException("Home refresh did not recover a failed section.");
 
             // Compact rows now live in the feed's recent sidebar; the former
             // standalone list is no longer attached to the feed page.
-            library.ClearRecent();
-            foreach (var track in transport.Recent.Reverse()) library.Played(track);
-            await OpenFeedAsync(force:true);
+            _library.Catalog.ClearRecent();
+            foreach (var track in transport.Recent.Reverse()) _library.Catalog.Played(track);
+            await _feed.OpenFeedAsync(force:true);
             Window.Activate();
-            shellScroll.SetScrollOffsets(0, 0);
+            _shellControls.ShellScroll.SetScrollOffsets(0, 0);
             await WaitForLoginFrameAsync();
-            await WaitForLikedLayoutAsync(() => Window.IsActive && shellPageScroll.IsReady && feedSidebarRows.Any(row => row.Track?.Id == 101 && row.Root.ActualWidth > 100));
-            var row = feedSidebarRows.First(row => row.Track?.Id == 101);
+            await WaitForLikedLayoutAsync(() => Window.IsActive && _shellControls.ShellPageScroll.IsReady && _feed.FeedSidebarRows.Any(row => row.Track?.Id == 101 && row.Root.ActualWidth > 100));
+            var row = _feed.FeedSidebarRows.First(row => row.Track?.Id == 101);
             if (row.Title.ActualWidth > row.Root.ActualWidth / 2) throw new InvalidOperationException("Short compact title stretches across the row.");
             MoveActionPointer(new(row.Title.Bounds.Right + 60, row.Title.Bounds.Y + 8));
             if (row.Title.Opacity != 1) throw new InvalidOperationException("Empty row space triggers the title link hover.");
@@ -249,31 +249,31 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => row.Title.Foreground == hoveredTitle);
             if (row.Title.Opacity != 1)
                 throw new InvalidOperationException("Actual title lost its foreground hover or allocated an opacity layer.");
-            playbackQueue.Clear(); MoveActionPointer(new(row.Cover.Bounds.X + 10, row.Cover.Bounds.Y + 10));
+            _queue.State.Clear(); MoveActionPointer(new(row.Cover.Bounds.X + 10, row.Cover.Bounds.Y + 10));
             await WaitForLikedLayoutAsync(() => row.Overlay.Opacity > .999);
             ClickHomeElement(row.PlaybackButton);
-            await WaitForLikedLayoutAsync(() => playbackQueue.Current?.Track.Id == 101);
-            if (page.Value != Page.Feed) throw new InvalidOperationException("Compact play button opened the track page.");
+            await WaitForLikedLayoutAsync(() => _queue.State.Current?.Track.Id == 101);
+            if (_navigation.CurrentPage.Value != Page.Feed) throw new InvalidOperationException("Compact play button opened the track page.");
             ClickHomeElement(row.Title);
-            await WaitForLikedLayoutAsync(() => page.Value == Page.Track && trackDetails.State?.Track.Id == 101);
-            libraryState.Likes = new(transport.Recent, null); ShowLibraryTracks(); libraryState.LikesMode.Value = TrackViewMode.Cards; RefreshLikedViews();
+            await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.Track && _track.Details.State?.Track.Id == 101);
+            _libraryView.State.Likes = new(transport.Recent, null); _likes.ShowLibraryTracks(); _libraryView.State.LikesMode.Value = TrackViewMode.Cards; _likes.RefreshLikedViews();
             // Recycled tiles still have their old bounds until the new page is arranged.
             await WaitForLoginFrameAsync();
-            await WaitForLikedLayoutAsync(() => likedTiles.Values.Any(tile => tile.Track?.Id == 101 && likedGrid.IsAncestorOf(tile.Root) && tile.Root.ActualWidth > 100));
-            var tile = likedTiles.Values.First(tile => tile.Track?.Id == 101 && likedGrid.IsAncestorOf(tile.Root));
-            playbackQueue.Clear(); MoveActionPointer(new(tile.Cover.Bounds.X + 10, tile.Cover.Bounds.Y + 10));
+            await WaitForLikedLayoutAsync(() => _likes.LikedTiles.Values.Any(tile => tile.Track?.Id == 101 && _likes.LikedGrid.IsAncestorOf(tile.Root) && tile.Root.ActualWidth > 100));
+            var tile = _likes.LikedTiles.Values.First(tile => tile.Track?.Id == 101 && _likes.LikedGrid.IsAncestorOf(tile.Root));
+            _queue.State.Clear(); MoveActionPointer(new(tile.Cover.Bounds.X + 10, tile.Cover.Bounds.Y + 10));
             await WaitForLikedLayoutAsync(() => tile.OverlayOpacity > .999);
             ClickHomeElement(tile.PlaybackButton);
-            await WaitForLikedLayoutAsync(() => playbackQueue.Current?.Track.Id == 101);
-            if (page.Value != Page.LibraryTracks) throw new InvalidOperationException("Liked tile play button opened the track page.");
+            await WaitForLikedLayoutAsync(() => _queue.State.Current?.Track.Id == 101);
+            if (_navigation.CurrentPage.Value != Page.LibraryTracks) throw new InvalidOperationException("Liked tile play button opened the track page.");
             ClickHomeElement(tile.Title);
-            await WaitForLikedLayoutAsync(() => page.Value == Page.Track && trackDetails.State?.Track.Id == 101);
+            await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.Track && _track.Details.State?.Track.Id == 101);
             transport.RelatedReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            var late = NavigateHomeAsync(force: true);
-            await WaitForLikedLayoutAsync(() => homePending.Contains("recommendations"));
-            api.Session = new("otherfixture", "fixture-token", "Test"); me = new() { Id = 43 }; ClearLibraryData();
+            var late = _home.NavigateHomeAsync(force: true);
+            await WaitForLikedLayoutAsync(() => _home.HomePending.Contains("recommendations"));
+            _runtime.Api.Session = new("otherfixture", "fixture-token", "Test"); _identity.User = new() { Id = 43 }; _library.ClearLibraryData();
             transport.RelatedReady.SetResult(); await late;
-            if (homeContent != null || homeSession != null) throw new InvalidOperationException("Cleared account retained personal Home data.");
+            if (_home.HomeContent != null || _home.HomeSession != null) throw new InvalidOperationException("Cleared account retained personal Home data.");
             Console.WriteLine("HOME_UI_OK: five-cover orbit, pointer parallax with a smooth idle return, selection, keyboard/drag and cover playback, ranked genre charts and in-place refresh, independent loading, responsive grids, shortcuts, cache/retry, account isolation and track links");
         }
         catch (Exception error)
@@ -281,20 +281,20 @@ internal sealed partial class MainWindow
         finally
         {
             if (OperatingSystem.IsWindows()) ProbeSetWindowPos(Window.Handle, -2, 0, 0, 0, 0, 0x13);
-            player = originalPlayer; Window.Close();
+            _playbackState.AudioPlayer = originalPlayer; Window.Close();
         }
     }
 
     private async Task VerifyNewAccountHomeAsync(HomeFixtureTransport transport)
     {
         transport.NewAccount = true;
-        var buzzing = homeSections.Single(section => section.Key == "buzzing");
-        await NavigateHomeAsync(force: true);
+        var buzzing = _home.HomeSections.Single(section => section.Key == "buzzing");
+        await _home.NavigateHomeAsync(force: true);
         if (!buzzing.Root.IsVisible || buzzing.BoundItems.Length != 4 || buzzing.BoundItems[0].Title != "Buzzing Electronic" ||
-            homeSections.Any(section => section != buzzing && section.Root.IsVisible) ||
-            homeShortcuts.IsVisible || homeMix.Root.IsVisible || homeChart.IsVisible || !homeGenres.IsVisible)
+            _home.HomeSections.Any(section => section != buzzing && section.Root.IsVisible) ||
+            _home.HomeShortcuts.IsVisible || _home.HomeMix.Root.IsVisible || _home.HomeChart.IsVisible || !_home.HomeGenres.IsVisible)
             throw new InvalidOperationException("A first visit must show public playlists without empty personal shelves.");
-        var card = collectionPlaybackViews.Single(pair => buzzing.Root.IsAncestorOf(pair.Key) && pair.Value.Item?.Playlist?.Id == 701).Value;
+        var card = _library.CollectionPlaybackViews.Single(pair => buzzing.Root.IsAncestorOf(pair.Key) && pair.Value.Item?.Playlist?.Id == 701).Value;
         await WaitForLikedLayoutAsync(() => !buzzing.Loading.Skeleton.IsVisible && card.Cover.Source != null && card.Title.ActualWidth > 0);
         CaptureUiPreview("home-new-account");
         Window.WindowSize = WindowSize.Resizable(1000, 680, minWidth: 1000, minHeight: 680);
@@ -302,61 +302,61 @@ internal sealed partial class MainWindow
         CaptureUiPreview("home-new-account-narrow");
         var reads = transport.BuzzingReads;
         ClickHomeElement(card.Title);
-        await WaitForLikedLayoutAsync(() => page.Value == Page.LibraryCollection && libraryState.Collection?.Items.FirstOrDefault()?.Track?.Id == 601);
-        await NavigateHomeAsync();
+        await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.LibraryCollection && _libraryView.State.Collection?.Items.FirstOrDefault()?.Track?.Id == 601);
+        await _home.NavigateHomeAsync();
         if (reads != transport.BuzzingReads) throw new InvalidOperationException("Cached Home fetched Buzzing again.");
         transport.FailBuzzing = true;
-        await NavigateHomeAsync(force: true);
-        if (buzzing.BoundItems.Length != 4 || !homeBuzzingRetry.IsVisible)
+        await _home.NavigateHomeAsync(force: true);
+        if (buzzing.BoundItems.Length != 4 || !_home.HomeBuzzingRetry.IsVisible)
             throw new InvalidOperationException("Refreshing an unavailable catalog lost the cached playlist.");
-        ClearHome();
-        await NavigateHomeAsync(force: true);
-        if (!homeGenres.IsVisible || !homeBuzzingRetry.IsVisible || buzzing.BoundItems.Length != 0)
+        _home.ClearHome();
+        await _home.NavigateHomeAsync(force: true);
+        if (!_home.HomeGenres.IsVisible || !_home.HomeBuzzingRetry.IsVisible || buzzing.BoundItems.Length != 0)
             throw new InvalidOperationException("An unavailable catalog left a new listener without discovery actions.");
         transport.FailBuzzing = false;
         await WaitForLoginFrameAsync();
-        ClickHomeElement(homeBuzzingRetry);
-        await WaitForLikedLayoutAsync(() => buzzing.BoundItems.Length == 4 && !homeBuzzingRetry.IsVisible);
+        ClickHomeElement(_home.HomeBuzzingRetry);
+        await WaitForLikedLayoutAsync(() => buzzing.BoundItems.Length == 4 && !_home.HomeBuzzingRetry.IsVisible);
         transport.EmptyBuzzing = true;
-        await NavigateHomeAsync(force: true);
-        if (buzzing.Root.IsVisible || !homeGenres.IsVisible)
+        await _home.NavigateHomeAsync(force: true);
+        if (buzzing.Root.IsVisible || !_home.HomeGenres.IsVisible)
             throw new InvalidOperationException("An empty catalog must offer genre search.");
         await WaitForLoginFrameAsync();
-        ClickHomeElement(homeGenres.Children.OfType<StackPanel>().Single().Children.OfType<Button>().First());
-        await WaitForLikedLayoutAsync(() => page.Value == Page.Search && transport.GenreSearched);
+        ClickHomeElement(_home.HomeGenres.Children.OfType<StackPanel>().Single().Children.OfType<Button>().First());
+        await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.Search && transport.GenreSearched);
         Window.WindowSize = WindowSize.Resizable(1400, 980, minWidth: 1000, minHeight: 680);
         Console.WriteLine("HOME_NEW_ACCOUNT_OK: public playlists, cached refresh, retry and genre search");
     }
 
     private async Task ShowTrendsInViewportAsync()
     {
-        var chartTop = startupHeader.Bounds.Bottom + 20;
-        shellScroll.SetScrollOffsets(0, shellScroll.VerticalOffset + homeChart.Bounds.Y - chartTop);
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && !homeMix.Carousel.MotionActive && Math.Abs(homeChart.Bounds.Y - chartTop) < 2 &&
-            homeChartOpen.Bounds.Y > startupHeader.Bounds.Bottom && homeChartOpen.Bounds.Bottom < homeScroll.Bounds.Bottom);
+        var chartTop = _shellControls.StartupHeader.Bounds.Bottom + 20;
+        _shellControls.ShellScroll.SetScrollOffsets(0, _shellControls.ShellScroll.VerticalOffset + _home.HomeChart.Bounds.Y - chartTop);
+        await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && !_home.HomeMix.Carousel.MotionActive && Math.Abs(_home.HomeChart.Bounds.Y - chartTop) < 2 &&
+            _home.HomeChartOpen.Bounds.Y > _shellControls.StartupHeader.Bounds.Bottom && _home.HomeChartOpen.Bounds.Bottom < _home.HomeScroll.Bounds.Bottom);
     }
 
     private async Task VerifyHomeGenreMenuAsync()
     {
-        var picker = homeChartGenreSlot.Children.OfType<MaterialSelect>().Single();
+        var picker = _home.HomeChartGenreSlot.Children.OfType<MaterialSelect>().Single();
         var previousSize = Window.WindowSize;
         var previousViewport = Window.Content!.Bounds.Size;
-        var previousOffset = shellScroll.VerticalOffset;
+        var previousOffset = _shellControls.ShellScroll.VerticalOffset;
         try
         {
             Window.WindowSize = WindowSize.Resizable(1000, 680, minWidth: 1000, minHeight: 680);
-            await WaitForLikedLayoutAsync(() => Window.Content!.Bounds.Size == new Size(1000, 680) && shellPageScroll.IsReady);
+            await WaitForLikedLayoutAsync(() => Window.Content!.Bounds.Size == new Size(1000, 680) && _shellControls.ShellPageScroll.IsReady);
             foreach (var offset in new[] { -8, 8 })
             {
                 var viewport = Window.Content!.Bounds;
                 var y = viewport.Center.Y - picker.ActualHeight / 2 + offset;
                 for (var attempt = 0; attempt < 5 && Math.Abs(picker.Bounds.Y - y) > 2; attempt++)
                 {
-                    shellScroll.SetScrollOffsets(0, shellScroll.VerticalOffset + picker.Bounds.Y - y);
+                    _shellControls.ShellScroll.SetScrollOffsets(0, _shellControls.ShellScroll.VerticalOffset + picker.Bounds.Y - y);
                     await WaitForLoginFrameAsync();
                 }
                 if (Math.Abs(picker.Bounds.Y - y) > 2)
-                    throw new InvalidOperationException($"Could not center genre trigger {picker.Bounds} at {y}, shell={shellScroll.VerticalOffset}/{SmoothScroll.Maximum(shellScroll)}, inner={homeScroll.VerticalOffset}, chart={homeChart.Bounds}, viewport={viewport}.");
+                    throw new InvalidOperationException($"Could not center genre trigger {picker.Bounds} at {y}, shell={_shellControls.ShellScroll.VerticalOffset}/{SmoothScroll.Maximum(_shellControls.ShellScroll)}, inner={_home.HomeScroll.VerticalOffset}, chart={_home.HomeChart.Bounds}, viewport={viewport}.");
                 ClickHomeElement(picker);
                 await WaitForLikedLayoutAsync(() => picker.IsDropDownOpen && picker.MenuReveal == 1);
                 var menu = picker.Menu!;
@@ -378,84 +378,84 @@ internal sealed partial class MainWindow
         {
             picker.IsDropDownOpen = false;
             Window.WindowSize = previousSize;
-            await WaitForLikedLayoutAsync(() => Window.Content!.Bounds.Size == previousViewport && shellPageScroll.IsReady);
-            shellScroll.SetScrollOffsets(0, previousOffset);
+            await WaitForLikedLayoutAsync(() => Window.Content!.Bounds.Size == previousViewport && _shellControls.ShellPageScroll.IsReady);
+            _shellControls.ShellScroll.SetScrollOffsets(0, previousOffset);
             await WaitForLoginFrameAsync();
         }
     }
 
     private async Task VerifyTrendingQueueOriginAsync()
     {
-        var chart = homeChartDetail!;
+        var chart = _home.HomeChartDetail!;
         const int index = 1;
         var tracks = chart.Tracks.Tracks.ToArray();
         tracks[index] = tracks[index] with { Policy = "SNIP", Access = "preview" };
-        SetHomeChartDetail(chart with { Tracks = chart.Tracks with { Tracks = tracks } });
-        var row = homeChartRows[index];
+        _home.SetHomeChartDetail(chart with { Tracks = chart.Tracks with { Tracks = tracks } });
+        var row = _home.HomeChartRows[index];
         MoveActionPointer(row.Cover.Bounds.Center);
         await WaitForLikedLayoutAsync(() => row.Overlay.Opacity > .999);
         if (!row.PlaybackButton.IsEnabled) throw new InvalidOperationException("Chart metadata disabled a resolvable track.");
         ClickHomeElement(row.PlaybackButton);
         void VerifyQueue()
         {
-            var queue = playbackQueue.Snapshot;
+            var queue = _queue.State.Snapshot;
             if (queue.Context?.Key != chart.Item.Key || queue.Current?.Track.Id != tracks[index].Id ||
                 !queue.ContextUpcoming.Select(entry => entry.Track.Id).SequenceEqual(tracks.Skip(index + 1).Select(track => track.Id)))
                 throw new InvalidOperationException("Starting a preview-listed track lost the following chart tracks.");
         }
         VerifyQueue();
-        playbackQueue.Clear();
+        _queue.State.Clear();
         ClickHomeElement(row.Title);
-        await WaitForLikedLayoutAsync(() => page.Value == Page.Track && trackDetails.State?.Track.Id == tracks[index].Id && shellPageScroll.IsReady);
-        if (playbackQueue.Current != null) throw new InvalidOperationException("Opening chart track details started playback.");
-        ClickHomeElement(trackDetails.PlayButton);
+        await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.Track && _track.Details.State?.Track.Id == tracks[index].Id && _shellControls.ShellPageScroll.IsReady);
+        if (_queue.State.Current != null) throw new InvalidOperationException("Opening chart track details started playback.");
+        ClickHomeElement(_track.Details.PlayButton);
         VerifyQueue();
-        await pageCoordinator.MoveAsync(-1);
-        await WaitForLikedLayoutAsync(() => page.Value == Page.Home && shellPageScroll.IsReady);
-        SetHomeChartDetail(chart);
-        playbackQueue.Clear(); RefreshQueue();
+        await _navigation.PageCoordinator.MoveAsync(-1);
+        await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.Home && _shellControls.ShellPageScroll.IsReady);
+        _home.SetHomeChartDetail(chart);
+        _queue.State.Clear(); _queue.RefreshQueue();
         Console.WriteLine("TRENDING_QUEUE_ORIGIN_OK: preview-listed selection and following chart tracks from the row and detail page");
     }
 
     private async Task VerifyHomeChartRefreshAsync(HomeFixtureTransport transport, MaterialSelect picker)
     {
-        var previous = homeChartRows.ToArray();
+        var previous = _home.HomeChartRows.ToArray();
         var focused = previous[0].PlaybackButton;
         MoveActionPointer(previous[0].Cover.Bounds.Center);
         await WaitForLikedLayoutAsync(() => focused.IsHitTestVisible);
         if (!focused.Focus()) throw new InvalidOperationException("Could not focus a retained trends row.");
-        var offset = shellScroll.VerticalOffset;
+        var offset = _shellControls.ShellScroll.VerticalOffset;
         var reads = transport.ChartReads;
         var chart = transport.Chart.ToArray();
         (chart[0], chart[6]) = (chart[6], chart[0] with { PlaybackCount = 1234 });
         (chart[2], chart[10]) = (chart[10], chart[2]);
         transport.Chart = chart;
         transport.ChartReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await LoadHomeAsync(force: true);
+        await _home.LoadHomeAsync(force: true);
         await WaitForLikedLayoutAsync(() => transport.ChartReads == reads + 1);
-        if (homeChartLeftLoading.Skeleton.IsVisible || homeChartRightLoading.Skeleton.IsVisible ||
-            !homeChartRows.SequenceEqual(previous) || !focused.IsFocused ||
-            !ReferenceEquals(homeChartGenreSlot.Children.Single(), picker))
+        if (_home.HomeChartLeftLoading.Skeleton.IsVisible || _home.HomeChartRightLoading.Skeleton.IsVisible ||
+            !_home.HomeChartRows.SequenceEqual(previous) || !focused.IsFocused ||
+            !ReferenceEquals(_home.HomeChartGenreSlot.Children.Single(), picker))
             throw new InvalidOperationException("A pending trends refresh hid the current chart or replaced its controls.");
 
         transport.ChartReady.SetResult();
         var motion = (LibraryItemMotion)previous[0].Root.LogicalParent!;
         var oldPosition = motion.PaintedPosition;
-        await WaitForLikedLayoutAsync(() => ReferenceEquals(homeChartRows[6], previous[0]));
+        await WaitForLikedLayoutAsync(() => ReferenceEquals(_home.HomeChartRows[6], previous[0]));
         await WaitForLoginFrameAsync();
         if (!motion.Moving || motion.PaintedPosition == new Point(motion.Bounds.X, motion.Bounds.Y))
-            throw new InvalidOperationException($"Trends reorder did not animate from {oldPosition}, painted {motion.PaintedPosition}, bounds {motion.Bounds}, chart {homeChartColumns.Bounds}, viewport {homeScroll.Bounds}.");
-        if (!ReferenceEquals(homeChartRows[0], previous[6]) || !ReferenceEquals(homeChartRows[1], previous[1]) ||
-            previous[0].Track?.PlaybackCount != 1234 || homeChartRows[2].Track?.Id != chart[2].Id ||
+            throw new InvalidOperationException($"Trends reorder did not animate from {oldPosition}, painted {motion.PaintedPosition}, bounds {motion.Bounds}, chart {_home.HomeChartColumns.Bounds}, viewport {_home.HomeScroll.Bounds}.");
+        if (!ReferenceEquals(_home.HomeChartRows[0], previous[6]) || !ReferenceEquals(_home.HomeChartRows[1], previous[1]) ||
+            previous[0].Track?.PlaybackCount != 1234 || _home.HomeChartRows[2].Track?.Id != chart[2].Id ||
             previous[2].Root.FindVisualRoot() == Window || !focused.IsFocused ||
-            Math.Abs(shellScroll.VerticalOffset - offset) > 1)
+            Math.Abs(_shellControls.ShellScroll.VerticalOffset - offset) > 1)
             throw new InvalidOperationException("A trends update lost row identity, scroll position, focus or updated data.");
         await WaitForLikedLayoutAsync(() => !motion.Moving);
 
         transport.FailChart = true;
-        await LoadHomeAsync(force: true);
-        await WaitForLikedLayoutAsync(() => homeChartRequest == null && homeChartFailed);
-        if (!ReferenceEquals(homeChartRows[6], previous[0]) || homeChartLeftLoading.Loading || homeChartStatus.IsVisible)
+        await _home.LoadHomeAsync(force: true);
+        await WaitForLikedLayoutAsync(() => _home.HomeChartRequest == null && _home.HomeChartFailed);
+        if (!ReferenceEquals(_home.HomeChartRows[6], previous[0]) || _home.HomeChartLeftLoading.Loading || _home.HomeChartStatus.IsVisible)
             throw new InvalidOperationException("A failed trends refresh hid the last successful chart.");
         transport.FailChart = false;
         Window.FocusManager.ClearFocus();
@@ -479,7 +479,7 @@ internal sealed partial class MainWindow
                 var offset = (y * side + x) * 4;
                 pixels[offset] = color.B; pixels[offset + 1] = color.G; pixels[offset + 2] = color.R; pixels[offset + 3] = 255;
             }
-            artworkLoader.CollectionImages[HomeFixtureTransport.MixArtwork(i + 1)] = ImageSource.FromBgraPixels(side, side, pixels);
+            _artwork.Loader.CollectionImages[HomeFixtureTransport.MixArtwork(i + 1)] = ImageSource.FromBgraPixels(side, side, pixels);
         }
     }
 
@@ -492,8 +492,8 @@ internal sealed partial class MainWindow
 
     private Point FindHomeMixPoint(int index, bool play = false)
     {
-        var bounds = homeMix.Carousel.Bounds;
-        bool Hits(double x, double y) => homeMix.Carousel.CardAt(new Point(x, y), out var badge) == index && badge == play;
+        var bounds = _home.HomeMix.Carousel.Bounds;
+        bool Hits(double x, double y) => _home.HomeMix.Carousel.CardAt(new Point(x, y), out var badge) == index && badge == play;
         var inset = play ? 4 : 10;
         for (var y = bounds.Y + inset; y < bounds.Bottom - inset; y += 4)
             for (var x = bounds.X + inset; x < bounds.Right - inset; x += 4)

@@ -18,18 +18,18 @@ internal sealed partial class MainWindow
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
             using var savedVault = SessionVault.Open(new AppDataPaths());
             var account = savedVault.Load() ?? throw new InvalidOperationException("No saved account for the live chat video check.");
-            AttachBrowser(new NativeBrowserSession(account));
-            me = await browser!.GetMeAsync(timeout.Token);
-            api.Session = browser.Account; signedIn.Value = true;
-            await ShowWorkspaceAsync();
-            await pageCoordinator.OpenAsync(Page.Chats);
-            for (var pageIndex = 0; pageIndex < 5 && chats.Data.ListCursor != null && !chats.Data.Conversations.Any(c => c.Recipient.Username.Equals(peer, StringComparison.OrdinalIgnoreCase)); pageIndex++)
-                await chats.Data.LoadMoreAsync();
-            var conversation = chats.Data.Conversations.FirstOrDefault(c => c.Recipient.Username.Equals(peer, StringComparison.OrdinalIgnoreCase))
+            _account.AttachBrowser(new NativeBrowserSession(account));
+            _identity.User = await _identity.BrowserSession!.GetMeAsync(timeout.Token);
+            _runtime.Api.Session = _identity.BrowserSession.Account; _identity.SignedIn.Value = true;
+            await _account.ShowWorkspaceAsync();
+            await _navigation.PageCoordinator.OpenAsync(Page.Chats);
+            for (var pageIndex = 0; pageIndex < 5 && _chat.Page.Data.ListCursor != null && !_chat.Page.Data.Conversations.Any(c => c.Recipient.Username.Equals(peer, StringComparison.OrdinalIgnoreCase)); pageIndex++)
+                await _chat.Page.Data.LoadMoreAsync();
+            var conversation = _chat.Page.Data.Conversations.FirstOrDefault(c => c.Recipient.Username.Equals(peer, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException("The authorized chat recipient was not found.");
-            await chats.Data.SelectAsync(conversation.Recipient);
-            await WaitForTrackPageLiveAsync(() => chats.chatMessageItems.Count > 0 && chats.Columns.ActualWidth > 760);
-            Console.WriteLine($"VIDEO_LIVE_CHAT_READY: rows={chats.chatMessageItems.Count}, viewport={Window.ClientSize}");
+            await _chat.Page.Data.SelectAsync(conversation.Recipient);
+            await WaitForTrackPageLiveAsync(() => _chat.Page.Messages.Items.Count > 0 && _chat.Page.Columns.ActualWidth > 760);
+            Console.WriteLine($"VIDEO_LIVE_CHAT_READY: rows={_chat.Page.Messages.Items.Count}, viewport={Window.ClientSize}");
             VerifyChatVideoDirtyClip();
             await VerifyChatVideoPlaybackBackdropAsync(path);
             Console.WriteLine("VIDEO_LIVE_CHAT_OK: real session/chat, local video playback, no message sends");

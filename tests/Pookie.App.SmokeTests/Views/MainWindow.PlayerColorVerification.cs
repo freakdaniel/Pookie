@@ -76,58 +76,58 @@ internal sealed partial class MainWindow
             static double Linear(byte value) => value <= 10 ? value / 255d / 12.92 : Math.Pow((value / 255d + .055) / 1.055, 2.4);
             return .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
         }
-        if (PlayerSecondaryText is not { R: 255, G: 255, B: 255, A: > 0 and < 255 })
+        if (PlayerAppearance.SecondaryText is not { R: 255, G: 255, B: 255, A: > 0 and < 255 })
             throw new InvalidOperationException("Secondary text did not retain a white translucent foreground.");
         foreach (var color in new[] { Color.FromRgb(255, 255, 0), Color.FromRgb(0, 255, 0), Color.FromRgb(255, 255, 255) })
         {
             var palette = PlayerPalette.FromArtwork(Cover(color));
             foreach (var stop in new[] { palette.Start, palette.Middle, palette.End })
-                if ((Luminance(stop.Lerp(Color.White, PlayerSecondaryText.A / 255d)) + .05) / (Luminance(stop) + .05) < 4.5)
+                if ((Luminance(stop.Lerp(Color.White, PlayerAppearance.SecondaryText.A / 255d)) + .05) / (Luminance(stop) + .05) < 4.5)
                     throw new InvalidOperationException("Player gradient reduced secondary text contrast");
         }
         MoveActionPointer(new Point(2, 2));
-        if (playerShareButton.FindVisualChild<Image>() is not Image share ||
+        if (_dialogs.PlayerShareButton.FindVisualChild<Image>() is not Image share ||
             !ReferenceEquals(share.Source, Icons.Source("arrow-square-out", Color.White)))
             throw new InvalidOperationException("The player used a gray glyph for an inactive control.");
-        await WaitForLikedLayoutAsync(() => Math.Abs(share.Opacity - PlayerIdleIconOpacity) < .001);
+        await WaitForLikedLayoutAsync(() => Math.Abs(share.Opacity - PlayerAppearance.IdleIconOpacity) < .001);
 
-        playerBackdrop.Reset();
-        SetPlayerArtwork(red, playGeneration);
-        await WaitForLikedLayoutAsync(() => playerBackdrop.Target == redPalette && playerBackdrop.Current != PlayerPalette.Neutral);
-        if (!playerBackdrop.Running || playerBackdrop.Current == redPalette)
+        _playerControls.Backdrop.Reset();
+        _artwork.SetPlayerArtwork(red, _playbackState.PlayGeneration);
+        await WaitForLikedLayoutAsync(() => _playerControls.Backdrop.Target == redPalette && _playerControls.Backdrop.Current != PlayerPalette.Neutral);
+        if (!_playerControls.Backdrop.Running || _playerControls.Backdrop.Current == redPalette)
             throw new InvalidOperationException("Player colour jumped instead of transitioning");
-        await WaitForLikedLayoutAsync(() => !playerBackdrop.Running);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Backdrop.Running);
         await WaitForLoginFrameAsync();
         CheckPlayerRegion(); CaptureUiPreview("player-cover-red");
 
-        SetPlayerArtwork(null, playGeneration, pending: true);
-        await Task.Delay(200, lifetime.Token);
-        if (playerBackdrop.Target != redPalette || playerBackdrop.Current != redPalette || fullPlayer.Backdrop.Source.Target != redPalette)
+        _artwork.SetPlayerArtwork(null, _playbackState.PlayGeneration, pending: true);
+        await Task.Delay(200, _runtime.Lifetime.Token);
+        if (_playerControls.Backdrop.Target != redPalette || _playerControls.Backdrop.Current != redPalette || _playerControls.Expanded.Backdrop.Source.Target != redPalette)
             throw new InvalidOperationException("Loading the next cover introduced an intermediate gray colour transition");
 
         // An old cover finishing after the next selection must not recolour the current track.
         var lateCover = Cover(Color.FromRgb(218, 45, 37));
         var latePalette = new TaskCompletionSource<PlayerPalette>(TaskCreationOptions.RunContinuationsAsynchronously);
-        playerPalettes.Add(lateCover, latePalette.Task);
-        SetPlayerArtwork(lateCover, playGeneration - 1);
-        SetPlayerArtwork(blue, playGeneration);
-        await WaitForLikedLayoutAsync(() => playerBackdrop.Target == bluePalette && playerBackdrop.Current != redPalette);
-        var intermediate = playerBackdrop.Current;
-        var preciseIntermediate = playerBackdrop.CurrentGradient;
-        playerBackdrop.SetPalette(redPalette);
-        if (playerBackdrop.Current != intermediate || playerBackdrop.CurrentGradient != preciseIntermediate)
+        _artwork.PlayerPalettes.Add(lateCover, latePalette.Task);
+        _artwork.SetPlayerArtwork(lateCover, _playbackState.PlayGeneration - 1);
+        _artwork.SetPlayerArtwork(blue, _playbackState.PlayGeneration);
+        await WaitForLikedLayoutAsync(() => _playerControls.Backdrop.Target == bluePalette && _playerControls.Backdrop.Current != redPalette);
+        var intermediate = _playerControls.Backdrop.Current;
+        var preciseIntermediate = _playerControls.Backdrop.CurrentGradient;
+        _playerControls.Backdrop.SetPalette(redPalette);
+        if (_playerControls.Backdrop.Current != intermediate || _playerControls.Backdrop.CurrentGradient != preciseIntermediate)
             throw new InvalidOperationException("Interrupted colour transition jumped or lost fractional colour precision");
-        playerBackdrop.SetPalette(bluePalette);
-        await WaitForLikedLayoutAsync(() => !playerBackdrop.Running);
+        _playerControls.Backdrop.SetPalette(bluePalette);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Backdrop.Running);
         latePalette.SetResult(redPalette);
-        await Task.Delay(100, lifetime.Token);
+        await Task.Delay(100, _runtime.Lifetime.Token);
         await WaitForLoginFrameAsync();
-        if (playerBackdrop.Current != bluePalette) throw new InvalidOperationException("Stale artwork replaced the current palette");
+        if (_playerControls.Backdrop.Current != bluePalette) throw new InvalidOperationException("Stale artwork replaced the current palette");
         CaptureUiPreview("player-cover-blue");
 
-        SetPlayerArtwork(null, playGeneration);
-        await WaitForLikedLayoutAsync(() => !playerBackdrop.Running);
-        if (playerBackdrop.Current != PlayerPalette.Neutral) throw new InvalidOperationException("Missing artwork kept the old cover colour");
+        _artwork.SetPlayerArtwork(null, _playbackState.PlayGeneration);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Backdrop.Running);
+        if (_playerControls.Backdrop.Current != PlayerPalette.Neutral) throw new InvalidOperationException("Missing artwork kept the old cover colour");
         Console.WriteLine("UI_PLAYER_COLORS_OK: stable dithering, 100 fractional colour frames, cover hues, pending artwork without gray detour, grayscale/transparent fallback, text contrast, continuous interruption and stale-cover protection");
     }
 }

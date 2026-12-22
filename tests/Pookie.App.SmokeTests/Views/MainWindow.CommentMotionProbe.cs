@@ -9,34 +9,34 @@ internal sealed partial class MainWindow
 {
     private async Task ProbeCommentComposerAsync()
     {
-        var original = player;
+        var original = _playbackState.AudioPlayer;
         var fixture = new BufferFixturePlayer();
-        timer.Stop(); player = fixture;
+        _playback.PollTimer.Stop(); _playbackState.AudioPlayer = fixture;
         try
         {
-            var track = trackDetails.State!.Track;
-            trackDetails.State = trackDetails.State with { Comments = new(Enumerable.Range(0, 500).Select(i => new SoundCloudComment
+            var track = _track.Details.State!.Track;
+            _track.Details.State = _track.Details.State with { Comments = new(Enumerable.Range(0, 500).Select(i => new SoundCloudComment
             {
                 Id = 10000 + i, Body = string.Concat(Enumerable.Repeat("Длинный комментарий с переносами строк. ", 1 + i % 8)),
                 User = new() { Username = "Слушатель " + i }
             }).ToArray(), null) };
-            trackDetails.Comments.Render();
-            ((CommentFixtureBrowser)api.BrowserTransport!).PlaybackTrack = track;
-            SetQueue(track); await PlayAsync(track);
+            _track.Details.Comments.Render();
+            ((CommentFixtureBrowser)_runtime.Api.BrowserTransport!).PlaybackTrack = track;
+            _queue.SetQueue(track); await _playback.PlayAsync(track);
             var watch = Stopwatch.StartNew();
             fixture.State = new(20, track.DurationSeconds, true, false, false) { BufferedEnd = track.DurationSeconds };
             void Advance() => fixture.State = fixture.State with { Position = 20 + watch.Elapsed.TotalSeconds };
             Window.FrameRendered += Advance;
-            timer.Start(); Poll();
+            _playback.PollTimer.Start(); _playback.Poll();
             try
             {
-                await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && !playerBackdrop.Running && !playbackLoading.Value);
+                await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && !_playerControls.Backdrop.Running && !_playbackState.Loading.Value);
                 await MeasureCommentMotionAsync("fixture");
                 await ProbeWheelReactivationAsync();
             }
             finally { Window.FrameRendered -= Advance; }
         }
-        finally { timer.Stop(); player = original; }
+        finally { _playback.PollTimer.Stop(); _playbackState.AudioPlayer = original; }
     }
 
     private async Task MeasureCommentMotionAsync(string name)
@@ -58,11 +58,11 @@ internal sealed partial class MainWindow
                 for (var cycle = 0; cycle < 6; cycle++)
                 {
                     previous = Stopwatch.GetTimestamp();
-                    trackDetails.Comments.Input.Focus();
-                    await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion == 1);
+                    _track.Details.Comments.Input.Focus();
+                    await WaitForLikedLayoutAsync(() => _track.Details.Comments.Actions.Expansion == 1);
                     previous = Stopwatch.GetTimestamp();
                     Window.FocusManager.ClearFocus();
-                    await WaitForLikedLayoutAsync(() => trackDetails.Comments.Actions.Expansion == 0);
+                    await WaitForLikedLayoutAsync(() => _track.Details.Comments.Actions.Expansion == 0);
                 }
             }
             finally { Window.FrameRendered -= Frame; }
@@ -81,7 +81,7 @@ internal sealed partial class MainWindow
             var inactive = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var inactiveTime = trackPageLiveUi ? TimeSpan.FromSeconds(8) : TimeSpan.FromMilliseconds(750);
             using var interval = new System.Threading.Timer(_ => inactive.TrySetResult(), null, inactiveTime, Timeout.InfiniteTimeSpan);
-            await inactive.Task.WaitAsync(inactiveTime + TimeSpan.FromSeconds(5), lifetime.Token);
+            await inactive.Task.WaitAsync(inactiveTime + TimeSpan.FromSeconds(5), _runtime.Lifetime.Token);
             var returned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             void Frame() => returned.TrySetResult();
             Window.FrameRendered += Frame;
@@ -91,8 +91,8 @@ internal sealed partial class MainWindow
                 Window.Activate();
                 await WaitForTrackPageLiveAsync(() => Window.IsActive);
                 Window.InvalidateVisual();
-                await returned.Task.WaitAsync(TimeSpan.FromSeconds(5), lifetime.Token);
-                Console.WriteLine($"WINDOW_REACTIVATION_RESULT inactive_ms={inactiveTime.TotalMilliseconds:F0} first_frame_ms={activation.Elapsed.TotalMilliseconds:F1} playing={isPlaying.Value}");
+                await returned.Task.WaitAsync(TimeSpan.FromSeconds(5), _runtime.Lifetime.Token);
+                Console.WriteLine($"WINDOW_REACTIVATION_RESULT inactive_ms={inactiveTime.TotalMilliseconds:F0} first_frame_ms={activation.Elapsed.TotalMilliseconds:F1} playing={_playbackState.IsPlaying.Value}");
             }
             finally { Window.FrameRendered -= Frame; }
         }
@@ -101,16 +101,16 @@ internal sealed partial class MainWindow
 
     private async Task ProbeWheelReactivationAsync()
     {
-        var motion = smoothScrolls[shellScroll];
+        var motion = _navigation.SmoothScrolls[_shellControls.ShellScroll];
         foreach (var resumed in new[] { false, true })
         {
-            motion.Stop(); shellScroll.SetScrollOffsets(0, 300);
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
+            motion.Stop(); _shellControls.ShellScroll.SetScrollOffsets(0, 300);
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
             if (resumed)
             {
                 await ReactivateProbeWindowAsync();
             }
-            var point = new Point(shellScroll.Bounds.X + shellScroll.ActualWidth * .4, Math.Min(500, shellScroll.Bounds.Bottom - 40));
+            var point = new Point(_shellControls.ShellScroll.Bounds.X + _shellControls.ShellScroll.ActualWidth * .4, Math.Min(500, _shellControls.ShellScroll.Bounds.Bottom - 40));
             if (OperatingSystem.IsWindows()) MoveLikedActionCursor(point);
             var screen = Window.ClientToScreen(point);
             var coordinates = (nint)(((int)Math.Round(screen.Y) << 16) | ((int)Math.Round(screen.X) & 0xffff));

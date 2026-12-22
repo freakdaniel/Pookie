@@ -9,68 +9,68 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyPrivateShareAsync(LibraryItem source)
     {
-        var previous = api.BrowserTransport;
-        var previousClipboard = sharing.Clipboard;
-        var clipboard = new ShareClipboard(); sharing.Clipboard = clipboard;
-        var fixture = new PrivateShareFixture(source.Playlist! with { Sharing = "private", SecretToken = "s-old", User = me,
+        var previous = _runtime.Api.BrowserTransport;
+        var previousClipboard = _dialogsView.ShareDialog.Clipboard;
+        var clipboard = new ShareClipboard(); _dialogsView.ShareDialog.Clipboard = clipboard;
+        var fixture = new PrivateShareFixture(source.Playlist! with { Sharing = "private", SecretToken = "s-old", User = _identity.User,
             PermalinkUrl = "https://soundcloud.com/fixture/sets/private" });
-        api.BrowserTransport = fixture;
+        _runtime.Api.BrowserTransport = fixture;
         try
         {
             PrepareShareWidgetFixture();
             var item = LibraryData.FromPlaylist(fixture.Playlist);
-            SetCollectionPresentation(item); RefreshCollectionActions();
-            if (collectionSocialActions.IsVisible || collectionLike.IsEnabled || collectionRepost.IsEnabled)
+            _collection.SetCollectionPresentation(item); _social.RefreshCollectionActions();
+            if (_collectionView.CollectionSocialActions.IsVisible || _social.CollectionLike.IsEnabled || _social.CollectionRepost.IsEnabled)
                 throw new InvalidOperationException("Private playlist retained social actions.");
-            await TogglePlaylistActionAsync(fixture.Playlist, false);
-            await TogglePlaylistActionAsync(fixture.Playlist, true);
-            sharing.Open(item);
-            await WaitForLikedLayoutAsync(() => !sharing.PrivateLoading && !sharing.Dialog.Running && !sharing.Content.Resizing);
-            if (!sharing.PrivatePanel.IsVisible || !sharing.DestinationsPanel.IsVisible || sharing.Destinations.Any(button => !button.IsEnabled) || !sharing.AccessButton.IsVisible ||
-                !sharing.Link.Text.EndsWith("/s-old") || !sharing.Copy.IsEnabled) throw new InvalidOperationException("Private share lost its secret link or owner actions.");
-            sharing.CopyLink();
-            if (clipboard.Text != sharing.Link.Text) throw new InvalidOperationException("Private copy used another address.");
-            sharing.SelectTab(2, false);
-            if (!sharing.EmbedCode.Text.Contains("secret_token%3Ds-old")) throw new InvalidOperationException("Widget lost the private token.");
-            sharing.SelectTab(0, false);
-            await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing);
-            if (sharing.PrivateHint.Text.EndsWith('.') || sharing.AccessButton.Width != 48 ||
-                !sharing.LinkGlass.IsAncestorOf(sharing.AccessButton) || sharing.TimeAction.IsVisible)
+            await _social.TogglePlaylistActionAsync(fixture.Playlist, false);
+            await _social.TogglePlaylistActionAsync(fixture.Playlist, true);
+            _dialogsView.ShareDialog.Open(item);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.PrivateLoading && !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Resizing);
+            if (!_dialogsView.ShareDialog.PrivatePanel.IsVisible || !_dialogsView.ShareDialog.DestinationsPanel.IsVisible || _dialogsView.ShareDialog.Destinations.Any(button => !button.IsEnabled) || !_dialogsView.ShareDialog.AccessButton.IsVisible ||
+                !_dialogsView.ShareDialog.Link.Text.EndsWith("/s-old") || !_dialogsView.ShareDialog.Copy.IsEnabled) throw new InvalidOperationException("Private share lost its secret link or owner actions.");
+            _dialogsView.ShareDialog.CopyLink();
+            if (clipboard.Text != _dialogsView.ShareDialog.Link.Text) throw new InvalidOperationException("Private copy used another address.");
+            _dialogsView.ShareDialog.SelectTab(2, false);
+            if (!_dialogsView.ShareDialog.EmbedCode.Text.Contains("secret_token%3Ds-old")) throw new InvalidOperationException("Widget lost the private token.");
+            _dialogsView.ShareDialog.SelectTab(0, false);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Content.Resizing);
+            if (_dialogsView.ShareDialog.PrivateHint.Text.EndsWith('.') || _dialogsView.ShareDialog.AccessButton.Width != 48 ||
+                !_dialogsView.ShareDialog.LinkGlass.IsAncestorOf(_dialogsView.ShareDialog.AccessButton) || _dialogsView.ShareDialog.TimeAction.IsVisible)
                 throw new InvalidOperationException("Private reset is not an icon inside the link field or the hint retained its final dot.");
             Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);
             CaptureUiPreview("share-private-playlist");
-            RouteWaveformClick(SettingsCenter(sharing.AccessButton));
-            if (sharing.AccessAction != ShareAccessAction.ResetSecret || fixture.Writes != 0) throw new InvalidOperationException("Reset skipped confirmation.");
-            await WaitForLikedLayoutAsync(() => sharing.AccessPopup?.Reveal == 1 && sharing.AccessCancel.IsFocused);
-            var bodyBounds = sharing.Content.Bounds;
+            RouteWaveformClick(SettingsCenter(_dialogsView.ShareDialog.AccessButton));
+            if (_dialogsView.ShareDialog.AccessAction != ShareAccessAction.ResetSecret || fixture.Writes != 0) throw new InvalidOperationException("Reset skipped confirmation.");
+            await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.AccessPopup?.Reveal == 1 && _dialogsView.ShareDialog.AccessCancel.IsFocused);
+            var bodyBounds = _dialogsView.ShareDialog.Content.Bounds;
             RouteShareKey(Key.Tab);
-            if (!sharing.AccessConfirm.IsFocused) throw new InvalidOperationException("Reset popup lost its keyboard focus loop.");
+            if (!_dialogsView.ShareDialog.AccessConfirm.IsFocused) throw new InvalidOperationException("Reset popup lost its keyboard focus loop.");
             RouteShareKey(Key.Escape);
-            if (sharing.AccessPopup!.IsOpen || !sharing.Dialog.IsOpen || fixture.Writes != 0)
+            if (_dialogsView.ShareDialog.AccessPopup!.IsOpen || !_dialogsView.ShareDialog.Dialog.IsOpen || fixture.Writes != 0)
                 throw new InvalidOperationException("Escape reset the secret or closed the parent dialog.");
-            await WaitForLikedLayoutAsync(() => !sharing.AccessPopup.IsVisible);
-            RouteWaveformClick(SettingsCenter(sharing.AccessButton));
-            await WaitForLikedLayoutAsync(() => sharing.AccessPopup.Reveal == 1);
-            if (sharing.Content.Bounds != bodyBounds) throw new InvalidOperationException("Reset popup resized its parent dialog.");
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.AccessPopup.IsVisible);
+            RouteWaveformClick(SettingsCenter(_dialogsView.ShareDialog.AccessButton));
+            await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.AccessPopup.Reveal == 1);
+            if (_dialogsView.ShareDialog.Content.Bounds != bodyBounds) throw new InvalidOperationException("Reset popup resized its parent dialog.");
             CaptureUiPreview("share-private-confirmation");
             fixture.ResetHold = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            RouteWaveformClick(SettingsCenter(sharing.AccessConfirm));
-            if (sharing.AccessPopup!.IsOpen || sharing.Copy.IsEnabled || sharing.Send.IsEnabled || sharing.EmbedCopy.IsEnabled || sharing.Destinations.Any(button => button.IsEnabled)) throw new InvalidOperationException("Old secret remained shareable while resetting.");
-            sharing.Close(true); sharing.Open(item);
-            if (sharing.Copy.IsEnabled) throw new InvalidOperationException("Reopening exposed an old secret during reset.");
+            RouteWaveformClick(SettingsCenter(_dialogsView.ShareDialog.AccessConfirm));
+            if (_dialogsView.ShareDialog.AccessPopup!.IsOpen || _dialogsView.ShareDialog.Copy.IsEnabled || _dialogsView.ShareDialog.Send.IsEnabled || _dialogsView.ShareDialog.EmbedCopy.IsEnabled || _dialogsView.ShareDialog.Destinations.Any(button => button.IsEnabled)) throw new InvalidOperationException("Old secret remained shareable while resetting.");
+            _dialogsView.ShareDialog.Close(true); _dialogsView.ShareDialog.Open(item);
+            if (_dialogsView.ShareDialog.Copy.IsEnabled) throw new InvalidOperationException("Reopening exposed an old secret during reset.");
             fixture.ResetHold.SetResult();
-            await WaitForLikedLayoutAsync(() => !sharing.PrivateLoading && !sharing.SecretResetting && sharing.Copy.IsEnabled);
-            if (fixture.Writes != 1 || !sharing.Link.Text.EndsWith("/s-new")) throw new InvalidOperationException("Reset was replayed or reopening retained stale metadata.");
-            fixture.Fail = true; sharing.AccessAction = ShareAccessAction.ResetSecret;
-            await sharing.ResetSecretAsync();
-            if (sharing.Copy.IsEnabled || sharing.EmbedCopy.IsEnabled || sharing.AccessButton.IsEnabled) throw new InvalidOperationException("Uncertain reset re-enabled a stale link or another reset.");
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.PrivateLoading && !_dialogsView.ShareDialog.SecretResetting && _dialogsView.ShareDialog.Copy.IsEnabled);
+            if (fixture.Writes != 1 || !_dialogsView.ShareDialog.Link.Text.EndsWith("/s-new")) throw new InvalidOperationException("Reset was replayed or reopening retained stale metadata.");
+            fixture.Fail = true; _dialogsView.ShareDialog.AccessAction = ShareAccessAction.ResetSecret;
+            await _dialogsView.ShareDialog.ResetSecretAsync();
+            if (_dialogsView.ShareDialog.Copy.IsEnabled || _dialogsView.ShareDialog.EmbedCopy.IsEnabled || _dialogsView.ShareDialog.AccessButton.IsEnabled) throw new InvalidOperationException("Uncertain reset re-enabled a stale link or another reset.");
             fixture.Fail = false;
-            sharing.Close(true); sharing.Open(source);
-            await WaitForLikedLayoutAsync(() => !sharing.Dialog.Running);
-            if (sharing.PrivatePanel.IsVisible || !sharing.DestinationsPanel.IsVisible || sharing.Destinations.Any(button => !button.IsEnabled)) throw new InvalidOperationException("Public sharing retained private controls.");
+            _dialogsView.ShareDialog.Close(true); _dialogsView.ShareDialog.Open(source);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.Running);
+            if (_dialogsView.ShareDialog.PrivatePanel.IsVisible || !_dialogsView.ShareDialog.DestinationsPanel.IsVisible || _dialogsView.ShareDialog.Destinations.Any(button => !button.IsEnabled)) throw new InvalidOperationException("Public sharing retained private controls.");
             Console.WriteLine("PRIVATE_SHARE_UI_OK: social destinations for private and public playlists, secret copy/embed, owner confirmation, reset/reopen race and uncertain response");
         }
-        finally { sharing.Close(true); api.BrowserTransport = previous; sharing.Clipboard = previousClipboard; SetCollectionPresentation(source); RefreshCollectionActions(); }
+        finally { _dialogsView.ShareDialog.Close(true); _runtime.Api.BrowserTransport = previous; _dialogsView.ShareDialog.Clipboard = previousClipboard; _collection.SetCollectionPresentation(source); _social.RefreshCollectionActions(); }
     }
 
     private sealed class PrivateShareFixture(SoundCloudPlaylist playlist) : ISoundCloudBrowserTransport

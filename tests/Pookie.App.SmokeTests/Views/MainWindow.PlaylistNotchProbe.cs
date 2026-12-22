@@ -19,11 +19,11 @@ internal sealed partial class MainWindow
             return;
         }
         var playlist = await FindLiveWheelPlaylistAsync(token);
-        await OpenLibraryItemAsync(playlist).WaitAsync(token);
+        await _library.OpenLibraryItemAsync(playlist).WaitAsync(token);
         Window.Activate();
-        await WaitForTrackPageLiveAsync(() => Window.IsActive && shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1500);
+        await WaitForTrackPageLiveAsync(() => Window.IsActive && _shellControls.ShellPageScroll.IsReady && SmoothScroll.Maximum(_shellControls.ShellScroll) > 1500);
         await StartWheelPlaybackIfRequestedAsync(token);
-        Console.WriteLine($"PLAYLIST_NOTCH_SETUP tracks={libraryState.Collection?.Items.Length} {Display} playing={isPlaying.Value}");
+        Console.WriteLine($"PLAYLIST_NOTCH_SETUP tracks={_libraryView.State.Collection?.Items.Length} {_lifecycle.Display} playing={_playbackState.IsPlaying.Value}");
         using var wheel = new LiveProbeWheel();
         await Task.Delay(750, token); // Let the compositor attach the virtual mouse.
 
@@ -31,16 +31,16 @@ internal sealed partial class MainWindow
         TrackViewMode[] modes = waveformOnly ? [TrackViewMode.Waveform] : [TrackViewMode.List, TrackViewMode.Waveform, TrackViewMode.Cards];
         foreach (var mode in modes)
         {
-            libraryState.CollectionMode.Value = mode;
-            shellScroll.SetScrollOffsets(0, 360);
-            await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && shellScroll.VerticalOffset >= 300);
+            _libraryView.State.CollectionMode.Value = mode;
+            _shellControls.ShellScroll.SetScrollOffsets(0, 360);
+            await WaitForTrackPageLiveAsync(() => _shellControls.ShellPageScroll.IsReady && _shellControls.ShellScroll.VerticalOffset >= 300);
             Window.Activate();
             await WaitForTrackPageLiveAsync(() => Window.IsActive);
-            wheel.PointAt(Window, shellScroll.Bounds);
+            wheel.PointAt(Window, _shellControls.ShellScroll.Bounds);
             await WaitForTrackPageLiveAsync(wheel.AtTarget);
             Console.WriteLine($"PLAYLIST_NOTCH_START mode={mode} frame={Window.LastFramePerformanceStats.FrameIndex}");
             var lastFrame = 0L;
-            var previousOffset = shellScroll.VerticalOffset;
+            var previousOffset = _shellControls.ShellScroll.VerticalOffset;
             var sent = 0L;
             var startOffset = 0d;
             var direction = 0;
@@ -56,7 +56,7 @@ internal sealed partial class MainWindow
             void Frame()
             {
                 var now = Stopwatch.GetTimestamp();
-                var offset = shellScroll.VerticalOffset;
+                var offset = _shellControls.ShellScroll.VerticalOffset;
                 if (sent != 0)
                 {
                     var distance = (offset - startOffset) * direction;
@@ -90,13 +90,13 @@ internal sealed partial class MainWindow
                 for (var i = 0; i < 12; i++)
                 {
                     direction = i % 2 == 0 ? 1 : -1;
-                    startOffset = shellScroll.VerticalOffset;
+                    startOffset = _shellControls.ShellScroll.VerticalOffset;
                     first = false;
                     sent = Stopwatch.GetTimestamp();
                     wheel.Turn(Window, -direction);
                     await Task.Delay(520, token);
                     if (sent != 0) { missed++; sent = 0; continue; }
-                    var distance = (shellScroll.VerticalOffset - startOffset) * direction;
+                    var distance = (_shellControls.ShellScroll.VerticalOffset - startOffset) * direction;
                     if (Math.Abs(distance - ThemeManager.DefaultMetrics.ScrollWheelStep) > 1)
                         throw new InvalidOperationException($"A notch settled {distance:F1} DIPs from its start in {mode} mode.");
                 }
@@ -118,7 +118,7 @@ internal sealed partial class MainWindow
             await Task.Delay(450, token);
             for (var pass = 0; pass < 2; pass++)
             {
-                shellScroll.SetScrollOffsets(0, 800);
+                _shellControls.ShellScroll.SetScrollOffsets(0, 800);
                 await WaitForLoginFrameAsync();
                 lastFrame = 0;
                 movingGaps.Clear(); renderTimes.Clear(); slowFrames.Clear();
@@ -153,13 +153,13 @@ internal sealed partial class MainWindow
 
     private async Task<LibraryItem> FindLiveWheelPlaylistAsync(CancellationToken token)
     {
-        var playlists = await api.GetOwnedPlaylistsAsync(me!.Id, token);
+        var playlists = await _runtime.Api.GetOwnedPlaylistsAsync(_identity.User!.Id, token);
         var playlist = playlists.Where(item => item.Playlist?.TrackCount >= 30).MaxBy(item => item.Playlist!.TrackCount);
         if (playlist == null)
         {
-            query.Value = "Daft Punk";
-            await SearchAsync(SearchSection.Playlists).WaitAsync(token);
-            playlist = searchResults?.Items.Where(item => item.Playlist?.TrackCount >= 30).MaxBy(item => item.Playlist!.TrackCount);
+            _searchState.Query.Value = "Daft Punk";
+            await _search.SearchAsync(SearchSection.Playlists).WaitAsync(token);
+            playlist = _searchState.Results?.Items.Where(item => item.Playlist?.TrackCount >= 30).MaxBy(item => item.Playlist!.TrackCount);
         }
         return playlist ?? throw new InvalidOperationException("No sufficiently long playlist for the wheel probe.");
     }
@@ -182,75 +182,75 @@ internal sealed partial class MainWindow
             Window.WindowState = WindowState.Maximized;
             await WaitForTrackPageLiveAsync(() => Window.WindowState == WindowState.Maximized && Window.ClientSize.Width > width);
         }
-        libraryState.CollectionMode.Value = TrackViewMode.Waveform;
-        await OpenLibraryItemAsync(playlist).WaitAsync(token);
+        _libraryView.State.CollectionMode.Value = TrackViewMode.Waveform;
+        await _library.OpenLibraryItemAsync(playlist).WaitAsync(token);
         Window.Activate();
-        await WaitForTrackPageLiveAsync(() => Window.IsActive && shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1500);
+        await WaitForTrackPageLiveAsync(() => Window.IsActive && _shellControls.ShellPageScroll.IsReady && SmoothScroll.Maximum(_shellControls.ShellScroll) > 1500);
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_OVERLAYS") == "1")
         {
-            libraryState.CollectionMode.Value = TrackViewMode.List;
+            _libraryView.State.CollectionMode.Value = TrackViewMode.List;
             bool Visible(CompactTrackRow row) => row.CollectionRow && row.Root.FindVisualRoot() == Window &&
-                row.Root.IsVisible && row.Root.ActualWidth > 200 && shellScroll.Bounds.Contains(row.Cover.Bounds.Center) &&
+                row.Root.IsVisible && row.Root.ActualWidth > 200 && _shellControls.ShellScroll.Bounds.Contains(row.Cover.Bounds.Center) &&
                 row.Cover.Bounds.Center.Y < Window.ClientSize.Height - 110 &&
                 row.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 60 };
-            await WaitForTrackPageLiveAsync(() => compactTrackRows.Any(Visible));
-            var selected = compactTrackRows.Where(Visible).OrderBy(row => row.Root.Bounds.Y).First().Track!;
-            var position = Array.FindIndex(libraryState.Collection!.Items, item => item.Track?.Id == selected.Id);
-            await PlayCollectionTrackAsync(selected, position).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+            await WaitForTrackPageLiveAsync(() => _rowState.CompactTrackRows.Any(Visible));
+            var selected = _rowState.CompactTrackRows.Where(Visible).OrderBy(row => row.Root.Bounds.Y).First().Track!;
+            var position = Array.FindIndex(_libraryView.State.Collection!.Items, item => item.Track?.Id == selected.Id);
+            await _collection.PlayCollectionTrackAsync(selected, position).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => _playbackState.AudioReady && _playerControls.Progress.Value > .1);
             await VerifyOverlayFrameBudgetAsync(playlist, selected, livePlayback: true);
             return;
         }
-        var (track, index) = libraryState.Collection!.Items.Select((item, position) => (Track: item.Track, Position: position))
+        var (track, index) = _libraryView.State.Collection!.Items.Select((item, position) => (Track: item.Track, Position: position))
             .Where(entry => entry.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 100 })
             .OrderByDescending(entry => entry.Track!.CommentCount >= 40)
             .First();
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_QUEUE") == "1")
         {
             // Exercise the standard backdrop even if this particular track has a video.
-            canvasClient = null;
-            await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+            _canvas.CanvasClient = null;
+            await _collection.PlayCollectionTrackAsync(track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => _playbackState.AudioReady && _playerControls.Progress.Value > .1);
             await ProbeFirstQueueAsync(token);
             return;
         }
         if (Environment.GetEnvironmentVariable("POOKIE_PLAYER_MOTION_PROBE") == "1")
         {
-            await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+            await _collection.PlayCollectionTrackAsync(track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => _playbackState.AudioReady && _playerControls.Progress.Value > .1);
             await MeasurePlayerMotionAsync();
             return;
         }
         if (checkPixels)
         {
-            await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+            await _collection.PlayCollectionTrackAsync(track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => _playbackState.AudioReady && _playerControls.Progress.Value > .1);
             await CheckLiveScrollPixelsAsync("wave", token);
-            libraryState.CollectionMode.Value = TrackViewMode.List;
+            _libraryView.State.CollectionMode.Value = TrackViewMode.List;
             await CheckLiveScrollPixelsAsync("list", token);
-            libraryState.CollectionMode.Value = TrackViewMode.Cards;
+            _libraryView.State.CollectionMode.Value = TrackViewMode.Cards;
             await CheckLiveScrollPixelsAsync("cards", token);
-            await trackDetails.OpenAsync(current!).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => current?.Id == trackDetails.State?.Track.Id && trackDetails.Waveform.HasSamples);
+            await _track.Details.OpenAsync(_playbackState.CurrentTrack!).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => _playbackState.CurrentTrack?.Id == _track.Details.State?.Track.Id && _track.Details.Waveform.HasSamples);
             await CheckLiveScrollPixelsAsync("track", token);
             return;
         }
         using var wheel = new LiveProbeWheel();
         await Task.Delay(750, token);
         using var process = Process.GetCurrentProcess();
-        Console.WriteLine($"PLAYBACK_WHEEL_SETUP tracks={libraryState.Collection.Items.Length} {Display}");
+        Console.WriteLine($"PLAYBACK_WHEEL_SETUP tracks={_libraryView.State.Collection.Items.Length} {_lifecycle.Display}");
 
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PROFILE_WHEEL") == "1")
         {
-            await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
-            await OpenUserProfileAsync(me!).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && userProfileState?.User.Id == me!.Id &&
-                userSection.Value == UserSection.Overview && SmoothScroll.Maximum(shellScroll) > 150);
+            await _collection.PlayCollectionTrackAsync(track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => _playbackState.AudioReady && _playerControls.Progress.Value > .1);
+            await _profiles.OpenUserProfileAsync(_identity.User!).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => _shellControls.ShellPageScroll.IsReady && _profiles.ProfileState?.User.Id == _identity.User!.Id &&
+                _profiles.SelectedSection.Value == UserSection.Overview && SmoothScroll.Maximum(_shellControls.ShellScroll) > 150);
             await Task.Delay(700, token);
-            var extent = SmoothScroll.Maximum(shellScroll);
+            var extent = SmoothScroll.Maximum(_shellControls.ShellScroll);
             var step = ThemeManager.DefaultMetrics.ScrollWheelStep;
-            Console.WriteLine($"PROFILE_WHEEL extent={extent:F0} header={userHero.Bounds.Height:F0} waves={userPublicationRows.Count} previews={userPreviewRows.Count}");
+            Console.WriteLine($"PROFILE_WHEEL extent={extent:F0} header={_profiles.UserHero.Bounds.Height:F0} waves={_profiles.UserPublicationRows.Count} previews={_profiles.UserPreviewRows.Count}");
             await VerifyNotchesAsync("profile");
             if (extent >= 100 + 5 * step) await VerifyContinuousOffsetAsync("PROFILE");
             async Task ProfilePassAsync(string state)
@@ -260,11 +260,11 @@ internal sealed partial class MainWindow
                     await SweepAsync("profile-activity-" + state, 500, 100, Math.Clamp((int)((extent - 500) / step) - 1, 2, 20));
             }
             await ProfilePassAsync("playing");
-            if (!isPlaying.Value || !audioReady || current?.Id != track!.Id)
+            if (!_playbackState.IsPlaying.Value || !_playbackState.AudioReady || _playbackState.CurrentTrack?.Id != track!.Id)
                 throw new InvalidOperationException("Playback stopped during the profile sweep.");
             if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYBACK_WHEEL_PAUSE_CONTROL") == "1")
             {
-                await ToggleAsync();
+                await _playback.ToggleAsync();
                 await ProfilePassAsync("paused");
             }
             Console.WriteLine("PROFILE_WHEEL_OK");
@@ -273,11 +273,11 @@ internal sealed partial class MainWindow
 
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_MAIN_WHEEL") == "1")
         {
-            await PlayCollectionTrackAsync(track!, index).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
-            await NavigateHomeAsync().WaitAsync(token);
+            await _collection.PlayCollectionTrackAsync(track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => _playbackState.AudioReady && _playerControls.Progress.Value > .1);
+            await _home.NavigateHomeAsync().WaitAsync(token);
             await MainPageAsync("home");
-            await LikesAsync().WaitAsync(token);
+            await _likes.LikesAsync().WaitAsync(token);
             await MainPageAsync("library");
             Console.WriteLine("MAIN_WHEEL_OK");
             return;
@@ -285,67 +285,67 @@ internal sealed partial class MainWindow
 
         async Task MainPageAsync(string name)
         {
-            await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 150);
+            await WaitForTrackPageLiveAsync(() => _shellControls.ShellPageScroll.IsReady && SmoothScroll.Maximum(_shellControls.ShellScroll) > 150);
             await Task.Delay(700, token);
-            var extent = SmoothScroll.Maximum(shellScroll);
+            var extent = SmoothScroll.Maximum(_shellControls.ShellScroll);
             var leg = Math.Clamp((int)(extent / ThemeManager.DefaultMetrics.ScrollWheelStep) - 1, 2, 20);
             Console.WriteLine($"MAIN_WHEEL {name} extent={extent:F0} leg={leg}");
             await VerifyNotchesAsync(name);
             await SweepAsync(name + "-playing", 0, 100, leg);
-            if (!isPlaying.Value || !audioReady || current?.Id != track!.Id)
+            if (!_playbackState.IsPlaying.Value || !_playbackState.AudioReady || _playbackState.CurrentTrack?.Id != track!.Id)
                 throw new InvalidOperationException($"Playback stopped on {name}.");
             if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYBACK_WHEEL_PAUSE_CONTROL") == "1")
             {
-                await ToggleAsync();
+                await _playback.ToggleAsync();
                 await SweepAsync(name + "-paused", 0, 100, leg);
-                await ToggleAsync();
+                await _playback.ToggleAsync();
             }
         }
 
         await SweepAsync("wave-idle", 520, 126, 17);
-        await SweepAsync("wave-first-play", 520, 220, 17, () => PlayCollectionTrackAsync(track!, index));
-        await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+        await SweepAsync("wave-first-play", 520, 220, 17, () => _collection.PlayCollectionTrackAsync(track!, index));
+        await WaitForTrackPageLiveAsync(() => _playbackState.AudioReady && _playerControls.Progress.Value > .1);
         await SweepAsync("wave-playing", 520, 126, 17);
-        libraryState.CollectionMode.Value = TrackViewMode.List;
+        _libraryView.State.CollectionMode.Value = TrackViewMode.List;
         await SweepAsync("list-playing", 520, 126, 17);
-        libraryState.CollectionMode.Value = TrackViewMode.Cards;
+        _libraryView.State.CollectionMode.Value = TrackViewMode.Cards;
         await SweepAsync("cards-playing", 520, 126, 17);
 
-        await trackDetails.OpenAsync(current!).WaitAsync(token);
-        if (trackDetails.State?.Comments.NextHref != null && trackDetails.State.Comments.Comments.Length < 65)
-            await trackDetails.Comments.MoreAsync().WaitAsync(token);
-        await WaitForTrackPageLiveAsync(() => current?.Id == trackDetails.State?.Track.Id && audioReady && shellPageScroll.IsReady);
-        Console.WriteLine($"PLAYBACK_WHEEL_DETAIL comments={trackDetails.State?.Comments.Comments.Length} extent={SmoothScroll.Maximum(shellScroll):F0}");
+        await _track.Details.OpenAsync(_playbackState.CurrentTrack!).WaitAsync(token);
+        if (_track.Details.State?.Comments.NextHref != null && _track.Details.State.Comments.Comments.Length < 65)
+            await _track.Details.Comments.MoreAsync().WaitAsync(token);
+        await WaitForTrackPageLiveAsync(() => _playbackState.CurrentTrack?.Id == _track.Details.State?.Track.Id && _playbackState.AudioReady && _shellControls.ShellPageScroll.IsReady);
+        Console.WriteLine($"PLAYBACK_WHEEL_DETAIL comments={_track.Details.State?.Comments.Comments.Length} extent={SmoothScroll.Maximum(_shellControls.ShellScroll):F0}");
         await VerifyContinuousOffsetAsync("TRACK");
         await SweepAsync("track-hero-playing", 0, 126, 5);
-        if (SmoothScroll.Maximum(shellScroll) > 800) await SweepAsync("track-comments-playing", 750, 126, 14);
-        if (!isPlaying.Value || !audioReady || current?.Id != track!.Id)
+        if (SmoothScroll.Maximum(_shellControls.ShellScroll) > 800) await SweepAsync("track-comments-playing", 750, 126, 14);
+        if (!_playbackState.IsPlaying.Value || !_playbackState.AudioReady || _playbackState.CurrentTrack?.Id != track!.Id)
             throw new InvalidOperationException("The selected track stopped playing during the wheel probe.");
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYBACK_WHEEL_PAUSE_CONTROL") == "1")
         {
-            await ToggleAsync();
+            await _playback.ToggleAsync();
             await SweepAsync("track-hero-paused", 0, 126, 5);
-            if (SmoothScroll.Maximum(shellScroll) > 800) await SweepAsync("track-comments-paused", 750, 126, 14);
+            if (SmoothScroll.Maximum(_shellControls.ShellScroll) > 800) await SweepAsync("track-comments-paused", 750, 126, 14);
         }
         Console.WriteLine("PLAYBACK_WHEEL_OK");
 
         async Task VerifyNotchesAsync(string name)
         {
-            await WaitForTrackPageLiveAsync(() => !TrackScrollInMotion() && shellPageScroll.IsReady);
-            wheel.PointAt(Window, shellScroll.Bounds);
+            await WaitForTrackPageLiveAsync(() => !_track.TrackScrollInMotion() && _shellControls.ShellPageScroll.IsReady);
+            wheel.PointAt(Window, _shellControls.ShellScroll.Bounds);
             await WaitForTrackPageLiveAsync(wheel.AtTarget);
             // XI2 reports absolute scroll values. Establish the initial axis
             // reading on a newly attached mouse against the top boundary.
-            if (shellScroll.VerticalOffset != 0) throw new InvalidOperationException($"{name} did not open at the top.");
+            if (_shellControls.ShellScroll.VerticalOffset != 0) throw new InvalidOperationException($"{name} did not open at the top.");
             wheel.Turn(Window, 1);
             await Task.Delay(150, token);
             var step = ThemeManager.DefaultMetrics.ScrollWheelStep;
-            var motion = smoothScrolls[shellScroll];
+            var motion = _navigation.SmoothScrolls[_shellControls.ShellScroll];
             var latency = new List<double>();
             for (var i = 0; i < 6; i++)
             {
                 var direction = i % 2 == 0 ? 1 : -1;
-                var start = shellScroll.VerticalOffset;
+                var start = _shellControls.ShellScroll.VerticalOffset;
                 var last = start;
                 var reverse = 0d;
                 var received = 0L;
@@ -353,7 +353,7 @@ internal sealed partial class MainWindow
                 var sent = Stopwatch.GetTimestamp();
                 void Observe()
                 {
-                    var y = shellScroll.VerticalOffset;
+                    var y = _shellControls.ShellScroll.VerticalOffset;
                     reverse = Math.Max(reverse, (last - y) * direction);
                     if (latency.Count == i && (y - start) * direction >= 1 / Window.DpiScale)
                         latency.Add(Stopwatch.GetElapsedTime(sent).TotalMilliseconds);
@@ -384,21 +384,21 @@ internal sealed partial class MainWindow
         {
             const double origin = 80;
             var step = ThemeManager.DefaultMetrics.ScrollWheelStep;
-            var packets = Math.Min(20, (int)((SmoothScroll.Maximum(shellScroll) - origin - 20) / step));
+            var packets = Math.Min(20, (int)((SmoothScroll.Maximum(_shellControls.ShellScroll) - origin - 20) / step));
             if (packets < 5) throw new InvalidOperationException($"The live {pageName} page is too short to verify scroll position.");
-            shellScroll.SetScrollOffsets(0, origin);
+            _shellControls.ShellScroll.SetScrollOffsets(0, origin);
             await WaitForLoginFrameAsync();
-            wheel.PointAt(Window, shellScroll.Bounds);
+            wheel.PointAt(Window, _shellControls.ShellScroll.Bounds);
             await WaitForTrackPageLiveAsync(wheel.AtTarget);
-            var previous = shellScroll.VerticalOffset;
+            var previous = _shellControls.ShellScroll.VerticalOffset;
             var largestReverse = 0d;
             void Observe()
             {
-                var offset = shellScroll.VerticalOffset;
+                var offset = _shellControls.ShellScroll.VerticalOffset;
                 largestReverse = Math.Max(largestReverse, previous - offset);
                 previous = offset;
             }
-            shellScroll.ScrollChanged += Observe;
+            _shellControls.ShellScroll.ScrollChanged += Observe;
             try
             {
                 await Task.Run(async () =>
@@ -410,39 +410,39 @@ internal sealed partial class MainWindow
                         await clock.WaitForNextTickAsync(token);
                     }
                 }, token);
-                await WaitForTrackPageLiveAsync(() => !TrackScrollInMotion() && shellPageScroll.IsReady);
+                await WaitForTrackPageLiveAsync(() => !_track.TrackScrollInMotion() && _shellControls.ShellPageScroll.IsReady);
             }
-            finally { shellScroll.ScrollChanged -= Observe; }
-            if (largestReverse > 1 || Math.Abs(shellScroll.VerticalOffset - (origin + packets * step)) > 1)
-                throw new InvalidOperationException($"{pageName} wheel moved back {largestReverse:F1} DIPs or lost its position at {shellScroll.VerticalOffset:F1}.");
-            Console.WriteLine($"{pageName}_SCROLL_OFFSET_OK start={origin:F0} end={shellScroll.VerticalOffset:F0} packets={packets} reverse={largestReverse:F1}");
+            finally { _shellControls.ShellScroll.ScrollChanged -= Observe; }
+            if (largestReverse > 1 || Math.Abs(_shellControls.ShellScroll.VerticalOffset - (origin + packets * step)) > 1)
+                throw new InvalidOperationException($"{pageName} wheel moved back {largestReverse:F1} DIPs or lost its position at {_shellControls.ShellScroll.VerticalOffset:F1}.");
+            Console.WriteLine($"{pageName}_SCROLL_OFFSET_OK start={origin:F0} end={_shellControls.ShellScroll.VerticalOffset:F0} packets={packets} reverse={largestReverse:F1}");
         }
 
         async Task SweepAsync(string name, double offset, int packets, int leg, Func<Task>? startPlayback = null)
         {
-            await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 150);
-            await WaitForTrackPageLiveAsync(() => !TrackScrollInMotion());
-            shellScroll.SetScrollOffsets(0, offset);
+            await WaitForTrackPageLiveAsync(() => _shellControls.ShellPageScroll.IsReady && SmoothScroll.Maximum(_shellControls.ShellScroll) > 150);
+            await WaitForTrackPageLiveAsync(() => !_track.TrackScrollInMotion());
+            _shellControls.ShellScroll.SetScrollOffsets(0, offset);
             await Task.Delay(340, token);
-            wheel.PointAt(Window, shellScroll.Bounds);
+            wheel.PointAt(Window, _shellControls.ShellScroll.Bounds);
             await WaitForTrackPageLiveAsync(wheel.AtTarget);
             var frames = new List<(double Gap, double Work, double Layout, long Index, double At, double Offset, string State, bool Gc)>(1500);
             var previous = 0L;
-            var previousOffset = shellScroll.VerticalOffset;
+            var previousOffset = _shellControls.ShellScroll.VerticalOffset;
             var origin = Stopwatch.GetTimestamp();
-            var startPosition = progress.Value;
+            var startPosition = _playerControls.Progress.Value;
             var playAt = 0d;
             var playingFrames = 0;
             void Sample()
             {
                 var now = Stopwatch.GetTimestamp();
-                var currentOffset = shellScroll.VerticalOffset;
+                var currentOffset = _shellControls.ShellScroll.VerticalOffset;
                 if (currentOffset == previousOffset) return;
                 if (previous != 0)
                 {
                     var stats = Window.LastFramePerformanceStats;
                     frames.Add((Stopwatch.GetElapsedTime(previous, now).TotalMilliseconds, stats.FrameMs, stats.LayoutMs, stats.FrameIndex,
-                        Stopwatch.GetElapsedTime(origin, now).TotalMilliseconds, currentOffset, audioPreparing ? "loading" : audioReady ? paused ? "paused" : "playing" : "idle",
+                        Stopwatch.GetElapsedTime(origin, now).TotalMilliseconds, currentOffset, _playbackState.AudioPreparing ? "loading" : _playbackState.AudioReady ? _playbackState.Paused ? "paused" : "playing" : "idle",
                         stats.Gen0Collections + stats.Gen1Collections + stats.Gen2Collections > 0));
                     if (startPlayback != null && playAt > 0 && frames[^1].State == "playing")
                         Interlocked.Increment(ref playingFrames);
@@ -482,7 +482,7 @@ internal sealed partial class MainWindow
             if (startPlayback != null && (!frames.Any(frame => frame.State == "loading") || playingFrames == 0))
                 throw new InvalidOperationException($"Incomplete startup sweep: loading={frames.Count(frame => frame.State == "loading")}, playing={playingFrames}.");
             frames.Sort((a, b) => a.Gap.CompareTo(b.Gap));
-            Console.WriteLine($"PLAYBACK_WHEEL {name} n={frames.Count} p50={frames[frames.Count / 2].Gap:F2} p95={frames[(int)Math.Ceiling(frames.Count * .95) - 1].Gap:F2} p99={frames[(int)Math.Ceiling(frames.Count * .99) - 1].Gap:F2} max={frames[^1].Gap:F2} over10={frames.Count(frame => frame.Gap > 10)} advance={progress.Value - startPosition:F1}");
+            Console.WriteLine($"PLAYBACK_WHEEL {name} n={frames.Count} p50={frames[frames.Count / 2].Gap:F2} p95={frames[(int)Math.Ceiling(frames.Count * .95) - 1].Gap:F2} p99={frames[(int)Math.Ceiling(frames.Count * .99) - 1].Gap:F2} max={frames[^1].Gap:F2} over10={frames.Count(frame => frame.Gap > 10)} advance={_playerControls.Progress.Value - startPosition:F1}");
             foreach (var frame in frames.TakeLast(8).Reverse())
                 Console.WriteLine($"PLAYBACK_WHEEL_SLOW {name} gap={frame.Gap:F2} frame={frame.Index} work={frame.Work:F2} layout={frame.Layout:F2} at={frame.At:F1} y={frame.Offset:F0} state={frame.State} gc={frame.Gc}");
             if (playAt > 0)
@@ -499,19 +499,19 @@ internal sealed partial class MainWindow
     // also run on an isolated X display without ever attaching a system mouse.
     private async Task CheckLiveScrollPixelsAsync(string pageName, CancellationToken token)
     {
-        await WaitForTrackPageLiveAsync(() => shellPageScroll.IsReady && SmoothScroll.Maximum(shellScroll) > 1050);
-        shellScroll.SetScrollOffsets(0, 0);
+        await WaitForTrackPageLiveAsync(() => _shellControls.ShellPageScroll.IsReady && SmoothScroll.Maximum(_shellControls.ShellScroll) > 1050);
+        _shellControls.ShellScroll.SetScrollOffsets(0, 0);
         await Task.Delay(350, token);
         using var wheel = LiveProbeWheel.IsIsolated ? new LiveProbeWheel() : null;
         if (wheel != null)
         {
-            wheel.PointAt(Window, shellScroll.Bounds);
+            wheel.PointAt(Window, _shellControls.ShellScroll.Bounds);
             await WaitForTrackPageLiveAsync(wheel.AtTarget);
         }
         var display = XOpenDisplay(0);
         if (display == 0) throw new InvalidOperationException("No display for live pixel verification.");
-        var start = progress.Value;
-        var last = shellScroll.VerticalOffset;
+        var start = _playerControls.Progress.Value;
+        var last = _shellControls.ShellScroll.VerticalOffset;
         var reverse = 0d;
         var frames = 0;
         int failures = 0, missingHeader = 0, missingPlayer = 0, missingContent = 0;
@@ -538,13 +538,13 @@ internal sealed partial class MainWindow
         }
         void Frame()
         {
-            var y = shellScroll.VerticalOffset;
+            var y = _shellControls.ShellScroll.VerticalOffset;
             reverse = Math.Max(reverse, last - y);
             last = y;
             frames++;
-            var header = HasContrast(startupHeader.NavigationCard.Bounds.Center, 220, 32);
-            var player = HasContrast(playerPlayButton.Bounds.Center, 32, 32);
-            var content = HasContrast(shellScroll.Bounds.Center, Window.ClientSize.Width - 100, 260);
+            var header = HasContrast(_shellControls.StartupHeader.NavigationCard.Bounds.Center, 220, 32);
+            var player = HasContrast(_playerControls.PlayerPlayButton.Bounds.Center, 32, 32);
+            var content = HasContrast(_shellControls.ShellScroll.Bounds.Center, Window.ClientSize.Width - 100, 260);
             if (!header) missingHeader++;
             if (!player) missingPlayer++;
             if (!content) missingContent++;
@@ -556,15 +556,15 @@ internal sealed partial class MainWindow
             for (var i = 0; i < 20; i++)
             {
                 if (wheel != null) wheel.Turn(Window, -1);
-                else RouteSearchTestWheel(shellScroll.Bounds.Center, -1);
+                else RouteSearchTestWheel(_shellControls.ShellScroll.Bounds.Center, -1);
                 await Task.Delay(55, token);
             }
-            await WaitForTrackPageLiveAsync(() => !TrackScrollInMotion() && shellPageScroll.IsReady);
+            await WaitForTrackPageLiveAsync(() => !_track.TrackScrollInMotion() && _shellControls.ShellPageScroll.IsReady);
         }
         finally { WindowPresentation.FramePresented(Window) -= Frame; XCloseDisplay(display); }
-        Console.WriteLine($"LIVE_SCROLL_PIXELS {pageName} frames={frames} blank={failures} reverse={reverse:F1} end={last:F1} advance={progress.Value - start:F1} input={(wheel != null ? "XTEST" : "MewUI")} missing={missingHeader}/{missingPlayer}/{missingContent}");
+        Console.WriteLine($"LIVE_SCROLL_PIXELS {pageName} frames={frames} blank={failures} reverse={reverse:F1} end={last:F1} advance={_playerControls.Progress.Value - start:F1} input={(wheel != null ? "XTEST" : "MewUI")} missing={missingHeader}/{missingPlayer}/{missingContent}");
         if (frames < 10 || failures != 0 || reverse > 1 || Math.Abs(last - 20 * ThemeManager.DefaultMetrics.ScrollWheelStep) > 1 ||
-            !audioReady || !isPlaying.Value || progress.Value <= start)
+            !_playbackState.AudioReady || !_playbackState.IsPlaying.Value || _playerControls.Progress.Value <= start)
             throw new InvalidOperationException($"Live pixel or playback check failed on {pageName}.");
     }
 
@@ -572,11 +572,11 @@ internal sealed partial class MainWindow
     {
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYLIST_PLAYING") == "1")
         {
-            var items = libraryState.Collection!.Items;
+            var items = _libraryView.State.Collection!.Items;
             var index = Array.FindIndex(items, item => item.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 60 });
             if (index < 0) throw new InvalidOperationException("The selected playlist has no playable track for the probe.");
-            await PlayCollectionTrackAsync(items[index].Track!, index).WaitAsync(token);
-            await WaitForTrackPageLiveAsync(() => audioReady && progress.Value > .1);
+            await _collection.PlayCollectionTrackAsync(items[index].Track!, index).WaitAsync(token);
+            await WaitForTrackPageLiveAsync(() => _playbackState.AudioReady && _playerControls.Progress.Value > .1);
         }
     }
 
@@ -587,18 +587,18 @@ internal sealed partial class MainWindow
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_MIX_HOME") == "1")
         {
             var saved = ConfigurationStore.Read(Path.Combine(AppDataPaths.DefaultRoot(), "Config", ConfigurationStore.FileName));
-            preferences = preferences with { RestoreLastTrack = saved.RestoreLastTrack, LastTrack = saved.LastTrack };
-            RestoreLastPlayerTrack();
-            home = NavigateHomeAsync();
-            await WaitForTrackPageLiveAsync(() => libraryPages.TryGetValue("mixes", out var shelf) && shelf.Items.Length > 0);
-            available = libraryPages["mixes"].Items;
+            _options.Preferences = _options.Preferences with { RestoreLastTrack = saved.RestoreLastTrack, LastTrack = saved.LastTrack };
+            _playback.RestoreLastPlayerTrack();
+            home = _home.NavigateHomeAsync();
+            await WaitForTrackPageLiveAsync(() => _library.LibraryPages.TryGetValue("mixes", out var shelf) && shelf.Items.Length > 0);
+            available = _library.LibraryPages["mixes"].Items;
         }
-        else available = await api.GetPersonalMixesAsync(me!.Id, token);
-        var mixes = available.Where(IsSystemCollection).ToArray();
+        else available = await _runtime.Api.GetPersonalMixesAsync(_identity.User!.Id, token);
+        var mixes = available.Where(LibraryItemRules.IsSystemCollection).ToArray();
         int.TryParse(Environment.GetEnvironmentVariable("POOKIE_LIVE_MIX_INDEX"), out var index);
         if ((uint)index >= (uint)mixes.Length) throw new InvalidOperationException($"No real personalized mix at index {index}; available={mixes.Length}.");
         Console.WriteLine($"LIVE_MIX_AVAILABLE count={mixes.Length} selected={index}");
-        libraryState.CollectionMode.Value = TrackViewMode.Waveform;
+        _libraryView.State.CollectionMode.Value = TrackViewMode.Waveform;
         Window.Activate();
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_MIX_MAXIMIZED") == "1")
         {
@@ -606,36 +606,36 @@ internal sealed partial class MainWindow
             Window.WindowState = WindowState.Maximized;
             await WaitForTrackPageLiveAsync(() => Window.WindowState == WindowState.Maximized && Window.ClientSize.Width > width);
         }
-        await WaitForTrackPageLiveAsync(() => Window.IsActive && shellScroll.Bounds.Width > 100);
+        await WaitForTrackPageLiveAsync(() => Window.IsActive && _shellControls.ShellScroll.Bounds.Width > 100);
         using var wheel = new LiveProbeWheel();
         await Task.Delay(750, token);
-        wheel.PointAt(Window, shellScroll.Bounds);
+        wheel.PointAt(Window, _shellControls.ShellScroll.Bounds);
         await WaitForTrackPageLiveAsync(wheel.AtTarget);
         using var process = Process.GetCurrentProcess();
         var origin = DateTime.UtcNow;
         Console.WriteLine($"LIVE_MIX_TRACE_ORIGIN utc={origin:O} process_ms={(origin - process.StartTime.ToUniversalTime()).TotalMilliseconds:F1}");
         var stopwatch = Stopwatch.StartNew();
         var moving = new List<(double Gap, double Offset, long Index, double Render, double Layout, double Time, bool Loading)>();
-        var opening = OpenLibraryItemAsync(mixes[index]);
-        await WaitForTrackPageLiveAsync(() => libraryState.Collection is { Items.Length: > 0 } && SmoothScroll.Maximum(shellScroll) > 200);
+        var opening = _library.OpenLibraryItemAsync(mixes[index]);
+        await WaitForTrackPageLiveAsync(() => _libraryView.State.Collection is { Items.Length: > 0 } && SmoothScroll.Maximum(_shellControls.ShellScroll) > 200);
         await StartWheelPlaybackIfRequestedAsync(token);
-        Console.WriteLine($"LIVE_MIX_READY tracks={libraryState.Collection!.Items.Length} {Display} player={playerVisible.Value} ms={stopwatch.Elapsed.TotalMilliseconds:F1} frame={Window.LastFramePerformanceStats.FrameIndex}");
+        Console.WriteLine($"LIVE_MIX_READY tracks={_libraryView.State.Collection!.Items.Length} {_lifecycle.Display} player={_playerControls.PlayerVisible.Value} ms={stopwatch.Elapsed.TotalMilliseconds:F1} frame={Window.LastFramePerformanceStats.FrameIndex}");
 
         foreach (var pass in new[] { "cold", "warm" })
         {
             moving.Clear();
-            var startPosition = progress.Value;
+            var startPosition = _playerControls.Progress.Value;
             var previous = Stopwatch.GetTimestamp();
-            var lastOffset = shellScroll.VerticalOffset;
+            var lastOffset = _shellControls.ShellScroll.VerticalOffset;
             void Sample()
             {
                 var now = Stopwatch.GetTimestamp();
-                var offset = shellScroll.VerticalOffset;
+                var offset = _shellControls.ShellScroll.VerticalOffset;
                 if (offset != lastOffset)
                 {
                     var stats = Window.LastFramePerformanceStats;
                     moving.Add((Stopwatch.GetElapsedTime(previous, now).TotalMilliseconds, offset, stats.FrameIndex,
-                        stats.FrameMs, stats.LayoutMs, stopwatch.Elapsed.TotalMilliseconds, collectionLoadingView.Skeleton.IsVisible));
+                        stats.FrameMs, stats.LayoutMs, stopwatch.Elapsed.TotalMilliseconds, _library.CollectionLoadingView.Skeleton.IsVisible));
                     previous = now; lastOffset = offset;
                 }
             }
@@ -654,7 +654,7 @@ internal sealed partial class MainWindow
             }
             finally { WindowPresentation.FramePresented(Window) -= Sample; }
             if (Environment.GetEnvironmentVariable("POOKIE_LIVE_PLAYLIST_PLAYING") == "1" &&
-                (!audioReady || !isPlaying.Value || progress.Value <= startPosition))
+                (!_playbackState.AudioReady || !_playbackState.IsPlaying.Value || _playerControls.Progress.Value <= startPosition))
                 throw new InvalidOperationException("Mix playback did not advance while scrolling.");
             if (moving.Count < 200) throw new InvalidOperationException("Native wheel did not move the live mix.");
             moving.Sort((a, b) => a.Gap.CompareTo(b.Gap));
@@ -663,7 +663,7 @@ internal sealed partial class MainWindow
                 Console.WriteLine($"LIVE_MIX_SLOW pass={pass} gap={frame.Gap:F2} offset={frame.Offset:F0} frame={frame.Index} work={frame.Render:F2} layout={frame.Layout:F2} at={frame.Time:F1} loading={frame.Loading}");
             await opening.WaitAsync(token);
             await Task.Delay(400, token);
-            shellScroll.SetScrollOffsets(0, 0);
+            _shellControls.ShellScroll.SetScrollOffsets(0, 0);
             await WaitForLoginFrameAsync();
         }
         if (home != null) await home.WaitAsync(token);

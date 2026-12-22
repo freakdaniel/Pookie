@@ -1,0 +1,329 @@
+using Aprillz.MewUI.Controls;
+using Aprillz.MewUI;
+using Pookie.App.Hosting;
+using Pookie.App.Playback;
+using Pookie.App.Preview;
+using Pookie.App.Storage;
+using Pookie.Audio;
+using Pookie.Discord;
+using Pookie.Localization;
+using Pookie.Logging;
+using Pookie.SoundCloud;
+using Serilog.Events;
+
+namespace Pookie.App;
+
+internal delegate Task PlayHandler(SoundCloudTrack track, bool queueAdvance = false, int unavailableSkips = 0);
+internal delegate void UpdateSystemMediaAction(AudioState? audio = null);
+
+internal sealed partial class PlaybackCoordinator
+{
+    internal sealed record Dependencies(
+        WindowRuntime Runtime,
+        WindowAccount Identity,
+        LikedTrackState LikesState,
+        TrackRowState RowState,
+        WindowSettings Options,
+        PlayerControls PlayerControls,
+        WindowNavigation Navigation,
+        PlaybackSessionState PlaybackState,
+        CanvasPresentation Canvas,
+        ArtworkPresentation Artwork,
+        QueuePresentation Queue,
+        LibraryPresentation Library,
+        SocialActions Social,
+        Action RefreshLikedPlayback,
+        Action<double> RefreshPlaybackPosition,
+        Action InvalidateHome,
+        Action RefreshHomeShortcuts,
+        Action SaveConfiguration,
+        Func<TrackDetailController> GetTrackDetails,
+        Action RefreshPlayerTimeline,
+        Action ShowCompactPlayerBar,
+        Func<bool> ChatsClosing,
+        Func<bool> ViewerOpen,
+        Func<bool> VoiceActive);
+
+    private readonly Dependencies Ui;
+
+    internal PlaybackCoordinator(Dependencies dependencies) => Ui = dependencies;
+
+    private bool advancing;
+    internal DispatcherTimer PollTimer { get; private set; } = null!;
+
+    private void RememberPlayerTrack(SoundCloudTrack track)
+    {
+        if (!Ui.Options.Preferences.RestoreLastTrack || Ui.Identity.User is not { Id: > 0 } account) return;
+        var snapshot = new LastPlayerTrack(account.Id, track.Id, track.Title, track.Duration, track.FullDuration,
+            track.ArtworkUrl, track.PermalinkUrl, track.User?.Id ?? 0, track.Author, track.User?.PermalinkUrl, track.User?.AvatarUrl,
+            track.Sharing, track.PublisherMetadata);
+        if (Ui.Options.Preferences.LastTrack == snapshot) return;
+        Ui.Options.Preferences = Ui.Options.Preferences with { LastTrack = snapshot };
+        Ui.SaveConfiguration();
+    }
+
+    internal void RestoreLastPlayerTrack()
+    {
+        if (Ui.PlaybackState.CurrentTrack != null || !Ui.Options.Preferences.RestoreLastTrack || Ui.Identity.User is not { Id: > 0 } account ||
+            Ui.Options.Preferences.LastTrack is not { Id: > 0 } saved || saved.AccountId != account.Id ||
+            string.IsNullOrWhiteSpace(saved.Title) || !ValidDuration(saved.Duration) || !ValidDuration(saved.FullDuration)) return;
+        static bool ValidDuration(double milliseconds) => milliseconds >= 0 && milliseconds < TimeSpan.MaxValue.TotalMilliseconds;
+        var track = new SoundCloudTrack { Id = saved.Id, Title = saved.Title, Duration = saved.Duration, FullDuration = saved.FullDuration,
+            Sharing = saved.Sharing, PublisherMetadata = saved.PublisherMetadata,
+            ArtworkUrl = saved.ArtworkUrl, PermalinkUrl = saved.PermalinkUrl,
+            User = new() { Id = saved.ArtistId, Username = saved.Artist, PermalinkUrl = saved.ArtistUrl, AvatarUrl = saved.AvatarUrl } };
+        var entry = Ui.Queue.SelectPlaybackTrack(track);
+        Ui.Queue.State.SetPreparation(entry.EntryId, PlaybackPreparation.Stopped);
+        PresentPlayerTrack(track, Ui.PlaybackState.Controller.Stop(), prepareAudio: false);
+    }
+
+    internal void PresentPlayerTrack(SoundCloudTrack track, long generation, bool prepareAudio)
+    {
+        if (Ui.PlaybackState.CurrentTrack?.Id == track.Id && string.Equals(track.Sharing, "public", StringComparison.OrdinalIgnoreCase))
+            Ui.Canvas.StopCanvasPlayback();
+        else Ui.Canvas.StopCanvas();
+        Ui.PlaybackState.CurrentTrack = track;
+        Ui.Social.RefreshPlayerRepostState();
+        Ui.PlayerControls.Lyrics.BeginTrack(track);
+        Ui.PlaybackState.Controller.Present(prepareAudio);
+        Ui.PlaybackState.IsPlaying.Value = Ui.PlaybackState.Loading.Value = prepareAudio;
+        Ui.RefreshPlayerTimeline();
+        advancing = false;
+        Ui.PlayerControls.Title.Value = track.Title; Ui.PlayerControls.Artist.Value = track.Author;
+        Ui.RowState.LikedPlaybackPosition = 0;
+        Ui.PlayerControls.CurrentTime.Value = "0:00"; Ui.PlayerControls.TotalTime.Value = TrackText.FormatTime(track.DurationSeconds);
+        Ui.PlayerControls.Timeline.Buffer.Reset();
+        Ui.PlayerControls.Expanded.Buffer.Reset();
+        Ui.PlayerControls.Timeline.SetDuration(track.DurationSeconds, reset: true);
+        var fullArtwork = Ui.Artwork.Loader.LibraryCoverCache.GetValueOrDefault(track.Id);
+        var cachedArtwork = fullArtwork ?? Ui.Artwork.Loader.CoverCache.GetValueOrDefault(track.Id);
+        Ui.Artwork.SetPlayerArtwork(cachedArtwork, generation, pending: cachedArtwork == null);
+        Ui.ShowCompactPlayerBar();
+        Ui.RefreshLikedPlayback(); Ui.Social.UpdateLikeState(); Ui.Queue.RefreshQueue();
+        // An older compact-row thumbnail may be shown immediately, but must not
+        // suppress loading the full-size cover used by fullscreen and cards.
+        if (fullArtwork == null) Ui.Runtime.Run(() => Ui.Artwork.LoadArtworkAsync(track, generation));
+        UpdateSystemMedia();
+    }
+
+    internal async Task PlayAsync(SoundCloudTrack track, bool queueAdvance = false, int unavailableSkips = 0)
+    {
+        if (!Ui.Identity.CanUseWorkspace) return;
+        if (Ui.PlaybackState.AudioPlayer == null) { Ui.Navigation.Status.Value = Ui.PlaybackState.AudioStatus.Value; return; }
+        var selectionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+        CancelSeek();
+        var generation = Ui.PlaybackState.Controller.Begin();
+
+        // Selection is immediate; resolving and preparing audio must not hold back the UI.
+        var queueEntry = Ui.Queue.SelectPlaybackTrack(track);
+        Ui.Queue.State.SetPreparation(queueEntry.EntryId, PlaybackPreparation.Preparing);
+        PresentPlayerTrack(track, generation, prepareAudio: true);
+        Ui.Runtime.Run(() => Ui.Queue.QueueLoader.EnsureAheadAsync());
+        if (!LibraryItemRules.IsLibrary(Ui.Navigation.CurrentPage.Value)) Ui.Navigation.Status.Value = UiText.Get("playback.status.loadingStream");
+        AppLog.For("Pookie.Playback").Debug("Выбор трека {TrackId}: обновление интерфейса {DurationMs:F1} мс",
+            track.Id, System.Diagnostics.Stopwatch.GetElapsedTime(selectionStarted).TotalMilliseconds);
+
+        try
+        {
+            var prepared = await Ui.PlaybackState.Controller.PrepareAsync(generation, Ui.PlaybackState.AudioPlayer, track, Ui.Runtime.Demo ? DemoSource : null,
+                () => Ui.Options.Preferences.NormalizeVolume, () => Ui.Navigation.Status.Value = UiText.Get("drm.playback.preparing"));
+            if (prepared == null || generation != Ui.PlaybackState.PlayGeneration || Ui.Runtime.IsDisposed) return;
+            track = prepared.Track;
+            var readyStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            Ui.PlaybackState.CurrentTrack = track;
+            Ui.Social.RefreshPlayerRepostState();
+            Ui.PlaybackState.UnavailableRecommendations.Remove(track.Id);
+            BeginPlaybackHistory(queueEntry);
+            Ui.PlayerControls.Lyrics.RefreshMetadata(track);
+            Ui.Queue.State.SetPreparation(queueEntry.EntryId, PlaybackPreparation.Ready, track);
+            Ui.Queue.RefreshQueue();
+            Ui.PlayerControls.Title.Value = track.Title; Ui.PlayerControls.Artist.Value = track.Author;
+            Ui.Library.Catalog.Played(track);
+            if (Ui.Navigation.CurrentPage.Value == Page.LibraryHistory) Ui.Library.RenderLibrarySection();
+            Ui.RefreshHomeShortcuts();
+            Ui.Library.RefreshOverviewSections();
+            Ui.PlaybackState.Controller.ConfirmReady(Ui.PlaybackState.AudioPlayer);
+            Ui.Canvas.RefreshCanvas();
+            RememberPlayerTrack(track);
+            if (Ui.GetTrackDetails().State?.Track.Id == track.Id)
+            {
+                Ui.GetTrackDetails().RenderTrackDetailHeader();
+                Ui.GetTrackDetails().Comments.Render();
+            }
+            if (!LibraryItemRules.IsLibrary(Ui.Navigation.CurrentPage.Value))
+                Ui.Navigation.Status.Value = Ui.Runtime.Demo ? UiText.Get("demo.audio.playing") : prepared.Transport == AudioTransport.WidevineHls
+                    ? UiText.Get("playback.status.protectedStream") : UiText.Get("playback.status.fullStream");
+            AppLog.For("Pookie.Playback").Debug("Трек {TrackId}: обновление готового интерфейса {DurationMs:F1} мс",
+                track.Id, System.Diagnostics.Stopwatch.GetElapsedTime(readyStarted).TotalMilliseconds);
+        }
+        catch (Exception error)
+        {
+            // A superseded request must not reset the newly selected track or report its error.
+            if (generation != Ui.PlaybackState.PlayGeneration || Ui.Runtime.IsDisposed) return;
+            Ui.Queue.State.SetPreparation(queueEntry.EntryId, PlaybackPreparation.Failed);
+            Ui.PlaybackState.Controller.Fail(); Ui.PlaybackState.IsPlaying.Value = false; Ui.RefreshLikedPlayback();
+            if (RememberUnavailableRecommendation(track, error) && (Ui.Queue.State.Context?.Kind == PlaybackContextKind.Radio || queueEntry.Origin == PlaybackEntryOrigin.Recommendation))
+            {
+                await ContinueAfterUnavailableRecommendationAsync(generation, unavailableSkips);
+                return;
+            }
+            throw;
+        }
+        finally
+        {
+            if (generation == Ui.PlaybackState.PlayGeneration && !Ui.Runtime.IsDisposed)
+            {
+                Ui.PlaybackState.Controller.FinishPreparation();
+                Ui.PlaybackState.Loading.Value = false;
+                if (!Ui.PlaybackState.AudioReady) Ui.PlaybackState.Presence?.Clear();
+                UpdateSystemMedia();
+            }
+        }
+    }
+
+    private string DemoSource(long id)
+    {
+        var source = DemoAudio.Create(220 + id * 110);
+        Ui.Runtime.AppLifetime.TrackDemoFile(source);
+        return source;
+    }
+
+    internal Task ToggleAsync()
+    {
+        // An explicit transport action takes ownership from automatic video suspension.
+        VideoMusicGeneration = null; VideoMusicPaused = false;
+        if (Ui.PlaybackState.CurrentTrack == null)
+        {
+            if (Ui.Queue.State.Snapshot.CanNext) return Ui.Queue.SkipAsync(1);
+            if (Ui.LikesState.Tracks.Count == 0) return Task.CompletedTask;
+            Ui.Queue.SetQueue(Ui.LikesState.Tracks[0]); return PlayAsync(Ui.LikesState.Tracks[0], queueAdvance: true);
+        }
+        if (!Ui.PlaybackState.AudioPreparing && !Ui.PlaybackState.AudioReady) return PlayAsync(Ui.PlaybackState.CurrentTrack);
+        SetPlaybackPaused(!Ui.PlaybackState.Paused);
+        return Task.CompletedTask;
+    }
+
+    internal void SetPlaybackPaused(bool value)
+    {
+        Ui.PlaybackState.Controller.SetPaused(Ui.PlaybackState.AudioPlayer, value);
+        Ui.PlaybackState.IsPlaying.Value = !Ui.PlaybackState.Paused;
+        Ui.RefreshLikedPlayback();
+        if (Ui.PlaybackState.Paused) Ui.PlaybackState.Presence?.Clear();
+        UpdateSystemMedia();
+    }
+
+    internal void Poll()
+    {
+        Pookie.App.Platform.ImageClipboard.Pump();
+        if (Ui.PlaybackState.AudioPlayer == null || Ui.PlaybackState.CurrentTrack == null || Ui.Runtime.IsDisposed || Ui.PlaybackState.AudioPreparing || !Ui.PlaybackState.AudioReady) return;
+        Ui.Runtime.RunSync(() =>
+        {
+            var state = Ui.PlaybackState.AudioPlayer.Poll();
+            PollPlaybackHistory(state.Position, state.Playing && !state.Buffering && !Ui.PlaybackState.Paused && !SeekDragging && !Seeking && PendingSeek == null);
+            UpdateSystemMedia(state);
+            // Ended is reported once; advancing also covers subsequent polls
+            // while queue pagination is resolving the next track.
+            if (!state.Ended && !advancing && !state.Buffering)
+                Ui.PlaybackState.Presence?.Update(new(Ui.PlaybackState.CurrentTrack.Title, Ui.PlaybackState.CurrentTrack.Author, Ui.PlaybackState.CurrentTrack.ArtworkUrl ?? Ui.PlaybackState.CurrentTrack.User?.AvatarUrl, Ui.PlaybackState.CurrentTrack.PermalinkUrl,
+                    state.Position, state.Duration > 0 ? state.Duration : Ui.PlaybackState.CurrentTrack.DurationSeconds, state.Playing && !Ui.PlaybackState.Paused, Ui.PlaybackState.CurrentTrack.User?.PermalinkUrl));
+            if (Ui.Runtime.Window.WindowState == WindowState.Minimized)
+            {
+                // Keep audio, queue advancement and listening history alive.
+                // Presentation catches up from the next real snapshot on restore.
+                if (state.Ended && !advancing) { advancing = true; Ui.Runtime.Run(() => Ui.Queue.SkipAsync(1,naturalEnd:true)); }
+                return;
+            }
+            var seekPreview = SeekDragging || PendingSeek != null || Seeking;
+            if (!seekPreview)
+            {
+                Ui.PlaybackState.Loading.Value = state.Buffering;
+                Ui.PlayerControls.Timeline.Update(state, state.Duration > 0 ? state.Duration : Ui.PlaybackState.CurrentTrack.DurationSeconds, Ui.PlaybackState.Paused);
+                Ui.PlayerControls.CurrentTime.Value = TrackText.FormatTime(state.Position);
+                Ui.RefreshPlaybackPosition(state.Position);
+                Ui.PlayerControls.Lyrics.Tick(state.Position, state.Playing && !state.Buffering);
+            }
+            Ui.PlayerControls.TotalTime.Value = TrackText.FormatTime(Ui.PlayerControls.Progress.Maximum);
+            if (!seekPreview && (state.BufferedEnd > 0 || !state.Buffering))
+            {
+                Ui.PlayerControls.Timeline.Buffer.SetBuffer(state.BufferedStart, state.BufferedEnd, Ui.PlayerControls.Progress.Maximum);
+                Ui.PlayerControls.Expanded.Buffer.SetBuffer(state.BufferedStart, state.BufferedEnd, Ui.PlayerControls.Progress.Maximum);
+            }
+            Ui.PlayerControls.Expanded.SyncTimeline();
+            if (state.Ended && !advancing)
+            {
+                advancing = true;
+                Ui.Runtime.Run(async () =>
+                {
+                    try { await Ui.Queue.SkipAsync(1, naturalEnd: true); }
+                    catch { Ui.PlaybackState.IsPlaying.Value = false; throw; }
+                });
+            }
+        });
+    }
+
+    internal void ConfigureMedia(AppRunOptions options)
+    {
+        EnableSystemMedia = options.SystemMediaSession;
+    }
+
+    internal void InitializeHistory()
+    {
+        PlaybackHistory = new(Ui.Runtime.Api, TimeProvider.System);
+    }
+
+    internal void Initialize()
+    {
+        Ui.PlaybackState.Controller = new(Ui.Runtime.Api, new(Ui.Runtime.Api) { RegionalResolver = Ui.Runtime.RegionalPlayback }, Ui.Runtime.Http, Ui.Runtime.DataPaths, Ui.Runtime.Lifetime.Token);
+    }
+
+    internal void InitializeAudio(AppRunOptions options)
+    {
+        if (options.AudioEnabled)
+        {
+            try
+            {
+                var native = new SoundFlowPlayer(options.SilentAudio, SoundCloudWebClient.IsPlaybackUri);
+                Ui.PlaybackState.AudioPlayer = OperatingSystem.IsWindows() ? new WindowsPlayReadyAudioPlayer(
+                    new WindowsAudioPlayer(native, () => Ui.Identity.BrowserSession), Ui.Runtime.Http, SoundCloudWebClient.IsMediaUri,
+                    Path.Combine(new AppDataPaths().Cache, "PlayReady")) : native;
+                Ui.PlaybackState.AudioStatus.Value = OperatingSystem.IsWindows() ? UiText.Get("audio.backend.playReady") : UiText.Get("audio.backend.soundFlow");
+            }
+            catch (Exception error) { AppLog.Failure("Pookie.Audio", "Не удалось запустить аудио", error); Ui.PlaybackState.AudioStatus.Value = error.Message; }
+        }
+        else Ui.PlaybackState.AudioStatus.Value = UiText.Get("audio.disabledForTesting");
+        if (options.DiscordPresence)
+        {
+            try { Ui.PlaybackState.Presence = new PresenceService(); }
+            catch (Exception error) when (error is InvalidOperationException or IOException)
+            { AppLog.Failure("Pookie.Discord", "Discord Presence недоступен", error, LogEventLevel.Debug); }
+        }
+        if (Ui.PlaybackState.Presence != null) Ui.PlaybackState.Presence.Enabled = Ui.PlaybackState.DiscordEnabled.Value;
+        ApplyMusicVolume();
+    }
+
+    internal void InitializeSeeking()
+    {
+        SeekTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(160));
+        SeekTimer.Tick += FlushSeek;
+    }
+
+    internal void InitializePollTimer()
+    {
+        PollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(PlaybackTimeline.PollIntervalMs));
+        PollTimer.Tick += Poll;
+    }
+
+    internal void DisposeSeeking()
+    {
+        CancelSeek();
+        SeekTimer.Dispose();
+    }
+
+    internal void DisposeAudio()
+    {
+        VideoMusicFade.Stop();
+        PollTimer.Dispose();
+        Ui.PlaybackState.AudioPlayer?.Dispose();
+        Ui.PlaybackState.Presence?.Dispose();
+    }
+}

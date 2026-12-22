@@ -182,13 +182,13 @@ public sealed class LyricsTests : IDisposable
         Assert.Equal(exact ? LyricPhraseMatch.Exact : LyricPhraseMatch.Near, matches[0].Phrase);
         Assert.Equal(exact ? new[] { query } : new[] { query, "the internet world" }, queries);
         var regular = new LibraryPage([LibraryItem.FromTrack(clip), LibraryItem.FromTrack(unrelated), LibraryItem.FromTrack(song)], "cursor");
-        var merged = MainWindow.MergeSearchResults(regular, matches, query);
+        var merged = SearchPresentation.MergeSearchResults(regular, matches, query);
         Assert.Equal(new long[] { 1, 2, 3 }, merged.Items.Select(item => item.Track!.Id));
         Assert.True(merged.Items[0].MatchedByLyrics);
         Assert.Equal("cursor", merged.NextHref);
         var popularTitle = LibraryItem.FromTrack(clip with { PlaybackCount = 12000000 });
-        Assert.Equal(popularTitle, MainWindow.MergeSearchResults(new([popularTitle], null), matches, query).Items[0]);
-        Assert.Equal(clip.Id, MainWindow.MergeSearchResults(regular, [new(matches[0].Item, LyricPhraseMatch.Unverified)], query).Items[0].Track!.Id);
+        Assert.Equal(popularTitle, SearchPresentation.MergeSearchResults(new([popularTitle], null), matches, query).Items[0]);
+        Assert.Equal(clip.Id, SearchPresentation.MergeSearchResults(regular, [new(matches[0].Item, LyricPhraseMatch.Unverified)], query).Items[0].Track!.Id);
     }
 
     [Fact] public void BrokenSyncedDataDoesNotOutrankValidTimestamps()

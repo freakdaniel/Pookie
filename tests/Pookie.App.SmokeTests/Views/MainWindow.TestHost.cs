@@ -100,27 +100,27 @@ internal sealed partial class MainWindow
         {
             if (System.Globalization.CultureInfo.CurrentUICulture.Name != expected)
                 throw new InvalidOperationException($"Expected {expected}, got {System.Globalization.CultureInfo.CurrentUICulture.Name}.");
-            await ShowSettingsAsync(SettingsSection.General);
-            var selector = settingsChoices["language"];
-            var tab = settingsTabs[SettingsSection.General].FindVisualChild<TextBlock>() as TextBlock
+            await _settingsView.ShowSettingsAsync(SettingsSection.General);
+            var selector = _settingsView.SettingsChoices["language"];
+            var tab = _settingsView.SettingsTabs[SettingsSection.General].FindVisualChild<TextBlock>() as TextBlock
                 ?? throw new InvalidOperationException("Missing settings tab caption.");
             var typed = new string(UiText.Get("header.library").AsSpan());
-            topSearchInput.Text = typed;
-            var entry = playbackQueue.StartContext(new("test", typed, ""), [new Pookie.SoundCloud.SoundCloudTrack { Id = 1, Title = typed }], 0);
-            var history = navigationIndex;
+            _shell.TopSearchInput.Text = typed;
+            var entry = _queue.State.StartContext(new("test", typed, ""), [new Pookie.SoundCloud.SoundCloudTrack { Id = 1, Title = typed }], 0);
+            var history = _pages.NavigationIndex;
             // Build and detach the startup dropdown in the original language.
-            var startup = settingsChoices["startup"];
+            var startup = _settingsView.SettingsChoices["startup"];
             startup.IsDropDownOpen = true;
             startup.IsDropDownOpen = false;
             await WaitForLoginFrameAsync();
 
             void VerifyVisible(string culture)
             {
-                if (UiText.Language.Name != culture || topSearchInput.Placeholder != UiText.Get("search.input.placeholder") ||
+                if (UiText.Language.Name != culture || _shell.TopSearchInput.Placeholder != UiText.Get("search.input.placeholder") ||
                     tab.Text != UiText.Get("settings.general.title") || startup.SelectedText != UiText.Get("header.home"))
-                    throw new InvalidOperationException($"Stale shell or settings text after selecting {culture}: {topSearchInput.Placeholder}, {tab.Text}, {startup.SelectedText}.");
-                if (topSearchInput.Text != typed || playbackQueue.Current != entry || entry.Track.Title != typed ||
-                    page.Value != Page.Settings || navigationIndex != history || settingsChoices["language"] != selector)
+                    throw new InvalidOperationException($"Stale shell or settings text after selecting {culture}: {_shell.TopSearchInput.Placeholder}, {tab.Text}, {startup.SelectedText}.");
+                if (_shell.TopSearchInput.Text != typed || _queue.State.Current != entry || entry.Track.Title != typed ||
+                    _navigation.CurrentPage.Value != Page.Settings || _pages.NavigationIndex != history || _settingsView.SettingsChoices["language"] != selector)
                     throw new InvalidOperationException("Changing language replaced the route, search text or queue entry.");
             }
 
@@ -134,11 +134,11 @@ internal sealed partial class MainWindow
                 VerifyVisible(UiText.Choices[i].Code);
                 Window.PerformLayout();
                 VerifyHeaderCardLayout();
-                var nav = topNavigation.Children.OfType<Button>().ToArray();
+                var nav = _shell.TopNavigation.Children.OfType<Button>().ToArray();
                 for (var j = 1; j < nav.Length; j++)
                     if (Math.Abs(nav[j].Bounds.X - nav[j - 1].Bounds.Right - 8) > 1 / Window.DpiScale)
                         throw new InvalidOperationException($"Unexpected navigation gap in {UiText.Language}.");
-                headerWidths[UiText.Language.Name] = topNavigation.ActualWidth;
+                headerWidths[UiText.Language.Name] = _shell.TopNavigation.ActualWidth;
                 if (UiText.Language.Name is "sv" or "ru") CaptureUiPreview("header-" + UiText.Language.Name);
                 var heading = UiText.Get("header.library");
                 ExecutionContext.Run(originalContext, _ =>
@@ -151,17 +151,17 @@ internal sealed partial class MainWindow
                     throw new InvalidOperationException("Stale cached dropdown label.");
                 startup.IsDropDownOpen = false;
             }
-            SaveConfiguration();
-            await configuration.FlushAsync();
+            _settings.SaveConfiguration();
+            await _settings.Configuration.FlushAsync();
             if (headerWidths["sv"] >= headerWidths["ru"] - 10)
                 throw new InvalidOperationException("The navigation card did not shrink for shorter Swedish labels.");
-            if (configuration.Load().InterfaceLanguage != UiText.Choices[^1].Code)
+            if (_settings.Configuration.Load().InterfaceLanguage != UiText.Choices[^1].Code)
                 throw new InvalidOperationException("The selected language was not saved.");
             selector.SelectedIndex = 0;
             VerifyVisible(expected);
-            SaveConfiguration();
-            await configuration.FlushAsync();
-            if (configuration.Load().InterfaceLanguage != "" || selector.SelectedText != UiText.Get("settings.language.system"))
+            _settings.SaveConfiguration();
+            await _settings.Configuration.FlushAsync();
+            if (_settings.Configuration.Load().InterfaceLanguage != "" || selector.SelectedText != UiText.Get("settings.language.system"))
                 throw new InvalidOperationException("Could not restore the system language in the same window.");
             Console.WriteLine($"UI_LANGUAGE_OK: {expected}");
         }
@@ -187,19 +187,19 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException($"Missing flag for {code}.");
         }
         CaptureUiPreview("language-dropdown", menu);
-        var parentOffset = shellScroll.VerticalOffset;
+        var parentOffset = _shellControls.ShellScroll.VerticalOffset;
         RouteSearchTestWheel(scroll.Bounds.Center, -3);
         if (!menu.Motion.IsRunning) throw new InvalidOperationException("Wheel input bypassed smooth dropdown scrolling.");
         await WaitForLikedLayoutAsync(() => scroll.VerticalOffset > 0 && !menu.Motion.IsRunning);
         var down = scroll.VerticalOffset;
         RouteSearchTestWheel(scroll.Bounds.Center, 1);
         await WaitForLikedLayoutAsync(() => scroll.VerticalOffset < down && !menu.Motion.IsRunning);
-        if (!selector.IsDropDownOpen || shellScroll.VerticalOffset != parentOffset)
+        if (!selector.IsDropDownOpen || _shellControls.ShellScroll.VerticalOffset != parentOffset)
             throw new InvalidOperationException("Scrolling the dropdown moved its owner or dismissed it.");
         selector.IsDropDownOpen = false;
         await WaitForSettingsLayoutAsync(() => selector.MenuReveal == 0);
 
-        UpdatePreferences(p => p with { SmoothScrolling = false });
+        _settings.UpdatePreferences(p => p with { SmoothScrolling = false });
         selector.IsDropDownOpen = true;
         await WaitForSettingsLayoutAsync(() => selector.MenuReveal == 1);
         var before = scroll.VerticalOffset;
@@ -207,7 +207,7 @@ internal sealed partial class MainWindow
         if (menu.Motion.IsRunning || scroll.VerticalOffset <= before)
             throw new InvalidOperationException("The dropdown ignored the smooth scrolling preference.");
         selector.IsDropDownOpen = false;
-        UpdatePreferences(p => p with { SmoothScrolling = true });
+        _settings.UpdatePreferences(p => p with { SmoothScrolling = true });
         await WaitForSettingsLayoutAsync(() => selector.MenuReveal == 0);
     }
 
@@ -226,42 +226,42 @@ internal sealed partial class MainWindow
         if (OperatingSystem.IsWindows()) { ProbeShowWindow(Window.Handle, 9); Window.Activate(); }
         if (uiSmoke || expandedUiSmoke || playbackMemoryUiSmoke)
         {
-            lyricPanel.Service.Dispose();
-            lyricPanel.Service = new(new EmptyLyricsProvider(), Path.Combine(dataPaths.Cache, "FixtureLyrics"));
+            _playerControls.Lyrics.Service.Dispose();
+            _playerControls.Lyrics.Service = new(new EmptyLyricsProvider(), Path.Combine(_runtime.DataPaths.Cache, "FixtureLyrics"));
         }
-        if (expectedLanguage != null) Run(() => VerifyLanguageAsync(expectedLanguage));
-        if (userProfileUiSmoke) Run(VerifyUserProfilesAsync);
-        if (searchLinksUiSmoke) Run(VerifySearchLinksUiAsync);
-        if (feedUiSmoke) Run(VerifyFeedAsync);
-        if (chatsUiSmoke) Run(VerifyChatsUiAsync);
-        if (menusUiSmoke) Run(VerifyFloatingMenusAsync);
-        if (tooltipsUiSmoke) Run(VerifyMaterialTooltipsAsync);
-        if (chromeUiSmoke) Run(VerifyShellChromeAsync);
-        if (settingsUiSmoke) Run(VerifySettingsUiAsync);
-        if (queueContinuationUiSmoke) Run(VerifyQueueContinuationAsync);
-        if (chatNavigationUiSmoke) Run(VerifyChatNavigationUiAsync);
-        if (chatEmojiUiSmoke) Run(VerifyChatEmojiUiAsync);
-        if (chatVideoLiveUi) Run(VerifyChatVideoLiveUiAsync);
-        if (memoryUiSmoke) Run(VerifyArtworkLifetimeAsync);
-        if (playbackMemoryUiSmoke) Run(VerifyBackgroundPlaybackMemoryAsync);
-        if (uiSmoke) Run(VerifyUiAsync);
-        if (loginUiSmoke) Run(VerifyLoginUiAsync);
-        if (browserShutdownSmoke) Run(StartBrowserShutdownCheckAsync);
-        if (mediaUiSmoke) Run(VerifySystemMediaAsync);
-        if (bufferUiSmoke) Run(VerifyBufferUiAsync);
-        if (expandedUiSmoke) Run(VerifyExpandedPlayerAsync);
-        if (lyricsUiSmoke) Run(VerifyLyricsUiAsync);
-        if (artworkUiSmoke) Run(VerifyPlayerArtworkAsync);
-        if (scrollingUiSmoke) Run(VerifyScrollingUiAsync);
-        if (trackPageUiSmoke) Run(VerifyTrackPageUiAsync);
-        if (trackPageLiveUi) Run(VerifyTrackPageLiveUiAsync);
-        if (livePlaylistUrl is { } playlistUrl) Run(() => VerifyPlaylistLiveUiAsync(playlistUrl));
-        if (collectionsUiSmoke) Run(VerifyCollectionsUiAsync);
-        if (playlistEditorLiveUi) Run(VerifyPlaylistEditorLiveAsync);
-        if (likesEditsUiSmoke) Run(VerifyLikesEditsUiAsync);
-        if (likesFilterUiSmoke) Run(VerifyLikesFilterUiAsync);
-        if (commentsUiSmoke) Run(VerifyCommentsUiAsync);
-        if (homeUiSmoke) Run(VerifyHomeUiAsync);
+        if (expectedLanguage != null) _runtime.Run(() => VerifyLanguageAsync(expectedLanguage));
+        if (userProfileUiSmoke) _runtime.Run(VerifyUserProfilesAsync);
+        if (searchLinksUiSmoke) _runtime.Run(VerifySearchLinksUiAsync);
+        if (feedUiSmoke) _runtime.Run(VerifyFeedAsync);
+        if (chatsUiSmoke) _runtime.Run(VerifyChatsUiAsync);
+        if (menusUiSmoke) _runtime.Run(VerifyFloatingMenusAsync);
+        if (tooltipsUiSmoke) _runtime.Run(VerifyMaterialTooltipsAsync);
+        if (chromeUiSmoke) _runtime.Run(VerifyShellChromeAsync);
+        if (settingsUiSmoke) _runtime.Run(VerifySettingsUiAsync);
+        if (queueContinuationUiSmoke) _runtime.Run(VerifyQueueContinuationAsync);
+        if (chatNavigationUiSmoke) _runtime.Run(VerifyChatNavigationUiAsync);
+        if (chatEmojiUiSmoke) _runtime.Run(VerifyChatEmojiUiAsync);
+        if (chatVideoLiveUi) _runtime.Run(VerifyChatVideoLiveUiAsync);
+        if (memoryUiSmoke) _runtime.Run(VerifyArtworkLifetimeAsync);
+        if (playbackMemoryUiSmoke) _runtime.Run(VerifyBackgroundPlaybackMemoryAsync);
+        if (uiSmoke) _runtime.Run(VerifyUiAsync);
+        if (loginUiSmoke) _runtime.Run(VerifyLoginUiAsync);
+        if (browserShutdownSmoke) _runtime.Run(StartBrowserShutdownCheckAsync);
+        if (mediaUiSmoke) _runtime.Run(VerifySystemMediaAsync);
+        if (bufferUiSmoke) _runtime.Run(VerifyBufferUiAsync);
+        if (expandedUiSmoke) _runtime.Run(VerifyExpandedPlayerAsync);
+        if (lyricsUiSmoke) _runtime.Run(VerifyLyricsUiAsync);
+        if (artworkUiSmoke) _runtime.Run(VerifyPlayerArtworkAsync);
+        if (scrollingUiSmoke) _runtime.Run(VerifyScrollingUiAsync);
+        if (trackPageUiSmoke) _runtime.Run(VerifyTrackPageUiAsync);
+        if (trackPageLiveUi) _runtime.Run(VerifyTrackPageLiveUiAsync);
+        if (livePlaylistUrl is { } playlistUrl) _runtime.Run(() => VerifyPlaylistLiveUiAsync(playlistUrl));
+        if (collectionsUiSmoke) _runtime.Run(VerifyCollectionsUiAsync);
+        if (playlistEditorLiveUi) _runtime.Run(VerifyPlaylistEditorLiveAsync);
+        if (likesEditsUiSmoke) _runtime.Run(VerifyLikesEditsUiAsync);
+        if (likesFilterUiSmoke) _runtime.Run(VerifyLikesFilterUiAsync);
+        if (commentsUiSmoke) _runtime.Run(VerifyCommentsUiAsync);
+        if (homeUiSmoke) _runtime.Run(VerifyHomeUiAsync);
     }
 
     private sealed class EmptyLyricsProvider : Pookie.Lyrics.ILyricsProvider

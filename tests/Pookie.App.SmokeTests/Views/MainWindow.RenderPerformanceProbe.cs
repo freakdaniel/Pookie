@@ -10,16 +10,16 @@ internal sealed partial class MainWindow
 {
     private async Task ProbeExpandedRenderingAsync()
     {
-        workspace.IsVisible = true;
-        ShowLibraryTracks();
+        _identity.Workspace.IsVisible = true;
+        _likes.ShowLibraryTracks();
         await WaitForLoginFrameAsync();
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady);
-        shellScroll.SetScrollOffsets(0, 320);
+        await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
+        _shellControls.ShellScroll.SetScrollOffsets(0, 320);
         await WaitForLoginFrameAsync();
-        fullPlayer.TogglePanel(PlayerPanel.Lyrics);
-        lyricPanel.CancelRequest();
-        lyricPanel.Apply(new(LyricsStatus.Synced, new LyricsFixtureProvider().Record.ToDocument()));
-        await WaitForLikedLayoutAsync(() => !fullPlayer.PanelAnimation.IsRunning && !lyricPanel.Reveal.IsRunning && !playerBackdrop.Running);
+        _playerControls.Expanded.TogglePanel(PlayerPanel.Lyrics);
+        _playerControls.Lyrics.CancelRequest();
+        _playerControls.Lyrics.Apply(new(LyricsStatus.Synced, new LyricsFixtureProvider().Record.ToDocument()));
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.PanelAnimation.IsRunning && !_playerControls.Lyrics.Reveal.IsRunning && !_playerControls.Backdrop.Running);
 
         async Task Sample(string label)
         {
@@ -27,23 +27,23 @@ internal sealed partial class MainWindow
             for (var i = 0; i < 90; i++)
             {
                 var watch = Stopwatch.StartNew();
-                lyricPanel.Tick(12 + i * .12, true);
+                _playerControls.Lyrics.Tick(12 + i * .12, true);
                 await WaitForLoginFrameAsync();
                 times.Add(watch.Elapsed.TotalMilliseconds);
             }
             times.Sort();
             Console.WriteLine($"RENDER_PROBE {label}: mean={times.Average():F1}ms p95={times[85]:F1}ms max={times[^1]:F1}ms frames={times.Count}");
         }
-        await Sample("lyrics-workspace-visible-" + workspace.IsVisible);
-        workspace.IsVisible = false;
+        await Sample("lyrics-workspace-visible-" + _identity.Workspace.IsVisible);
+        _identity.Workspace.IsVisible = false;
         await Sample("lyrics-workspace-hidden");
 
         var buttons = new List<ExpandedGlassButton>();
-        VisualTree.Visit(fullPlayer.Cover, element => { if (element is ExpandedGlassButton { IsConnected: true } button) buttons.Add(button); });
-        var transport = (UIElement)((Grid)fullPlayer.Cover.Child!).Children[1];
-        RouteExpandedPointer(SettingsCenter(fullPlayer.Cover));
+        VisualTree.Visit(_playerControls.Expanded.Cover, element => { if (element is ExpandedGlassButton { IsConnected: true } button) buttons.Add(button); });
+        var transport = (UIElement)((Grid)_playerControls.Expanded.Cover.Child!).Children[1];
+        RouteExpandedPointer(SettingsCenter(_playerControls.Expanded.Cover));
         await WaitForLikedLayoutAsync(() => transport.Opacity > .999);
-        smoothScrolls[lyricPanel.Scroll].Stop();
+        _navigation.SmoothScrolls[_playerControls.Lyrics.Scroll].Stop();
         // Start-Process -WindowStyle Hidden suppresses the first native ShowWindow
         // even though MewUI has made its logical window visible. Screen pixels
         // are meaningful only after explicitly showing this diagnostic window.
@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("Could not expose the native probe window.");
         Window.Activate();
         await WaitForLikedLayoutAsync(() => Window.IsActive);
-        fullPlayer.Host.InvalidateVisual();
+        _playerControls.Expanded.Host.InvalidateVisual();
         await WaitForLoginFrameAsync();
         if (!ProbeIsWindowVisible(Window.Handle))
             throw new InvalidOperationException("The native rendering probe window is not visible.");
@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
         while (stable.Elapsed < TimeSpan.FromMilliseconds(120))
         {
             if (settling.Elapsed > TimeSpan.FromSeconds(3)) throw new InvalidOperationException("Native backdrop did not settle before the hover probe.");
-            fullPlayer.Backdrop.InvalidateVisual();
+            _playerControls.Expanded.Backdrop.InvalidateVisual();
             await WaitForLoginFrameAsync();
             if (ProbeDwmFlush() < 0) throw new InvalidOperationException("Could not synchronize native window presentation.");
             var next = Read();
@@ -108,13 +108,13 @@ internal sealed partial class MainWindow
         Console.WriteLine($"NATIVE_HOVER_PROBE: background={string.Join(',', expected.Select(color => color.ToString("X8")))}, changed={changes}/{sampled}, window={Window.WindowState}, size={Window.ClientSize}");
         Console.WriteLine("NATIVE_HOVER_COLORS: " + string.Join("; ", nativeColors.Select(pair => $"{pair.Key}:{pair.Value}")));
         if (changes > 0) throw new InvalidOperationException("Hovering feedback buttons changed the background outside the cover.");
-        fullPlayer.SetOpen(false);
-        await WaitForLikedLayoutAsync(() => !fullPlayer.Host.IsVisible && shellPageScroll.IsReady);
+        _playerControls.Expanded.SetOpen(false);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Host.IsVisible && _shellControls.ShellPageScroll.IsReady);
         var scrollTimes = new List<double>();
         for (var step = 0; step < 90; step++)
         {
             var watch = Stopwatch.StartNew();
-            shellScroll.SetScrollOffsets(0, 320 + step * 12);
+            _shellControls.ShellScroll.SetScrollOffsets(0, 320 + step * 12);
             await WaitForLoginFrameAsync();
             scrollTimes.Add(watch.Elapsed.TotalMilliseconds);
         }

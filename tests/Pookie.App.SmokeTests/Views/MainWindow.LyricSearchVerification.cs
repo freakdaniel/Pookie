@@ -28,22 +28,22 @@ internal sealed partial class MainWindow
                 return Task.FromResult(new LibraryPage([LibraryItem.FromTrack(duplicate)], null));
             if (metadata != "Kino Пачка сигарет") throw new InvalidOperationException("Invalid metadata lookup.");
             return Task.FromResult(new LibraryPage(new[] { cover, blocked, version, wrongDuration, correct }.Select(LibraryItem.FromTrack).ToArray(), null));
-        }, lifetime.Token);
+        }, _runtime.Lifetime.Token);
         if (matched.Single().Item.Track?.Id != correct.Id || handler.Calls != 2)
             throw new InvalidOperationException("Lyric lookup did not shorten the phrase or selected the wrong or a duplicate recording.");
 
-        var originalSession = api.Session;
-        var originalTransport = api.BrowserTransport;
+        var originalSession = _runtime.Api.Session;
+        var originalTransport = _runtime.Api.BrowserTransport;
         var browser = new PaginationBrowser();
         try
         {
             var session = new WebSession("fixture", "fixture-token", "Test");
-            api.Session = session; api.BrowserTransport = browser;
+            _runtime.Api.Session = session; _runtime.Api.BrowserTransport = browser;
             var regular = LibraryItem.FromTrack(new SoundCloudTrack { Id = 42006, Title = "Обычный результат" });
             var exact = LibraryItem.FromTrack(new SoundCloudTrack { Id = 42007, Title = phrase });
             var page = new LibraryPage([regular, exact, LibraryItem.FromTrack(correct)],
                 "https://api-v2.soundcloud.com/search/tracks?cursor=lyrics-fixture");
-            var confirmedExact = MergeSearchResults(page, [new(exact, LyricPhraseMatch.Exact)], phrase);
+            var confirmedExact = SearchPresentation.MergeSearchResults(page, [new(exact, LyricPhraseMatch.Exact)], phrase);
             if (confirmedExact.Items[0] != (exact with { MatchedByLyrics = true }) ||
                 confirmedExact.Items.Count(item => item.MatchedByLyrics) != 1 || confirmedExact.Items.Length != page.Items.Length)
                 throw new InvalidOperationException("A track found by both sources lost its attribution or was duplicated.");
@@ -52,29 +52,29 @@ internal sealed partial class MainWindow
                 var ordinary = new TaskCompletionSource<LibraryPage>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var lyrics = new TaskCompletionSource<LyricSearchMatch[]>(TaskCreationOptions.RunContinuationsAsynchronously);
                 if (lyricsFirst) lyrics.SetResult(matched); else ordinary.SetResult(page);
-                var searchLoad = pageCoordinator.LoadAsync(new(Page.Search, Search: phrase, Section: SearchSection.Tracks), generation =>
+                var searchLoad = _navigation.PageCoordinator.LoadAsync(new(Page.Search, Search: phrase, Section: SearchSection.Tracks), generation =>
                 {
-                    searchSection.Value = SearchSection.Tracks;
-                    return ShowSearchResultsAsync(ordinary.Task, lyrics.Task, phrase, SearchSection.Tracks, generation, navigation.Token);
+                    _searchState.Section.Value = SearchSection.Tracks;
+                    return _search.ShowSearchResultsAsync(ordinary.Task, lyrics.Task, phrase, SearchSection.Tracks, generation, _navigation.History.Token);
                 });
-                if (searchLoad.IsCompleted || !searchLoadingView.Loading || !searchLoadingView.Skeleton.IsVisible ||
-                    searchLyricsCredit.Value || searchResults is not { Items.Length: 0 })
+                if (searchLoad.IsCompleted || !_searchState.SearchLoadingView.Loading || !_searchState.SearchLoadingView.Skeleton.IsVisible ||
+                    _search.SearchLyricsCredit.Value || _searchState.Results is not { Items.Length: 0 })
                     throw new InvalidOperationException("Search displayed partial results while one source was still loading.");
                 if (lyricsFirst) ordinary.SetResult(page); else lyrics.SetResult(matched);
                 await searchLoad;
-                if (searchLoadingView.Loading || !searchLyricsCredit.Value ||
-                    !searchResults!.Items.Select(item => item.Track!.Id).SequenceEqual([42007L, 42002L, 42006L]))
+                if (_searchState.SearchLoadingView.Loading || !_search.SearchLyricsCredit.Value ||
+                    !_searchState.Results!.Items.Select(item => item.Track!.Id).SequenceEqual([42007L, 42002L, 42006L]))
                     throw new InvalidOperationException("Search did not reveal the ranked and deduplicated results together.");
             }
 
-            var next = LoadMoreSearchAsync();
+            var next = _search.LoadMoreSearchAsync();
             browser.Reply.SetResult("""{"collection":[{"id":42002,"title":"Duplicate"},{"id":42008,"title":"Next track"}],"next_href":null}""");
             await next;
-            if (!searchResults!.Items.Select(item => item.Track!.Id).SequenceEqual([42007L, 42002L, 42006L, 42008L]) ||
-                !searchLyricsCredit.Value || searchResults.NextHref != null)
+            if (!_searchState.Results!.Items.Select(item => item.Track!.Id).SequenceEqual([42007L, 42002L, 42006L, 42008L]) ||
+                !_search.SearchLyricsCredit.Value || _searchState.Results.NextHref != null)
                 throw new InvalidOperationException("Pagination did not preserve the combined search results.");
         }
-        finally { api.Session = originalSession; api.BrowserTransport = originalTransport; }
+        finally { _runtime.Api.Session = originalSession; _runtime.Api.BrowserTransport = originalTransport; }
         Console.WriteLine("LYRIC_SEARCH_OK: anonymous query, shorter phrase retry, recording validation, duplicate uploads, combined reveal in both reply orders, attribution and pagination");
     }
 

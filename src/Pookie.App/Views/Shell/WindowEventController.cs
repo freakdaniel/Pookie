@@ -68,7 +68,7 @@ internal sealed partial class WindowEventController : IDisposable
         ui.StartMedia();
         ui.UpdateCardSize(Window.ClientSize.Width);
         ui.Start();
-        parts.Chats.PollTimer.Start();
+        parts.Chats.Session.PollTimer.Start();
         pageRefresh.Start();
         ui.Run(ui.Initialize);
     }
@@ -76,7 +76,7 @@ internal sealed partial class WindowEventController : IDisposable
     private void Closing(ClosingEventArgs args)
     {
         var deferral = args.GetDeferral();
-        ui.Run(() => ApplicationLifetime.DeferCloseAsync(parts.Chats.BeforeCloseAsync, deferral.Complete));
+        ui.Run(() => ApplicationLifetime.DeferCloseAsync(parts.Chats.Session.BeforeCloseAsync, deferral.Complete));
     }
 
     private void DpiChanged(uint previous, uint current)
@@ -114,10 +114,10 @@ internal sealed partial class WindowEventController : IDisposable
 
     private void Deactivated()
     {
-        parts.Chats.Deactivate();
+        parts.Chats.Overlays.Deactivate();
         RefreshMotion();
         parts.Menus.CloseAll(true);
-        parts.Chats.ClosePopups();
+        parts.Chats.Overlays.ClosePopups();
         parts.Track.Comments.Deactivate();
     }
 
@@ -137,12 +137,12 @@ internal sealed partial class WindowEventController : IDisposable
 
     private void AttachPresentation()
     {
-        WindowPresentation.FramePresented(Window) += parts.Chats.ArrangeChatScroll;
+        WindowPresentation.FramePresented(Window) += parts.Chats.Scroll.FramePresented;
         WindowPresentation.FramePresented(Window) += parts.Chats.Info.QueuePreviews;
         Window.FrameRendered += ui.ObserveScrolling;
         Window.FrameRendered += parts.Lyrics.UpdateFrame;
         Window.FrameRendered += parts.Menus.DismissUnfocused;
-        Window.FrameRendered += parts.Chats.ObserveChatPopups;
+        Window.FrameRendered += parts.Chats.Overlays.Observe;
         Window.FrameRendered += ui.ScheduleGlass;
         if (OperatingSystem.IsLinux()) WindowPresentation.PresentDirectly(Window) = PresentDirectly;
         WindowPresentation.HoldFrame(Window) = parts.Track.HoldTrackResizeFrame;
@@ -159,12 +159,12 @@ internal sealed partial class WindowEventController : IDisposable
 
     private void DetachPresentation()
     {
-        WindowPresentation.FramePresented(Window) -= parts.Chats.ArrangeChatScroll;
+        WindowPresentation.FramePresented(Window) -= parts.Chats.Scroll.FramePresented;
         WindowPresentation.FramePresented(Window) -= parts.Chats.Info.QueuePreviews;
         Window.FrameRendered -= ui.ObserveScrolling;
         Window.FrameRendered -= parts.Lyrics.UpdateFrame;
         Window.FrameRendered -= parts.Menus.DismissUnfocused;
-        Window.FrameRendered -= parts.Chats.ObserveChatPopups;
+        Window.FrameRendered -= parts.Chats.Overlays.Observe;
         Window.FrameRendered -= ui.ScheduleGlass;
         if (OperatingSystem.IsLinux()) WindowPresentation.PresentDirectly(Window) = null;
         WindowPresentation.HoldFrame(Window) = null;

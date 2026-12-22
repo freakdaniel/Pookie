@@ -161,6 +161,11 @@ internal sealed class ChatController(TimeProvider clock)
             unreadChanged |= Unread.Observe(conversation, account);
             if (refine && before != null) refinements.Add((conversation, before, Unread.States[peer]));
         }
+        // Publish the dialog and its unread watermark together. A receipt can
+        // complete while optional thread reads are still refining the counts.
+        var merged = result.Conversations.Concat(dialogs).DistinctBy(c => c.Id)
+            .OrderByDescending(c => c.LastMessage?.SentAt).ToArray();
+        ReplaceDialogs(merged);
         if (unreadChanged) badgeChanged();
         foreach (var (conversation, before, provisional) in refinements)
         {
@@ -187,24 +192,33 @@ internal sealed class ChatController(TimeProvider clock)
             Cursor = result.NextHref;
             Loaded = true;
         }
-        var merged = result.Conversations.Concat(dialogs).DistinctBy(c => c.Id)
-            .OrderByDescending(c => c.LastMessage?.SentAt).ToArray();
-        ReplaceDialogs(merged);
         return new(unreadChanged, selectedPage, selectedError);
     }
 
-    internal async Task<bool> MarkReadAsync(long peer, Func<Task> send, Func<bool> current)
+    internal async Task<bool> MarkReadAsync(long peer, Func<Task> send, Func<bool> current,
+        Func<string, bool>? displayed = null)
     {
         var dialog = dialogs.FirstOrDefault(c => c.Recipient.Id == peer);
-        if (dialog == null || dialog.Read || retryAfter.GetValueOrDefault(peer) > clock.GetUtcNow() ||
-            !markingRead.Add(peer)) return false;
+        if (dialog is not { Read: false, LastMessage: { } last } ||
+            retryAfter.GetValueOrDefault(peer) > clock.GetUtcNow()) return false;
         var owner = generation;
+        var unread = Unread.States.GetValueOrDefault(peer);
+        // The inbox and thread can finish in either order. The read endpoint
+        // covers the entire conversation, including a newer inbox preview.
+        bool CanMark() => current() && (displayed == null || displayed(last.Id) &&
+            (unread is not { Count: > 0 } || unread.LastId == last.Id || displayed(unread.LastId)));
+        if (!CanMark() || !markingRead.Add(peer)) return false;
+        int CurrentIndex()
+        {
+            if (generation != owner || !CanMark() ||
+                Unread.States.GetValueOrDefault(peer)?.LastId != unread?.LastId) return -1;
+            return dialogs.FindIndex(c => c.Recipient.Id == peer && !c.Read && c.LastMessage?.Id == last.Id);
+        }
         try
         {
             await send();
-            if (generation != owner || !current()) return false;
-            var index = dialogs.FindIndex(c => c.Recipient.Id == peer);
-            if (index < 0 || dialogs[index].LastMessage?.Id != dialog.LastMessage?.Id) return false;
+            var index = CurrentIndex();
+            if (index < 0) return false;
             dialogs[index] = dialogs[index] with { Read = true };
             Unread.Clear(peer);
             retryAfter.Remove(peer);
@@ -212,7 +226,7 @@ internal sealed class ChatController(TimeProvider clock)
         }
         catch (Exception error) when (error is SoundCloudException or HttpRequestException or OperationCanceledException)
         {
-            if (generation == owner && error is not OperationCanceledException)
+            if (error is not OperationCanceledException && CurrentIndex() >= 0)
                 retryAfter[peer] = clock.GetUtcNow().AddMinutes(error is SoundCloudException { StatusCode: 400 or 403 } ? 5 : 1);
             return false;
         }

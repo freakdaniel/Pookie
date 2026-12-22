@@ -11,13 +11,13 @@ internal sealed partial class MainWindow
     private async Task CheckScrollPixelsAsync(string name)
     {
         MoveActionPointer(new(14, 110));
-        await Task.Delay(950, lifetime.Token);
+        await Task.Delay(950, _runtime.Lifetime.Token);
         await WaitForLoginFrameAsync();
         var element = ScrollPixelElements(name).First(e => e.FindVisualRoot() == Window && e.Bounds.Top > 130 &&
             e.Bounds.Bottom < Window.ClientSize.Height - 145 && e.Bounds.Width > 50);
         var bounds = element.Bounds;
         var wave = element is Grid grid
-            ? likedRows.GetValueOrDefault(grid) ?? collectionWaveRows.GetValueOrDefault(grid).Row : null;
+            ? _rowState.LikedRows.GetValueOrDefault(grid) ?? _collection.CollectionWaveRows.GetValueOrDefault(grid).Row : null;
         var artwork = wave?.TrackArt.Parent?.Parent as Border;
         var cache = artwork?.CacheMode;
         var clip = WindowPresentation.ClipOpacity(null);
@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
                 if (artwork != null) artwork.CacheMode = cached ? cache : null;
                 element.InvalidateVisual();
                 await WaitForLoginFrameAsync();
-                await Task.Delay(100, lifetime.Token);
+                await Task.Delay(100, _runtime.Lifetime.Token);
                 await WaitForLoginFrameAsync();
                 await WaitForLoginFrameAsync();
                 if (element.Bounds != bounds || !Window.IsActive)
@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
     {
         if (row.TrackArt.Source is not ImageSource original)
             throw new InvalidOperationException($"Missing artwork for {name}.");
-        var suspended = libraryHoverSuspended;
+        var suspended = _collectionView.LibraryHoverSuspended;
         var glass = row.TrackArtGlass;
         var play = row.PlayButton.Bounds;
         var like = FindLikeAction(row.Root).Bounds;
@@ -73,16 +73,16 @@ internal sealed partial class MainWindow
         byte[] Read(Rect bounds) => ReadRowPixels(new Rect(bounds.X + 5, bounds.Center.Y - 1, 3, 3));
         try
         {
-            libraryHoverSuspended = true;
+            _collectionView.LibraryHoverSuspended = true;
             row.SetTrackArt(ImageSource.FromBgraPixels(1, 1, [255, 255, 255, 255], hasAlpha: false));
-            await Task.Delay(150, lifetime.Token);
+            await Task.Delay(150, _runtime.Lifetime.Token);
             if (glass.HasBlurredArtwork || !Window.IsActive)
                 throw new InvalidOperationException($"Missing scrolling state for {name}.");
             var beforePlay = Read(play);
             var beforeLike = Read(like);
-            libraryHoverSuspended = false;
+            _collectionView.LibraryHoverSuspended = false;
             await WaitForLikedLayoutAsync(() => { glass.Prepare(); return glass.IsCurrent; });
-            await Task.Delay(150, lifetime.Token);
+            await Task.Delay(150, _runtime.Lifetime.Token);
             var playDiff = ComparePixels(beforePlay, Read(play), beforePlay, 0).Max;
             var likeDiff = ComparePixels(beforeLike, Read(like), beforeLike, 0).Max;
             var brightness = glass.Brightness(play);
@@ -92,27 +92,27 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            libraryHoverSuspended = suspended;
+            _collectionView.LibraryHoverSuspended = suspended;
             row.SetTrackArt(original);
         }
         await WaitForLikedLayoutAsync(() => { glass.Prepare(); return glass.IsCurrent; });
-        await Task.Delay(150, lifetime.Token);
+        await Task.Delay(150, _runtime.Lifetime.Token);
     }
 
     private IEnumerable<FrameworkElement> ScrollPixelElements(string name) => name switch
     {
-        "library-Cards" => likedTiles.Values.Select(tile => tile.Root),
-        "library-List" or "playlist-List" => compactTrackRows.Where(row => row.Track != null &&
+        "library-Cards" => _likes.LikedTiles.Values.Select(tile => tile.Root),
+        "library-List" or "playlist-List" => _rowState.CompactTrackRows.Where(row => row.Track != null &&
             row.CollectionRow == name.StartsWith("playlist", StringComparison.Ordinal)).Select(row => row.Root),
-        "playlist-Waveform-art" => collectionWaveRows.Keys,
-        _ => likedRows.Keys
+        "playlist-Waveform-art" => _collection.CollectionWaveRows.Keys,
+        _ => _rowState.LikedRows.Keys
     };
 
     // Exercise both viewport edges, fractional scrolling, recycled rows and a
     // direction change. Compare against a rebuild at the *same* scroll offset.
     private async Task CheckMovingRowsAsync(string name)
     {
-        var viewer = shellScroll;
+        var viewer = _shellControls.ShellScroll;
         var start = viewer.VerticalOffset;
         var crop = new Rect(50, 154, Window.ClientSize.Width - 100, Window.ClientSize.Height - 299);
         var covered = WindowPresentation.ClipCovered(null) ?? throw new InvalidOperationException("Missing clip hook.");

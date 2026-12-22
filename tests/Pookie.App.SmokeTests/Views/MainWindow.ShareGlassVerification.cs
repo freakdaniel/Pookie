@@ -17,51 +17,51 @@ internal sealed partial class MainWindow
             var last = Stopwatch.GetTimestamp();
             Rect? body = null;
             string? failure = null;
-            var captures = sharing.Dialog.SnapshotCaptures;
-            var backdrops = sharing.Dialog.BackdropVersion;
+            var captures = _dialogsView.ShareDialog.Dialog.SnapshotCaptures;
+            var backdrops = _dialogsView.ShareDialog.Dialog.BackdropVersion;
             void Frame()
             {
                 var now = Stopwatch.GetTimestamp();
                 var gap = Stopwatch.GetElapsedTime(last, now).TotalMilliseconds;
                 intervals.Add(gap);
-                if (gap > 33.4) Console.WriteLine($"SHARE_SLOW_FRAME gap={gap:F1}ms pose={sharing.Dialog.Pose:F2} track={sharing.Content.TrackReveal:F2} captures={sharing.Dialog.SnapshotCaptures - captures}");
+                if (gap > 33.4) Console.WriteLine($"SHARE_SLOW_FRAME gap={gap:F1}ms pose={_dialogsView.ShareDialog.Dialog.Pose:F2} track={_dialogsView.ShareDialog.Content.TrackReveal:F2} captures={_dialogsView.ShareDialog.Dialog.SnapshotCaptures - captures}");
                 last = now;
-                if (sharing.Content.BodyBounds.IsEmpty) return;
-                if (body is { } previous && previous != sharing.Content.BodyBounds)
+                if (_dialogsView.ShareDialog.Content.BodyBounds.IsEmpty) return;
+                if (body is { } previous && previous != _dialogsView.ShareDialog.Content.BodyBounds)
                     failure ??= "Share resized its body during the opening animation.";
-                body = sharing.Content.BodyBounds;
+                body = _dialogsView.ShareDialog.Content.BodyBounds;
             }
             Window.FrameRendered += Frame;
             double openMs;
             try
             {
                 var openStarted = Stopwatch.GetTimestamp();
-                sharing.OpenTrack(track);
+                _dialogsView.ShareDialog.OpenTrack(track);
                 openMs = Stopwatch.GetElapsedTime(openStarted).TotalMilliseconds;
-                await WaitForLikedLayoutAsync(() => sharing.Dialog.IsOpen && !sharing.Dialog.Running && !sharing.Content.Animating);
+                await WaitForLikedLayoutAsync(() => _dialogsView.ShareDialog.Dialog.IsOpen && !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Animating);
             }
             finally { Window.FrameRendered -= Frame; }
             var p95 = intervals.Order().ElementAt(Math.Min(intervals.Count - 1, (int)(intervals.Count * .95)));
-            Console.WriteLine($"SHARE_OPEN_PERF attempt={attempt + 1} frames={intervals.Count} open={openMs:F1}ms p95={p95:F1}ms max={intervals.Max():F1}ms captures={sharing.Dialog.SnapshotCaptures - captures} backdrops={sharing.Dialog.BackdropVersion - backdrops}");
+            Console.WriteLine($"SHARE_OPEN_PERF attempt={attempt + 1} frames={intervals.Count} open={openMs:F1}ms p95={p95:F1}ms max={intervals.Max():F1}ms captures={_dialogsView.ShareDialog.Dialog.SnapshotCaptures - captures} backdrops={_dialogsView.ShareDialog.Dialog.BackdropVersion - backdrops}");
             if (failure != null) throw new InvalidOperationException(failure);
-            if (!sharing.Dialog.HasGlassBackdrop || !sharing.Dialog.UsesCachedTransition || sharing.Dialog.BackdropVersion - backdrops != 1)
+            if (!_dialogsView.ShareDialog.Dialog.HasGlassBackdrop || !_dialogsView.ShareDialog.Dialog.UsesCachedTransition || _dialogsView.ShareDialog.Dialog.BackdropVersion - backdrops != 1)
                 throw new InvalidOperationException("Share did not reuse a single glass backdrop while opening.");
-            if (sharing.Dialog.SnapshotCaptures - captures > 2)
+            if (_dialogsView.ShareDialog.Dialog.SnapshotCaptures - captures > 2)
                 throw new InvalidOperationException("Plaque reveal recaptured the full modal during its perspective transition.");
             if (p95 > 33.4 || intervals.Max() > 100)
                 throw new InvalidOperationException("Share opening exceeded the frame budget.");
             if (attempt == 0) CaptureUiPreview("share-glass");
-            var backdrop = sharing.Dialog.BackdropVersion;
+            var backdrop = _dialogsView.ShareDialog.Dialog.BackdropVersion;
             for (var hover = 0; hover < 3; hover++)
             {
-                MoveActionPointer(SettingsCenter(sharing.Destinations[hover]));
-                await Task.Delay(260, lifetime.Token);
+                MoveActionPointer(SettingsCenter(_dialogsView.ShareDialog.Destinations[hover]));
+                await Task.Delay(260, _runtime.Lifetime.Token);
             }
             MoveActionPointer(new(2, 2));
-            if (sharing.Dialog.BackdropVersion != backdrop)
+            if (_dialogsView.ShareDialog.Dialog.BackdropVersion != backdrop)
                 throw new InvalidOperationException("Hover rebuilt Share's static glass backdrop.");
-            sharing.Close();
-            await WaitForLikedLayoutAsync(() => !sharing.Dialog.IsVisible);
+            _dialogsView.ShareDialog.Close();
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.IsVisible);
         }
         await VerifyShareGlassPixelsAsync(track);
         await VerifyShareResizeAsync(track);
@@ -70,86 +70,86 @@ internal sealed partial class MainWindow
 
     private async Task VerifyShareResizeAsync(SoundCloudTrack track)
     {
-        var saved = chats.Data.Conversations.ToArray();
+        var saved = _chat.Page.Data.Conversations.ToArray();
         try
         {
-            chats.Data.Inbox.ReplaceDialogs([]);
+            _chat.Page.Data.Inbox.ReplaceDialogs([]);
             for (var index = 0; index < 3; index++)
-                chats.Data.Inbox.AddMissing(new("share-resize-" + index, new() { Id = 700 + index, Username = "Получатель " + index }, null, true));
-            sharing.OpenTrack(track);
-            await WaitForLikedLayoutAsync(() => !sharing.Dialog.Running && !sharing.Content.Animating);
-            var bodyGlass = (GlassCard)VisualTree.Find(sharing.Content, element => element is GlassCard and not PaletteGlassCard)!;
+                _chat.Page.Data.Inbox.AddMissing(new("share-resize-" + index, new() { Id = 700 + index, Username = "Получатель " + index }, null, true));
+            _dialogsView.ShareDialog.OpenTrack(track);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Animating);
+            var bodyGlass = (GlassCard)VisualTree.Find(_dialogsView.ShareDialog.Content, element => element is GlassCard and not PaletteGlassCard)!;
             foreach (var (tab, empty) in new[] { (1, false), (2, false), (0, false), (2, false), (1, false), (0, false),
                 (1, true), (2, true), (0, true) })
             {
-                if (empty) chats.Data.Inbox.ReplaceDialogs([]);
+                if (empty) _chat.Page.Data.Inbox.ReplaceDialogs([]);
                 var intervals = new List<double>();
                 var sizes = new HashSet<double>();
                 var previous = Stopwatch.GetTimestamp();
                 var wasMoving = false;
-                var backdrop = sharing.Dialog.BackdropVersion;
+                var backdrop = _dialogsView.ShareDialog.Dialog.BackdropVersion;
                 var reflections = bodyGlass.ReflectionRasterizations;
                 var texture = bodyGlass.OpticalImage;
-                var paints = sharing.Dialog.OpticalPaints;
-                var allocations = sharing.Dialog.OpticalAllocations;
+                var paints = _dialogsView.ShareDialog.Dialog.OpticalPaints;
+                var allocations = _dialogsView.ShareDialog.Dialog.OpticalAllocations;
                 var lostGlass = false;
                 void Frame()
                 {
-                    if (sharing.Pages.ContentOverlaps) throw new InvalidOperationException("Share painted two tab pages simultaneously.");
+                    if (_dialogsView.ShareDialog.Pages.ContentOverlaps) throw new InvalidOperationException("Share painted two tab pages simultaneously.");
                     var now = Stopwatch.GetTimestamp();
-                    var moving = sharing.Content.Resizing || sharing.Pages.Animating;
+                    var moving = _dialogsView.ShareDialog.Content.Resizing || _dialogsView.ShareDialog.Pages.Animating;
                     if (moving || wasMoving)
                     {
                         intervals.Add(Stopwatch.GetElapsedTime(previous, now).TotalMilliseconds);
-                        sizes.Add(Math.Round(sharing.Content.BodyBounds.Height, 2));
+                        sizes.Add(Math.Round(_dialogsView.ShareDialog.Content.BodyBounds.Height, 2));
                     }
                     previous = now; wasMoving = moving;
-                    if (!sharing.Dialog.HasGlassBackdrop) lostGlass = true;
+                    if (!_dialogsView.ShareDialog.Dialog.HasGlassBackdrop) lostGlass = true;
                     if (texture != null && (!ReferenceEquals(texture, bodyGlass.OpticalImage) || !bodyGlass.IsOpticsCurrent))
                         lostGlass = true;
                 }
                 Window.FrameRendered += Frame;
                 try
                 {
-                    sharing.SelectTab(tab);
-                    await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && !sharing.Pages.Animating);
+                    _dialogsView.ShareDialog.SelectTab(tab);
+                    await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Content.Resizing && !_dialogsView.ShareDialog.Pages.Animating);
                     await WaitForLoginFrameAsync();
                 }
                 finally { Window.FrameRendered -= Frame; }
                 var p95 = intervals.Order().ElementAt(Math.Min(intervals.Count - 1, (int)(intervals.Count * .95)));
-                Console.WriteLine($"SHARE_RESIZE_PERF tab={tab} empty={empty} frames={intervals.Count} sizes={sizes.Count} p95={p95:F1}ms max={intervals.Max():F1}ms backdrops={sharing.Dialog.BackdropVersion - backdrop} reflections={bodyGlass.ReflectionRasterizations - reflections} optical_paints={sharing.Dialog.OpticalPaints - paints} optical_allocations={sharing.Dialog.OpticalAllocations - allocations}");
-                if (p95 > 16.7 || intervals.Max() > 50 || sizes.Count < 4 || lostGlass || sharing.Dialog.BackdropVersion != backdrop ||
-                    bodyGlass.ReflectionRasterizations != reflections || sharing.Dialog.OpticalAllocations != allocations ||
-                    texture != null && sharing.Dialog.OpticalPaints - paints < sizes.Count - 1)
+                Console.WriteLine($"SHARE_RESIZE_PERF tab={tab} empty={empty} frames={intervals.Count} sizes={sizes.Count} p95={p95:F1}ms max={intervals.Max():F1}ms backdrops={_dialogsView.ShareDialog.Dialog.BackdropVersion - backdrop} reflections={bodyGlass.ReflectionRasterizations - reflections} optical_paints={_dialogsView.ShareDialog.Dialog.OpticalPaints - paints} optical_allocations={_dialogsView.ShareDialog.Dialog.OpticalAllocations - allocations}");
+                if (p95 > 16.7 || intervals.Max() > 50 || sizes.Count < 4 || lostGlass || _dialogsView.ShareDialog.Dialog.BackdropVersion != backdrop ||
+                    bodyGlass.ReflectionRasterizations != reflections || _dialogsView.ShareDialog.Dialog.OpticalAllocations != allocations ||
+                    texture != null && _dialogsView.ShareDialog.Dialog.OpticalPaints - paints < sizes.Count - 1)
                     throw new InvalidOperationException("Share tab resize rebuilt glass per frame, lost its surface, or exceeded the frame budget.");
             }
             if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("POOKIE_UI_PREVIEW")))
             {
                 var captured = false;
-                var initial = sharing.Content.BodyBounds.Height;
+                var initial = _dialogsView.ShareDialog.Content.BodyBounds.Height;
                 void CaptureResize()
                 {
-                    if (captured || !sharing.Content.Resizing || Math.Abs(sharing.Content.BodyBounds.Height - initial) < 8 ||
-                        Math.Abs(sharing.Content.BodyBounds.Height - sharing.Content.TargetBodyHeight) < 8) return;
+                    if (captured || !_dialogsView.ShareDialog.Content.Resizing || Math.Abs(_dialogsView.ShareDialog.Content.BodyBounds.Height - initial) < 8 ||
+                        Math.Abs(_dialogsView.ShareDialog.Content.BodyBounds.Height - _dialogsView.ShareDialog.Content.TargetBodyHeight) < 8) return;
                     captured = true; CaptureUiPreview("share-tab-resize");
                 }
                 Window.FrameRendered += CaptureResize;
-                try { sharing.SelectTab(2); await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing); }
+                try { _dialogsView.ShareDialog.SelectTab(2); await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Content.Resizing); }
                 finally { Window.FrameRendered -= CaptureResize; }
                 if (!captured) throw new InvalidOperationException("Share resize had no intermediate preview frame.");
             }
-            sharing.SelectTab(1); await Task.Delay(60, lifetime.Token);
-            sharing.SelectTab(2); await Task.Delay(60, lifetime.Token);
-            sharing.SelectTab(0);
-            await WaitForLikedLayoutAsync(() => !sharing.Content.Resizing && !sharing.Pages.Animating);
-            if (sharing.Tab.Value != 0 || !sharing.LinksPanel.IsVisible || sharing.ComposePanel.IsVisible || sharing.EmbedPanel.IsVisible)
+            _dialogsView.ShareDialog.SelectTab(1); await Task.Delay(60, _runtime.Lifetime.Token);
+            _dialogsView.ShareDialog.SelectTab(2); await Task.Delay(60, _runtime.Lifetime.Token);
+            _dialogsView.ShareDialog.SelectTab(0);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Content.Resizing && !_dialogsView.ShareDialog.Pages.Animating);
+            if (_dialogsView.ShareDialog.Tab.Value != 0 || !_dialogsView.ShareDialog.LinksPanel.IsVisible || _dialogsView.ShareDialog.ComposePanel.IsVisible || _dialogsView.ShareDialog.EmbedPanel.IsVisible)
                 throw new InvalidOperationException("Interrupted Share resize settled on an outdated tab.");
             Console.WriteLine("SHARE_RESIZE_OK: nine tab transitions including empty recipients, retained background/reflection, smooth intermediate sizes and interrupted resize");
         }
-        finally { sharing.Close(true); chats.Data.Inbox.ReplaceDialogs(saved); }
+        finally { _dialogsView.ShareDialog.Close(true); _chat.Page.Data.Inbox.ReplaceDialogs(saved); }
     }
 
-    private Color ReadShareGlassPixel(Point point) => ReadDialogGlassPixel(sharing.Dialog, point);
+    private Color ReadShareGlassPixel(Point point) => ReadDialogGlassPixel(_dialogsView.ShareDialog.Dialog, point);
 
     // The optical layer is a DXGI texture on Direct2D. Read back the
     // composited pixel instead of painting that texture into a software DC.
@@ -173,44 +173,44 @@ internal sealed partial class MainWindow
         var root = (Panel)Window.Content!;
         var fixture = new PopupGlassFixture { IsHitTestVisible = false, Split = double.MaxValue,
             LeftColor = Color.FromRgb(240, 30, 30) };
-        root.Insert(root.Children.ToList().IndexOf(sharing.Dialog), fixture.Row(0));
+        root.Insert(root.Children.ToList().IndexOf(_dialogsView.ShareDialog.Dialog), fixture.Row(0));
         Color? before = null;
         void Frame()
         {
-            if (before != null || !sharing.Dialog.IsOpen || !sharing.Dialog.Running || sharing.Dialog.Pose < .985 || !sharing.Dialog.HasGlassBackdrop) return;
-            before = ReadShareGlassPixel(new(sharing.Content.BodyBounds.X + 128, sharing.Content.BodyBounds.Y + 15));
+            if (before != null || !_dialogsView.ShareDialog.Dialog.IsOpen || !_dialogsView.ShareDialog.Dialog.Running || _dialogsView.ShareDialog.Dialog.Pose < .985 || !_dialogsView.ShareDialog.Dialog.HasGlassBackdrop) return;
+            before = ReadShareGlassPixel(new(_dialogsView.ShareDialog.Content.BodyBounds.X + 128, _dialogsView.ShareDialog.Content.BodyBounds.Y + 15));
         }
         try
         {
             await WaitForLoginFrameAsync();
             Window.FrameRendered += Frame;
-            sharing.OpenTrack(track);
-            await WaitForLikedLayoutAsync(() => !sharing.Dialog.Running && !sharing.Content.Animating);
+            _dialogsView.ShareDialog.OpenTrack(track);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Animating);
             Window.FrameRendered -= Frame;
             if (before is not { } earlier) throw new InvalidOperationException("No animated glass frame was observed before the live handoff.");
-            var after = ReadShareGlassPixel(new(sharing.Content.BodyBounds.X + 128, sharing.Content.BodyBounds.Y + 15));
+            var after = ReadShareGlassPixel(new(_dialogsView.ShareDialog.Content.BodyBounds.X + 128, _dialogsView.ShareDialog.Content.BodyBounds.Y + 15));
             var difference = Math.Max(Math.Abs(earlier.R - after.R), Math.Max(Math.Abs(earlier.G - after.G), Math.Abs(earlier.B - after.B)));
             Console.WriteLine($"SHARE_GLASS_HANDOFF before={earlier} after={after} max_delta={difference}");
             if (difference > 3) throw new InvalidOperationException("The opening animation changed its glass background at the live handoff.");
         }
-        finally { Window.FrameRendered -= Frame; sharing.Close(true); root.Remove(fixture); fixture.Dispose(); }
+        finally { Window.FrameRendered -= Frame; _dialogsView.ShareDialog.Close(true); root.Remove(fixture); fixture.Dispose(); }
     }
 
     private async Task VerifyShareGlassPixelsAsync(SoundCloudTrack track)
     {
         var root = (Panel)Window.Content!;
         var fixture = new PopupGlassFixture { IsHitTestVisible = false, Split = double.MaxValue };
-        root.Insert(root.Children.ToList().IndexOf(sharing.Dialog), fixture.Row(0));
+        root.Insert(root.Children.ToList().IndexOf(_dialogsView.ShareDialog.Dialog), fixture.Row(0));
         async Task<Color> Sample(Color color)
         {
             fixture.LeftColor = fixture.RightColor = color; fixture.InvalidateVisual();
             await WaitForLoginFrameAsync();
-            sharing.OpenTrack(track);
-            await WaitForLikedLayoutAsync(() => !sharing.Dialog.Running && !sharing.Content.Animating && sharing.Dialog.HasGlassBackdrop);
-            var point = new Point(sharing.Content.BodyBounds.X + 14, sharing.Content.BodyBounds.Center.Y);
+            _dialogsView.ShareDialog.OpenTrack(track);
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Animating && _dialogsView.ShareDialog.Dialog.HasGlassBackdrop);
+            var point = new Point(_dialogsView.ShareDialog.Content.BodyBounds.X + 14, _dialogsView.ShareDialog.Content.BodyBounds.Center.Y);
             var result = ReadShareGlassPixel(point);
-            sharing.Close();
-            await WaitForLikedLayoutAsync(() => !sharing.Dialog.IsVisible);
+            _dialogsView.ShareDialog.Close();
+            await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.IsVisible);
             return result;
         }
         try
@@ -221,6 +221,6 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException($"Share matte glass lost its subtle backdrop or allowed too much color through: red={red}, blue={blue}.");
             Console.WriteLine("SHARE_GLASS_OK: background colors reach the glass, one backdrop per opening, stable body, cached standard animation and hover");
         }
-        finally { sharing.Close(true); root.Remove(fixture); fixture.Dispose(); }
+        finally { _dialogsView.ShareDialog.Close(true); root.Remove(fixture); fixture.Dispose(); }
     }
 }

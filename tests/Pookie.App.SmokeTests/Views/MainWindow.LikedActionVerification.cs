@@ -33,20 +33,20 @@ internal sealed partial class MainWindow
         CaptureUiPreview("list-before-actions");
         Window.Activate();
         await WaitForLikedLayoutAsync(() => Window.IsActive);
-        await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && Window.Content is FrameworkElement root &&
+        await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && Window.Content is FrameworkElement root &&
             Math.Abs(root.ActualHeight - Window.ClientSize.Height) < 2);
         // A realized row can belong to the prefetch band. Showing the native
         // window may also reduce the client height; move the tested row into
         // the actual viewport before delivering physical pointer input.
-        var visibleTop = Math.Max(startupHeader.Bounds.Bottom + 16, shellScroll.Bounds.Y + 16);
-        var visibleBottom = Math.Min(shellScroll.Bounds.Bottom, Window.ClientSize.Height - PlayerBarHeight) - 16;
+        var visibleTop = Math.Max(_shellControls.StartupHeader.Bounds.Bottom + 16, _shellControls.ShellScroll.Bounds.Y + 16);
+        var visibleBottom = Math.Min(_shellControls.ShellScroll.Bounds.Bottom, Window.ClientSize.Height - PlayerAppearance.BarHeight) - 16;
         if (row.Root.Bounds.Y < visibleTop || row.Root.Bounds.Bottom > visibleBottom)
         {
-            shellScroll.SetScrollOffsets(0, shellScroll.VerticalOffset + row.Root.Bounds.Y - visibleTop);
-            await WaitForLikedLayoutAsync(() => shellPageScroll.IsReady && !row.Root.IsArrangeDirty &&
+            _shellControls.ShellScroll.SetScrollOffsets(0, _shellControls.ShellScroll.VerticalOffset + row.Root.Bounds.Y - visibleTop);
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && !row.Root.IsArrangeDirty &&
                 row.Root.Bounds.Y >= visibleTop - 1 && row.Root.Bounds.Bottom <= visibleBottom + 1);
         }
-        timer.Stop();
+        _playback.PollTimer.Stop();
         Button? active = null;
         try
         {
@@ -103,7 +103,7 @@ internal sealed partial class MainWindow
         finally
         {
             if (OperatingSystem.IsWindows()) ProbeSetWindowPos(Window.Handle, -2, 0, 0, 0, 0, 0x13);
-            Window.ReleaseMouseCapture(); timer.Start();
+            Window.ReleaseMouseCapture(); _playback.PollTimer.Start();
             Window.FocusManager.ClearFocus();
             if (OperatingSystem.IsWindows() && !SetLikedActionCursor(originalCursor.X, originalCursor.Y)) throw new InvalidOperationException("Could not restore cursor position.");
         }
