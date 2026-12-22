@@ -31,8 +31,8 @@ internal sealed class ExpandedGlassButton(CoverGlassBackdrop? backdrop, bool pai
     {
         Background = BorderBrush = Color.Transparent; BorderThickness = 0; Padding = new Thickness(0);
         Content = content.Center(); KeyboardFocusFeedback.Attach(this);
-        if (backdrop != null) backdrop.Changed += InvalidateVisual;
-        if (playerBackdrop != null) playerBackdrop.PaletteChanged += InvalidateVisual;
+        backdrop?.Changed += InvalidateVisual;
+        playerBackdrop?.PaletteChanged += InvalidateVisual;
         motion.TickCallback = value =>
         {
             layer = fromLayer + (targetLayer - fromLayer) * value;
@@ -98,15 +98,14 @@ internal sealed class ExpandedGlassButton(CoverGlassBackdrop? backdrop, bool pai
 
     protected override void OnDispose()
     {
-        if (backdrop != null) backdrop.Changed -= InvalidateVisual;
-        if (playerBackdrop != null) playerBackdrop.PaletteChanged -= InvalidateVisual;
+        backdrop?.Changed -= InvalidateVisual;
+        playerBackdrop?.PaletteChanged -= InvalidateVisual;
         lens.Dispose(); sheen.Dispose(); motion.Stop(); base.OnDispose();
     }
 }
 
 internal sealed class ExpandedGlassSurface : ContentControl
 {
-    internal bool IsResizing { get; set; }
     private readonly GlassGeometry geometry = new();
     private readonly GlassSheenRaster sheen = new();
     private readonly LiquidGlassLens lens = new();
@@ -115,7 +114,7 @@ internal sealed class ExpandedGlassSurface : ContentControl
     { if (backdrop != null) SetBackdrop(backdrop); }
     internal void SetBackdrop(CoverGlassBackdrop value)
     {
-        if (backdrop != null) backdrop.Changed -= InvalidateVisual;
+        backdrop?.Changed -= InvalidateVisual;
         lens.Dispose();
         backdrop = value; backdrop.Changed += InvalidateVisual; InvalidateVisual();
     }
@@ -128,7 +127,7 @@ internal sealed class ExpandedGlassSurface : ContentControl
             Background.A > 0 ? GlassSheen.AdaptTint(Background, backdrop?.Brightness(Bounds) ?? 0) :
             GlassSheen.ControlTint(backdrop?.Brightness(Bounds) ?? 0);
         context.FillRoundedRectangle(Bounds, CornerRadius, CornerRadius, tint);
-        sheen.Draw(context, Bounds, corners, .35, GetDpi() / 96d, resizing: IsResizing);
+        sheen.Draw(context, Bounds, corners, .35, GetDpi() / 96d);
     }
 
     protected override ChildClip? GetChildClip(UIElement child) => ChildClip.Rounded(Bounds, CornerRadius);
@@ -139,5 +138,5 @@ internal sealed class ExpandedGlassSurface : ContentControl
         if (newRoot == null) { lens.Dispose(); sheen.Dispose(); }
     }
 
-    protected override void OnDispose() { lens.Dispose(); sheen.Dispose(); if (backdrop != null) backdrop.Changed -= InvalidateVisual; base.OnDispose(); }
+    protected override void OnDispose() { lens.Dispose(); sheen.Dispose(); backdrop?.Changed -= InvalidateVisual; base.OnDispose(); }
 }

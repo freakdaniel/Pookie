@@ -18,7 +18,7 @@ internal sealed partial class ShellLayout
     internal TransformDecorator TopNavigationMotion { get; private set; } = null!;
     internal readonly AnimationClock TopSearchMotion = new(TimeSpan.FromMilliseconds(320), Easing.Linear);
     private readonly List<Action> navVisualRefreshers = [];
-    private FrameworkElement Layout()
+    private Grid Layout()
     {
         Ui.ShellControls.StartupBackdrop = new Border().Background(ShellAppearance.Surface).Height(96).Top();
 
@@ -188,7 +188,7 @@ internal sealed partial class ShellLayout
         Ui.ShellControls.ContentFrame.Padding = new Thickness(inset, top, inset, 0);
     }
 
-    private Button Nav(string icon, string label, Page target, Action? action = null)
+    private HeaderButton Nav(string icon, string label, Page target, Action? action = null)
     {
         bool Active(Page value) => value == target || target == Page.Library && LibraryItemRules.IsLibrary(value);
         var glyph = Icons.TintableView(icon, 18, out var ink);
@@ -284,7 +284,7 @@ internal sealed partial class ShellLayout
             button.IsTabStop = button.Focusable = enabled;
     }
 
-    private FrameworkElement BuildPages()
+    private DockPanel BuildPages()
     {
         var listBody = new Grid().Columns("*").Rows("*").Children(
             Ui.Home.HomePageView().BindIsVisible(Ui.Navigation.CurrentPage, value => value == Page.Home),
@@ -303,7 +303,7 @@ internal sealed partial class ShellLayout
             listBody);
     }
 
-    private FrameworkElement ProfilePanel() => Ui.ShellControls.Menus.Create(ProfileButton,
+    private FloatingMenuLayer ProfilePanel() => Ui.ShellControls.Menus.Create(ProfileButton,
         FloatingMenuLayer.CreateCard(new StackPanel().Vertical().Spacing(6).Children(
             new Grid().Columns("Auto,*").Rows("Auto").Spacing(12).Margin(12, 10, 12, 12).Children(
                 new Border().Width(44).Height(44).CornerRadius(22).ClipToBounds().CenterVertical().BindIsVisible(Ui.Identity.SignedIn)
@@ -321,7 +321,4 @@ internal sealed partial class ShellLayout
 
     internal void OpenIllustrationCredits() =>
         OpenExternalUrl("https://icons8.com", () => Ui.Navigation.Status.Value = UiText.Get("settings.about.iconsSiteFailed"));
-
-    private static Button IconButton(string name, Action action) => new Button().StyleName("flat-button")
-        .Content(Icons.View(name, 20)).Width(34).Height(34).CornerRadius(12).OnClick(action);
 }

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Pookie.SoundCloud;
 using Xunit;
 
 namespace Pookie.SoundCloud.Tests;
@@ -15,7 +14,7 @@ public sealed class BrowserRequestProtocolTests
     public void IntermediateSnapshotsRequireAPairedOriginAndBoundedChunks(string kind)
     {
         var part = new BrowserRequestEvent(kind, Guid.NewGuid().ToString("N"), Chunk: "{}", ChunkIndex: 1);
-        BrowserRequestEvent? Parse(BrowserRequestEvent item, string? pairing = "pair") =>
+        static BrowserRequestEvent? Parse(BrowserRequestEvent item, string? pairing = "pair") =>
             BrowserRequestProtocol.Parse(Message(JsonSerializer.Serialize(item, SoundCloudJson.Default.BrowserRequestEvent)), Origin, Origin, pairing);
         Assert.Equal(part, Parse(part));
         Assert.Null(Parse(part, null));
@@ -73,7 +72,7 @@ public sealed class BrowserRequestProtocolTests
     {
         var message = new BrowserRequestEvent("complete", Guid.NewGuid().ToString("N"), 200, User: new() { Id = 42 })
         { Session = new WebSession("fixture", "refreshed-token", "Fixture") { VerifiedUserId = 42 } };
-        BrowserRequestEvent? Parse(BrowserRequestEvent value, string? pairing = "pair") => BrowserRequestProtocol.Parse(
+        static BrowserRequestEvent? Parse(BrowserRequestEvent value, string? pairing = "pair") => BrowserRequestProtocol.Parse(
             Message(JsonSerializer.Serialize(value, SoundCloudJson.Default.BrowserRequestEvent)), Origin, Origin, pairing);
         Assert.Equal("refreshed-token", Parse(message)?.Session?.AccessToken);
         Assert.Null(Parse(message, null));
@@ -111,7 +110,7 @@ public sealed class BrowserRequestProtocolTests
     {
         var value = new BrowserRequestEvent("request-trace", Guid.NewGuid().ToString("N"), 403)
         { Trace = new("response", "PUT", 1, 2, 1, false, true) };
-        BrowserRequestEvent? Parse(BrowserRequestEvent message, string source = Origin, string pairing = "pair") =>
+        static BrowserRequestEvent? Parse(BrowserRequestEvent message, string source = Origin, string pairing = "pair") =>
             BrowserRequestProtocol.Parse(Message(JsonSerializer.Serialize(message, SoundCloudJson.Default.BrowserRequestEvent)), source, Origin, pairing);
         Assert.Equal(value.Trace, Parse(value)!.Trace);
         Assert.Null(Parse(value, "https://evil.test"));
@@ -146,7 +145,7 @@ public sealed class BrowserRequestProtocolTests
     {
         var id = Guid.NewGuid().ToString("N");
         var data = "{\"kind\":\"ids\",\"request_id\":\"" + id + "\",\"ids\":[42,90]}";
-        Assert.Equal(new long[] { 42, 90 }, BrowserRequestProtocol.Parse(Message(data), Origin, Origin)!.Ids);
+        Assert.Equal([42, 90], Assert.IsType<long[]>(BrowserRequestProtocol.Parse(Message(data), Origin, Origin)!.Ids));
         Assert.Null(BrowserRequestProtocol.Parse(Message(data.Replace("[42,90]", "[-1]")), Origin, Origin));
         Assert.Null(BrowserRequestProtocol.Parse(Message(data.Replace(id, "wrong")), Origin, Origin));
         var oversized = JsonSerializer.Serialize(Enumerable.Range(1, 201).ToArray());
@@ -182,7 +181,7 @@ public sealed class BrowserRequestProtocolTests
     public void JsonChunksAreBoundedAndParentAssemblyIsNeverSerialized()
     {
         var value = new BrowserRequestEvent("json-chunk", Guid.NewGuid().ToString("N"), Chunk: "Привет 🎵") { Json = "parent-only" };
-        string Raw(BrowserRequestEvent message) => Message(JsonSerializer.Serialize(message, SoundCloudJson.Default.BrowserRequestEvent));
+        static string Raw(BrowserRequestEvent message) => Message(JsonSerializer.Serialize(message, SoundCloudJson.Default.BrowserRequestEvent));
         Assert.NotNull(BrowserRequestProtocol.Parse(Raw(value), Origin, Origin));
         Assert.Null(BrowserRequestProtocol.Parse(Raw(value with { Chunk = new string('x', 1025) }), Origin, Origin));
         Assert.Null(BrowserRequestProtocol.Parse(Raw(value with { ChunkIndex = -1 }), Origin, Origin));
@@ -219,7 +218,7 @@ public sealed class BrowserRequestProtocolTests
     {
         var value = new BrowserRequestEvent("audio-state", Guid.NewGuid().ToString("N"), 200,
             Audio: new(10, 200, true, false, false));
-        string Raw(BrowserRequestEvent message) => Message(JsonSerializer.Serialize(message, SoundCloudJson.Default.BrowserRequestEvent));
+        static string Raw(BrowserRequestEvent message) => Message(JsonSerializer.Serialize(message, SoundCloudJson.Default.BrowserRequestEvent));
         Assert.NotNull(BrowserRequestProtocol.Parse(Raw(value), Origin, Origin, "pair"));
         Assert.Null(BrowserRequestProtocol.Parse(Raw(value), "https://evil.test", Origin, "pair"));
         Assert.Null(BrowserRequestProtocol.Parse(Raw(value), Origin, Origin, "wrong"));

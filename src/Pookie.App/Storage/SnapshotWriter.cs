@@ -5,7 +5,7 @@ namespace Pookie.App.Storage;
 /// write also awaits all older writes; a newer complete snapshot may subsume it.</summary>
 internal sealed class SnapshotWriter<T>(Action<T> write)
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private (T Value, TaskCompletionSource Completion)? pending;
     private Task lastSave = Task.CompletedTask;
     private bool running;

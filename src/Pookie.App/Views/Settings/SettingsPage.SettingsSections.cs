@@ -7,7 +7,7 @@ namespace Pookie.App;
 
 internal sealed partial class SettingsPage
 {
-    private FrameworkElement GeneralSettingsView() => SettingsGroups(
+    private StackPanel GeneralSettingsView() => SettingsGroups(
         SettingsGroup(UiText.Get("settings.connections"),
             SettingsValue("SoundCloud", UiText.Get("settings.account.description"),
                 () => Ui.Runtime.Demo ? UiText.Get("demo.mode") : Ui.Identity.SignedIn.Value ? Ui.Identity.ProfileName.Value : UiText.Get("auth.status.signedOut")),
@@ -20,7 +20,7 @@ internal sealed partial class SettingsPage
                     await Ui.LogoutAsync(); return UiText.Get("account.status.sessionEnded");
                 })), () => Ui.Identity.SignedIn.Value && !Ui.Runtime.Demo),
             SettingsToggle("discord", UiText.Get("settings.discord.showMusic"), UiText.Get("settings.discord.description"),
-                () => Ui.PlaybackState.DiscordEnabled.Value, value => { Ui.PlaybackState.DiscordEnabled.Value = value; if (Ui.PlaybackState.Presence != null) Ui.PlaybackState.Presence.Enabled = value; }),
+                () => Ui.PlaybackState.DiscordEnabled.Value, value => { Ui.PlaybackState.DiscordEnabled.Value = value; Ui.PlaybackState.Presence?.Enabled = value; }),
             SettingsToggle("system_media", UiText.Get("settings.playback.systemControls"), UiText.Get("settings.playback.systemControlsDescription"),
                 () => Ui.Options.Preferences.SystemMediaEnabled, value => Ui.UpdatePreferences(p => p with { SystemMediaEnabled = value }))),
         SettingsGroup(UiText.Get("settings.interface.title"),
@@ -43,7 +43,7 @@ internal sealed partial class SettingsPage
             new TextBlock().Text(title).FontSize(14).TextTrimming(TextTrimming.CharacterEllipsis).CenterVertical().Column(1));
     }
 
-    private FrameworkElement InterfaceSettingsView() => SettingsGroups(
+    private StackPanel InterfaceSettingsView() => SettingsGroups(
         SettingsGroup(UiText.Get("settings.libraryAndSearch"),
             SettingsChoice("likes", UiText.Get("settings.library.likedTrackLayout"), UiText.Get("settings.library.layoutDescription"),
                 () => Ui.LibraryView.State.LikesMode.Value, value => Ui.LibraryView.State.LikesMode.Value = value, (UiText.Get("library.layout.square"), TrackViewMode.Cards),
@@ -59,7 +59,7 @@ internal sealed partial class SettingsPage
                 () => Ui.Options.Preferences.CommentSort, value => Ui.UpdatePreferences(p => p with { CommentSort = value }),
                 (UiText.Get("comments.sort.newest"), "NEWEST"), (UiText.Get("comments.sort.oldest"), "OLDEST"), (UiText.Get("comments.sort.trackTime"), "TIMESTAMP"))));
 
-    private FrameworkElement PlaybackSettingsView() => SettingsGroups(
+    private StackPanel PlaybackSettingsView() => SettingsGroups(
         SettingsGroup(UiText.Get("chats.media.music"),
             SettingsChoice("maximum_volume", UiText.Get("settings.volume.maximum"), UiText.Get("settings.volume.maximumDescription"),
                 () => Ui.Options.Preferences.MaximumVolume, value => Ui.UpdatePreferences(p => p with { MaximumVolume = value }),
@@ -76,7 +76,7 @@ internal sealed partial class SettingsPage
             SettingsToggle("lyrics_follow", UiText.Get("settings.lyrics.autoScroll"), UiText.Get("settings.lyrics.autoScrollDescription"),
                 () => Ui.Options.Preferences.LyricsAutoScroll, value => Ui.UpdatePreferences(p => p with { LyricsAutoScroll = value }))));
 
-    private FrameworkElement ChatSettingsView() => SettingsGroups(
+    private StackPanel ChatSettingsView() => SettingsGroups(
         SettingsGroup(UiText.Get("header.messages"),
             SettingsAction(UiText.Get("settings.chats.sendShortcut"), UiText.Get("settings.chats.sendShortcutDescription"), UiText.Get("settings.shortcuts.title"),
                 () => Ui.Runtime.Run(() => ShowSettingsAsync(SettingsSection.Shortcuts))),
@@ -107,7 +107,7 @@ internal sealed partial class SettingsPage
             SettingsAction(UiText.Get("settings.chats.clearTemporary"), UiText.Get("settings.chats.clearTemporaryDescription"), UiText.Get("common.clear"),
                 () => Ui.Runtime.Run(() => ConfirmChatClearAsync(drafts: false)))));
 
-    private FrameworkElement DataSettingsView()
+    private StackPanel DataSettingsView()
     {
         SettingsCacheUsage = new CacheUsageView();
         return SettingsGroups(
@@ -127,7 +127,7 @@ internal sealed partial class SettingsPage
                     () => Ui.Runtime.Run(ResetSettingsAsync))));
     }
 
-    private FrameworkElement AboutSettingsView() => SettingsGroups(
+    private StackPanel AboutSettingsView() => SettingsGroups(
         SettingsGroup("Pookie",
             SettingsValue(UiText.Get("common.version"), UiText.Get("settings.about.tagline"), () => PookieVersion.Display),
             SettingsValue(UiText.Get("settings.about.platform"), "", () => System.Runtime.InteropServices.RuntimeInformation.OSDescription),

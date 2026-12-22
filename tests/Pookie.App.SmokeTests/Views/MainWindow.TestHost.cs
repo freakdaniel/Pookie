@@ -90,7 +90,7 @@ internal sealed partial class MainWindow
         if (args.Contains("--smoke-test"))
         {
             closeTimer = new DispatcherTimer(TimeSpan.FromSeconds(5));
-            closeTimer.Tick += () => Window.Close();
+            closeTimer.Tick += Window.Close;
         }
     }
 

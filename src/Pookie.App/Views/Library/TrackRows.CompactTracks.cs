@@ -113,7 +113,7 @@ internal sealed partial class TrackRows
         var showActions = hovered || row.Root.IsFocusWithin && Ui.Runtime.Window.FocusManager.FocusedElement is Control focused && KeyboardFocusFeedback.IsVisible(focused);
         if (!showActions && row.Actions.IsFocusWithin) Ui.Runtime.Window.FocusManager.ClearFocus();
         if (showActions && !row.Miniature && track.Id > 0) EnsureCompactTrackActions(row);
-        if (row.RepostMenu != null) row.RepostMenu.Text = Ui.Social.RepostedIds.Contains(track.Id) ? UiText.Get("reposts.actions.undo") : UiText.Get("reposts.action.repost");
+        row.RepostMenu?.Text = Ui.Social.RepostedIds.Contains(track.Id) ? UiText.Get("reposts.actions.undo") : UiText.Get("reposts.action.repost");
         // Explicit queue occurrences remain independently selectable; content
         // rows everywhere else show the globally active recording.
         var selected = row.EntryId is { } entryId ? Ui.Queue.State.Current?.EntryId == entryId : Ui.Likes.IsCurrentTrack(track);

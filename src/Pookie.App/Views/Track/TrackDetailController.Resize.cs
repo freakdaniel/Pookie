@@ -1,6 +1,5 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
@@ -63,7 +62,7 @@ internal sealed partial class TrackDetailController
         // message can spend the same frame on layout or loading work.
         shell.Window().PerformLayout();
         const uint invalidate = 0x0001, noErase = 0x0020, noChildren = 0x0040, updateNow = 0x0100;
-        var header = shell.Header() as ShellHeader;
+        var header = shell.Header();
         var reuse = !audio.Player().Host.IsVisible && !InAppPopup.IsPresenting(shell.Window()) &&
             !shell.Menus.Entries.Any(menu => menu.Layer.Reveal > 0) &&
             header?.ReuseBlurForResizedFrame() == true;

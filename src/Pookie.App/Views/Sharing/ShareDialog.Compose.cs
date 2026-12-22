@@ -1,7 +1,6 @@
 using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Aprillz.MewUI.Animation;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;
@@ -28,7 +27,7 @@ internal sealed partial class ShareDialog
     private long SearchRevision;
     private readonly DispatcherTimer SearchTimer = new(TimeSpan.FromMilliseconds(350));
 
-    private FrameworkElement ShareComposeView()
+    private StackPanel ShareComposeView()
     {
         var search = SearchGlass = new DialogSearchField(UiText.Get("chats.contacts.searchPlaceholder"), TextAppearance.MutedIcon);
         RecipientSearch.OnTextChanged(_ => { StopShareSearch(); if (Tab.Value == 1 && Recipient == null) SearchTimer.Start(); });
@@ -173,7 +172,7 @@ internal sealed partial class ShareDialog
         foreach (var child in previous.OfType<IDisposable>()) child.Dispose();
     }
 
-    private Image ShareAvatar() => Icons.Avatar(40).Source(Icons.Source("user", TextAppearance.MutedIcon));
+    private static Image ShareAvatar() => Icons.Avatar(40).Source(Icons.Source("user", TextAppearance.MutedIcon));
     private static Border ShareAvatarFrame(Image avatar) => new Border().Width(40).Height(40).CornerRadius(20)
         .Background(TrackButtons.TonalSurface).ClipToBounds().Child(avatar).CenterVertical();
 

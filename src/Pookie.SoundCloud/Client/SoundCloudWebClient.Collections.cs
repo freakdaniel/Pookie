@@ -5,6 +5,20 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    private static void AddCollectionIds(JsonElement rows, HashSet<long> ids)
+    {
+        foreach (var row in rows.EnumerateArray())
+        {
+            var id = row.ValueKind switch
+            {
+                JsonValueKind.Number when row.TryGetInt64(out var number) => number,
+                JsonValueKind.String when long.TryParse(row.GetString(), out var parsed) => parsed,
+                _ => 0
+            };
+            if (id is > 0 and <= 9007199254740991) ids.Add(id);
+        }
+    }
+
     /// <summary>Creates a playlist and verifies its owner, title, visibility and initial track.</summary>
     /// <exception cref="PlaylistCreationUnconfirmedException">Creation succeeded but confirmation failed.</exception>
     public async Task<SoundCloudPlaylist> CreatePlaylistAsync(long userId, string title, string sharing, long trackId, CancellationToken token = default)
@@ -87,13 +101,7 @@ public sealed partial class SoundCloudWebClient
             using var document = await GetJsonAsync(target, token);
             var root = document.RootElement;
             var rows = root.ValueKind == JsonValueKind.Array ? root : root.GetProperty("collection");
-            foreach (var row in rows.EnumerateArray())
-            {
-                long id = 0;
-                if (row.ValueKind == JsonValueKind.Number) row.TryGetInt64(out id);
-                else if (row.ValueKind == JsonValueKind.String) long.TryParse(row.GetString(), out id);
-                if (id is > 0 and <= 9007199254740991) ids.Add(id);
-            }
+            AddCollectionIds(rows, ids);
             target = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("next_href", out var href) && href.ValueKind == JsonValueKind.String && href.GetString() is { } url
                 ? Uri.TryCreate(url, UriKind.Absolute, out var next) ? next : throw new SoundCloudException(UiText.Get("following.page.invalidUrl")) : null;
         }
@@ -133,13 +141,7 @@ public sealed partial class SoundCloudWebClient
             using var document = await GetJsonAsync(target, token);
             var root = document.RootElement;
             var rows = root.ValueKind == JsonValueKind.Array ? root : root.GetProperty("collection");
-            foreach (var row in rows.EnumerateArray())
-            {
-                long id = 0;
-                if (row.ValueKind == JsonValueKind.Number) row.TryGetInt64(out id);
-                else if (row.ValueKind == JsonValueKind.String) long.TryParse(row.GetString(), out id);
-                if (id is > 0 and <= 9007199254740991) ids.Add(id);
-            }
+            AddCollectionIds(rows, ids);
             target = null;
             if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("next_href", out var href) && href.ValueKind == JsonValueKind.String && href.GetString() is { } url)
                 target = Uri.TryCreate(url, UriKind.Absolute, out var next) ? next : throw new SoundCloudException(UiText.Get("playlist.page.invalidUrl"));

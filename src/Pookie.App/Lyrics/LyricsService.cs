@@ -45,10 +45,10 @@ public sealed class LyricsService : IDisposable
             if (entry.Request.IsValueCreated && entry.Request.Value.IsCompleted)
                 ((ICollection<KeyValuePair<string, (CancellationToken, Lazy<Task<LyricsResult>>)>>)pending).Remove(new(key, entry));
         }
-        (CancellationToken, Lazy<Task<LyricsResult>>) NewRequest() => (token, new(() => ResolveCoreAsync(identity, token, force)));
+        (CancellationToken, Lazy<Task<LyricsResult>>) NewRequest() => (token, new(() => ResolveCoreAsync(identity, force, token)));
     }
 
-    private async Task<LyricsResult> ResolveCoreAsync(LyricsIdentity identity, CancellationToken token, bool force)
+    private async Task<LyricsResult> ResolveCoreAsync(LyricsIdentity identity, bool force, CancellationToken token)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
         token = linked.Token; token.ThrowIfCancellationRequested();
@@ -131,7 +131,7 @@ public sealed class LyricsService : IDisposable
                 var reversed = identity.Queries().Concat(identity.Queries(stripParentheses: true)).Distinct()
                     .Select(query => (Title: query.Artist, Artist: query.Title))
                     .Where(query => !string.IsNullOrWhiteSpace(query.Title) && !string.IsNullOrWhiteSpace(query.Artist))
-                    .Where(query => searched.Add(query)).Take(4);
+                    .Where(searched.Add).Take(4);
                 foreach (var query in reversed)
                 {
                     try { candidates.AddRange(await RetryAsync(() => provider.SearchAsync(query.Title, query.Artist, token), token).ConfigureAwait(false)); }

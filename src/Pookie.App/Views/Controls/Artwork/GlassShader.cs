@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using Aprillz.MewUI;
 using Aprillz.MewUI.Rendering;
 using Aprillz.MewUI.Rendering.Filters;
 

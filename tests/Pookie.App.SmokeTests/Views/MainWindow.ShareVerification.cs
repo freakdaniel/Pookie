@@ -134,7 +134,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Embed layout/color selection did not change the generated iframe.");
             await Task.Delay(250, _runtime.Lifetime.Token); await WaitForLoginFrameAsync();
             CaptureUiPreview("share-embed");
-            await VerifyShareWidgetAsync(track);
+            await VerifyShareWidgetAsync();
             var users = _chat.Page.Data.Conversations.ToArray();
             try
             {

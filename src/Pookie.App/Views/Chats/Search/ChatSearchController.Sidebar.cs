@@ -1,13 +1,12 @@
 using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Pookie.App.Messages;
 
 namespace Pookie.App;
 
 internal sealed partial class ChatSearchController
 {
-    private FrameworkElement BuildModes()
+    private ChatTabs BuildModes()
     {
         GlobalSearchModes = new ChatTabs();
         GlobalSearchModes.AddTab(UiText.Get("chats.conversations.heading"), () => { historySearch?.Cancel(); scanKey = resultKeyGlobal = null; globalMessages = false; app.Run(SearchSidebarAsync); });
@@ -30,7 +29,7 @@ internal sealed partial class ChatSearchController
         {
             GlobalSearchFrame.IsVisible = showing;
             var landing = Field.Text.Trim().Length == 0;
-            if (PeopleSearch != null) PeopleSearch.IsVisible = !showing && !landing;
+            PeopleSearch?.IsVisible = !showing && !landing;
             if (SearchLanding != null) { SearchLanding.IsVisible = landing; if (landing) RefreshLanding(); }
         }
         if (SidebarTransition != null && searching != SidebarSearching)
@@ -45,7 +44,7 @@ internal sealed partial class ChatSearchController
             SidebarBackSlot.Opacity = searching ? 1 : 0;
         }
         GlobalSearchModes.IsVisible = true;
-        if (GlobalSearchClear != null) GlobalSearchClear.IsVisible = Field.Text.Length > 0;
+        GlobalSearchClear?.IsVisible = Field.Text.Length > 0;
     }
 
     private void RefreshLanding()
@@ -71,7 +70,7 @@ internal sealed partial class ChatSearchController
             .Padding(8).Child(avatars).IsVisible(recent.Length > 0);
     }
 
-    private FrameworkElement BuildGlobalField()
+    private GlassCard BuildGlobalField()
     {
         GlobalSearchClear = TrackButtons.Icon(Icons.View("x-mark", 16, TextAppearance.MutedIcon), () => { Field.Text = ""; Field.Focus(); }, TrackButtons.Text, 28).IsVisible(false).Hint(UiText.Get("search.clear"));
         Field.Padding = new Thickness(0);

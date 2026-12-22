@@ -5,7 +5,7 @@ namespace Pookie.App.Playback;
 
 internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClient http, Func<Uri, bool> allowed, string store) : IAudioPlayer
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private PlayReadyPlayback? active;
     // Keep the first startup failure across track changes for this player's lifetime.
     private int? playReadyFailure;
@@ -216,8 +216,8 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
     {
         if (active is not { } playback) return;
         active = null;
-        playback.Stop();
-        closing = closing.IsCompletedSuccessfully ? playback.Completion : Task.WhenAll(closing, playback.Completion);
+        var shutdown = playback.DisposeAsync().AsTask();
+        closing = closing.IsCompletedSuccessfully ? shutdown : Task.WhenAll(closing, shutdown);
     }
 
     /// <inheritdoc/>

@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Aprillz.MewUI;
-using Aprillz.MewUI.Controls;
 using Pookie.App.Browser;
 using StbImageSharp;
 

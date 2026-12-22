@@ -55,16 +55,14 @@ internal sealed class GlassGeometry
 internal sealed class ArtworkGlassSheen : Control
 {
     private readonly double radius;
-    private readonly Action? invalidateAfterResize;
     private readonly GlassSheenRaster sheen = new();
-    internal ArtworkGlassSheen(double radius = 20, bool deferResize = false)
+    internal ArtworkGlassSheen(double radius = 20)
     {
         this.radius = radius;
-        invalidateAfterResize = deferResize ? InvalidateVisual : null;
         IsHitTestVisible = false;
     }
     protected override void OnRender(IGraphicsContext context) => sheen.Draw(context, Bounds, new CornerRadius(radius),
-        minimumScale: GetDpi() / 96d, invalidateAfterResize: invalidateAfterResize);
+        minimumScale: GetDpi() / 96d);
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);

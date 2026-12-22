@@ -98,7 +98,7 @@ internal sealed partial class MainWindow
             _chat.Page.Composer.Input.Text = "До вставки "; _chat.Page.Composer.Input.CaretPosition = _chat.Page.Composer.Input.Text.Length; _chat.Page.Composer.Input.Focus();
             _chat.Page.Composer.Input.ClipboardService = new MusicComposerClipboard("текст 👨‍👩‍👧‍👦");
             var ready = new TaskCompletionSource<Platform.ChatClipboardData?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _chat.Page.Composer.ClipboardRead = token => ready.Task.WaitAsync(token);
+            _chat.Page.Composer.ClipboardRead = ready.Task.WaitAsync;
             var disabled = false; var frames = 0;
             void Sample()
             {

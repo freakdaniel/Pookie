@@ -18,7 +18,7 @@ internal sealed partial class MainWindow
         var browser = new WidgetBrowserFixture(events); widgetBrowsers.Add(browser); return browser;
     };
 
-    private async Task VerifyShareWidgetAsync(SoundCloudTrack track)
+    private async Task VerifyShareWidgetAsync()
     {
         // Native visibility can precede the last resize frame now that fades
         // participate in the retained scene instead of appearing at the end.
@@ -282,7 +282,7 @@ internal sealed partial class MainWindow
             throw new InvalidOperationException("A color preset reloaded the host page or showed the full loading state.");
         var bounds = _dialogsView.ShareDialog.WidgetPreview.Bounds; var loads = widgetBrowsers[^1].Navigations;
         if (Math.Abs(_dialogsView.ShareDialog.WidgetColorPicker.Bounds.X - _dialogsView.ShareDialog.WidgetHexField.Bounds.Right - 2) > .5 ||
-            !((MaterialTrackButton)_dialogsView.ShareDialog.WidgetColorPicker).IsConnected || _dialogsView.ShareDialog.WidgetHexField.Corners.TopRight != 8)
+            !((MaterialTrackButton)_dialogsView.ShareDialog.WidgetColorPicker).IsConnected || WidgetHexField.Corners.TopRight != 8)
             throw new InvalidOperationException("HEX and palette action lost their connected glass shape.");
         MoveActionPointer(SettingsCenter(_dialogsView.ShareDialog.WidgetColorPicker)); await Task.Delay(260, _runtime.Lifetime.Token);
         if (_dialogsView.ShareDialog.WidgetColorPicker.Background.A <= 32) throw new InvalidOperationException("Palette action has no glass hover feedback.");
@@ -324,7 +324,7 @@ internal sealed partial class MainWindow
             if (!_dialogsView.ShareDialog.Dialog.IsOpen || _dialogsView.ShareDialog.Dialog.Running) return;
             var actual = ReadNativeChatVideoPixel(display, point); samples++;
             for (var shift = 0; shift <= 16; shift += 8)
-                if (Math.Abs((double)((actual >> shift) & 255) - (double)((expected >> shift) & 255)) > 4)
+                if (Math.Abs(((actual >> shift) & 255) - (double)((expected >> shift) & 255)) > 4)
                     failure ??= $"Widget flashed during {name}: actual=#{actual:x6}, expected=#{expected:x6}, visible={_dialogsView.ShareDialog.WidgetPreview.NativeVisible}, frozen={_dialogsView.ShareDialog.WidgetPreview.PopupFrozen}, refreshing={_dialogsView.ShareDialog.WidgetPreview.Refreshing}.";
         }
         using var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(5));

@@ -8,7 +8,7 @@ public sealed partial class SoundCloudWebClient
     /// <summary>Retrieves the profile for a numeric SoundCloud user ID.</summary>
     public async Task<SoundCloudUser> GetUserAsync(long userId, CancellationToken token = default)
     {
-        if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
         using var document = await GetJsonAsync(Api($"users/{userId}"), token).ConfigureAwait(false);
         return document.RootElement.Deserialize(SoundCloudJson.Default.SoundCloudUser)
             is { Id: > 0 } user && user.Id == userId ? user : throw new SoundCloudException(UiText.Get("profile.unavailable"));
@@ -17,7 +17,7 @@ public sealed partial class SoundCloudWebClient
     /// <summary>Retrieves external profiles linked by the user.</summary>
     public async Task<UserWebProfile[]> GetUserLinksAsync(long userId, CancellationToken token = default)
     {
-        if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
         using var document = await GetJsonAsync(Api($"users/soundcloud:users:{userId}/web-profiles"), token).ConfigureAwait(false);
         var rows = document.RootElement.ValueKind == JsonValueKind.Array ? document.RootElement : document.RootElement.GetProperty("collection");
         return rows.EnumerateArray().Where(row => row.ValueKind == JsonValueKind.Object && row.TryGetProperty("url", out var value) &&
@@ -30,7 +30,7 @@ public sealed partial class SoundCloudWebClient
     /// <summary>Reads a page from the selected profile section.</summary>
     public async Task<LibraryPage> GetUserSectionAsync(long userId, string section, string? cursor = null, CancellationToken token = default)
     {
-        if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
         var path = section switch
         {
             "activity" => $"stream/users/{userId}",

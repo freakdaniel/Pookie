@@ -76,7 +76,7 @@ internal sealed partial class ProfilePresentation
         UserPublications.Add((item, body));
     }
 
-    private FrameworkElement CreatePooledUserPlaylist(UserPublicationView view)
+    private Grid CreatePooledUserPlaylist(UserPublicationView view)
     {
         void Open() { if (view.Item is { } item) Ui.Runtime.Run(() => Ui.Library.OpenLibraryItemAsync(item)); }
         view.Cover = new Image().Width(TrackRowLayout.CoverSize).Height(TrackRowLayout.CoverSize).StretchMode(Stretch.UniformToFill);

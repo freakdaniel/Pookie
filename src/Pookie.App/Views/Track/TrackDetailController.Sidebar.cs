@@ -14,7 +14,7 @@ internal sealed partial class TrackDetailController
     private TrackSidebar? renderedTrackSidebar;
     private long renderedSidebarTrack, renderedSidebarGeneration;
 
-    private FrameworkElement TrackDetailSidebarView()
+    private StackPanel TrackDetailSidebarView()
     {
         trackDetailAvatar = new Image { VectorCacheMode = ImageVectorCacheMode.Direct }.Width(64).Height(64).StretchMode(Stretch.UniformToFill);
         trackDetailAuthorName = new TextBlock().FontSize(16).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);
@@ -26,7 +26,7 @@ internal sealed partial class TrackDetailController
             TrackButtons.Text, 72).Padding(0);
         ((FrameworkElement)profile.Content!).HorizontalAlignment = HorizontalAlignment.Stretch;
         trackDetailStats = new TextBlock(); trackDetailSidebarLikes = new TextBlock(); SidebarReposts = new TextBlock();
-        FrameworkElement Metric(TextBlock value, string label)
+        static FrameworkElement Metric(TextBlock value, string label)
         {
             value.FontSize(17).Bold().TextTrimming(TextTrimming.CharacterEllipsis);
             return new Border().Background(PopupAppearance.Raised).CornerRadius(12).Padding(10, 14).Child(
@@ -56,10 +56,10 @@ internal sealed partial class TrackDetailController
             trackDetailPlaylistsSection, trackDetailAlbumsSection);
     }
 
-    private FrameworkElement SidebarHeading(string title, TrackSection section) =>
+    private Button SidebarHeading(string title, TrackSection section) =>
         views.Header(title, () => app.Run(() => OpenTrackSectionAsync(section)));
 
-    private FrameworkElement SidebarSection(string title, FrameworkElement rows, TrackSection? section = null) => new StackPanel().Vertical().Spacing(14)
+    private StackPanel SidebarSection(string title, FrameworkElement rows, TrackSection? section = null) => new StackPanel().Vertical().Spacing(14)
         .Children(section is { } target ? SidebarHeading(title, target) : new TextBlock().Text(title).FontSize(18).Bold(), rows);
 
     private async Task LoadTrackDetailSidebarAsync(long id, long generation, CancellationToken token)
@@ -109,7 +109,7 @@ internal sealed partial class TrackDetailController
         foreach (var item in data.Albums) Albums.Add(TrackSidebarCollection(item, state.Track.Id));
     }
 
-    private FrameworkElement TrackCollectionCard(LibraryItem item, long trackId)
+    private Button TrackCollectionCard(LibraryItem item, long trackId)
     {
         var card = views.Card();
         card.Item = item;
@@ -129,7 +129,7 @@ internal sealed partial class TrackDetailController
         return button;
     }
 
-    private FrameworkElement TrackSidebarCollection(LibraryItem item, long trackId)
+    private Button TrackSidebarCollection(LibraryItem item, long trackId)
     {
         var image = new Image().Width(52).Height(52).StretchMode(Stretch.UniformToFill);
         var cover = new Border().CornerRadius(6).ClipToBounds().Child(app.Covers.ArtworkLayer(image));

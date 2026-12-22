@@ -7,7 +7,7 @@ namespace Pookie.App;
 
 // Keep the decoded frame for the track cover and a small blurred texture
 // for the backdrop and queue edges. Both belong to this layer.
-internal sealed class CanvasBackdrop
+internal sealed class CanvasBackdrop : IDisposable
 {
     private const int BlurSize = 64;
     private int blurWidth, blurHeight;
@@ -103,5 +103,12 @@ internal sealed class CanvasBackdrop
         blur?.Dispose(); blur = null;
         pixels?.Dispose(); pixels = null;
         factory = null;
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        ReleaseFrame();
+        Changed = null;
     }
 }

@@ -141,4 +141,4 @@ internal sealed record BrowserInstruction(string Id, string Operation, bool Writ
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(BrowserInstruction))]
-internal partial class BrowserInstructionJson : JsonSerializerContext;
+internal sealed partial class BrowserInstructionJson : JsonSerializerContext;

@@ -86,7 +86,7 @@ internal sealed partial class ProfilePresentation
             var sections = VisibleProfileSections;
             var missing = sections.Where(source => source == UserSection.Comments ? CachedProfile.State.Comments == null : !CachedProfile.State.Sections.ContainsKey(source)).ToArray();
             // Reserve every pending section before the first frame, not one request at a time.
-            ProfileState = CachedProfile.State with { Loading = new(missing) };
+            ProfileState = CachedProfile.State with { Loading = [.. missing] };
             RenderUserProfile();
             var token = Ui.Navigation.History.Token;
             if (Ui.Runtime.Demo && Ui.Runtime.Api.Session == null) { ProfileState = ProfileState with { Loading = [], MetadataLoading = false, MetadataError = UiText.Get("profile.signInPrompt") }; RenderUserProfile(); return; }
@@ -215,7 +215,7 @@ internal sealed partial class ProfilePresentation
         {
             if (IsUserProfileCurrent(id, generation))
             {
-                pending = new(ProfileState!.Loading); pending.Remove(section);
+                pending = [.. ProfileState!.Loading]; pending.Remove(section);
                 ProfileState = ProfileState with { Loading = pending }; RenderUserProfile();
                 if (profile.Reads.GetValueOrDefault(section).Revision != read.Revision && VisibleProfileSections.Contains(section))
                     Ui.Runtime.Run(RefreshVisibleProfileAsync);
@@ -245,7 +245,7 @@ internal sealed partial class ProfilePresentation
         FailedUserCursor = null;
         var generation = Ui.Navigation.NavigationGeneration; var token = Ui.Navigation.History.Token;
         if (state.MetadataError.Length > 0) Ui.Runtime.Run(() => LoadUserMetadataAsync(state.User.Id, generation, token));
-        var sections = SelectedSection.Value == UserSection.Overview ? UserOverviewSources : new[] { SelectedSection.Value };
+        var sections = SelectedSection.Value == UserSection.Overview ? UserOverviewSources : [SelectedSection.Value];
         foreach (var section in sections.Where(state.Errors.ContainsKey))
             Ui.Runtime.Run(() => LoadUserSectionAsync(section, generation, token, CachedProfile!.FailedCursors.GetValueOrDefault(section)));
     }

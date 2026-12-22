@@ -42,7 +42,7 @@ public sealed class SoundCloudStreamResolver(ISoundCloudPlaybackSource primary, 
     /// <inheritdoc/>
     public async Task<ResolvedPlayback> ResolveAsync(long trackId, CancellationToken cancellationToken = default, string[]? protocols = null)
     {
-        if (trackId <= 0) throw new ArgumentOutOfRangeException(nameof(trackId));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(trackId);
         protocols ??= ["progressive", "hls", "ctr-encrypted-hls", "cbc-encrypted-hls"];
         var blocked = false;
         var protectedAvailable = false;

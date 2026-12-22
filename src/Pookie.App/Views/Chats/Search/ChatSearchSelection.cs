@@ -8,7 +8,7 @@ internal sealed class ChatSearchSelection
     internal ChatSearchHit[] Hits { get; private set; } = [];
     internal int Index { get; private set; } = -1;
     internal string Counter => Index >= 0 ? $"{Index + 1} / {Hits.Length}" :
-        Hits.Length == 0 ? "" : Hits.Length.ToString();
+        Hits.Length == 0 ? "" : Hits.Length.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
     internal void Replace(ChatSearchHit[] hits, bool preserveSelection)
     {

@@ -7,7 +7,7 @@ namespace Pookie.App;
 
 internal sealed partial class FeedPresentation
 {
-    private FrameworkElement CreateFeedPlaylistPublication(FeedPublicationView view)
+    private Grid CreateFeedPlaylistPublication(FeedPublicationView view)
     {
         void Open() { if (view.CurrentItem is { } item) Ui.Runtime.Run(() => Ui.Library.OpenLibraryItemAsync(item)); }
         var cover = new Image().Width(TrackRowLayout.CoverSize).Height(TrackRowLayout.CoverSize).StretchMode(Stretch.UniformToFill);

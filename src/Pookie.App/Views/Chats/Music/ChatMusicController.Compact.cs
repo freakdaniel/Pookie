@@ -114,7 +114,7 @@ internal sealed partial class ChatMusicController
                 if (item.Track is { } track) return (Url: url, Tracks: new[] { track });
                 var detail = catalog.State.Details.GetValueOrDefault(item.Key) ?? await app.Api.GetCollectionDetailAsync(item, Data.ReadToken());
                 if (view.IsCurrent()) catalog.State.Details[item.Key] = detail;
-                return (Url: url, Tracks: detail.Tracks.Tracks);
+                return (Url: url, detail.Tracks.Tracks);
             }
             catch (OperationCanceledException) { return (Url: url, Tracks: Array.Empty<SoundCloudTrack>()); }
             catch { return (Url: url, Tracks: Array.Empty<SoundCloudTrack>()); }

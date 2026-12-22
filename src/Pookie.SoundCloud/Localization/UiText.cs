@@ -13,11 +13,11 @@ public static class UiText
     /// <summary>Fallback catalog and culture for unsupported locales.</summary>
     public const string DefaultLanguage = "en-US";
     /// <summary>Display names paired with supported language tags.</summary>
-    public static IReadOnlyList<(string Title, string Code)> Choices { get; } = Array.AsReadOnly(new[]
-    {
+    public static IReadOnlyList<(string Title, string Code)> Choices { get; } = Array.AsReadOnly(
+    [
         ("Deutsch", "de"), ("English (US)", DefaultLanguage), ("Español", "es"), ("Français", "fr"),
         ("Italiano", "it"), ("Nederlands", "nl"), ("Polski", "pl"), ("Português", "pt"), ("Русский", "ru"), ("Svenska", "sv")
-    });
+    ]);
     private static readonly FrozenSet<string> Languages = Choices.Select(choice => choice.Code.Split('-')[0])
         .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, FrozenDictionary<string, string>> Catalogs = new();

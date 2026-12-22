@@ -48,7 +48,7 @@ internal sealed partial class StartupPresentation
         ((MaterialTrackButton)WidevineContinue).GlassAccent(TrackButtons.BlueGlassAccent, Color.White);
         ((MaterialTrackButton)WidevineContinue).UseGlassAccentStateLayer();
         WidevineExit = TrackButtons.Action(new TextBlock().Text(UiText.Get("account.signOut")).FontSize(14).SemiBold().Foreground(Color.White),
-            () => Ui.Runtime.Window.Close(), TrackButtons.Glass, 44).Width(WidevineActionWidth);
+            Ui.Runtime.Window.Close, TrackButtons.Glass, 44).Width(WidevineActionWidth);
         ((MaterialTrackButton)WidevineExit).UseLightGlassFinish();
         widevineConsentError = new TextBlock().FontSize(13).Foreground(Color.FromRgb(255, 177, 193)).TextWrapping(TextWrapping.Wrap).IsVisible(false);
         WidevineLicense = new DescriptionTextBlock { Text = "", FontSize = 14, Foreground = TrackButtons.OnSurface };

@@ -92,8 +92,8 @@ public sealed partial class SoundCloudWebClient
     /// <summary>Parses conversation summaries for the requested account.</summary>
     public static ChatConversationPage ParseConversations(JsonElement root, long userId)
     {
-        var rows = ChatRows(root).Select(row => ParseConversation(row, userId)).OfType<ChatConversation>()
-            .DistinctBy(c => c.Id).OrderByDescending(c => c.LastMessage?.SentAt).ToArray();
+        var rows = ChatRows(root)?.Select(row => ParseConversation(row, userId)).OfType<ChatConversation>()
+            .DistinctBy(c => c.Id).OrderByDescending(c => c.LastMessage?.SentAt).ToArray() ?? [];
         var next = ChatText(root, "next_href");
         return new(rows, next != null && ChatRequest.IsCursor(next, userId, 0) ? next : null);
     }
@@ -101,9 +101,9 @@ public sealed partial class SoundCloudWebClient
     /// <summary>Parses messages scoped to the requested account and recipient.</summary>
     public static ChatMessagePage ParseMessages(JsonElement root, long userId, long recipientId)
     {
-        var messages = ChatRows(root).Select(ParseChatMessage).OfType<ChatMessage>()
+        var messages = ChatRows(root)?.Select(ParseChatMessage).OfType<ChatMessage>()
             .Where(m => m.SenderId == userId || m.SenderId == recipientId).DistinctBy(m => m.Id)
-            .OrderBy(m => m.SentAt).ThenBy(m => m.Id, StringComparer.Ordinal).ToArray();
+            .OrderBy(m => m.SentAt).ThenBy(m => m.Id, StringComparer.Ordinal).ToArray() ?? [];
         var next = ChatText(root, "next_href");
         return new(messages, next != null && ChatRequest.IsCursor(next, userId, recipientId) ? next : null);
     }
@@ -140,8 +140,13 @@ public sealed partial class SoundCloudWebClient
         return new(key, sender, body, date);
     }
 
-    private static IEnumerable<JsonElement> ChatRows(JsonElement root) => root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() :
-        root.ValueKind == JsonValueKind.Object && root.TryGetProperty("collection", out var rows) && rows.ValueKind == JsonValueKind.Array ? rows.EnumerateArray() : [];
+    private static JsonElement.ArrayEnumerator? ChatRows(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Array) return root.EnumerateArray();
+        return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("collection", out var rows) && rows.ValueKind == JsonValueKind.Array
+            ? rows.EnumerateArray() : null;
+    }
+
     private static string? ChatText(JsonElement root, string key) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(key, out var value)
         ? value.ValueKind == JsonValueKind.String ? value.GetString() : value.ValueKind == JsonValueKind.Number ? value.GetRawText() : null : null;
 }

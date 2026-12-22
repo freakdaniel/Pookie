@@ -104,7 +104,7 @@ internal sealed partial class MainWindow
             RouteContextRightClick(point);
             await WaitForLikedLayoutAsync(() => _artwork.CoverMenu.Reveal > .999);
             var view = _artwork.CoverMenu.Buttons.Single(button =>
-                (button.FindVisualChild<TextBlock>() as TextBlock)?.Text == "Посмотреть обложку");
+                button.FindVisualChild<TextBlock>() is TextBlock { Text: "Посмотреть обложку" });
             RouteWaveformClick(view.Bounds.Center);
             await WaitForLikedLayoutAsync(() => _chat.Page.Viewer.Open.Value && _chat.Page.Viewer.Surface.Reveal > .999);
             if (!ReferenceEquals(_chat.Page.Viewer.Image.Source, cover) || _canvas.TrackCoverFlip.Progress != 1)

@@ -108,7 +108,7 @@ internal sealed class ViewportItemsHost(ItemsControl items, Func<Rect> viewport,
     protected override void OnDispose()
     {
         items.ScrollChanged -= OnScrollChanged;
-        if (viewer != null) viewer.MouseWheel -= OnWheel;
+        viewer?.MouseWheel -= OnWheel;
         base.OnDispose();
     }
 }

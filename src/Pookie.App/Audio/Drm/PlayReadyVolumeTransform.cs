@@ -12,7 +12,7 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
 {
     private const int TypeNotSet = unchecked((int)0xc00d6d60), NeedInput = unchecked((int)0xc00d6d72);
     private const int InvalidType = unchecked((int)0xc00d36b4), NoTypes = unchecked((int)0xc00d36b9);
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private nint inputType, outputType, sample;
     private bool floating = true;
     private float gain = 1;

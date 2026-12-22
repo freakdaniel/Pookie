@@ -11,7 +11,7 @@ internal sealed unsafe partial class PlayReadyMediaStream(PlayReadyHlsStream med
     : IEncryptedMediaStream, IAgileObject
 {
     private const int BlockSize = 65536;
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private long offset = position;
 
     /// <inheritdoc/>

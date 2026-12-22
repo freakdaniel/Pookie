@@ -237,7 +237,7 @@ internal sealed class ExpandedPlayerController(Func<Window> window, PlayerWorksp
         var button = new ExpandedGlassButton(coverGlass ? GlassBackdrop : null, paintSurface).Initialize(glyph)
             .Width(size).Height(size).CornerRadius(size / 2).CenterVertical().OnClick(action);
         void Refresh() => button.SetActive(active?.Value == true);
-        if (active != null) active.Changed += Refresh;
+        active?.Changed += Refresh;
         Refresh();
         return button;
     }

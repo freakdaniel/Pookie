@@ -23,13 +23,14 @@ internal sealed partial class CanvasPresentation
 
     // Two owners (playing track and visible detail page), at most one native
     // decoder. A shared clip includes both the pending request and a cached miss.
-    internal sealed class CanvasClip(long id)
+    internal sealed class CanvasClip(long id) : IDisposable
     {
         internal long Id => id;
         internal CancellationTokenSource? Request = new();
         internal byte[]? Bytes;
 
-        internal void Cancel()
+        /// <inheritdoc/>
+        public void Dispose()
         {
             if (Request is not { } request) return;
             Request = null;
@@ -284,7 +285,7 @@ internal sealed partial class CanvasPresentation
 
     internal void StopCanvas(bool reset = false)
     {
-        if (PlayerCanvas != TrackCanvas) PlayerCanvas?.Cancel();
+        if (PlayerCanvas != TrackCanvas) PlayerCanvas?.Dispose();
         PlayerCanvas = null;
         if (reset || !ShowTrackCanvas || DecodingCanvas != TrackCanvas) StopCanvasPlayback(reset);
     }

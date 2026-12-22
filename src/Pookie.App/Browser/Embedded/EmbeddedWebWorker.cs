@@ -1,6 +1,5 @@
 using Pookie.Localization;
 using Aprillz.MewUI;
-using Aprillz.MewUI.Controls;
 using Pookie.SoundCloud;
 using Pookie.Logging;
 
@@ -82,7 +81,7 @@ internal sealed class EmbeddedWebWorker(Window window, WebSession account, strin
         async Task RunAsync()
         {
             try { token.ThrowIfCancellationRequested(); result.TrySetResult(await operation().ConfigureAwait(false)); }
-            catch (OperationCanceledException) { result.TrySetCanceled(); }
+            catch (OperationCanceledException error) { result.TrySetCanceled(error.CancellationToken); }
             catch (Exception error) { result.TrySetException(error); }
         }
         if (Environment.CurrentManagedThreadId == uiThread) _ = RunAsync();

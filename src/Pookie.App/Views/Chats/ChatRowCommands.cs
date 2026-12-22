@@ -2,12 +2,11 @@ using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.App.Messages;
-using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
 /// <summary>Keyboard and pointer commands resolve the message currently bound to this row.</summary>
-internal sealed class ChatRowCommands
+internal sealed class ChatRowCommands : IDisposable
 {
     private readonly ChatBubbleRow row;
     private readonly ChatBubbleBindings bindings;
@@ -82,5 +81,12 @@ internal sealed class ChatRowCommands
     {
         if (!visible) menu.Items.Remove(item);
         else if (!menu.Items.Contains(item)) menu.Items.Add(item);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (row.Root.ContextMenu == menu) row.Root.ContextMenu = null;
+        menu.Dispose();
     }
 }

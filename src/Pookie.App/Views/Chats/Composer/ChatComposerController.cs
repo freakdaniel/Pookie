@@ -84,12 +84,14 @@ internal sealed partial class ChatComposerController : IDisposable
         AttachmentStrip = attached;
         Layout = new(Input, attached, AttachButton, EmojiButton, SendButton, Voice.CreateView(), BuildReply(),
             ui.MaxHeight, () => Card.Background);
-        Surface = new(Layout);
-        // Completion follows the animation clock. Summed physical rounding at
-        // fractional DPI can leave the final height more than one DIP from the
-        // logical row height; comparing that geometry never hid the old reply.
-        Surface.ResizeCompleted = () => { Layout.CompleteReplyTransition(); ui.ResizeCompleted(); };
-        Surface.ResizeStarted = ui.ResizeStarted;
+        Surface = new(Layout)
+        {
+            // Completion follows the animation clock. Summed physical rounding at
+            // fractional DPI can leave the final height more than one DIP from the
+            // logical row height; comparing that geometry never hid the old reply.
+            ResizeCompleted = () => { Layout.CompleteReplyTransition(); ui.ResizeCompleted(); },
+            ResizeStarted = ui.ResizeStarted
+        };
         Card = new GlassCard().Background(PopupAppearance.Surface).CornerRadius(24).Padding(4).Margin(0, 0, 0, 16).MaxWidth(ChatColumns.ReadingWidth).CenterHorizontal().Child(Surface);
         Input.GotFocus += RefreshSurface;
         Input.LostFocus += RefreshSurface;

@@ -402,7 +402,7 @@ internal sealed partial class MainWindow
                         var direction = i / packetsPerDirection % 2 == 0 ? 1 : -1;
                         if (i != 0 && i % packetsPerDirection == 0) Volatile.Write(ref lastReversal, Stopwatch.GetTimestamp());
                         Volatile.Write(ref inputDirection, direction);
-                        if (!PostLikedActionMessage(handle, 0x20a, unchecked((nuint)(uint)(-direction * delta << 16)), coordinates))
+                        if (!PostLikedActionMessage(handle, 0x20a, unchecked((uint)(-direction * delta << 16)), coordinates))
                             throw new InvalidOperationException("Could not post wheel input.");
                     }
                 }, token);

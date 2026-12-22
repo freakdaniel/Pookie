@@ -9,8 +9,8 @@ namespace Pookie.App.Playback;
 // is shared with SoundCloud, but the useful countries and healthy exits differ.
 internal sealed partial class YandexVideoSearch(
     Func<CancellationToken, Task<IReadOnlyList<RegionalProxyEndpoint>>>? candidates = null,
-    CancellationToken lifetime = default,
-    Func<Uri, HttpMessageHandler>? handler = null)
+    Func<Uri, HttpMessageHandler>? handler = null,
+    CancellationToken lifetime = default)
 {
     private readonly ConcurrentDictionary<Uri, long> failed = new();
     private sealed record Preferred(RegionalProxyEndpoint Endpoint, HttpClient Client, long Expires);

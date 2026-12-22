@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal sealed partial class LikesPage
+internal sealed partial class LikesPage : IDisposable
 {
     internal sealed record Dependencies(
         WindowRuntime Runtime,
@@ -127,5 +127,11 @@ internal sealed partial class LikesPage
         if (IsCurrentTrack(track)) { Ui.Runtime.Run(Ui.Playback.ToggleAsync); return; }
         Ui.Queue.SetQueue(track);
         Ui.Runtime.Run(() => Ui.Playback.PlayAsync(track));
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        LikedFilterDebounce.Dispose();
     }
 }

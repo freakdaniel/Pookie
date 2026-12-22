@@ -106,7 +106,7 @@ internal sealed partial class ChatMusicController
         {
             var query = Search.Text.Trim();
             if (debounce) await Task.Delay(350, token);
-            IReadOnlyList<LibraryItem> items;
+            LibraryItem[] items;
             var emptyMessage = UiText.Get("search.empty");
             if (query.Length == 0)
             {
@@ -159,7 +159,7 @@ internal sealed partial class ChatMusicController
             if (Choices.Children.Count == 0)
             {
                 Status.Text = emptyMessage;
-                EmptyArt.IsVisible = query.Length > 0 && items.Count == 0;
+                EmptyArt.IsVisible = query.Length > 0 && items.Length == 0;
             }
         }
         catch (OperationCanceledException) { }

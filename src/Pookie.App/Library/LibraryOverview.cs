@@ -78,7 +78,7 @@ internal sealed class LibraryOverview(LibraryController library, SoundCloudWebCl
     private void SetOverviewStatus(string source, string message)
     {
         Pending.Remove(source);
-        foreach (var key in source == "collections" ? new[] { "playlists", "albums" } : new[] { source })
+        foreach (var key in source == "collections" ? new[] { "playlists", "albums" } : [source])
         {
             Errors[key] = message;
             setMessage(key, message);

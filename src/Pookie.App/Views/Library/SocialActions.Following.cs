@@ -25,9 +25,12 @@ internal sealed partial class SocialActions
     internal Button ArtistFollowButton(Func<SoundCloudUser?> user, string inactive = TrackButtons.Tonal, double size = 40, bool withLabel = false)
     {
         var icon = Icons.View("user-plus", 20, TrackButtons.OnSurface);
-        Action action = () => { if (user() is { } artist) Ui.Runtime.Run(() => ToggleArtistFollowAsync(artist)); };
+        void ToggleFollow()
+        {
+            if (user() is { } artist) Ui.Runtime.Run(() => ToggleArtistFollowAsync(artist));
+        }
         var button = withLabel ? TrackButtons.Action(new StackPanel().Horizontal().Spacing(8).Children(icon.CenterVertical(),
-            new TextBlock().Text(UiText.Get("profile.follow")).FontSize(14).SemiBold().CenterVertical()), action, inactive, size) : TrackButtons.Icon(icon, action, inactive, size);
+            new TextBlock().Text(UiText.Get("profile.follow")).FontSize(14).SemiBold().CenterVertical()), ToggleFollow, inactive, size) : TrackButtons.Icon(icon, ToggleFollow, inactive, size);
         ArtistFollowButtons.Add((button, icon, user, inactive));
         return button;
     }

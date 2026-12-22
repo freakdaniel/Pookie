@@ -171,7 +171,7 @@ internal sealed partial class MainWindow
             CaptureUiPreview("chats-sending");
             transport.SendReady!.SetResult(); await sending;
             if (_chat.Page.Composer.Input.Text.Length != 0 || _chat.Page.Data.Pending.Count != 0 || _chat.Page.Data.Messages.Last().Body != "Тестовое сообщение") throw new InvalidOperationException("Confirmed send did not commit.");
-            await WaitForLikedLayoutAsync(() => localRow.Message?.Body == "Тестовое сообщение" && localRow.Spinner.IsActive == false);
+            await WaitForLikedLayoutAsync(() => localRow.Message?.Body == "Тестовое сообщение" && !localRow.Spinner.IsActive);
             if (_chat.Page.Messages.Items.Last().Body != "Тестовое сообщение" || _chat.Page.Messages.Rows.First(r => r.Message?.Id == _chat.Page.Messages.Items.Last().Id) != localRow)
                 throw new InvalidOperationException("Server acknowledgement moved or rebuilt the optimistic row.");
             await _chat.Page.Data.RefreshThreadAsync();
@@ -339,17 +339,17 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => _chat.Page.Messages.Rows.Any(r => r.Message?.Body == photoOnlyCode &&
                 r.Attachments.FindVisualChild<ChatPhotoFrame>() is ChatPhotoFrame { Picture.Source: not null, ActualWidth: > 0 } && !r.Content.IsResizing));
             var photoOnlyRow = _chat.Page.Messages.Rows.First(r => r.Message?.Body == photoOnlyCode);
-            photoOnlyRow.UpdateMediaHover(false); await Task.Delay(240);
+            photoOnlyRow.RefreshMediaFooter(); await Task.Delay(240);
             if (!photoOnlyRow.Content.PhotoOnly || photoOnlyRow.Footer.Opacity < .95 || photoOnlyRow.Bubble.Padding != new Thickness(0))
                 throw new InvalidOperationException("Image-only message lost its persistent time overlay or has extra bubble padding.");
             CaptureUiPreview("chats-photo-only");
-            photoOnlyRow.UpdateMediaHover(true); await Task.Delay(240);
+            photoOnlyRow.RefreshMediaFooter(); await Task.Delay(240);
             var photoOnlyFrame = (ChatPhotoFrame)photoOnlyRow.Attachments.FindVisualChild<ChatPhotoFrame>()!;
             if (photoOnlyRow.Footer.Opacity < .95 || photoOnlyRow.Footer.Bounds.Bottom > photoOnlyFrame.Bounds.Bottom ||
                 photoOnlyRow.Footer.Bounds.Y < photoOnlyFrame.Bounds.Y)
                 throw new InvalidOperationException("Hovered media timestamp is not an overlay inside the image.");
             CaptureUiPreview("chats-photo-hover");
-            photoOnlyRow.UpdateMediaHover(false);
+            photoOnlyRow.RefreshMediaFooter();
             foreach (var caption in new[] { string.Concat(Enumerable.Repeat("8efcfbf498b99d32.jpg", 22)), "тест" })
             {
                 var captionCode = mediaTransport.Add(new(42, 90, caption, [new("heart.png", "image/png", photo)]));

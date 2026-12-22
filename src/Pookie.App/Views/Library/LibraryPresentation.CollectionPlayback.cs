@@ -70,7 +70,7 @@ internal sealed partial class LibraryPresentation
         var tracks = detail.Tracks.Tracks;
         if (tracks.Length == 0) { Ui.Navigation.Status.Value = UiText.Get("playlist.tracks.empty"); return; }
         Ui.Queue.StartQueueContext(PlaybackContexts.FromCollection(detail), tracks, tracks[0], 0);
-        await Ui.PlayAsync(tracks[0], queueAdvance: true);
+        await Ui.PlayAsync(tracks[0]);
     }
 
     internal long BeginCollectionPlayback() => ++CollectionPlaybackRequest;

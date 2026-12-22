@@ -8,7 +8,7 @@ namespace Pookie.App.Playback;
 // SoundFlow handles ordinary audio. The WebView owns the fallback EME session.
 internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudioSession?> session) : IAudioPlayer
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private IBrowserAudioSession? browser;
     private string? playbackId;
     private AudioState state = new(0, 0, false, false, false);
@@ -180,7 +180,7 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
             var id = playbackId;
             browser = null; playbackId = null; error = null; endedReported = false;
             state = new(0, 0, false, false, false);
-            if (connected != null) connected.Changed -= Received;
+            connected?.Changed -= Received;
             pending?.Cancel();
             if (connected != null && id != null) stopping = Queue(connected, new("stop", id));
         }

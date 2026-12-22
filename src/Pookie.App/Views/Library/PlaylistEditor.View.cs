@@ -44,13 +44,13 @@ internal sealed partial class PlaylistEditor
         return field;
     }
 
-    private static FrameworkElement PlaylistEditRow(string label, FrameworkElement input, bool multiline = false, bool compact = false) =>
+    private static Grid PlaylistEditRow(string label, FrameworkElement input, bool multiline = false, bool compact = false) =>
         new Grid().Columns(compact ? "80,*" : "124,*").Spacing(12).MinHeight(28).Margin(16, 8).Children(
             new TextBlock().Text(label).FontSize(14).Foreground(TrackButtons.OnSurface)
                 .VerticalAlignment(multiline ? VerticalAlignment.Top : VerticalAlignment.Center).Margin(0, multiline ? 4 : 0, 0, 0),
             input.Column(1).VerticalAlignment(multiline ? VerticalAlignment.Top : VerticalAlignment.Center));
 
-    private static FrameworkElement PlaylistEditGroup(params FrameworkElement[] rows)
+    private static Border PlaylistEditGroup(params FrameworkElement[] rows)
     {
         var content = new StackPanel().Vertical();
         for (var i = 0; i < rows.Length; i++)
@@ -61,7 +61,7 @@ internal sealed partial class PlaylistEditor
         return new Border().CornerRadius(18).BorderThickness(0).Background(Color.FromRgb(41, 41, 45)).Child(content);
     }
 
-    private static FrameworkElement PlaylistEditSection(string title, params FrameworkElement[] rows) =>
+    private static StackPanel PlaylistEditSection(string title, params FrameworkElement[] rows) =>
         new StackPanel().Vertical().Spacing(6).Children(
             new TextBlock().Text(title).FontSize(12).Foreground(TextAppearance.Secondary).Margin(16, 0), PlaylistEditGroup(rows));
     internal FrameworkElement CreateView()
@@ -74,13 +74,17 @@ internal sealed partial class PlaylistEditor
             .Background(Color.Transparent).BorderThickness(0).Padding(0, 4, 18, 4).Height(64);
         Description.OnTextChanged(_ => { if (!LoadingFields) Refresh(); });
         Privacy = new PlaylistPrivacySelector(value => { IsPrivate = value; Refresh(); });
-        ReleaseType = new PlaylistEditorChoice(UiText.Get("playlist.edit.releaseType"), ("playlist", UiText.Get("common.playlist")), ("album", UiText.Get("common.album")), ("ep", "EP"), ("single", UiText.Get("playlist.releaseType.single")), ("compilation", UiText.Get("playlist.releaseType.compilation")));
-        ReleaseType.Changed = Refresh;
+        ReleaseType = new PlaylistEditorChoice(UiText.Get("playlist.edit.releaseType"), ("playlist", UiText.Get("common.playlist")), ("album", UiText.Get("common.album")), ("ep", "EP"), ("single", UiText.Get("playlist.releaseType.single")), ("compilation", UiText.Get("playlist.releaseType.compilation")))
+        {
+            Changed = Refresh
+        };
         License = new PlaylistEditorChoice(UiText.Get("common.license"), ("all-rights-reserved", UiText.Get("license.allRightsReserved")),
             ("cc-by", UiText.Get("license.cc.attribution")), ("cc-by-sa", UiText.Get("license.cc.shareAlike")),
             ("cc-by-nd", UiText.Get("license.cc.noDerivatives")), ("cc-by-nc", UiText.Get("license.cc.nonCommercial")),
-            ("cc-by-nc-sa", "CC BY-NC-SA"), ("cc-by-nc-nd", "CC BY-NC-ND"), ("no-rights-reserved", UiText.Get("license.publicDomain")));
-        License.Changed = Refresh;
+            ("cc-by-nc-sa", "CC BY-NC-SA"), ("cc-by-nc-nd", "CC BY-NC-ND"), ("no-rights-reserved", UiText.Get("license.publicDomain")))
+        {
+            Changed = Refresh
+        };
         Artwork = new Image().StretchMode(Stretch.UniformToFill);
         ArtworkOverlay = context.Covers.CreateCoverPlayback(Artwork, () => context.Run(PickPlaylistEditorArtworkAsync),
             size: 44, glyphSize: 22, scrim: Color.FromArgb(100, 0, 0, 0), actionGlyph: "pencil-simple");
@@ -106,7 +110,7 @@ internal sealed partial class PlaylistEditor
             new StackPanel().Vertical().Spacing(8).Children(PermalinkGlass,
                 new TextBlock().Text(UiText.Get("playlist.edit.urlHint")).FontSize(12).Foreground(TextAppearance.Secondary).Margin(16, 0)),
             PlaylistEditGroup(PlaylistEditRow(UiText.Get("playlist.edit.visibility"), Privacy)));
-        FrameworkElement Scroll(FrameworkElement child) => new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(0, 0, 4, 0).Content(child);
+        static FrameworkElement Scroll(FrameworkElement child) => new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(0, 0, 4, 0).Content(child);
         PageContents = [basic, tracks, release, access];
         Pages = new DialogPageDeck(PlaylistEditorFrame.MotionEasing, Scroll(basic), Scroll(tracks), Scroll(release), Scroll(access));
         Tabs = new StackPanel().Horizontal().Spacing(24).Children(
@@ -137,8 +141,11 @@ internal sealed partial class PlaylistEditor
         ((MaterialTrackButton)CloseButton).UseLightGlassFinish();
         Dialog = new ModalDialog(Frame, Focus, CloseButton, staticBackdrop: true, cacheTransition: true,
             backdropTint: TrackDialogChrome.MatteTint, glassSurface: card, refreshTransition: () => Pages.Animating || Frame.Resizing,
-            glassMaximumHeight: PlaylistEditorFrame.MaximumHeight, transitionMaximumHeight: PlaylistEditorFrame.MaximumHeight) { DismissRequested = Close };
-        Dialog.Closed = () => { Frame.Freeze(); SaveReveal.Show(false, animate: false); ArtworkOverlay.Reset(); ClearPlaylistEditArtwork(); };
+            glassMaximumHeight: PlaylistEditorFrame.MaximumHeight, transitionMaximumHeight: PlaylistEditorFrame.MaximumHeight)
+        {
+            DismissRequested = Close,
+            Closed = () => { Frame.Freeze(); SaveReveal.Show(false, animate: false); ArtworkOverlay.Reset(); ClearPlaylistEditArtwork(); }
+        };
         return Dialog;
     }
 

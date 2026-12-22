@@ -154,10 +154,10 @@ public sealed class PlaybackTests
         using var http = new HttpClient();
         using var cache = new EncodedTrackCache(http);
         var uri = new Uri(server.Url + "/track.wav");
-        using (var first = await HttpRangeStream.OpenAsync(http, uri, default, cache, 12))
+        using (var first = await HttpRangeStream.OpenAsync(http, uri, default, cache))
             Assert.True(first.ReadByte() >= 0);
         var requestsBefore = server.Ranges.Count;
-        using (var reopened = await HttpRangeStream.OpenAsync(http, uri, default, cache, 12))
+        using (var reopened = await HttpRangeStream.OpenAsync(http, uri, default, cache))
             Assert.True(reopened.ReadByte() >= 0);
         Assert.Equal(1, server.Ranges.Count(range => range == "bytes=0-262143"));
         Assert.True(requestsBefore >= 1);
@@ -317,7 +317,7 @@ public sealed class PlaybackTests
             app.MapGet("/combined.wav", (HttpContext context) => { segments.Add(context.Request.Headers.Range.ToString()); return Results.File(segment.Concat(segment).Concat(segment).ToArray(), "audio/wav", enableRangeProcessing: true); });
             app.MapGet("/playlist.m3u8", () => Results.Text("#EXTM3U\n#EXTINF:2,\nsegment.wav\n#EXTINF:2,\nsegment.wav\n#EXTINF:2,\nsegment.wav\n#EXT-X-ENDLIST", "application/vnd.apple.mpegurl"));
             app.MapGet("/ranges.m3u8", () => Results.Text($"#EXTM3U\n#EXTINF:2,\n#EXT-X-BYTERANGE:{segment.Length}@0\ncombined.wav\n#EXTINF:2,\n#EXT-X-BYTERANGE:{segment.Length}\ncombined.wav\n#EXTINF:2,\n#EXT-X-BYTERANGE:{segment.Length}\ncombined.wav\n#EXT-X-ENDLIST", "application/vnd.apple.mpegurl"));
-            app.MapGet("/slow", async (HttpContext context) => { slowRequested.TrySetResult(); try { await Task.Delay(10000, context.RequestAborted); } catch (OperationCanceledException) { } });
+            app.MapGet("/slow", async context => { slowRequested.TrySetResult(); try { await Task.Delay(10000, context.RequestAborted); } catch (OperationCanceledException) { } });
             await app.StartAsync();
             var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
             return new(app, address, ranges, segments, slowRequested);

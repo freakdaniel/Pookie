@@ -47,7 +47,7 @@ internal sealed partial class LinuxSearchInput : IDisposable
 
     private void OnKeyDown(KeyEventArgs e)
     {
-        if (pending != null) pending.ForwardedKey = e;
+        pending?.ForwardedKey = e;
     }
 
     private void OnTextInput(TextInputEventArgs e)

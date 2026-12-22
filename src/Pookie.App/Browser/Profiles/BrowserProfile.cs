@@ -11,6 +11,7 @@ internal sealed class BrowserProfile : IDisposable
     private readonly bool temporary;
     private readonly bool isolated;
     private readonly FileStream lease;
+    private static readonly string[] Engines = ["WebKit", "InfiniFrame"];
     private const string LeaseFile = ".pookie-profile.lock";
     private BrowserProfile(string path, bool temporary, bool isolated)
     {
@@ -95,7 +96,7 @@ internal sealed class BrowserProfile : IDisposable
     }
 
     private static IEnumerable<string> ProfilePaths(AppDataPaths paths) =>
-        new[] { "WebKit", "InfiniFrame" }.Select(engine => System.IO.Path.Combine(paths.Browser, engine));
+        Engines.Select(engine => System.IO.Path.Combine(paths.Browser, engine));
 
     /// <inheritdoc/>
     public void Dispose()

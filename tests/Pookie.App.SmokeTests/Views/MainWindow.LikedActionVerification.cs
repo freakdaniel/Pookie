@@ -147,7 +147,7 @@ internal sealed partial class MainWindow
         var y = (int)Math.Round(position.Y * scale);
         // Return after the native window has handled the input. An immediate
         // assertion must not race a mouse message still waiting in the queue.
-        if (SendLikedActionMessage(Window.Handle, message, buttons, (nint)((y << 16) | (x & 0xffff)), 2, 1000, out _) == 0)
+        if (SendLikedActionMessage(Window.Handle, message, buttons, (y << 16) | (x & 0xffff), 2, 1000, out _) == 0)
             throw new InvalidOperationException("Could not deliver native action input.");
     }
 

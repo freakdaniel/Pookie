@@ -19,7 +19,7 @@ internal static class NativeWidevineReferenceProbe
         var token = timeout.Token;
         var manifest = new Uri(Demo, "playlist_a-eng-0128k-aac-2c.mp4.m3u8");
         var text = Encoding.UTF8.GetString(await AudioHttp.ReadAsync(http, manifest, 1024 * 1024, token));
-        var playlist = ProtectedHlsPlaylist.Parse(text, manifest, uri => Demo.IsBaseOf(uri));
+        var playlist = ProtectedHlsPlaylist.Parse(text, manifest, Demo.IsBaseOf);
         var initialization = CencAudioInitialization.Parse(await AudioHttp.ReadAsync(http, playlist.Initialization, 1024 * 1024, token));
         // Angel One starts with two clear segments. Check a protected one so that
         // a successful decode necessarily exercised the CDM and its license.

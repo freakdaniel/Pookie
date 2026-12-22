@@ -55,7 +55,7 @@ public sealed class AsyncCleanupTests
         var first = new IOException("First failure");
         cleanup.Add(Task.FromException(first)); cleanup.Add(Task.FromException(first));
         for (var i = 1; i < 100; i++) cleanup.Add(Task.FromException(new IOException("Failure " + i)));
-        var failure = await Assert.ThrowsAsync<AggregateException>(() => cleanup.DrainAsync());
+        var failure = await Assert.ThrowsAsync<AggregateException>(cleanup.DrainAsync);
         Assert.Equal(17, failure.InnerExceptions.Count);
         Assert.Same(first, failure.InnerExceptions[0]);
         Assert.Contains("84 additional cleanup failure reports", failure.InnerExceptions[^1].Message);

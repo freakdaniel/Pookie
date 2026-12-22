@@ -1,8 +1,4 @@
-using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Pookie.App.Messages;
-using Pookie.Localization;
-using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
@@ -18,7 +14,7 @@ internal sealed partial class ChatPageController
     {
         var session = new ChatMediaSession(
             Account: () => app.User()?.Id, Peer: () => Data.Recipient?.Id, Revision: () => Data.Revision,
-            Disposed: () => app.Disposed(), Settings: () => app.Settings(),
+            Disposed: app.Disposed, Settings: app.Settings,
             AccountToken: () => Data.AccountLifetime?.Token ?? app.Lifetime, ReadToken: Data.ReadToken,
             Hosting: () => chatMedia, Klipy: () => klipy, History: () => Data.History, Run: app.Run);
         var (attachments, presenter) = CreateChatMedia(session);
@@ -33,7 +29,7 @@ internal sealed partial class ChatPageController
             SaveDraft: Composer.SaveDraft, UpdateAttachments: Composer.UpdateAttachments, ClearAttachments: Composer.ClearAttachments,
             CloseViewerAsync: () => Viewer.CloseForVoiceAsync()));
         var gallery = new ChatMediaViewer(media, recording, shell.ArtworkMenu, new(
-            Window: () => app.Window(), InChats: () => app.Page.Value == Page.Chats,
+            Window: app.Window, InChats: () => app.Page.Value == Page.Chats,
             Timeline: () => Messages.Items.Select(item => item.Message), SaveAsync: (id, index) => Transfers.SaveAsync(id, index),
             Button: views.PlayerButton, Slider: views.Slider, Hovers: views.Hovers));
         return (attachments, presenter, recording, gallery);
@@ -44,14 +40,14 @@ internal sealed partial class ChatPageController
         var downloads = new ChatMediaController(session, (message, peer) => Transfers.NeedsPreview(message, peer),
             (message, peer) => Transfers.VisibleInThread(message, peer), Data.WriteCurrent);
         var bindings = new ChatMediaViewBindings(
-            Window: () => app.Window(), Rows: () => Messages.Rows, ChatAccount: () => Data.AccountId,
+            Window: app.Window, Rows: () => Messages.Rows, ChatAccount: () => Data.AccountId,
             Outgoing: Data.FindOutgoing, Active: () => Transfers.Active(),
             VideoVisible: row => Transfers.Active() && !Viewer.Open.Value && ((FrameworkElement)Columns.Children[1]).IsVisible &&
                 row.Bubble.Bounds.Bottom > Messages.Viewport.Bounds.Y && row.Bubble.Bounds.Y < Messages.Viewport.Bounds.Bottom,
             AutoPlayVideo: () => !Session.Closing && app.Settings().ChatAutoPlayVideo,
-            AnimationVisible: image => Transfers.AnimationVisible(image), AtBottom: () => Scroll.AtBottom(),
+            AnimationVisible: image => Transfers.AnimationVisible(image), AtBottom: AtBottom,
             Following: () => Scroll.State.ToBottom || Scroll.State.WasAtBottom,
-            RequestBottom: () => Scroll.RequestBottom(), CaptureAnchor: () => Scroll.CapturePanelAnchor(),
+            RequestBottom: RequestBottom, CaptureAnchor: CaptureAnchor,
             RefreshInbox: () => Inbox.View.Refresh(), InvalidateMessages: () => Messages.Control.InvalidateMeasure(),
             SetStatus: text => ThreadStatus.Value = text, ActivateAsync: (id, index) => Viewer.ActivateAsync(id, index),
             VoiceCard: (id, index, info) => Voice.CreateCard(id, index, info), ReleaseMusic: Music.Release, TrackCleanup: Resources.Retain);

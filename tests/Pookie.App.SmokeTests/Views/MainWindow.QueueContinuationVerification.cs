@@ -132,7 +132,7 @@ internal sealed partial class MainWindow
             if (uri.AbsolutePath.EndsWith("/related"))
             {
                 var id = long.Parse(uri.AbsolutePath.Split('/')[2]);
-                var ids = id == 101 ? new long[] { 201 } : Enumerable.Range(202, 14).Select(id => (long)id).ToArray();
+                var ids = id == 101 ? [201] : Enumerable.Range(202, 14).Select(id => (long)id).ToArray();
                 return Task.FromResult(JsonDocument.Parse(JsonSerializer.Serialize(new { collection = ids.Select(id => new { id, title = "Fixture " + id,
                     duration = 12000, user = new { id, username = "Artist " + id } }), next_href = (string?)null })));
             }

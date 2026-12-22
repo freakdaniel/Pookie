@@ -11,7 +11,7 @@ internal sealed partial class ProfilePresentation
         InkBorder HoverFill, TextBlock Title, TextBlock Author);
     internal readonly List<SidebarPlaylistRow> UserSidebarPlaylists = [];
 
-    private FrameworkElement UserSidebarPlaylist(LibraryItem item, long profileId)
+    private Grid UserSidebarPlaylist(LibraryItem item, long profileId)
     {
         var playlist = item.Playlist!;
         var cover = new Image().Width(CompactTrackRow.CoverSize).Height(CompactTrackRow.CoverSize).StretchMode(Stretch.UniformToFill);

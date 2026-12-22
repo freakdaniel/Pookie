@@ -14,12 +14,12 @@ internal sealed record TrackPageContext(
     ArtworkLoader Artwork,
     ArtworkPresenter Covers,
     bool Demo,
-    CancellationToken Lifetime,
     Func<bool> Disposed,
     Func<AppConfiguration> Preferences,
     Func<SoundCloudUser?> User,
     Action<Func<Task>> Run,
-    Func<Exception, string> Error);
+    Func<Exception, string> Error,
+    CancellationToken Lifetime);
 
 internal sealed record TrackPageShell(
     Func<Window> Window,

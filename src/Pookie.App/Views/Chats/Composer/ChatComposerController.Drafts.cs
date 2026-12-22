@@ -79,14 +79,14 @@ internal sealed partial class ChatComposerController
         if (recording == null) Data.Workspace.Drafts?.Remove(peer);
         else
         {
-            var drafts = Data.Workspace.Drafts ?? new Dictionary<long, ChatDraft>();
+            var drafts = Data.Workspace.Drafts ?? [];
             drafts[peer] = new(Input.Text, Reply, recording);
             Data.Workspace = Data.Workspace with { Drafts = drafts };
         }
         Data.SaveWorkspace();
     }
 
-    private FrameworkElement BuildReply()
+    private Grid BuildReply()
     {
         ReplyQuote = new ChatQuoteView(ChatBubbleRow.ChatAccent, composer: true);
         var quote = TrackButtons.Action(ReplyQuote, () =>

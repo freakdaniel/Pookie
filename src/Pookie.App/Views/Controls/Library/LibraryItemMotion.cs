@@ -2,7 +2,6 @@ using System.Numerics;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
 using Aprillz.MewUI.Controls;
-using Aprillz.MewUI.Rendering;
 
 namespace Pookie.App;
 

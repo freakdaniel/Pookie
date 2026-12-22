@@ -1,4 +1,3 @@
-using Pookie.App.Storage;
 using Pookie.Localization;
 using Pookie.SoundCloud;
 
@@ -21,7 +20,7 @@ internal sealed partial class ChatDataController
             {
                 var position = Workspace.Positions.GetValueOrDefault(peer);
                 var window = await store.LoadWindowAsync(peer, position is { Bottom: false } ? position.MessageId : null, token: token);
-                var reactions = await store.ReactionsAsync(peer, token, window.Messages.Select(m => m.Id));
+                var reactions = await store.ReactionsAsync(peer, window.Messages.Select(m => m.Id), token);
                 var newer = window.Messages.Length > 0 && (await store.AfterAsync(peer, window.Messages[^1], 1, token)).Length > 0;
                 if (History != store || AccountId != account) return;
                 if (Recipient != null) return;
@@ -44,7 +43,7 @@ internal sealed partial class ChatDataController
         {
             var position = Workspace.Positions.GetValueOrDefault(peer.Id);
             var window = await store.LoadWindowAsync(peer.Id, position is { Bottom: false } ? position.MessageId : null, token: token);
-            var reactions = await store.ReactionsAsync(peer.Id, token, window.Messages.Select(m => m.Id));
+            var reactions = await store.ReactionsAsync(peer.Id, window.Messages.Select(m => m.Id), token);
             if (History != store || Revision != revision || Recipient?.Id != peer.Id) return;
             if (window.Messages.Length == 0) return;
             var newer = (await store.AfterAsync(peer.Id, window.Messages[^1], 1, token)).Length > 0;
@@ -64,9 +63,9 @@ internal sealed partial class ChatDataController
         if (History is not { } store) return;
         try
         {
-            await store.SavePageAsync(account, peer, result, cursor, token);
+            await store.SavePageAsync(account, peer, result, cursor, token: token);
             if (History == store && Recipient?.Id == peer) OlderCacheBoundary = null;
-            var reactions = await store.ReactionsAsync(peer, token, Messages.Concat(result.Messages).Where(m => !ChatProtocol.Project(m, account, peer).IsReaction).Select(m => m.Id).Distinct().TakeLast(200));
+            var reactions = await store.ReactionsAsync(peer, Messages.Concat(result.Messages).Where(m => !ChatProtocol.Project(m, account, peer).IsReaction).Select(m => m.Id).Distinct().TakeLast(200), token);
             if (History == store && Recipient?.Id == peer) Thread.Reactions = reactions;
         }
         catch (OperationCanceledException) { throw; }
@@ -110,8 +109,8 @@ internal sealed partial class ChatDataController
     }
 
     // A scan can be scoped to one recipient or include conversations outside the visible inbox.
-    internal async Task<bool> ScanHistoryAsync(ChatHistoryStore store, long account, long? scope, CancellationToken token,
-        Func<int, Task> pageLoaded, Func<Task> peerLoaded)
+    internal async Task<bool> ScanHistoryAsync(ChatHistoryStore store, long account, long? scope,
+        Func<int, Task> pageLoaded, Func<Task> peerLoaded, CancellationToken token)
     {
         void CheckAccount()
         {
@@ -154,7 +153,7 @@ internal sealed partial class ChatDataController
                 {
                     CheckAccount();
                     var page = await GetMessagesAsync(account, peer, cursor, token);
-                    await store.SavePageAsync(account, peer, page, cursor, token);
+                    await store.SavePageAsync(account, peer, page, cursor, token: token);
                     CheckAccount();
                     total += page.Messages.Length;
                     await pageLoaded(total);

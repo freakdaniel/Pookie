@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Pookie.Audio;
 using Xunit;
 
 namespace Pookie.Audio.Tests;

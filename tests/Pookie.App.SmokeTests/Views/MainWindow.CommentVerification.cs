@@ -294,7 +294,7 @@ internal sealed partial class MainWindow
             if (request.Sort == "OLDEST" && DelayOldest) await Oldest.Task;
             var ordered = request.Sort == "TIMESTAMP" ? Comments.OrderBy(c => c.Timestamp) : request.Sort == "OLDEST"
                 ? Comments.OrderBy(c => c.Id) : Comments.OrderByDescending(c => c.Id);
-            object Row(SoundCloudComment c) => new { urn = "soundcloud:comments:" + c.Id, body = c.Body, createdAt = c.CreatedAt, trackTime = c.Timestamp,
+            static object Row(SoundCloudComment c) => new { urn = "soundcloud:comments:" + c.Id, body = c.Body, createdAt = c.CreatedAt, trackTime = c.Timestamp,
                 user = new { urn = "soundcloud:users:" + c.User?.Id, username = c.User?.Username },
                 replies = new { total = c.ReplyCount, comments = c.Replies.Select(Row).ToArray(), pageInfo = new { hasNextPage = false } } };
             return JsonDocument.Parse(JsonSerializer.Serialize(new { data = new { trackComments = new { comments = ordered.Select(Row).ToArray(), pageInfo = new { endCursor = (string?)null } } } }));

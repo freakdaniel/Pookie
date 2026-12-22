@@ -28,8 +28,8 @@ internal sealed partial class PlaylistDialogs
 
     internal LibraryDialogContext Initialize()
     {
-        var dialogs = new LibraryDialogContext(Ui.Runtime.Api, () => Ui.Identity.User, Ui.Runtime.Demo, () => Ui.Runtime.IsDisposed, Ui.Runtime.Lifetime.Token,
-            () => Ui.Runtime.Window!, Ui.Runtime.Run, Ui.Navigation.Status, WindowFeedback.FriendlyError, Ui.Artwork.Loader, Ui.Artwork.Covers, InvalidatePlaylistLibrary);
+        var dialogs = new LibraryDialogContext(Ui.Runtime.Api, () => Ui.Identity.User, Ui.Runtime.Demo, () => Ui.Runtime.IsDisposed,
+            () => Ui.Runtime.Window!, Ui.Runtime.Run, Ui.Navigation.Status, WindowFeedback.FriendlyError, Ui.Artwork.Loader, Ui.Artwork.Covers, InvalidatePlaylistLibrary, Ui.Runtime.Lifetime.Token);
         Ui.DialogsView.Edits = new(dialogs, new(Ui.LibraryView.State, Ui.Library.Overview, Ui.Navigation.CurrentPage, () => Ui.Navigation.NavigationGeneration,
             Ui.Library.RenderLibrarySection, Ui.Library.RefreshOverviewSections, OnPlaylistDeletedAsync));
         Ui.DialogsView.Editor = new(dialogs, Ui.DialogsView.Edits);
@@ -45,6 +45,6 @@ internal sealed partial class PlaylistDialogs
     {
         Ui.DialogsView.ShareDialog.Dispose();
         ClosePlaylistPicker();
-        Ui.DialogsView.Editor.Reset();
+        Ui.DialogsView.Editor.Dispose();
     }
 }

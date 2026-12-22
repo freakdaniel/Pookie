@@ -14,7 +14,14 @@ internal sealed class ChatMediaDiskCache
     private readonly long budget;
     private readonly SemaphoreSlim io = new(1, 1);
     internal ChatMediaDiskCache(AppDataPaths paths, long account, long budget = DefaultBudget)
-    { if (account <= 0) throw new ArgumentOutOfRangeException(nameof(account)); directory = Path.Combine(paths.Cache, "Chats", account.ToString(System.Globalization.CultureInfo.InvariantCulture), "Media"); favorites = Path.Combine(paths.Root, "Chats", account.ToString(System.Globalization.CultureInfo.InvariantCulture), "FavoriteMedia"); this.budget = Math.Max(0, budget); }
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(account);
+        var accountId = account.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        directory = Path.Combine(paths.Cache, "Chats", accountId, "Media");
+        favorites = Path.Combine(paths.Root, "Chats", accountId, "FavoriteMedia");
+        this.budget = Math.Max(0, budget);
+    }
+
     private static string NameFor(string code)
     {
         var gif = code.EndsWith(":gif", StringComparison.Ordinal);

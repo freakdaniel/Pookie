@@ -7,7 +7,7 @@ namespace Pookie.Audio;
 // A resumed response is validated, or its already stored prefix is skipped.
 internal sealed class ProgressiveTrackDownload
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly string path;
     private long available, total;
     private bool complete;
@@ -25,6 +25,7 @@ internal sealed class ProgressiveTrackDownload
             HttpResponseMessage? first = initial;
             try
             {
+                await using var destination = output;
                 await AudioHttp.RetryAsync(async stop =>
                 {
                     using var headers = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -59,8 +60,8 @@ internal sealed class ProgressiveTrackDownload
                     {
                         try
                         {
-                            await output.WriteAsync(buffer.AsMemory(0, received), stop).ConfigureAwait(false);
-                            await output.FlushAsync(stop).ConfigureAwait(false);
+                            await destination.WriteAsync(buffer.AsMemory(0, received), stop).ConfigureAwait(false);
+                            await destination.FlushAsync(stop).ConfigureAwait(false);
                         }
                         catch (IOException failure) { throw new InvalidDataException("Cannot store the audio cache.", failure); }
                         lock (gate) { available += received; Signal(); }
@@ -72,10 +73,10 @@ internal sealed class ProgressiveTrackDownload
             catch (Exception failure) { lock (gate) error = failure; }
             finally
             {
-                first?.Dispose(); await output.DisposeAsync().ConfigureAwait(false);
-                lock (gate) { complete = true; if (total < 0) total = available; Signal(); }
+                try { first?.Dispose(); }
+                finally { lock (gate) { complete = true; if (total < 0) total = available; Signal(); } }
             }
-        });
+        }, CancellationToken.None); // Even a pre-cancelled download must close both handles and signal readers.
     }
 
     private void Signal() { var previous = changed; changed = NewSignal(); previous.TrySetResult(); }

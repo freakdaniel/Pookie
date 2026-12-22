@@ -131,7 +131,7 @@ public sealed class ProtectedAudioTests
         BinaryPrimitives.WriteUInt32BigEndian(entry.AsSpan(24), 44100u << 16);
         // ES_Descriptor -> DecoderConfigDescriptor -> DecoderSpecificInfo (AAC-LC 44.1kHz stereo)
         byte[] descriptor = [3, 22, 0, 1, 0, 4, 17, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 2, 0x12, 0x10];
-        var tenc = Join(new byte[6], new byte[] { 1, 16 }, Enumerable.Repeat((byte)0x42, 16).ToArray());
+        var tenc = Join(new byte[6], [1, 16], Enumerable.Repeat((byte)0x42, 16).ToArray());
         var sinf = Box("sinf", Join(Box("frma", Encoding.ASCII.GetBytes("mp4a")), Box("schm", Join(new byte[4], Encoding.ASCII.GetBytes("cenc"), U32(0x10000))), Box("schi", Box("tenc", tenc))));
         var esds = Box("esds", Join(new byte[4], descriptor));
         var stsd = Box("stsd", Join(new byte[4], U32(clearLead ? 2u : 1u), Box("enca", Join(entry, esds, sinf)),
@@ -148,7 +148,7 @@ public sealed class ProtectedAudioTests
         var tfhd = Box("tfhd", Join(U32(sampleDescription.HasValue ? 0x20002u : 0x20000u), U32(1),
             sampleDescription is { } index ? U32(index) : []));
         var auxiliary = Join(U32(subsamples ? 2u : 0u), U32(corruption == 2 ? 2u : 1u), Enumerable.Repeat((byte)0x21, 16).ToArray(),
-            subsamples ? new byte[] { 0, 1, 0, 1, 0, 0, 0, corruption == 1 ? (byte)2 : (byte)3 } : []);
+            subsamples ? [0, 1, 0, 1, 0, 0, 0, corruption == 1 ? (byte)2 : (byte)3] : []);
         var senc = Box("senc", auxiliary);
         var sbgp = group == null ? [] : Box("sbgp", Join(U32(0), Encoding.ASCII.GetBytes(group), U32(1), U32(1), U32(1)));
         byte[] Make(int offset) => Box("moof", Box("traf", Join(tfhd, Box("trun", Join(U32(0x201), U32(1), U32((uint)offset), U32((uint)sampleSize))), senc, sbgp)));

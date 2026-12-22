@@ -28,7 +28,7 @@ internal sealed partial class MainWindow
             async Task<byte[]> PaintAsync(bool cached)
             {
                 WindowPresentation.ClipOpacity(null) = cached ? clip : null;
-                if (artwork != null) artwork.CacheMode = cached ? cache : null;
+                artwork?.CacheMode = cached ? cache : null;
                 element.InvalidateVisual();
                 await WaitForLoginFrameAsync();
                 await Task.Delay(100, _runtime.Lifetime.Token);
@@ -54,7 +54,7 @@ internal sealed partial class MainWindow
         finally
         {
             WindowPresentation.ClipOpacity(null) = clip;
-            if (artwork != null) artwork.CacheMode = cache;
+            artwork?.CacheMode = cache;
         }
     }
 

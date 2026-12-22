@@ -95,7 +95,7 @@ internal sealed partial class SearchPresentation
         public LikedTrackRow? LibraryTrack { get; set; }
     }
 
-    private IDataTemplate SearchResultTemplate() => new DelegateTemplate<SearchBlock>(context =>
+    private DelegateTemplate<SearchBlock> SearchResultTemplate() => new DelegateTemplate<SearchBlock>(context =>
     {
         // A slot for a waveform may never show a compact track or card
         // grid. Build each expensive subtree on first use, then recycle it.

@@ -63,7 +63,7 @@ internal sealed partial class RenderAdapterPreference : IDisposable
                         (!gpu.TryGetValue("Discrete", out var discrete) || discrete.GetBool()) &&
                         gpu.TryGetValue("Environment", out var environment)) return environment.GetArray<string>();
                 }
-                return Array.Empty<string>();
+                return [];
             }).WaitAsync(timeout.Token).GetAwaiter().GetResult();
             // Native GLX reads libc's environment, not the managed copy.
             if (variables.Length % 2 != 0) return;

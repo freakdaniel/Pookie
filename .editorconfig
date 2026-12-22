@@ -15,3 +15,5 @@ indent_size = 2
 
 [src/**/*.cs]
 dotnet_diagnostic.SYSLIB1054.severity = warning
+dotnet_diagnostic.CA1512.severity = warning
+dotnet_diagnostic.IDE0330.severity = warning

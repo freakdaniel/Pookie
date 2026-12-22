@@ -4,7 +4,6 @@ using System.Text.Json;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Rendering;
-using Aprillz.MewUI.Resources;
 using StbImageSharp;
 using Pookie.SoundCloud;
 
@@ -225,7 +224,7 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
         SnapshotPng = bytes;
         for (var i = 0; i < image.Data.Length; i += 4) (image.Data[i], image.Data[i + 2]) = (image.Data[i + 2], image.Data[i]);
         var source = ImageSource.FromBgraPixels(image.Width, image.Height, image.Data);
-        var next = ((IImageSource)source).CreateImage(window.GraphicsFactory);
+        var next = source.CreateImage(window.GraphicsFactory);
         snapshot?.Dispose(); snapshot = next; InvalidateVisual();
         return true;
     }
@@ -248,7 +247,7 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
         if (stopped || window.WindowState == WindowState.Minimized) return;
         var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Rendered() => presented.TrySetResult();
-        void Closed() => presented.TrySetCanceled();
+        void Closed() => presented.TrySetCanceled(CancellationToken.None);
         window.FrameRendered += Rendered; window.Closed += Closed;
         try { InvalidateVisual(); window.InvalidateVisual(); await presented.Task.WaitAsync(token); }
         finally { window.FrameRendered -= Rendered; window.Closed -= Closed; }

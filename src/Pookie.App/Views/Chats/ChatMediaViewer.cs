@@ -227,8 +227,7 @@ internal sealed class ChatMediaViewer(ChatPlaybackContext media, ChatVoiceContro
         if (state.Failed || Version == 0 && (state.Ended || DateTimeOffset.UtcNow - Started > TimeSpan.FromSeconds(15)))
         { session.LogPlaybackFailure(); Status.Text = UiText.Get("chats.video.saveInstead"); Timer.Stop(); }
         PlayIcon.Source = Icons.Source(state.Playing ? "pause-solid" : "play-solid", Color.White);
-        static string FormatTime(long ms) => TimeSpan.FromMilliseconds(Math.Max(0, ms)).ToString(ms >= 3600000 ? @"h\:mm\:ss" : @"m\:ss");
-        Time.Text = FormatTime(state.Ended ? state.Length : state.Time); Remaining.Text = "−" + FormatTime(state.Ended ? 0 : Math.Max(0, state.Length - state.Time));
+        Time.Text = ChatVideoFrame.VideoTime(state.Ended ? state.Length : state.Time); Remaining.Text = "−" + ChatVideoFrame.VideoTime(state.Ended ? 0 : Math.Max(0, state.Length - state.Time));
         Updating = true;
         try { Seek.Value = state.Ended ? 1 : state.Length > 0 ? (double)Math.Max(0, state.Time) / state.Length : 0; }
         finally { Updating = false; }

@@ -6,6 +6,22 @@ namespace Pookie.Audio.Tests;
 
 public sealed class ChatMusicRequestsTests
 {
+    [Fact]
+    public async Task CancelingOneListenerDoesNotInterruptTheSharedLookup()
+    {
+        var requests = new ChatMusicRequests();
+        var completion = new TaskCompletionSource<LibraryItem>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var owner = requests.ResolveAsync(Url, _ => completion.Task, default);
+        using var stop = new CancellationTokenSource();
+        var listener = requests.ResolveAsync(Url, _ => throw new InvalidOperationException(), stop.Token);
+        stop.Cancel();
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => listener.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(stop.Token, error.CancellationToken);
+        var result = Song(42);
+        completion.SetResult(result);
+        Assert.Same(result, await owner);
+    }
+
     private const string Url = "https://soundcloud.com/fixture/song";
     private static LibraryItem Song(long id) => LibraryItem.FromTrack(new SoundCloudTrack { Id = id, Title = "Song" });
 
@@ -21,7 +37,7 @@ public sealed class ChatMusicRequestsTests
             return completion.Task;
         }
 
-        var consumers = Enumerable.Range(0, 3).Select(_ => requests.ResolveAsync(Url, default, Load)).ToArray();
+        var consumers = Enumerable.Range(0, 3).Select(_ => requests.ResolveAsync(Url, Load, default)).ToArray();
         var item = Song(42);
         completion.SetResult(item);
         Assert.All(await Task.WhenAll(consumers), result => Assert.Same(item, result));
@@ -34,12 +50,12 @@ public sealed class ChatMusicRequestsTests
         var requests = new ChatMusicRequests();
         var old = new TaskCompletionSource<LibraryItem>(TaskCreationOptions.RunContinuationsAsynchronously);
         var current = new TaskCompletionSource<LibraryItem>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = requests.ResolveAsync(Url, default, _ => old.Task);
+        var first = requests.ResolveAsync(Url, _ => old.Task, default);
         requests.Clear();
-        var second = requests.ResolveAsync(Url, default, _ => current.Task);
+        var second = requests.ResolveAsync(Url, _ => current.Task, default);
         old.SetResult(Song(1));
         await first;
-        var third = requests.ResolveAsync(Url, default, _ => Task.FromResult(Song(3)));
+        var third = requests.ResolveAsync(Url, _ => Task.FromResult(Song(3)), default);
         current.SetResult(Song(2));
         Assert.Same(await second, await third);
     }
@@ -49,11 +65,11 @@ public sealed class ChatMusicRequestsTests
     {
         var requests = new ChatMusicRequests();
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            requests.ResolveAsync(Url, default, _ => throw new HttpRequestException()));
+            requests.ResolveAsync(Url, _ => throw new HttpRequestException(), default));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            requests.ResolveAsync(Url, new CancellationToken(true), _ => Task.FromResult(Song(1))));
+            requests.ResolveAsync(Url, _ => Task.FromResult(Song(1)), new CancellationToken(true)));
         var item = Song(2);
-        Assert.Same(item, await requests.ResolveAsync(Url, default, _ => Task.FromResult(item)));
+        Assert.Same(item, await requests.ResolveAsync(Url, _ => Task.FromResult(item), default));
     }
 
     [Fact]

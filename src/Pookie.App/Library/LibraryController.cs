@@ -3,7 +3,7 @@ using Pookie.SoundCloud;
 namespace Pookie.App;
 
 /// <summary>Account-scoped library pages, pagination and coalesced requests on the UI dispatcher.</summary>
-internal sealed class LibraryController(SoundCloudWebClient api, bool demo, CancellationToken token, TimeProvider clock)
+internal sealed class LibraryController(SoundCloudWebClient api, bool demo, TimeProvider clock, CancellationToken token)
 {
     private readonly Dictionary<string, LibraryPage> pages = [];
     private readonly Dictionary<string, int> depths = [];

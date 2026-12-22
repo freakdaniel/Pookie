@@ -97,7 +97,7 @@ internal sealed class ChatVoiceController(ChatPlaybackContext media, ChatAttachm
 
     internal void SetAvailable(bool available)
     {
-        if (Bar != null) Bar.IsEnabled = available && !Busy;
+        Bar?.IsEnabled = available && !Busy;
     }
 
     internal async Task ActivateSendAsync()

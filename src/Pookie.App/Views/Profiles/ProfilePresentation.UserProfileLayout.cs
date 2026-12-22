@@ -160,7 +160,7 @@ internal sealed partial class ProfilePresentation
             new TextBlock().Text(UiText.Get("profile.recentActivity")).FontSize(21).Bold(), UserOverviewLoading.Root);
         var biography = new DescriptionTextBlock { FontSize = 13, Foreground = ShellAppearance.Muted, MaxHeight = 180 };
         UserBioLinks = new(biography, uri => Ui.OpenExternalUrl(uri.AbsoluteUri, () => ShowUserProfileError(UiText.Get("links.openFailed"))))
-        { LoadIcon = Ui.Runtime.Demo ? null : (uri, token) => (Ui.Artwork.DescriptionFavicons ??= new(Ui.Runtime.ImageDiskCache)).LoadAsync(uri, token) };
+        { LoadIcon = Ui.Runtime.Demo ? null : Ui.Artwork.LoadFaviconAsync };
         UserSidebarBiography = biography;
         UserSidebarLinks = new StackPanel().Vertical().Spacing(6);
         userSidebarLikes = new StackPanel().Vertical().Spacing(6);
@@ -200,7 +200,7 @@ internal sealed partial class ProfilePresentation
         UserOverviewScroll = new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(0).Margin(-12, 0, -12, 0).Content(UserOverview);
         UserDescription = new DescriptionTextBlock { FontSize = 14, FontWeight = FontWeight.Normal, Foreground = ShellAppearance.Muted };
         UserDescriptionLinks = new(UserDescription, uri => Ui.OpenExternalUrl(uri.AbsoluteUri, () => ShowUserProfileError(UiText.Get("links.openFailed"))))
-        { LoadIcon = Ui.Runtime.Demo ? null : (uri, token) => (Ui.Artwork.DescriptionFavicons ??= new(Ui.Runtime.ImageDiskCache)).LoadAsync(uri, token) };
+        { LoadIcon = Ui.Runtime.Demo ? null : Ui.Artwork.LoadFaviconAsync };
         userAboutDetails = new TextBlock().FontSize(14).Foreground(ShellAppearance.Muted).TextWrapping(TextWrapping.Wrap);
         UserAboutLinks = new StackPanel().Vertical().Spacing(10);
         UserAbout = new StackPanel().Vertical().Spacing(22).MaxWidth(900).Left().Children(userAboutDetails, UserDescription, UserAboutLinks);
@@ -213,8 +213,8 @@ internal sealed partial class ProfilePresentation
 
     internal DescriptionTextBlock UserSidebarBiography { get; private set; } = null!;
 
-    private FrameworkElement UserSidebarSection(string title, FrameworkElement content, UserSection section) =>
-        new StackPanel().Vertical().Spacing(12).Children(Ui.Library.SectionHeader(title, () => Ui.Runtime.Run(() => OpenUserSectionAsync(section))), content);
+    private StackPanel UserSidebarSection(string title, FrameworkElement content, UserSection section) =>
+        new StackPanel().Vertical().Spacing(12).Children(LibraryPresentation.SectionHeader(title, () => Ui.Runtime.Run(() => OpenUserSectionAsync(section))), content);
 
     private ItemsControl CreateUserTrackList()
     {

@@ -2,7 +2,6 @@ using Pookie.App.Storage;
 using Pookie.App.Browser;
 using Pookie.SoundCloud;
 using Pookie.Logging;
-using Serilog.Events;
 using System.Text.RegularExpressions;
 
 namespace Pookie.App.Diagnostics;

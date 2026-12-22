@@ -43,9 +43,6 @@ internal sealed partial class CollectionPresentation
     internal TextBlock CollectionDuration { get; private set; } = null!;
 
     internal ExpandedGlassSurface CollectionStats { get; private set; } = null!;
-    private Border collectionHeroFrame = null!, collectionScrim = null!;
-    private CardShadow collectionHeroShadow = null!;
-    private ArtworkGlassSheen collectionSheen = null!;
 
     internal Button CollectionFollow { get; private set; } = null!;
     internal Button CollectionMore { get; private set; } = null!;
@@ -213,11 +210,11 @@ internal sealed partial class CollectionPresentation
                         CollectionFollow = Ui.Social.ArtistFollowButton(() => CollectionAuthor, TrackButtons.Glass, 44).CenterVertical(), CollectionMixQueue, more.CenterVertical()),
                     CollectionStats.Column(1))),
             coverFrame, true, CollectionBackdrop,
-            collectionScrim = new Border().Background(ArtworkBackdrop.CardScrim),
-            collectionSheen = new ArtworkGlassSheen())
+            new Border().Background(ArtworkBackdrop.CardScrim),
+            new ArtworkGlassSheen())
             { HeroArtworkMinWidth = 224, HeroArtworkMaxWidth = 280 }.Initialize();
         Ui.Artwork.CollectionGlass = LibraryCards.AttachCardGlass(hero, CollectionBackdrop);
-        var header = collectionHeroShadow = new CardShadow(collectionHeroFrame = new Border().CornerRadius(20).ClipToBounds().BorderThickness(0).Background(ShellAppearance.Raised).Child(hero))
+        var header = new CardShadow(new Border().CornerRadius(20).ClipToBounds().BorderThickness(0).Background(ShellAppearance.Raised).Child(hero))
             .Margin(-12, -8, -12, -16);
         collectionFilterGlyph = new SearchActivityGlyph(TrackButtons.OnSurface);
         CollectionFilterDebounce = new(() =>
@@ -355,7 +352,7 @@ internal sealed partial class CollectionPresentation
         CollectionTags.Hint(tags);
         var count = Math.Max(playlist.TrackCount, data.Length);
         var milliseconds = playlist.Duration > 0 ? playlist.Duration : data.Sum(track => track.Duration);
-        CollectionCount.Text = count.ToString();
+        CollectionCount.Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture);
         CollectionCount.FontSize = count < 10000 ? 28 : count < 1000000 ? 21 : 14;
         CollectionCountLabel.Text = UiText.Plural(count, "collection.trackLabel");
         CollectionDuration.Text = milliseconds > 0 || count == 0 ? TrackText.FormatTime(milliseconds / 1000) : "";
@@ -397,8 +394,8 @@ internal sealed partial class CollectionPresentation
         CollectionPlay.Hint(UiText.Compose($"{(playing ? UiText.Get("playback.pausePrefix") : UiText.Get("playback.playPrefix"))}{label}"));
         CollectionPlay.IsEnabled = Ui.LibraryView.State.Collection?.Items.Any(item => item.Track != null && TrackFilter.Matches(item.Track, Ui.LibraryView.State.CollectionFilter)) == true;
         CollectionMixQueue.IsEnabled = Ui.LibraryView.State.Collection?.Items.Any(item => item.Track != null) == true;
-        foreach (var (tile, position) in CollectionTrackTiles.Values)
-            RefreshCollectionTrackTile(tile, position);
+        foreach (var (tile, _) in CollectionTrackTiles.Values)
+            RefreshCollectionTrackTile(tile);
     }
 
     internal async Task PlayDisplayedCollectionAsync()
@@ -408,6 +405,6 @@ internal sealed partial class CollectionPresentation
         var first = Ui.LibraryView.State.Collection?.Items.Select((item, index) => (item.Track, index))
             .FirstOrDefault(item => item.Track != null && TrackFilter.Matches(item.Track, Ui.LibraryView.State.CollectionFilter));
         if (first?.Track is not { } track) return;
-        Ui.Queue.SetQueue(track, first.Value.index); await Ui.Playback.PlayAsync(track, queueAdvance: true);
+        Ui.Queue.SetQueue(track, first.Value.index); await Ui.Playback.PlayAsync(track);
     }
 }

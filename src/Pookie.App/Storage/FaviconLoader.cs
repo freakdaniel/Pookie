@@ -7,17 +7,18 @@ namespace Pookie.App.Storage;
 // decode small PNG/ICO images off the UI thread. No page text or URL path is sent.
 internal sealed class FaviconLoader(ImageDiskCache disk, HttpMessageHandler? handler = null) : IDisposable
 {
+    private static readonly string[] IconPaths = ["/favicon.ico", "/favicon.png"];
     private readonly HttpClient client = new(handler ?? new HttpClientHandler
     { UseCookies = false, MaxAutomaticRedirections = 3 }) { Timeout = TimeSpan.FromSeconds(6) };
     private readonly Dictionary<string, ImageSource?> cache = [];
-    private readonly object gate = new();
+    private readonly Lock gate = new();
 
     internal Task<ImageSource?> LoadAsync(Uri link, CancellationToken token) => Task.Run(async () =>
     {
         var origin = link.GetLeftPart(UriPartial.Authority);
         lock (gate) if (cache.TryGetValue(origin, out var value)) return value;
         ImageSource? source = null;
-        foreach (var path in new[] { "/favicon.ico", "/favicon.png" })
+        foreach (var path in IconPaths)
         {
             var url = origin + path;
             try

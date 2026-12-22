@@ -7,6 +7,27 @@ namespace Pookie.Audio.Tests;
 
 public sealed class MemoryOwnershipTests
 {
+    [Fact]
+    public async Task CancelingAQueuedCacheRequestSkipsTheFetchAndAllowsRetry()
+    {
+        var cache = new AsyncResourceCache<int, byte[]>(64, new CacheBudget(256), bytes => bytes.Length);
+        var release = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var owners = Enumerable.Range(0, 32).Select(key => cache.GetAsync(key, () => release.Task, default)).ToArray();
+        using var stop = new CancellationTokenSource();
+        try
+        {
+            var queued = cache.GetAsync(100, () => throw new InvalidOperationException(), stop.Token);
+            stop.Cancel();
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(stop.Token, error.CancellationToken);
+        }
+        finally { release.SetResult([1]); }
+        await Task.WhenAll(owners).WaitAsync(TimeSpan.FromSeconds(5));
+        byte[] expected = [2];
+        Assert.Same(expected, await cache.GetAsync(100, () => Task.FromResult<byte[]?>(expected), default)
+            .WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
     [Fact] public async Task CanceledHistoryQueriesFinishWhileTheWorkerIsStillBusy()
     {
         var root=Path.Combine(Path.GetTempPath(),"pookie-history-cancel-"+Guid.NewGuid().ToString("N"));
@@ -118,7 +139,7 @@ public sealed class MemoryOwnershipTests
     {
         var writer = new SnapshotWriter<int>(value => { if (value == 1) throw new IOException("Full disk"); });
         await Assert.ThrowsAsync<IOException>(() => writer.SaveAsync(1));
-        await Assert.ThrowsAsync<IOException>(() => writer.FlushAsync());
+        await Assert.ThrowsAsync<IOException>(writer.FlushAsync);
         await writer.SaveAsync(2);
         await writer.FlushAsync();
     }

@@ -30,16 +30,16 @@ internal sealed record ProtectedHlsPlaylist(Uri Initialization, byte[] InitData,
         {
             if (browser && (line is "#EXT-X-STREAM-INF" or "#EXT-X-BYTERANGE" or "#EXT-X-DISCONTINUITY" ||
                 line.StartsWith("#EXT-X-DISCONTINUITY:", StringComparison.Ordinal))) throw Invalid();
-            if (line.StartsWith("#EXT-X-STREAM-INF:") || line.StartsWith("#EXT-X-BYTERANGE:"))
+            if (line.StartsWith("#EXT-X-STREAM-INF:", StringComparison.Ordinal) || line.StartsWith("#EXT-X-BYTERANGE:", StringComparison.Ordinal))
                 throw new DrmPlaybackException(UiText.Get("drm.hls.singleStreamRequired"));
-            if (line.StartsWith("#EXT-X-MAP:"))
+            if (line.StartsWith("#EXT-X-MAP:", StringComparison.Ordinal))
             {
                 var attributes = Attributes(line[11..]);
                 if (attributes.ContainsKey("BYTERANGE") || !attributes.TryGetValue("URI", out var map) || browser && map.Length == 0 ||
                     !Uri.TryCreate(origin, map, out var uri) || !allowed(uri) || initialization != null && initialization != uri) throw Invalid();
                 initialization = uri;
             }
-            else if (line.StartsWith("#EXT-X-KEY:"))
+            else if (line.StartsWith("#EXT-X-KEY:", StringComparison.Ordinal))
             {
                 var attributes = Attributes(line[11..]);
                 if (!attributes.TryGetValue("KEYFORMAT", out var format) && !browser) throw Invalid();
@@ -57,7 +57,7 @@ internal sealed record ProtectedHlsPlaylist(Uri Initialization, byte[] InitData,
                 if (parsed.Length is < 32 or > 65536 || initData != null && !initData.AsSpan().SequenceEqual(parsed)) throw Invalid();
                 initData = parsed;
             }
-            else if (line.StartsWith("#EXTINF:"))
+            else if (line.StartsWith("#EXTINF:", StringComparison.Ordinal))
             {
                 if (!double.TryParse(line[8..].Split(',')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out duration) ||
                     !double.IsFinite(duration) || duration <= 0 || duration > 300) throw Invalid();

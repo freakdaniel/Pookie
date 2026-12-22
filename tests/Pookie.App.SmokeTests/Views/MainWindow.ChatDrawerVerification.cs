@@ -1,6 +1,5 @@
 using System.Reflection;
 using Aprillz.MewUI;
-using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 

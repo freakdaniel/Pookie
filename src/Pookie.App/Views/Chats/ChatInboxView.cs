@@ -66,7 +66,7 @@ internal sealed class ChatInboxView(Color accent, Color mutedIcon, Func<ChatConv
         view.PreviewIcon.IsVisible = content.Glyph != null;
     }
 
-    private IDataTemplate ChatConversationTemplate() => new DelegateTemplate<ChatConversation>(context =>
+    private DelegateTemplate<ChatConversation> ChatConversationTemplate() => new DelegateTemplate<ChatConversation>(context =>
     {
         var avatar = Icons.Avatar(46);
         var name = new TextBlock().FontSize(14).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);

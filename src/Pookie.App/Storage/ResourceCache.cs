@@ -23,7 +23,7 @@ internal sealed class CacheBudget(long maximumBytes)
 /// conservatively, so their combined retained pixels cannot exceed the budget.</summary>
 internal sealed class ResourceCache<TKey,TValue>(int capacity, CacheBudget budget, Func<TValue,long> weight) : IDictionary<TKey,TValue>, IReadOnlyDictionary<TKey,TValue> where TKey : notnull
 {
-    private readonly Dictionary<TKey,(TValue Value, LinkedListNode<(long Bytes, Action Remove)> Node, LinkedListNode<TKey> Local)> items = new();
+    private readonly Dictionary<TKey,(TValue Value, LinkedListNode<(long Bytes, Action Remove)> Node, LinkedListNode<TKey> Local)> items = [];
     private readonly LinkedList<TKey> recency = new();
     /// <summary>Accesses an entry and updates recency. Replacement may evict older entries to satisfy both budgets.</summary>
     public TValue this[TKey key] { get { if (TryGetValue(key,out var value)) return value; throw new KeyNotFoundException(); } set { lock (budget.Sync) { Remove(key); items[key]=(value,budget.Add(weight(value),()=>Remove(key)),recency.AddLast(key)); while(items.Count>capacity) Remove(recency.First!.Value); budget.Trim(); } } }
@@ -67,8 +67,8 @@ internal sealed class AsyncResourceCache<TKey, TValue>(int capacity, CacheBudget
 {
     private sealed record Cached(TValue? Value, Task<TValue?> Task);
     private sealed record Request(Task<TValue?> Task, CancellationToken? Owner);
-    private readonly object sync = new();
-    private readonly Dictionary<TKey, Request> running = new();
+    private readonly Lock sync = new();
+    private readonly Dictionary<TKey, Request> running = [];
     private readonly ResourceCache<TKey, Cached> completed = new(capacity, budget, entry => entry.Value == null ? 1 : weight(entry.Value));
     private readonly SemaphoreSlim admission = new(32, 32);
     internal int Count { get { lock (sync) return running.Count + completed.Count; } }
@@ -125,7 +125,8 @@ internal sealed class AsyncResourceCache<TKey, TValue>(int capacity, CacheBudget
             if (completed.TryGetValue(key, out var cached)) return cached.Task;
             if (running.TryGetValue(key, out var existing)) return Wait(existing, token);
         }
-        return admission.Wait(0) ? Admit(key, fetch, token) : QueueAsync(key, fetch, token);
+        // Keep cancellation asynchronous even if the token changes during the fast path.
+        return admission.Wait(0, CancellationToken.None) ? Admit(key, fetch, token) : QueueAsync(key, fetch, token);
     }
     private async Task<TValue?> QueueAsync(TKey key, Func<Task<TValue?>> fetch, CancellationToken token)
     {
@@ -137,6 +138,7 @@ internal sealed class AsyncResourceCache<TKey, TValue>(int capacity, CacheBudget
         TaskCompletionSource<TValue?> owner;
         lock (sync)
         {
+            if (token.IsCancellationRequested) { admission.Release(); return Task.FromCanceled<TValue?>(token); }
             if (completed.TryGetValue(key, out var cached)) { admission.Release(); return cached.Task; }
             if (running.TryGetValue(key, out var existing)) { admission.Release(); return Wait(existing, token); }
             owner = new(TaskCreationOptions.RunContinuationsAsynchronously);

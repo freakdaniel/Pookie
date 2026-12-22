@@ -8,7 +8,7 @@ internal delegate void BindCompactTrackRowAction(CompactTrackRow row, SoundCloud
 internal delegate CompactTrackRow CreateCompactTrackRowAction(Action<SoundCloudTrack>? select = null, Color? secondary = null, bool queueRow = false, bool collectionRow = false, Action? open = null, bool dense = false, bool miniature = false);
 internal delegate void RefreshLikedRowsAction(double? seconds = null);
 
-internal sealed partial class TrackRows
+internal sealed partial class TrackRows : IDisposable
 {
     internal sealed record Dependencies(
         WindowRuntime Runtime,
@@ -44,7 +44,7 @@ internal sealed partial class TrackRows
 
     private ListBox CreateTrackList()
     {
-        var result = new ListBox().Items(Array.Empty<string>()).ItemsLayout(new RowsLayout { ItemHeight = 64 })
+        var result = new ListBox().Items([]).ItemsLayout(new RowsLayout { ItemHeight = 64 })
             .Background(Color.Transparent).BorderThickness(0).CornerRadius(12);
         result.ZebraStriping = false;
         result.ItemTemplate = new DelegateTemplate<SoundCloudTrack>(context =>
@@ -76,7 +76,8 @@ internal sealed partial class TrackRows
         Ui.RowState.TrackList = CreateTrackList();
     }
 
-    internal void ReleaseRenderingResources()
+    /// <inheritdoc/>
+    public void Dispose()
     {
         foreach (var row in Ui.RowState.LikedRows.Values) row.ReleaseRenderingResources();
     }

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Aprillz.MewUI;
-using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Platform;
 
 namespace Pookie.App.Platform;
@@ -37,10 +36,15 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
         image = null;
         selection = Atom(selectionName);
         text = value;
+        return ClaimSelection();
+    }
+
+    private bool ClaimSelection()
+    {
         selectionTime = ServerTime();
-        XSetSelectionOwner(display, selection, (nuint)window.Handle, selectionTime);
-        XFlush(display);
-        return XGetSelectionOwner(display, selection) == (nuint)window.Handle;
+        // Xlib queues this request. Only the server round trip confirms ownership.
+        _ = XSetSelectionOwner(display, selection, (nuint)window.Handle, selectionTime);
+        return OwnsSelection();
     }
 
     /// <summary>Checks whether the clipboard advertises a text representation.</summary>
@@ -76,12 +80,13 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
         value = "";
         if (requestWindow == 0)
             requestWindow = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0);
+        if (requestWindow == 0) return false;
         var requestedSelection = Atom(selectionName);
         if (XGetSelectionOwner(display, requestedSelection) == 0) return false;
         var target = Atom(targetName); var property = Atom("_POOKIE_CLIPBOARD_READ");
-        XDeleteProperty(display, requestWindow, property);
-        XConvertSelection(display, requestedSelection, target, property, requestWindow, 0);
-        XFlush(display);
+        _ = XDeleteProperty(display, requestWindow, property);
+        _ = XConvertSelection(display, requestedSelection, target, property, requestWindow, 0);
+        _ = XFlush(display);
         var buffer = Marshal.AllocHGlobal(24 * IntPtr.Size);
         try
         {
@@ -92,7 +97,7 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
                 PumpImages();
                 while (XPending(display) > 0)
                 {
-                    XNextEvent(display, buffer);
+                    _ = XNextEvent(display, buffer);
                     var type = Marshal.ReadInt32(buffer);
                     if (type == 30) Reply(Marshal.PtrToStructure<SelectionRequest>(buffer));
                     if (type == 28) ImagePropertyChanged(Marshal.PtrToStructure<PropertyEvent>(buffer));
@@ -104,13 +109,13 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
                         out var actualType, out var format, out var count, out var remaining, out var data);
                     try
                     {
-                        if (result != 0 || actualType != target || format != 8 || remaining != 0 || count > 1048576) return false;
+                        if (result != 0 || actualType != target || format != 8 || remaining != 0 || count > 1048576 || (count != 0 && data == 0)) return false;
                         var bytes = new byte[(int)count];
                         if (bytes.Length > 0) Marshal.Copy(data, bytes, 0, bytes.Length);
                         value = (targetName == "STRING" ? Encoding.Latin1 : Encoding.UTF8).GetString(bytes);
                         return true;
                     }
-                    finally { if (data != 0) XFree(data); }
+                    finally { if (data != 0) _ = XFree(data); }
                 }
                 Thread.Sleep(1);
             }
@@ -129,9 +134,9 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
         // Core input events may be absent with XInput2, and async URL resolution
         // can outlive the click timestamp. Request a fresh server timestamp.
         var property = Atom("_POOKIE_CLIPBOARD_TIMESTAMP");
-        XSelectInput(display, (nuint)window.Handle, 1 << 22); // PropertyChangeMask
+        _ = XSelectInput(display, (nuint)window.Handle, 1 << 22); // PropertyChangeMask
         XChangeBytes(display, (nuint)window.Handle, property, Atom("INTEGER"), 8, 0, [0], 1);
-        XSync(display, 0);
+        _ = XSync(display, 0);
         var buffer = Marshal.AllocHGlobal(24 * IntPtr.Size);
         try
         {
@@ -155,7 +160,7 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
         {
             for (var count = 0; count < 32 && XPending(display) > 0; count++)
             {
-                XNextEvent(display, buffer);
+                _ = XNextEvent(display, buffer);
                 var type = Marshal.ReadInt32(buffer);
                 if (type == 30)
                     Reply(Marshal.PtrToStructure<SelectionRequest>(buffer));
@@ -200,7 +205,12 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
         {
             Marshal.Copy(new byte[24 * IntPtr.Size], 0, buffer, 24 * IntPtr.Size);
             Marshal.StructureToPtr(notify, buffer, false);
-            XSendEvent(display, request.Requestor, 0, 0, buffer); XFlush(display);
+            if (XSendEvent(display, request.Requestor, 0, 0, buffer) == 0)
+            {
+                imageTransfers.Remove((request.Requestor, property));
+                Diagnostics.StartupLog.Event("clipboard.notify-failed");
+            }
+            _ = XFlush(display);
         }
         finally { Marshal.FreeHGlobal(buffer); }
     }
@@ -211,8 +221,8 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
         if (display != 0)
         {
             DisposeImages();
-            if (requestWindow != 0) { XDestroyWindow(display, requestWindow); requestWindow = 0; }
-            XCloseDisplay(display); imageErrorDisplays.TryRemove(display, out _); display = 0;
+            if (requestWindow != 0) { _ = XDestroyWindow(display, requestWindow); requestWindow = 0; }
+            _ = XCloseDisplay(display); imageErrorDisplays.TryRemove(display, out _); display = 0;
         }
     }
 

@@ -19,7 +19,7 @@ public sealed record LoggingOptions(LogEventLevel? ConsoleMinimum = LogEventLeve
 /// <summary>Process-wide logging for the application and its workers.</summary>
 public static class AppLog
 {
-    private static readonly object gate = new();
+    private static readonly Lock gate = new();
     /// <summary>True while the process logger is configured.</summary>
     public static bool IsInitialized { get; private set; }
     /// <summary>Resolved log directory, or null before a directory has been selected.</summary>
@@ -42,7 +42,7 @@ public static class AppLog
             if (options.ConsoleMinimum is { } console)
                 configuration.WriteTo.Console(restrictedToMinimumLevel: console,
                     outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] [{SourceContext}] {Message:lj}{NewLine}",
-                    standardErrorFromLevel: LogEventLevel.Warning);
+                    standardErrorFromLevel: LogEventLevel.Warning, formatProvider: System.Globalization.CultureInfo.CurrentCulture);
             Exception? fileError = null;
             DirectoryPath = Path.GetFullPath(Environment.GetEnvironmentVariable("POOKIE_LOG_DIRECTORY") ?? Path.Combine(dataRoot, "Logs"));
             if (options.FileMinimum is { } file)

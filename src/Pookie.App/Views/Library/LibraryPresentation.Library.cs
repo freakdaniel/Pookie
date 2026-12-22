@@ -26,7 +26,7 @@ internal sealed partial class LibraryPresentation
 
     internal ItemsControl CollectionGrid { get; private set; } = null!;
 
-    internal Button SectionHeader(string title, Action click, double fontSize = 22)
+    internal static Button SectionHeader(string title, Action click, double fontSize = 22)
     {
         var hover = new ObservableValue<bool>(false);
         var arrow = Icons.View("arrow-right", fontSize + 4).Bind(UIElement.OpacityProperty, hover, value => value ? 1d : 0d);
@@ -37,7 +37,7 @@ internal sealed partial class LibraryPresentation
             .OnMouseEnter(_ => hover.Value = true).OnMouseLeave(_ => hover.Value = false).OnClick(click);
     }
 
-    private FrameworkElement OverviewSection(string title, string source, Page target)
+    private StackPanel OverviewSection(string title, string source, Page target)
     {
         var grid = CreateCollectionGrid(true);
         var empty = new TextBlock().Text("").FontSize(13).Foreground(ShellAppearance.Muted).Margin(0, 8);

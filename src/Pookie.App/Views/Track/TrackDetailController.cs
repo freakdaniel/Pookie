@@ -1,6 +1,5 @@
 using Pookie.Localization;
 using System.Globalization;
-using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.SoundCloud;
 
@@ -171,7 +170,7 @@ internal sealed partial class TrackDetailController : IDisposable
         HdGroup.IsVisible = Hd.IsVisible = visible;
         if (!visible || upload == null) { Hd.Hint(null); return; }
         var codec = upload.Codec!.Trim().ToUpperInvariant();
-        if (codec.StartsWith("PCM_") && codec.Length > 5 && "SUF".Contains(codec[4]))
+        if (codec.StartsWith("PCM_", StringComparison.Ordinal) && codec.Length > 5 && "SUF".Contains(codec[4]))
         {
             var bits = new string(codec.Skip(5).TakeWhile(char.IsAsciiDigit).ToArray());
             if (bits.Length > 0) codec = UiText.Format("audio.format.pcm", bits);

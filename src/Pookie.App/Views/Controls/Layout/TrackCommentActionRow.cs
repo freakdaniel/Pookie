@@ -30,7 +30,7 @@ internal sealed class TrackCommentActionRow : Panel
     {
         if (Expanded == expanded && animate) return;
         Expanded = expanded; width.Stop(); fade.Stop();
-        SetResizing(false); ApplyActionState();
+        ApplyActionState();
         if (!animate)
         {
             amount = expanded ? 1 : 0; opacity = expanded ? 0 : 1;
@@ -53,15 +53,13 @@ internal sealed class TrackCommentActionRow : Panel
     {
         widthFrom = amount; widthTarget = Expanded ? 1 : 0;
         if (Math.Abs(widthFrom - widthTarget) < .000001) FinishWidth();
-        else { SetResizing(true); width.Start(); }
+        else width.Start();
     }
     private void FinishWidth()
     {
-        amount = widthTarget; SetResizing(false); InvalidateArrange();
+        amount = widthTarget; InvalidateArrange();
         if (!Expanded) StartFade();
     }
-    private void SetResizing(bool resizing)
-    { if (composer is ExpandedGlassSurface surface) surface.IsResizing = resizing; }
 
     private void ApplyActionState()
     {

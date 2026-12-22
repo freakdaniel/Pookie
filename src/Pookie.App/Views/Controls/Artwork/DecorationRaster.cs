@@ -82,7 +82,7 @@ internal sealed class GlassSheenRaster : IDisposable
     internal long PixelBytes => patch.PixelBytes;
 
     internal void Draw(IGraphicsContext context, Rect bounds, CornerRadius corners, double emphasis = 1,
-        double minimumScale = 0, bool resizing = false, Action? invalidateAfterResize = null, bool reuseHeight = false)
+        double minimumScale = 0, bool reuseHeight = false)
     {
         // Hover is composition alpha, not a new optical raster. The image is
         // local to the control and follows fractional motion through filtering.
@@ -112,7 +112,7 @@ internal sealed class GlassSheenRaster : IDisposable
                 var coverage = rim.Coverage == 0 ? (byte)0 : (byte)Math.Clamp(alpha + PlayerGradient.Noise(x, y), 0, 255);
                 // Premultiplied white has identical BGRA bytes. One store also
                 // avoids three extra bounds checks in the animated reflection.
-                if (premultiplied) words[row + x] = (uint)coverage * 0x01010101u;
+                if (premultiplied) words[row + x] = coverage * 0x01010101u;
                 else
                 {
                     var offset = (row + x) * 4;

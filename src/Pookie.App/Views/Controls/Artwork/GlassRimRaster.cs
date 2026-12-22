@@ -161,7 +161,7 @@ internal sealed class GlassRimRaster : IDisposable
             if (right > left)
             {
                 var middle = Pixel(size.Width / 2, y, pixelWidth, pixelHeight, size, corners, pigment);
-                target.Slice(left, right - left).Fill(middle);
+                target[left..right].Fill(middle);
             }
             for (var x = right; x < width; x++)
                 target[x] = Pixel(tile.X + (x + .5) * pixelWidth, y, pixelWidth, pixelHeight, size, corners, pigment);

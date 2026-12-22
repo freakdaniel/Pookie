@@ -77,7 +77,7 @@ internal sealed class HeaderButton : Button
     private void StopActivationMotion()
     {
         activationMotion?.Stop();
-        if (activationGlyph != null) activationGlyph.Transform = Matrix3x2.Identity;
+        activationGlyph?.Transform = Matrix3x2.Identity;
     }
 
     private void RefreshState()

@@ -13,7 +13,7 @@ using Serilog.Events;
 
 namespace Pookie.App;
 
-internal delegate Task PlayHandler(SoundCloudTrack track, bool queueAdvance = false, int unavailableSkips = 0);
+internal delegate Task PlayHandler(SoundCloudTrack track, int unavailableSkips = 0);
 internal delegate void UpdateSystemMediaAction(AudioState? audio = null);
 
 internal sealed partial class PlaybackCoordinator
@@ -106,7 +106,7 @@ internal sealed partial class PlaybackCoordinator
         UpdateSystemMedia();
     }
 
-    internal async Task PlayAsync(SoundCloudTrack track, bool queueAdvance = false, int unavailableSkips = 0)
+    internal async Task PlayAsync(SoundCloudTrack track, int unavailableSkips = 0)
     {
         if (!Ui.Identity.CanUseWorkspace) return;
         if (Ui.PlaybackState.AudioPlayer == null) { Ui.Navigation.Status.Value = Ui.PlaybackState.AudioStatus.Value; return; }
@@ -196,7 +196,7 @@ internal sealed partial class PlaybackCoordinator
         {
             if (Ui.Queue.State.Snapshot.CanNext) return Ui.Queue.SkipAsync(1);
             if (Ui.LikesState.Tracks.Count == 0) return Task.CompletedTask;
-            Ui.Queue.SetQueue(Ui.LikesState.Tracks[0]); return PlayAsync(Ui.LikesState.Tracks[0], queueAdvance: true);
+            Ui.Queue.SetQueue(Ui.LikesState.Tracks[0]); return PlayAsync(Ui.LikesState.Tracks[0]);
         }
         if (!Ui.PlaybackState.AudioPreparing && !Ui.PlaybackState.AudioReady) return PlayAsync(Ui.PlaybackState.CurrentTrack);
         SetPlaybackPaused(!Ui.PlaybackState.Paused);
@@ -297,7 +297,7 @@ internal sealed partial class PlaybackCoordinator
             catch (Exception error) when (error is InvalidOperationException or IOException)
             { AppLog.Failure("Pookie.Discord", "Discord Presence недоступен", error, LogEventLevel.Debug); }
         }
-        if (Ui.PlaybackState.Presence != null) Ui.PlaybackState.Presence.Enabled = Ui.PlaybackState.DiscordEnabled.Value;
+        Ui.PlaybackState.Presence?.Enabled = Ui.PlaybackState.DiscordEnabled.Value;
         ApplyMusicVolume();
     }
 

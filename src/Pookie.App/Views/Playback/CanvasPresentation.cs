@@ -1,6 +1,6 @@
 namespace Pookie.App;
 
-internal sealed partial class CanvasPresentation
+internal sealed partial class CanvasPresentation : IDisposable
 {
     internal sealed record Dependencies(
         WindowRuntime Runtime,
@@ -15,9 +15,11 @@ internal sealed partial class CanvasPresentation
 
     internal CanvasPresentation(Dependencies dependencies) => Ui = dependencies;
 
-    internal void ReleaseCanvas()
+    /// <inheritdoc/>
+    public void Dispose()
     {
         UnsubscribeCanvasNetwork();
         ClearTrackCanvas();
+        if (PlayerCanvas != null || CanvasPlayback != null) StopCanvas(reset: true);
     }
 }

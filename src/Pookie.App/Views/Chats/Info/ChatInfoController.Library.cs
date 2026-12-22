@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
@@ -46,7 +47,7 @@ internal sealed partial class ChatInfoController
         var store = Data.History; var token = Data.ReadToken();
         try
         {
-            messages = await store.MediaMessagesAsync(peer, token, offset);
+            messages = await store.MediaMessagesAsync(peer, offset, token);
             metadata = await store.MediaMetadataAsync(peer, token);
         }
         finally { loading.IsActive = false; library.Remove(loading); }
@@ -105,7 +106,7 @@ internal sealed partial class ChatInfoController
 
     private void AddLinks(StackPanel library, string text)
     {
-        foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(text, @"https?://[^\s<>]+"))
+        foreach (Match match in UrlPattern().Matches(text))
         {
             var link = match.Value;
             library.Add(TrackButtons.Action(DetailText(link), () => shell.External(link, () => ui.ThreadStatus.Value = UiText.Get("links.openFailed")), TrackButtons.Text, 48).Padding(8, 0));
@@ -136,4 +137,7 @@ internal sealed partial class ChatInfoController
                 DetailText(file.Name).Column(1).CenterVertical()), () => app.Run(() => ui.Jump(peer, message.Id)), TrackButtons.Text, 56).Padding(8, 0));
         }
     }
+
+    [GeneratedRegex(@"https?://[^\s<>]+")]
+    private static partial Regex UrlPattern();
 }

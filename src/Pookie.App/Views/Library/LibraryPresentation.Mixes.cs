@@ -16,7 +16,7 @@ internal sealed partial class LibraryPresentation
 
     internal LibraryItem[] LibraryMixItems { get; private set; } = [];
 
-    private FrameworkElement LibraryMixOverview()
+    private StackPanel LibraryMixOverview()
     {
         LibraryMixGrid = new TrackCollectionGrid(OverviewMixCount, minimumWidth: 0, gap: 12);
         libraryMixEmpty = new TextBlock().FontSize(13).Foreground(ShellAppearance.Muted).TextWrapping(TextWrapping.Wrap).IsVisible(false);

@@ -44,8 +44,7 @@ internal sealed partial class MainWindow
             // here include the cold covers that arrive as new rows enter the viewport.
             if (Environment.GetEnvironmentVariable("POOKIE_PLAYLIST_COVER_PROFILE") == "1")
             {
-                var saved = default(LikedActionPoint);
-                var restore = GetLikedActionCursor(out saved);
+                var restore = GetLikedActionCursor(out LikedActionPoint saved);
                 try
                 {
                     var seen = new HashSet<ImageSource>();
@@ -134,7 +133,7 @@ internal sealed partial class MainWindow
                 {
                     var forward = phase != null ? sent < 260 : Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(4);
                     var delta = forward ? -30 : 30;
-                    if (!PostLikedActionMessage(window, 0x20a, unchecked((nuint)(uint)(delta << 16)), coordinates))
+                    if (!PostLikedActionMessage(window, 0x20a, unchecked((uint)(delta << 16)), coordinates))
                         throw new InvalidOperationException("Could not post live playlist wheel input.");
                     sent++;
                 }

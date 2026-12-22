@@ -4,7 +4,7 @@ using Pookie.Localization;
 
 namespace Pookie.App;
 
-internal sealed class PlayerControls
+internal sealed class PlayerControls : IDisposable
 {
     internal readonly PlayerBackdrop Backdrop = new();
     internal readonly TransitionContentControl MiniArtworkFade = new() { IsHitTestVisible = false };
@@ -27,4 +27,13 @@ internal sealed class PlayerControls
     internal readonly ObservableValue<string> Title = new(UiText.Get("player.chooseTrack"));
     internal readonly ObservableValue<string> TotalTime = new("0:00");
     internal readonly ObservableValue<double> Volume = new(70);
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        Timeline.Dispose();
+        foreach (var hover in HoverReveals) hover.Dispose();
+        HoverReveals.Clear();
+        Backdrop.Reset();
+    }
 }

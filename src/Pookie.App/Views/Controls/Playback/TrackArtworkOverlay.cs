@@ -122,7 +122,7 @@ internal sealed class TrackArtworkOverlay : ContentControl
 
     private void StopPreparing()
     {
-        if (prepareWindow != null) prepareWindow.FrameRendered -= PrepareGlass;
+        prepareWindow?.FrameRendered -= PrepareGlass;
         prepareWindow = null;
     }
     private void SetImmediately(double opacity)

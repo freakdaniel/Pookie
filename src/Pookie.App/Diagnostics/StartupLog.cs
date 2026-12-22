@@ -15,7 +15,7 @@ internal static class StartupLog
         long? Duration = null, int? ChildPid = null, long? ChildElapsed = null, string? ErrorType = null, int? HttpStatus = null,
         string? ChallengeType = null, bool? Interactive = null);
     private static readonly long started = Stopwatch.GetTimestamp();
-    private static readonly object gate = new();
+    private static readonly Lock gate = new();
     private static readonly List<Entry> earlyEvents = [];
     private static bool childOutput;
     private static bool consoleUnavailable;

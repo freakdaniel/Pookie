@@ -58,7 +58,7 @@ internal sealed partial class ChatDataController
             // Keep paging from the cache instead of reusing the old network cursor.
             var coverage = await store.LoadWindowAsync(peer, limit: 1, token: windowRead.Token);
             if (Obsolete()) return;
-            var reactions = await store.ReactionsAsync(peer, windowRead.Token, window.Select(m => m.Id));
+            var reactions = await store.ReactionsAsync(peer, window.Select(m => m.Id), windowRead.Token);
             if (Obsolete()) return;
             // Do not start restoring against the old item source while the
             // metadata reads are still in flight: painted frames would finish
@@ -105,7 +105,7 @@ internal sealed partial class ChatDataController
             if (WindowHasNewer && History is { } store && peer is { } recipient)
             {
                 var window = await store.LoadWindowAsync(recipient, token: ReadToken());
-                var reactions = await store.ReactionsAsync(recipient, ReadToken(), window.Messages.Select(m => m.Id));
+                var reactions = await store.ReactionsAsync(recipient, window.Messages.Select(m => m.Id), ReadToken());
                 if (!Current()) return;
                 cancelRestore();
                 Thread.Replace(window.Messages, window.Cursor, false);

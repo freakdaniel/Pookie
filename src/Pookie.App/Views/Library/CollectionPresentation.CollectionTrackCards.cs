@@ -32,7 +32,7 @@ internal sealed partial class CollectionPresentation
             Ui.Likes.LikedArtworkTracks[tile.Cover] = (entry.Track.Id, entry.Track.ArtworkUrl ?? entry.Track.User?.AvatarUrl);
             Ui.Artwork.Covers.SetCardArtwork(tile.Cover, Ui.Artwork.Loader.LibraryCoverCache.GetValueOrDefault(entry.Track.Id), entry.Track.ArtworkUrl ?? entry.Track.User?.AvatarUrl);
             Ui.Runtime.Run(() => Ui.Likes.LoadLikedArtworkAsync(tile.Cover, entry.Track));
-            RefreshCollectionTrackTile(tile, entry.Position, animate: false);
+            RefreshCollectionTrackTile(tile, animate: false);
         }, (_, _, _, context) =>
         {
             var tile = CollectionTrackTiles[context.Get<Button>("tile")].Tile;
@@ -54,7 +54,7 @@ internal sealed partial class CollectionPresentation
         return grid;
     }
 
-    private void RefreshCollectionTrackTile(LikedTrackTile tile, int position, bool animate = true) =>
+    private void RefreshCollectionTrackTile(LikedTrackTile tile, bool animate = true) =>
         tile.SetPlaying(Ui.Likes.IsCurrentTrack(tile.Track), Ui.PlaybackState.IsPlaying.Value, animate);
 
     internal void ClearCollectionTrackViews()

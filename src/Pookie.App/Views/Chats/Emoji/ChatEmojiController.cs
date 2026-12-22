@@ -95,7 +95,7 @@ internal sealed partial class ChatEmojiController(
         return Popup;
     }
 
-    private IDataTemplate CreateRowTemplate() => new DelegateTemplate<EmojiRow>(context =>
+    private DelegateTemplate<EmojiRow> CreateRowTemplate() => new DelegateTemplate<EmojiRow>(context =>
     {
         var title = new TextBlock().FontSize(12).Foreground(TextAppearance.Secondary).CenterVertical().Margin(6, 0);
         var grid = new Grid().Columns("*,*,*,*,*,*,*,*").Rows("40");

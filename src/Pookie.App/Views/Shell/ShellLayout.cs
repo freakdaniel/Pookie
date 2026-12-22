@@ -61,8 +61,10 @@ internal sealed partial class ShellLayout
 
     internal void InitializeTooltips()
     {
-        Ui.ShellControls.TooltipLayer = new MaterialTooltipLayer(Ui.Runtime.Window);
-        Ui.ShellControls.TooltipLayer.PreparePresentation = Ui.DialogsView.ShareDialog.PrepareTooltipAsync;
+        Ui.ShellControls.TooltipLayer = new MaterialTooltipLayer(Ui.Runtime.Window)
+        {
+            PreparePresentation = Ui.DialogsView.ShareDialog.PrepareTooltipAsync
+        };
         Ui.ShellControls.TooltipLayer.PresentationEnded = () =>
         {
             if (!Ui.ShellControls.TooltipLayer.IsVisible && !Ui.ShellControls.TooltipLayer.Preparing) Ui.DialogsView.ShareDialog.ResumeFromTooltip();

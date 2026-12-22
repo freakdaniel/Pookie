@@ -21,10 +21,10 @@ internal sealed partial class ChatDataController
             delivery.RefreshTimeline();
             return;
         }
-        if (store != null) await store.SavePageAsync(account, peer, new([resolved], null), token: token, updateRange: false);
+        if (store != null) await store.SavePageAsync(account, peer, new([resolved], null), updateRange: false, token: token);
         if (account != AccountId || Recipient?.Id != peer) return;
         Thread.Resolve(resolved);
-        var reactions = store == null ? null : await store.ReactionsAsync(peer, token, Messages.Select(m => m.Id));
+        var reactions = store == null ? null : await store.ReactionsAsync(peer, Messages.Select(m => m.Id), token);
         if (account == AccountId && Recipient?.Id == peer)
         {
             if (reactions != null) Thread.Reactions = reactions;
@@ -42,7 +42,7 @@ internal sealed partial class ChatDataController
             if (History != store || AccountId != account) throw new OperationCanceledException(token);
             var ready = messages.Where(message => ChatProtocol.Project(message, account, peer).EventId != null).ToArray();
             if (ready.Length == 0) return false;
-            await store.SavePageAsync(account, peer, new(ready, null), token: token, updateRange: false);
+            await store.SavePageAsync(account, peer, new(ready, null), updateRange: false, token: token);
         }
     }
 }

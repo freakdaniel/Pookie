@@ -2,7 +2,6 @@ using System.Numerics;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
 using Aprillz.MewUI.Controls;
-using Aprillz.MewUI.Rendering;
 
 namespace Pookie.App;
 
@@ -20,7 +19,7 @@ internal sealed class ChatMessageMotion : ContentControl
     internal void Finish() { clock.Stop(); offset = 0; Opacity = 1; }
     protected override bool TryGetChildTransform(out Matrix3x2 transform)
     {
-        transform = Matrix3x2.CreateTranslation((float)0, (float)offset);
+        transform = Matrix3x2.CreateTranslation(0, (float)offset);
         return !transform.IsIdentity;
     }
     protected override UIElement? OnHitTest(Point point) => Opacity < .1 ? null : base.OnHitTest(new Point(point.X, point.Y - offset));

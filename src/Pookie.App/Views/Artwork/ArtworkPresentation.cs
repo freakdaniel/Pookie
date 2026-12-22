@@ -36,7 +36,7 @@ internal sealed partial class ArtworkPresentation
 
     internal void Initialize()
     {
-        Loader = new(Ui.Runtime.Http, Ui.Runtime.ImageDiskCache, Ui.Runtime.Lifetime.Token, () => Ui.Runtime.Window!.DpiScale, () => Ui.Runtime.IsDisposed);
+        Loader = new(Ui.Runtime.Http, Ui.Runtime.ImageDiskCache, () => Ui.Runtime.Window!.DpiScale, () => Ui.Runtime.IsDisposed, Ui.Runtime.Lifetime.Token);
         Covers = new(Loader, () => Ui.CollectionView.PlaybackViewportMoving);
     }
 

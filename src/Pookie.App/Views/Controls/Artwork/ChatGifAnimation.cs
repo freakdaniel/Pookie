@@ -12,7 +12,7 @@ internal sealed class ChatGifAnimation : IDisposable
     private readonly Image image;
     private readonly Func<bool> visible;
     private readonly DispatcherTimer timer = new(TimeSpan.FromMilliseconds(30));
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly MemoryStream input;
     private IEnumerator<AnimatedFrameResult>? frames;
     private readonly Stopwatch clock = Stopwatch.StartNew();

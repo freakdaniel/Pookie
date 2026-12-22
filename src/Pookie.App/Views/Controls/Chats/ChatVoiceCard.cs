@@ -1,7 +1,6 @@
 using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Aprillz.MewUI.Rendering;
 using Pookie.App.Messages;
 
 namespace Pookie.App;

@@ -35,6 +35,6 @@ public sealed class ChatBubbleTests
         Assert.Equal(1, data.Reply(Message)?.PeerId);
         Assert.Equal("B", Assert.Single(data.Chips("id"), item => item.Own).Emoji);
         reactions[1] = "B";
-        Assert.Equal(new long[] { 1, 2 }, Assert.Single(data.Chips("id")).Authors);
+        Assert.Equal([1, 2], Assert.Single(data.Chips("id")).Authors);
     }
 }

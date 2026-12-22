@@ -1,6 +1,5 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Rendering;
-using Aprillz.MewUI.Resources;
 using Pookie.App.Browser;
 using Pookie.SoundCloud;
 
@@ -200,7 +199,7 @@ internal sealed partial class MainWindow
             for (var offset = 0; offset < pixels.Length; offset += 4)
             { pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = 120; pixels[offset + 3] = 255; }
             var source = ImageSource.FromBgraPixels(width, height, pixels, hasAlpha: false);
-            using var image = ((IImageSource)source).CreateImage(graphics);
+            using var image = source.CreateImage(graphics);
             foreach (var pose in new[] { 0d, .15, .45, .8, .97 })
             {
                 using var target = graphics.CreateSurface(RenderSurfaceDescriptor.CpuPixels((int)(600 * dpi), (int)(500 * dpi), dpi));

@@ -71,9 +71,10 @@ internal sealed class ChatEnvelopeHosting
     private async Task<string?> DownloadAsync(ChatMediaHosting hosting,ChatMessage message,long account,long peer,CancellationToken token)
     {
         await downloads.WaitAsync(token).ConfigureAwait(false);
-        var reference=Reference(message.Body)!;
+        ChatMediaReference? reference = null;
         try
         {
+            reference = Reference(message.Body) ?? throw new InvalidDataException(UiText.Get("chats.message.invalid"));
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);deadline.CancelAfter(TimeSpan.FromSeconds(20));
             var package=await hosting.DownloadAsync(reference,message.SenderId,message.SenderId==account?peer:account,deadline.Token,maximumBytes:1024*1024).ConfigureAwait(false);
             try
@@ -86,6 +87,10 @@ internal sealed class ChatEnvelopeHosting
             }
             finally{foreach(var file in package.Attachments)CryptographicOperations.ZeroMemory(file.Data);}
         }
-        finally{CryptographicOperations.ZeroMemory(reference.Key);downloads.Release();}
+        finally
+        {
+            downloads.Release();
+            if (reference != null) CryptographicOperations.ZeroMemory(reference.Key);
+        }
     }
 }

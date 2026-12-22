@@ -12,7 +12,7 @@ internal sealed class BufferedFileSink(ILogger target) : ILogEventSink, IDisposa
 {
     private readonly Channel<LogEvent> queue = Channel.CreateBounded<LogEvent>(new BoundedChannelOptions(1024) { SingleReader=true, FullMode=BoundedChannelFullMode.Wait });
     private Task? worker;
-    private readonly object sync=new();
+    private readonly Lock sync = new();
     /// <inheritdoc/>
     public void Emit(LogEvent item)
     {

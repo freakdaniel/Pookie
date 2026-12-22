@@ -20,8 +20,7 @@ internal sealed partial class MainWindow
         // The isolated test host normally disables regional discovery. Use the
         // production configuration only for explicitly requested live searches.
         using var pool = snapshot == null ? RegionalPlaybackPool.FromEnvironment() : null;
-        if (pool != null)
-            pool.VideoSearch.Attempted += (country, status) => Console.WriteLine($"SHOT_ROUTE {country} {status}");
+        pool?.VideoSearch.Attempted += (country, status) => Console.WriteLine($"SHOT_ROUTE {country} {status}");
         _canvas.CanvasClient = new CanvasClient(client, pool?.VideoSearch);
         if (Environment.GetEnvironmentVariable("POOKIE_LIVE_CANVAS_PREFETCH") == "1")
         {

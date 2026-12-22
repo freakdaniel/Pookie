@@ -211,7 +211,7 @@ internal sealed class ExpandedPlayerBackdrop : Control
     {
         Source.PaletteChanged -= InvalidateVisual;
         Canvas.Changed -= InvalidateVisual;
-        Canvas.ReleaseFrame();
+        Canvas.Dispose();
         base.OnDispose();
     }
 }

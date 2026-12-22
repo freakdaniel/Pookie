@@ -2,7 +2,6 @@ using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Rendering;
 using Pookie.App.Playback;
-using Pookie.SoundCloud;
 
 namespace Pookie.App;
 

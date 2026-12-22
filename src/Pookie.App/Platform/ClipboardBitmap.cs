@@ -47,7 +47,7 @@ internal static class ClipboardBitmap
             }
         }
         using var output = new MemoryStream();
-        output.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+        output.Write([137, 80, 78, 71, 13, 10, 26, 10]);
         var info = new byte[13]; BinaryPrimitives.WriteInt32BigEndian(info, width); BinaryPrimitives.WriteInt32BigEndian(info.AsSpan(4), height);
         info[8] = 8; info[9] = 6;
         Chunk(output, "IHDR", info); Chunk(output, "IDAT", compressed.ToArray()); Chunk(output, "IEND", []);

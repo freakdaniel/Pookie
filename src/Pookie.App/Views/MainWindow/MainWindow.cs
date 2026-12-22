@@ -1,5 +1,7 @@
 using Aprillz.MewUI;
+using Aprillz.MewUI.Controls;
 using Pookie.App.Hosting;
+using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
@@ -140,6 +142,23 @@ internal sealed partial class MainWindow : IDisposable
         _shell.InitializeSearchInput();
     }
 
+    // Shared callbacks resolve their targets when invoked. Binding directly to a later
+    // controller here would read its field before the window has created it.
+    private void OpenExternalUrl(string url, Action failed) => _shell.OpenExternalUrl(url, failed);
+    private void RefreshNavVisuals() => _shell.RefreshNavVisuals();
+    private CancellationToken BeginLoad() => _pages.BeginLoad();
+    private void CopyText(string text) => _rows.CopyText(text);
+    private void AttachUserLink(UIElement target, Func<SoundCloudUser?> user) =>
+        _profiles.AttachUserLink(target, user);
+    private void AttachTrackTitle(TextBlock title, Func<SoundCloudTrack?> track) =>
+        _track.AttachTrackTitle(title, track);
+    private TrackDetailController GetTrackDetails() => _track.Details;
+    private Task OpenTrackAsync(SoundCloudTrack track) => _track.Details.OpenAsync(track);
+    private void OpenSoundCloudPage(string? url) => _track.Details.OpenSoundCloudPage(url);
+    private CompactTrackRow CreateCompactTrackRow(Action<SoundCloudTrack>? select, Color? secondary, bool queueRow,
+        bool collectionRow, Action? open, bool dense, bool miniature) =>
+        _rows.CreateCompactTrackRow(select, secondary, queueRow, collectionRow, open, dense, miniature);
+
     private WindowRuntime CreateWindowRuntime() => new(new(
         _identity, _navigation, _libraryView,
         ShowUserProfileError: message => _profiles.ShowUserProfileError(message),
@@ -148,14 +167,14 @@ internal sealed partial class MainWindow : IDisposable
 
     private CanvasPresentation CreateCanvasPresentation() => new(new(
         _runtime, _identity, _playerControls, _navigation, _shellControls, _playbackState,
-        GetTrackDetails: () => _track.Details));
+        GetTrackDetails: GetTrackDetails));
 
     private ArtworkPresentation CreateArtworkPresentation() => new(new(
         _runtime, _identity, _likesState, _rowState, _playerControls, _navigation, _shellControls, _playbackState,
         _collectionView, _dialogsView, _libraryView, _canvas,
-        CopyText: text => _rows.CopyText(text),
+        CopyText: CopyText,
         GetHomeMix: () => _home.HomeMix,
-        GetTrackDetails: () => _track.Details,
+        GetTrackDetails: GetTrackDetails,
         TrackScrollInMotion: () => _track.TrackScrollInMotion(),
         GetViewer: () => _chat.Page.Viewer));
 
@@ -165,12 +184,12 @@ internal sealed partial class MainWindow : IDisposable
         AllowsRecommendation: track => _playback.AllowsRecommendation(track),
         CancelSeek: () => _playback.CancelSeek(),
         FlushSeek: () => _playback.FlushSeek(),
-        PlayAsync: (track, queueAdvance, unavailableSkips) => _playback.PlayAsync(track, queueAdvance, unavailableSkips),
+        PlayAsync: (track, unavailableSkips) => _playback.PlayAsync(track, unavailableSkips),
         ToggleAsync: () => _playback.ToggleAsync(),
         UpdateSystemMedia: audio => _playback.UpdateSystemMedia(audio),
         RefreshLikedPlayback: () => _likes.RefreshLikedPlayback(),
         BindCompactTrackRow: (row, track, loadArtwork) => _rows.BindCompactTrackRow(row, track, loadArtwork),
-        CreateCompactTrackRow: (select, secondary, queueRow, collectionRow, open, dense, miniature) => _rows.CreateCompactTrackRow(select, secondary, queueRow, collectionRow, open, dense, miniature),
+        CreateCompactTrackRow: CreateCompactTrackRow,
         GetSearchPlaybackKey: () => _search.SearchPlaybackKey,
         SetChartQueue: (chart, track, filter) => _home.SetChartQueue(chart, track, filter),
         TrackScrollInMotion: () => _track.TrackScrollInMotion()));
@@ -180,18 +199,18 @@ internal sealed partial class MainWindow : IDisposable
         _libraryView, _artwork, _queue,
         LoadFollowingAsync: () => _social.LoadFollowingAsync(),
         ResetCollectionActions: () => _social.ResetCollectionActions(),
-        PlayAsync: (track, queueAdvance, unavailableSkips) => _playback.PlayAsync(track, queueAdvance, unavailableSkips),
+        PlayAsync: (track, unavailableSkips) => _playback.PlayAsync(track, unavailableSkips),
         ToggleAsync: () => _playback.ToggleAsync(),
         CreateLikedGrid: tiles => _likes.CreateLikedGrid(tiles),
         IsCurrentTrack: track => _likes.IsCurrentTrack(track),
         RefreshLikedViews: () => _likes.RefreshLikedViews(),
         ShowLibraryTracks: () => _likes.ShowLibraryTracks(),
         UpdateLikedGridSize: width => _likes.UpdateLikedGridSize(width),
-        CopyText: text => _rows.CopyText(text),
+        CopyText: CopyText,
         ClearHome: () => _home.ClearHome(),
         CreateHomeShelfCard: (item, responsive) => _home.CreateHomeShelfCard(item, responsive),
         PlayHomeTrackAsync: (track, card) => _home.PlayHomeTrackAsync(track, card),
-        AttachUserLink: (target, user) => _profiles.AttachUserLink(target, user),
+        AttachUserLink: AttachUserLink,
         OpenUserProfileAsync: (user, section) => _profiles.OpenUserProfileAsync(user, section),
         PlayUserTrackAsync: track => _profiles.PlayUserTrackAsync(track),
         ResetProfile: () => _profiles.ResetProfile(),
@@ -199,18 +218,18 @@ internal sealed partial class MainWindow : IDisposable
         PlaylistCollectionPage: () => _collection.PlaylistCollectionPage(),
         RefreshCollectionTracks: () => _collection.RefreshCollectionTracks(),
         SetCollectionPresentation: item => _collection.SetCollectionPresentation(item),
-        BeginLoad: () => _pages.BeginLoad(),
-        AttachTrackTitle: (title, track) => _track.AttachTrackTitle(title, track),
-        OpenTrackAsync: track => _track.Details.OpenAsync(track),
-        OpenSoundCloudPage: url => _track.Details.OpenSoundCloudPage(url)));
+        BeginLoad: BeginLoad,
+        AttachTrackTitle: AttachTrackTitle,
+        OpenTrackAsync: OpenTrackAsync,
+        OpenSoundCloudPage: OpenSoundCloudPage));
 
     private SettingsPage CreateSettingsPage() => new(new(
         _runtime, _identity, _options, _playerControls, _navigation, _shellControls, _playbackState, _libraryView, _queue,
-        CopyText: text => _rows.CopyText(text),
+        CopyText: CopyText,
         SaveConfiguration: () => _settings.SaveConfiguration(),
         UpdatePreferences: update => _settings.UpdatePreferences(update),
         LogoutAsync: () => _account.LogoutAsync(),
-        OpenExternalUrl: (url, failed) => _shell.OpenExternalUrl(url, failed),
+        OpenExternalUrl: OpenExternalUrl,
         OpenIllustrationCredits: () => _shell.OpenIllustrationCredits(),
         ClearDraftsAsync: () => _chat.Page.Composer.ClearDraftsAsync(),
         ChatPreferences: () => _chat.Page.Preferences));
@@ -231,7 +250,7 @@ internal sealed partial class MainWindow : IDisposable
         InvalidatePlaylistLibrary: (playlistId, details) => _dialogs.InvalidatePlaylistLibrary(playlistId, details),
         AttachBrowser: (connected, useNativeHttp) => _account.AttachBrowser(connected, useNativeHttp),
         CreateBrowserSession: account => _account.CreateBrowserSession(account),
-        GetTrackDetails: () => _track.Details));
+        GetTrackDetails: GetTrackDetails));
 
     private PlaybackCoordinator CreatePlaybackCoordinator() => new(new(
         _runtime, _identity, _likesState, _rowState, _options, _playerControls, _navigation, _playbackState, _canvas,
@@ -241,7 +260,7 @@ internal sealed partial class MainWindow : IDisposable
         InvalidateHome: () => _home.InvalidateHome(),
         RefreshHomeShortcuts: () => _home.RefreshHomeShortcuts(),
         SaveConfiguration: () => _settings.SaveConfiguration(),
-        GetTrackDetails: () => _track.Details,
+        GetTrackDetails: GetTrackDetails,
         RefreshPlayerTimeline: () => _player.RefreshPlayerTimeline(),
         ShowCompactPlayerBar: () => _player.ShowCompactPlayerBar(),
         ChatsClosing: () => _chat.Page.Session.Closing,
@@ -252,33 +271,33 @@ internal sealed partial class MainWindow : IDisposable
         _runtime, _identity, _lists, _searchState, _likesState, _rowState, _navigation, _playbackState, _libraryView,
         _artwork, _queue, _library, _social, _playback,
         BindCompactTrackRow: (row, track, loadArtwork) => _rows.BindCompactTrackRow(row, track, loadArtwork),
-        CreateCompactTrackRow: (select, secondary, queueRow, collectionRow, open, dense, miniature) => _rows.CreateCompactTrackRow(select, secondary, queueRow, collectionRow, open, dense, miniature),
+        CreateCompactTrackRow: CreateCompactTrackRow,
         CreateLikedList: () => _rows.CreateLikedList(),
         RefreshLikedRows: seconds => _rows.RefreshLikedRows(seconds),
         ReflowRecommendations: () => _home.ReflowRecommendations(),
         RefreshHomeMixPlayback: () => _home.RefreshHomeMixPlayback(),
-        AttachUserLink: (target, user) => _profiles.AttachUserLink(target, user),
+        AttachUserLink: AttachUserLink,
         RefreshUserProfilePlayback: () => _profiles.RefreshUserProfilePlayback(),
         GetLibraryPointerPaused: () => _collection.LibraryPointerPaused,
-        BeginLoad: () => _pages.BeginLoad(),
+        BeginLoad: BeginLoad,
         CheckPageEnd: () => _pages.CheckPageEnd(),
         RefreshPaginationSkeletons: loading => _pages.RefreshPaginationSkeletons(loading),
         RestoreNavigationScroll: offset => _pages.RestoreNavigationScroll(offset),
-        AttachTrackTitle: (title, track) => _track.AttachTrackTitle(title, track),
-        OpenTrackAsync: track => _track.Details.OpenAsync(track),
-        RefreshNavVisuals: () => _shell.RefreshNavVisuals()));
+        AttachTrackTitle: AttachTrackTitle,
+        OpenTrackAsync: OpenTrackAsync,
+        RefreshNavVisuals: RefreshNavVisuals));
 
     private TrackRows CreateTrackRows() => new(new(
         _runtime, _identity, _rowState, _playerControls, _navigation, _shellControls, _playbackState, _dialogsView,
         _artwork, _queue, _social, _playback, _likes,
         RefreshSearchPlayback: () => _search.RefreshSearchPlayback(),
-        AttachUserLink: (target, user) => _profiles.AttachUserLink(target, user),
+        AttachUserLink: AttachUserLink,
         ConfigureScrollingWaveRow: row => _collection.ConfigureScrollingWaveRow(row),
         GetLibraryPointerPaused: () => _collection.LibraryPointerPaused,
         RefreshCollectionPlayback: () => _collection.RefreshCollectionPlayback(),
         UsesCompactHoverPause: row => _collection.UsesCompactHoverPause(row),
         OpenPlaylistPickerAsync: track => _dialogs.OpenPlaylistPickerAsync(track),
-        AttachTrackTitle: (title, track) => _track.AttachTrackTitle(title, track),
+        AttachTrackTitle: AttachTrackTitle,
         RefreshTrackPlayback: () => _track.Details.RefreshPlayback(),
         RefreshTrackPosition: () => _track.Details.RefreshPosition(),
         OpenTrackFromRowAsync: (track, source) => _track.OpenTrackFromRowAsync(track, source),
@@ -288,9 +307,9 @@ internal sealed partial class MainWindow : IDisposable
     private SearchPresentation CreateSearchPresentation() => new(new(
         _runtime, _identity, _lists, _searchState, _likesState, _rowState, _options, _navigation, _shellControls,
         _playbackState, _artwork, _queue, _library, _settingsView, _likes, _rows,
-        BeginLoad: () => _pages.BeginLoad(),
+        BeginLoad: BeginLoad,
         PageContentScroll: () => _pages.PageContentScroll(),
-        OpenTrackAsync: track => _track.Details.OpenAsync(track),
+        OpenTrackAsync: OpenTrackAsync,
         ChatMusic: () => _chat.Page.Music));
 
     private HomePresentation CreateHomePresentation() => new(new(
@@ -304,16 +323,16 @@ internal sealed partial class MainWindow : IDisposable
         ConfigureScrollingWaveRow: row => _collection.ConfigureScrollingWaveRow(row),
         GetFeedPlaylistActions: () => _feed.FeedPlaylistActions,
         RefreshFeedPlayback: () => _feed.RefreshFeedPlayback(),
-        AttachTrackTitle: (title, track) => _track.AttachTrackTitle(title, track),
-        OpenExternalUrl: (url, failed) => _shell.OpenExternalUrl(url, failed),
+        AttachTrackTitle: AttachTrackTitle,
+        OpenExternalUrl: OpenExternalUrl,
         ScrollShellWheel: args => _shell.ScrollShellWheel(args)));
 
     private CollectionPresentation CreateCollectionPresentation() => new(new(
         _runtime, _identity, _lists, _rowState, _playerControls, _navigation, _shellControls, _playbackState,
         _collectionView, _dialogsView, _libraryView, _artwork, _queue, _library, _social, _playback, _likes,
         _rows, _search, _home, _profiles,
-        AttachTrackTitle: (title, track) => _track.AttachTrackTitle(title, track),
-        OpenSoundCloudPage: url => _track.Details.OpenSoundCloudPage(url),
+        AttachTrackTitle: AttachTrackTitle,
+        OpenSoundCloudPage: OpenSoundCloudPage,
         OpenTrackFromRowAsync: (track, source) => _track.OpenTrackFromRowAsync(track, source)));
 
     private ApplicationSettings CreateApplicationSettings() => new(new(
@@ -333,16 +352,16 @@ internal sealed partial class MainWindow : IDisposable
         _runtime, _identity, _lists, _searchState, _likesState, _rowState, _options, _playerControls, _navigation,
         _shellControls, _dialogsView, _libraryView, _canvas, _artwork, _queue, _library, _settingsView, _likes,
         _search, _home, _profiles, _collection, _feed,
-        GetTrackDetails: () => _track.Details,
+        GetTrackDetails: GetTrackDetails,
         CloseTopSearch: clear => _shell.CloseTopSearch(clear),
-        RefreshNavVisuals: () => _shell.RefreshNavVisuals(),
+        RefreshNavVisuals: RefreshNavVisuals,
         OpenChatsAsync: () => _chat.Page.Session.OpenAsync(),
         RefreshChatsAsync: () => _chat.Page.Data.RefreshAsync()));
 
     private PlaylistDialogs CreatePlaylistDialogs() => new(new(
         _runtime, _identity, _rowState, _navigation, _shellControls, _dialogsView, _libraryView, _artwork, _library,
         _social, _rows, _profiles, _collection, _pages,
-        OpenExternalUrl: (url, failed) => _shell.OpenExternalUrl(url, failed),
+        OpenExternalUrl: OpenExternalUrl,
         CreateShareSender: () => _chat.Page.Inbox.CreateShareSender()));
 
     private AccountSession CreateAccountSession() => new(new(
@@ -351,7 +370,7 @@ internal sealed partial class MainWindow : IDisposable
         _dialogs,
         AnimateStartupAsync: (durationMs, easing, frame) => _splash.AnimateStartupAsync(durationMs, easing, frame),
         CloseTopSearch: clear => _shell.CloseTopSearch(clear),
-        RefreshNavVisuals: () => _shell.RefreshNavVisuals(),
+        RefreshNavVisuals: RefreshNavVisuals,
         ChatsClosing: () => _chat.Page.Session.Closing,
         ResetChats: () => _chat.Page.Session.Reset()));
 
@@ -359,21 +378,21 @@ internal sealed partial class MainWindow : IDisposable
         _runtime, _identity, _lists, _rowState, _options, _playerControls, _navigation, _shellControls, _playbackState,
         _dialogsView, _libraryView, _canvas, _artwork, _queue, _library, _settingsView, _social, _playback,
         _likes, _rows, _home, _profiles, _collection, _dialogs,
-        OpenExternalUrl: (url, failed) => _shell.OpenExternalUrl(url, failed),
+        OpenExternalUrl: OpenExternalUrl,
         ScrollShellWheel: args => _shell.ScrollShellWheel(args)));
 
     private PlayerPresentation CreatePlayerPresentation() => new(new(
         _runtime, _identity, _rowState, _options, _playerControls, _navigation, _shellControls, _playbackState,
         _collectionView, _dialogsView, _canvas, _artwork, _queue, _library, _settingsView, _social, _playback,
         _rows, _search, _profiles, _dialogs, _track,
-        OpenExternalUrl: (url, failed) => _shell.OpenExternalUrl(url, failed),
+        OpenExternalUrl: OpenExternalUrl,
         ToggleCompactQueue: () => _shell.ToggleCompactQueue(),
         GetDisplayMetrics: () => _lifecycle.Display));
 
     private StartupPresentation CreateStartupPresentation(WindowHooks hooks) => new(new(
         _runtime, _identity, _playerControls, _shellControls, _dialogsView, _startupView, _dialogs, _account, _player,
         hooks,
-        OpenExternalUrl: (url, failed) => _shell.OpenExternalUrl(url, failed)));
+        OpenExternalUrl: OpenExternalUrl));
 
     private ShellLayout CreateShellLayout() => new(new(
         _runtime, _identity, _searchState, _options, _playerControls, _navigation, _shellControls, _playbackState,

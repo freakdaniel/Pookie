@@ -1,7 +1,5 @@
 using Pookie.Localization;
-using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Pookie.App.Messages;
 
 namespace Pookie.App;
 
@@ -52,42 +50,51 @@ internal sealed partial class ChatSearchController
 
     private async Task ScanHistoryAsync()
     {
-        if (Data.History == null || app.User() == null || app.Api.Session == null) return;
-        historySearch?.Cancel(); historySearch?.Dispose(); historySearch = CancellationTokenSource.CreateLinkedTokenSource(Data.ReadToken());
-        var token = historySearch.Token; var store = Data.History; var account = Data.AccountId;
+        if (Data.History is not { } store || app.User() == null || app.Api.Session == null) return;
+        historySearch?.Cancel();
+        historySearch?.Dispose();
+        historySearch = CancellationTokenSource.CreateLinkedTokenSource(Data.ReadToken());
+        var token = historySearch.Token;
+        var account = Data.AccountId;
         var progressControl = HistoryProgress;
+        bool IsCurrentScan() => Data.History == store && historySearch?.Token == token;
+
         HistoryLoading = true;
         RefreshActivity(findingMessages);
-        if (HistoryProgress != null) { HistoryProgress.Text = findingMessages ? UiText.Get("search.loading") : UiText.Get("chats.attachments.loading"); HistoryProgress.IsVisible = true; }
+        HistoryProgress?.Text = UiText.Get(findingMessages ? "search.loading" : "chats.attachments.loading");
+        HistoryProgress?.IsVisible = true;
         try
         {
-            var incomplete = await Data.ScanHistoryAsync(store, account, scanPeer, token,
+            var incomplete = await Data.ScanHistoryAsync(store, account, scanPeer,
                 pageLoaded: async total =>
                 {
-                    if (HistoryProgress != null) HistoryProgress.Text = UiText.Format("chats.search.messagesChecked", total);
+                    HistoryProgress?.Text = UiText.Format("chats.search.messagesChecked", total);
                     if (findingMessages) await SearchMessagesAsync(scanning: true);
                     else await ui.RefreshMedia();
                 },
-                peerLoaded: () => findingMessages ? SearchMessagesAsync(scanning: true) : Task.CompletedTask);
-            if (Data.History == store && historySearch?.Token == token)
-            {
-                if (progressControl != null) progressControl.Text = incomplete ? UiText.Get("chats.search.incomplete") : UiText.Get("search.status.complete");
-                if (incomplete)
-                {
-                    var detail = UiText.Get("chats.search.partialHistory");
-                    if (ThreadSearchOpen) ThreadStatus.Value = detail; else InboxStatus.Value = detail;
-                }
-            }
+                peerLoaded: () => findingMessages ? SearchMessagesAsync(scanning: true) : Task.CompletedTask, token: token);
+            if (!IsCurrentScan()) return;
+            progressControl?.Text = UiText.Get(incomplete ? "chats.search.incomplete" : "search.status.complete");
+            if (incomplete)
+                (ThreadSearchOpen ? ThreadStatus : InboxStatus).Value = UiText.Get("chats.search.partialHistory");
         }
-        catch (OperationCanceledException) { if (Data.History == store && historySearch?.Token == token) { if (HistoryProgress != null) HistoryProgress.Text = UiText.Get("search.status.stopped"); } }
-        catch (Exception error) { if (Data.History == store && historySearch?.Token == token) { if (ThreadSearchOpen) ThreadStatus.Value = DescribeError(error); else InboxStatus.Value = DescribeError(error); scanKey = null; } }
+        catch (OperationCanceledException)
+        {
+            if (IsCurrentScan()) HistoryProgress?.Text = UiText.Get("search.status.stopped");
+        }
+        catch (Exception error)
+        {
+            if (!IsCurrentScan()) return;
+            (ThreadSearchOpen ? ThreadStatus : InboxStatus).Value = DescribeError(error);
+            scanKey = null;
+        }
         finally
         {
-            if (Data.History == store && Data.AccountId == account && historySearch?.Token == token)
+            if (IsCurrentScan() && Data.AccountId == account)
             {
                 HistoryLoading = false;
                 RefreshActivity(false);
-                if (HistoryProgress != null) HistoryProgress.IsVisible = false;
+                HistoryProgress?.IsVisible = false;
             }
         }
     }

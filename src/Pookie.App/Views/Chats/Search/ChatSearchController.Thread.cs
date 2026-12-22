@@ -1,7 +1,6 @@
 using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Pookie.App.Messages;
 
 namespace Pookie.App;
 
@@ -50,7 +49,7 @@ internal sealed partial class ChatSearchController
     {
         ++revisionNumber; scanKey = null; resultKeyThread = null;
         if (ThreadSearchOpen) historySearch?.Cancel();
-        if (MessageTimer != null) MessageTimer.Stop();
+        MessageTimer?.Stop();
         ThreadSearchOpen = false;
         if (identity != null) { identity.IsVisible = true; ThreadSearchPopup.Searching = false; }
         selection.Replace([], preserveSelection: false);

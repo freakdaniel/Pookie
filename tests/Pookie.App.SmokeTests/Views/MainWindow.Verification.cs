@@ -448,8 +448,7 @@ internal sealed partial class MainWindow
             Math.Abs(bounds.Bottom - client.Height) > 1 || Math.Abs(bounds.Height - PlayerAppearance.BarHeight) > 1 ||
             _shellControls.ContentSurface.Bounds.Bottom > bounds.Top + 1)
             throw new InvalidOperationException("Player did not occupy its own full-width bottom region");
-        var controls = ((Grid)_shellControls.PlayerContentFrame.Child!).Children[1] as FrameworkElement;
-        if (controls == null || Math.Abs((controls.Bounds.Top - bounds.Top) - (bounds.Bottom - controls.Bounds.Bottom)) > 1)
+        if (((Grid)_shellControls.PlayerContentFrame.Child!).Children[1] is not FrameworkElement controls || Math.Abs((controls.Bounds.Top - bounds.Top) - (bounds.Bottom - controls.Bounds.Bottom)) > 1)
             throw new InvalidOperationException("Player controls have unequal top and bottom spacing");
         VisualTree.Visit(_shellControls.PlayerContentFrame, element =>
         {

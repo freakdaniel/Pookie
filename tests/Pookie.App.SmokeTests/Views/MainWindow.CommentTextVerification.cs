@@ -59,7 +59,7 @@ internal sealed partial class MainWindow
     {
         var attack = "зацените ласт трек!! ฏ" + new string('\u0e4e', 500) + "ฏ" + new string('\u0e4e', 500) + " конец 😀";
         foreach (var fixture in new[] { attack, "X\u0300\u0301\u0302\u0303\u0304\u0305\u0306\u0307 конец" })
-        foreach (var block in new TextBlock[] { new CommentTextBlock(), new ChatMessageText(), new DescriptionTextBlock(), new TextBlock() })
+        foreach (var block in new TextBlock[] { new CommentTextBlock(), new ChatMessageText(), new DescriptionTextBlock(), new() })
         {
             using (block)
             {

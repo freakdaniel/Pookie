@@ -20,7 +20,7 @@ internal sealed partial class TrackCommentsController
     private double? previousTrackCommentPosition;
     private readonly HashSet<(long Track, long Comment, long Generation)> pendingTrackReplies = [];
 
-    private FrameworkElement TrackCommentView(SoundCloudComment comment, SoundCloudTrack track, bool reply = false)
+    private Grid TrackCommentView(SoundCloudComment comment, SoundCloudTrack track, bool reply = false)
     {
         var size = reply ? 28 : 44;
         var avatar = new Image { VectorCacheMode = ImageVectorCacheMode.Direct }.Width(size).Height(size).StretchMode(Stretch.UniformToFill);

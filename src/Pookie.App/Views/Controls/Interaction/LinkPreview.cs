@@ -110,9 +110,9 @@ internal sealed class LinkPreviewVisual : IDisposable
         var next = disposed || (!Data.Loading && !fade.IsRunning && previous?.Data.Loading != true) ? null : owner.FindVisualRoot() as Window;
         if (window != next)
         {
-            if (window != null) window.FrameRendered -= Refresh;
+            window?.FrameRendered -= Refresh;
             window = next;
-            if (window != null) window.FrameRendered += Refresh;
+            window?.FrameRendered += Refresh;
         }
         var visible = window != null && window.WindowState != WindowState.Minimized;
         for (Element? element = owner; visible && element != null; element = element.Parent)
@@ -166,8 +166,10 @@ internal sealed class LinkPreviewControl : Control
     {
         if (visual == null)
         {
-            visual = new(this, data, () => { InvalidateMeasure(); InvalidateVisual(); });
-            visual.FallbackCompleted = () => FallbackCompleted?.Invoke();
+            visual = new(this, data, () => { InvalidateMeasure(); InvalidateVisual(); })
+            {
+                FallbackCompleted = () => FallbackCompleted?.Invoke()
+            };
         }
         else visual.Update(data);
     }

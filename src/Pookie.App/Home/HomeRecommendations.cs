@@ -46,9 +46,11 @@ internal static class HomeRecommendations
                 artists[artist] = artists.GetValueOrDefault(artist) + 1;
                 recommendations.Add(LibraryItem.FromTrack(track));
             }
-        var releases = feed.Where(track => Playable(track) && track.User != null && following.Contains(track.User.Id) &&
-                DateTimeOffset.TryParse(track.CreatedAt, out var created) && created <= now && created >= now.AddDays(-30))
-            .DistinctBy(track => track.Id).OrderByDescending(track => DateTimeOffset.Parse(track.CreatedAt!))
+        var since = now.AddDays(-30);
+        var releases = feed.Where(track => Playable(track) && track.User != null && following.Contains(track.User.Id))
+            .Select(track => (Track: track, Created: DateTimeOffset.TryParse(track.CreatedAt, out var created) ? created : (DateTimeOffset?)null))
+            .Where(item => item.Created >= since && item.Created <= now)
+            .DistinctBy(item => item.Track.Id).OrderByDescending(item => item.Created).Select(item => item.Track)
             .Where(track => used.Add("track:" + track.Id)).Take(6).Select(LibraryItem.FromTrack).ToArray();
         return new(resume, recommendations.ToArray(), releases, seeds.Select(track => track.Title).Take(2).ToArray());
     }

@@ -1,7 +1,6 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.App.Messages;
-using Pookie.Localization;
 using Pookie.SoundCloud;
 using System.Collections.ObjectModel;
 
@@ -107,9 +106,13 @@ internal sealed partial class ChatPageController : IDisposable
         return Columns;
     }
 
+    private bool disposed;
+
     /// <inheritdoc/>
     public void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
         Session.Detach();
         Resources.CancelStarts(renew: false);
         Overlays.Menu.Close(true);
@@ -117,7 +120,6 @@ internal sealed partial class ChatPageController : IDisposable
         Composer.SaveDraft();
         Voice.CleanupFiles();
         Scroll.Remember();
-        Data.RetireHistory();
         Search.Dispose();
         Session.CancelReads();
         Viewer.Dispose();
@@ -125,12 +127,11 @@ internal sealed partial class ChatPageController : IDisposable
         Scroll.Dispose();
         Voice.Dispose();
         Composer.Dispose();
-        foreach (var row in Messages.Rows) row.Clear();
-        Data.Polling.Dispose();
-        Data.CancelAccount();
+        Music.Dispose();
+        Messages.Dispose();
+        Data.Dispose();
         Inbox.Dispose();
-        Messages.Loading.Dispose();
-        Attachments.Clear(clearSummaries: true);
+        Attachments.Dispose();
         Preferences.ClearVisualCache();
         chatMedia.Dispose();
         klipy.Dispose();

@@ -252,7 +252,7 @@ internal sealed unsafe class NativeWidevine : IDisposable
 
 internal static unsafe class CdmModule
 {
-    private static readonly object gate = new();
+    private static readonly Lock gate = new();
     private static nint library, create;
     private static string? loadedPath;
     private static int instances;

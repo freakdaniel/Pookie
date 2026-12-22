@@ -1,3 +1,4 @@
+#if WINDOWS
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -6,7 +7,6 @@ using Pookie.App.Browser;
 using Pookie.App.Storage;
 using Pookie.Audio;
 using Pookie.SoundCloud;
-#if WINDOWS
 using Windows.Media.Protection.PlayReady;
 #endif
 

@@ -201,7 +201,7 @@ internal sealed partial class MainWindow
             await VerifyOverlayFrameBudgetAsync(playlist, selected, livePlayback: true);
             return;
         }
-        var (track, index) = _libraryView.State.Collection!.Items.Select((item, position) => (Track: item.Track, Position: position))
+        var (track, index) = _libraryView.State.Collection!.Items.Select((item, position) => (item.Track, Position: position))
             .Where(entry => entry.Track is { Policy: "ALLOW" or "MONETIZE", DurationSeconds: > 100 })
             .OrderByDescending(entry => entry.Track!.CommentCount >= 40)
             .First();
@@ -674,8 +674,8 @@ internal sealed partial class MainWindow
     {
         internal static bool IsIsolated => Environment.GetEnvironmentVariable("POOKIE_LIVE_XTEST_DISPLAY") != null;
         private readonly FileStream? device;
-        private nint display, root;
-        private int originalX, originalY;
+        private readonly nint display, root;
+        private readonly int originalX, originalY;
         private int localX, localY;
         private Rect viewportPixels;
         private nint windowHandle;

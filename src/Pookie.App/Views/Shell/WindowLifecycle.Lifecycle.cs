@@ -48,14 +48,14 @@ internal sealed partial class WindowLifecycle
         Ui.Account.EmbeddedLogin?.Stop();
         Ui.SettingsView.Recorder.Dialog.Close(immediate: true);
         Ui.ShellControls.TooltipLayer.Dispose();
-        Ui.Canvas.ReleaseCanvas();
+        Ui.Canvas.Dispose();
         Ui.Player.ReleaseExpandedPlayer();
         Ui.Feed.DisposeFeed();
         Ui.Profiles.DisposeUserPublicationViews();
         Ui.Track.Details.Dispose();
         Ui.Artwork.DisposeBackdrops(Ui.Profiles.UserHeader);
-        Ui.Rows.ReleaseRenderingResources();
-        Ui.Collection.CollectionWaveButtonSheen.Dispose();
+        Ui.Rows.Dispose();
+        Ui.Collection.Dispose();
         Ui.Profiles.DisposeProfileLinks();
         Ui.Artwork.DescriptionFavicons?.Dispose();
         Ui.Playback.DisposeSystemMedia();
@@ -67,15 +67,13 @@ internal sealed partial class WindowLifecycle
         Ui.Chat.Page.Dispose();
         Ui.Identity.Sessions.Dispose();
         Ui.Chat.Page.MediaView.Dispose();
-        Ui.Likes.LikedFilterDebounce.Dispose();
-        Ui.Collection.CollectionFilterDebounce.Dispose();
+        Ui.Likes.Dispose();
         Ui.Pages.DisposePageScrolling();
         Ui.Queue.PopupQueueAnimation.Dispose();
         Ui.Splash.CloseWidevine();
         Ui.Hooks.OnDisposed();
         Ui.Account.LoginView.Spinner.IsActive = false;
         Ui.Playback.DisposeSeeking();
-        Ui.Player.DisposeTimeline();
         Ui.Home.StopHome();
         Ui.Library.DisposeLoadingViews();
         Ui.Shell.ReleaseInput();
@@ -83,7 +81,7 @@ internal sealed partial class WindowLifecycle
         Ui.Settings.StopSaving();
         Ui.PlaybackState.Loading.Value = false;
         Ui.PlayerControls.Timeline.Buffer.Reset();
-        Ui.PlayerControls.Backdrop.Reset();
+        Ui.PlayerControls.Dispose();
         Ui.Artwork.AvatarLoading?.Cancel();
     }
 

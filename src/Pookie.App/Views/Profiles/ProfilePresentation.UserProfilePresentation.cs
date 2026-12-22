@@ -97,7 +97,7 @@ internal sealed partial class ProfilePresentation
     private static string UserMetricCount(long? count) => count switch
     {
         null => "—", >= 1_000_000 => (count.Value / 1_000_000d).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "M",
-        >= 1_000 => (count.Value / 1_000d).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "K", _ => count.Value.ToString("N0")
+        >= 1_000 => (count.Value / 1_000d).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "K", _ => count.Value.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)
     };
 
     private static string UserLocation(SoundCloudUser user)
@@ -157,7 +157,7 @@ internal sealed partial class ProfilePresentation
 
     private async Task LoadUserLinkIconsAsync(UserWebProfile[] links, Dictionary<string, List<Image>> icons)
     {
-        var loader = Ui.Artwork.DescriptionFavicons ??= new(Ui.Runtime.ImageDiskCache);
+        var loader = Ui.Artwork.Favicons;
         using var gate = new SemaphoreSlim(4);
         await Task.WhenAll(icons.Take(32).Select(async site =>
         {

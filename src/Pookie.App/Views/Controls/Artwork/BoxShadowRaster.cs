@@ -41,10 +41,10 @@ internal sealed class BoxShadowRaster(double blur, double offset, Color color, b
         // the outer slices together retains their shape without negative spans.
         var horizontal = Math.Min(1, target.Width * scale / (left + right));
         var vertical = Math.Min(1, target.Height * scale / (top + bottom));
-        Span<double> xs = stackalloc double[] { target.X, target.X + left / scale * horizontal, target.Right - right / scale * horizontal, target.Right };
-        Span<double> ys = stackalloc double[] { target.Y, target.Y + top / scale * vertical, target.Bottom - bottom / scale * vertical, target.Bottom };
-        Span<int> sx = stackalloc int[] { 0, left, image.PixelWidth - right, image.PixelWidth };
-        Span<int> sy = stackalloc int[] { 0, top, image.PixelHeight - bottom, image.PixelHeight };
+        Span<double> xs = [target.X, target.X + left / scale * horizontal, target.Right - right / scale * horizontal, target.Right];
+        Span<double> ys = [target.Y, target.Y + top / scale * vertical, target.Bottom - bottom / scale * vertical, target.Bottom];
+        Span<int> sx = [0, left, image.PixelWidth - right, image.PixelWidth];
+        Span<int> sy = [0, top, image.PixelHeight - bottom, image.PixelHeight];
         var alpha = context.GlobalAlpha;
         context.GlobalAlpha = alpha * (float)opacity;
         try

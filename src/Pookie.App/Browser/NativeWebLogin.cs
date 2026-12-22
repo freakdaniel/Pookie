@@ -17,7 +17,7 @@ internal static class NativeWebLogin
         token.ThrowIfCancellationRequested();
         using var profile = BrowserProfile.Open(fixtureUri, profilePath);
         if (resetSession) await profile.ResetAsync(token);
-        return await RunProcessAsync(token, profile.Path, fixtureUri);
+        return await RunProcessAsync(profile.Path, fixtureUri, hidden: false, token);
     }
 
     /// <summary>Attempts to reuse a saved browser session without a fresh interactive login.</summary>
@@ -30,13 +30,13 @@ internal static class NativeWebLogin
         try
         {
             using var profile = BrowserProfile.Open(fixtureUri, path);
-            return await RunProcessAsync(timeout.Token, profile.Path, fixtureUri, hidden: true);
+            return await RunProcessAsync(profile.Path, fixtureUri, hidden: true, timeout.Token);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
         catch (InvalidOperationException) { return null; }
     }
 
-    private static async Task<WebSession> RunProcessAsync(CancellationToken token, string profilePath, string? fixtureUri, bool hidden = false)
+    private static async Task<WebSession> RunProcessAsync(string profilePath, string? fixtureUri, bool hidden, CancellationToken token)
     {
         using var pipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
         var start = new ProcessStartInfo(Environment.ProcessPath ?? throw new InvalidOperationException(UiText.Get("startup.executableMissing")))
@@ -86,10 +86,12 @@ internal static class NativeWebLogin
         finally
         {
             if (!child.HasExited && !token.IsCancellationRequested)
-                try { await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+                try { await child.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(3), token); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { }
                 catch (TimeoutException) { StartupLog.Event("browser.login-exit-timeout"); }
             if (!child.HasExited) child.Kill(entireProcessTree: true);
-            await child.WaitForExitAsync();
+            // Reap the child even if login was cancelled.
+            await child.WaitForExitAsync(CancellationToken.None);
             await Task.WhenAll(stdout, stderr);
         }
     }

@@ -19,6 +19,11 @@ internal sealed partial class ArtworkPresentation
     private (PlayerPalette Palette, long Generation)? pendingPlayerPalette;
     internal Storage.FaviconLoader? DescriptionFavicons;
 
+    internal Storage.FaviconLoader Favicons => DescriptionFavicons ??= new(Ui.Runtime.ImageDiskCache);
+
+    internal Task<ImageSource?> LoadFaviconAsync(Uri uri, CancellationToken token) =>
+        Favicons.LoadAsync(uri, token);
+
     internal void ScheduleCardGlass()
     {
         if (OperatingSystem.IsWindows() && Ui.Navigation.CurrentPage.Value == Page.Track && !Ui.PlayerControls.Expanded.Host.IsVisible) return;

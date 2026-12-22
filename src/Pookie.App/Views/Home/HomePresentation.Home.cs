@@ -46,7 +46,7 @@ internal sealed partial class HomePresentation
                 .TextTrimming(TextTrimming.CharacterEllipsis).IsVisible(caption != null);
             var error = new TextBlock().Text(UiText.Get("home.shelf.loadFailed"))
                 .FontSize(13).Foreground(ShellAppearance.Muted).TextWrapping(TextWrapping.Wrap).IsVisible(false);
-            FrameworkElement heading = open == null ? new TextBlock().Text(title).FontSize(22).Bold() : Ui.Library.SectionHeader(title, open);
+            FrameworkElement heading = open == null ? new TextBlock().Text(title).FontSize(22).Bold() : LibraryPresentation.SectionHeader(title, open);
             var root = new StackPanel().Vertical().Spacing(16).Children(
                 new StackPanel().Vertical().Spacing(4).Children(heading, description), loading.Root, error);
             var section = new HomeSection(key, root, cards, shelf, loading, description, error);

@@ -55,7 +55,7 @@ internal sealed class CacheUsageView : Panel
         for (var index = 0; index < sizes.Length; index++)
         {
             amounts[index].Text = FormatBytes(sizes[index]);
-            shares[index].Text = usage.TotalBytes == 0 ? "0 %" : (sizes[index] / (double)usage.TotalBytes).ToString("0.# %");
+            shares[index].Text = usage.TotalBytes == 0 ? "0 %" : (sizes[index] / (double)usage.TotalBytes).ToString("0.# %", System.Globalization.CultureInfo.CurrentCulture);
         }
         Chart.Update(sizes);
         ShowCategory(-1);

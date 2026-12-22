@@ -180,7 +180,7 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => _profiles.ProfileState!.Sections[UserSection.Tracks].Items.Length == 45);
             if (_profiles.ProfileState!.Sections[UserSection.Tracks].NextHref != null) throw new InvalidOperationException("Profile pagination failed to reach the end.");
             await _profiles.PlayUserTrackAsync(fixture.Tracks[31]);
-            if (_queue.State.Context?.Key != "user:7:tracks" || _queue.State.Context.LibraryCursor != true || _queue.State.Current?.Track.Id != fixture.Tracks[31].Id)
+            if (_queue.State.Context?.Key != "user:7:tracks" || !_queue.State.Context.LibraryCursor || _queue.State.Current?.Track.Id != fixture.Tracks[31].Id)
                 throw new InvalidOperationException("Profile playback lost its artist context or selected track.");
             _shellControls.ShellScroll.SetScrollOffsets(0, 420);
             await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && Math.Abs(_shellControls.ShellScroll.VerticalOffset - 420) < 1);

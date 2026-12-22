@@ -65,10 +65,10 @@ internal sealed class MaterialTrackButton : Button
     internal void AttachGlassBackdrop(CoverGlassBackdrop? backdrop)
     {
         if (!glassFinish) return;
-        if (glassBackdrop != null) glassBackdrop.Changed -= InvalidateVisual;
+        glassBackdrop?.Changed -= InvalidateVisual;
         lens?.Dispose();
         glassBackdrop = backdrop;
-        if (backdrop != null) backdrop.Changed += InvalidateVisual;
+        backdrop?.Changed += InvalidateVisual;
         InvalidateVisual();
     }
     private double innerCorner = 8, shapeFrom, shapeTarget = 8;
@@ -289,7 +289,7 @@ internal sealed class MaterialTrackButton : Button
         surfaceClock.Stop(); shapeClock.Stop();
         overlayBackdrop?.Dispose(); overlayBackdrop = null;
         ReleaseDecorationResources();
-        if (glassBackdrop != null) glassBackdrop.Changed -= InvalidateVisual;
+        glassBackdrop?.Changed -= InvalidateVisual;
         base.OnDispose();
     }
 

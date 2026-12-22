@@ -2,7 +2,6 @@ using System.Numerics;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
 using Aprillz.MewUI.Controls;
-using Aprillz.MewUI.Rendering;
 
 namespace Pookie.App;
 
@@ -100,7 +99,7 @@ internal sealed class QueueRowMotion : ContentControl
             else from = offset = 0;
         }
 
-        transform = Matrix3x2.CreateTranslation((float)0, (float)offset);
+        transform = Matrix3x2.CreateTranslation(0, (float)offset);
         return !transform.IsIdentity;
     }
 

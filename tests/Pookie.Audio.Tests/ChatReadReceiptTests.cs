@@ -9,6 +9,18 @@ namespace Pookie.Audio.Tests;
 
 public sealed class ChatReadReceiptTests
 {
+    [Fact]
+    public void DisposingControllerTwiceCancelsThreadAndInboxReads()
+    {
+        using var fixture = new Fixture();
+        var thread = fixture.Data.ReadToken();
+        var inbox = fixture.Data.PollingToken();
+        fixture.Data.Dispose();
+        fixture.Data.Dispose();
+        Assert.True(thread.IsCancellationRequested);
+        Assert.True(inbox.IsCancellationRequested);
+    }
+
     private static ChatConversation Dialog(long peer, int sequence = 1, bool read = false) =>
         new($"42:{peer}", new() { Id = peer, Username = $"peer-{peer}" },
             new($"{peer}-{sequence}", peer, "hello", DateTimeOffset.UnixEpoch.AddMinutes(sequence)), read);
@@ -219,7 +231,7 @@ public sealed class ChatReadReceiptTests
             Api = new(http) { Session = Session, Transport = this };
             var app = new ChatDataSession(() => new() { Id = 42 }, () => InChats, () => Active,
                 () => false, () => false, false, () => false, () => settings,
-                () => throw new InvalidOperationException(), default, _ => { }, e => e.Message);
+                () => throw new InvalidOperationException(), _ => { }, e => e.Message, default);
             var ui = new ChatDataBindings(new(""), new(""), Reset: Ignore, RestoreMedia: Ignore,
                 RestoreOutbox: Ignore, ResetGifCache: Ignore, ClearEntrances: Ignore, RefreshBadge: Ignore,
                 RenderInbox: () => Rendered++, RefreshLoading: Ignore, RefreshComposer: Ignore, EnableMore: _ => { },
@@ -269,8 +281,7 @@ public sealed class ChatReadReceiptTests
 
         public void Dispose()
         {
-            Data.CancelReads();
-            Data.Polling.Dispose();
+            Data.Dispose();
             resources.Dispose();
             http.Dispose();
             root.Delete(recursive: true);

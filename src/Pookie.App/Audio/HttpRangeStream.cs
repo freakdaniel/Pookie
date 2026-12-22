@@ -6,7 +6,7 @@ namespace Pookie.Audio;
 // FFmpeg reads synchronously on the decoder worker, never on the UI or audio callback.
 // Keep a few HTTP ranges in memory; the track cache downloads the full encoded file to disk.
 internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byte[] firstBlock, CancellationToken token,
-    EncodedTrackCache? cache = null, double duration = 0) : Stream
+    EncodedTrackCache? cache = null) : Stream
 {
     private const int BlockSize = 256 * 1024;
     private readonly Dictionary<long, byte[]> blocks = new() { [0] = firstBlock };
@@ -23,8 +23,6 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
     public override long Length => length;
     /// <inheritdoc/>
     public override long Position { get => position; set => Seek(value, SeekOrigin.Begin); }
-    /// <summary>Supplies the track length in seconds for buffer estimates.</summary>
-    public void SetDuration(double seconds) => duration = seconds;
 
     // Decoder-worker only. A cached metadata block at EOF must not imply that
     // the intervening audio was downloaded: walk only adjacent cached blocks.
@@ -44,16 +42,16 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
     }
 
     /// <summary>Opens a range-backed stream, falling back to sequential reads when required.</summary>
-    public static Task<Stream> OpenAsync(HttpClient http, Uri uri, CancellationToken token, EncodedTrackCache? cache = null, double duration = 0) =>
-        AudioHttp.RetryAsync(stop => OpenCoreAsync(http, uri, stop, token, cache, duration), token);
+    public static Task<Stream> OpenAsync(HttpClient http, Uri uri, CancellationToken token, EncodedTrackCache? cache = null) =>
+        AudioHttp.RetryAsync(stop => OpenCoreAsync(http, uri, cache, stop, token), token);
 
-    private static async Task<Stream> OpenCoreAsync(HttpClient http, Uri uri, CancellationToken attempt, CancellationToken token, EncodedTrackCache? cache, double duration)
+    private static async Task<Stream> OpenCoreAsync(HttpClient http, Uri uri, EncodedTrackCache? cache, CancellationToken attempt, CancellationToken token)
     {
         if (cache?.OpenSequential(uri, token) is { } sequential) return sequential;
         if (cache != null && await cache.ReadFirstAsync(uri, BlockSize, token) is { } saved)
         {
-            cache.PrefetchRanges(uri, 0, saved.Total, BlockSize, duration, token);
-            return new HttpRangeStream(http, uri, saved.Total, saved.Data, token, cache, duration);
+            cache.PrefetchRanges(uri, 0, saved.Total, BlockSize, token);
+            return new HttpRangeStream(http, uri, saved.Total, saved.Data, token, cache);
         }
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.Range = new RangeHeaderValue(0, BlockSize - 1);
@@ -71,9 +69,9 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
             if (cache != null)
             {
                 await cache.StoreFirstAsync(uri, range.Length.Value, first, token);
-                cache.PrefetchRanges(uri, 0, range.Length.Value, BlockSize, duration, token);
+                cache.PrefetchRanges(uri, 0, range.Length.Value, BlockSize, token);
             }
-            return new HttpRangeStream(http, uri, range.Length.Value, first, token, cache, duration);
+            return new HttpRangeStream(http, uri, range.Length.Value, first, token, cache);
         }
         catch { response.Dispose(); throw; }
         finally { if (response.StatusCode == HttpStatusCode.PartialContent) response.Dispose(); }
@@ -122,7 +120,7 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
                 block.AsSpan(offset, count).CopyTo(buffer[read..]);
                 read += count; position += count;
             }
-            if (read > 0) cache?.PrefetchRanges(uri, position, length, BlockSize, duration, token);
+            if (read > 0) cache?.PrefetchRanges(uri, position, length, BlockSize, token);
             return read;
         }
         catch (Exception error) { ReadError = error; throw; }

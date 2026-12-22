@@ -21,7 +21,7 @@ internal sealed partial class TrackCommentsController
     private readonly HashSet<(WebSession Session, long Track)> pendingCommentPosts = [];
     private readonly HashSet<(WebSession Session, long Comment)> pendingCommentDeletes = [];
 
-    private FrameworkElement TrackCommentComposerView()
+    private ExpandedGlassSurface TrackCommentComposerView()
     {
         OwnAvatar = new Image { VectorCacheMode = ImageVectorCacheMode.Direct }.Width(28).Height(28).StretchMode(Stretch.UniformToFill).Source(Icons.Source("user", TextAppearance.MutedIcon));
         Input = new TextBox().Background(Color.Transparent).BorderThickness(0).Padding(0).FontSize(13)
@@ -78,7 +78,7 @@ internal sealed partial class TrackCommentsController
         return true;
     }
 
-    private FrameworkElement TrackCommentSortView()
+    private Button TrackCommentSortView()
     {
         SortLabel = new TextBlock().FontSize(13).Foreground(TextAppearance.Secondary).CenterVertical();
         var button = TrackButtons.Action(new StackPanel().Horizontal().Spacing(8).Children(

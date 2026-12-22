@@ -22,11 +22,12 @@ internal sealed class ChatMusicRequests
         return true;
     }
 
-    internal async Task<LibraryItem> ResolveAsync(string url, CancellationToken token,
-        Func<CancellationToken, Task<LibraryItem>> fetch)
+    internal async Task<LibraryItem> ResolveAsync(string url, Func<CancellationToken, Task<LibraryItem>> fetch,
+        CancellationToken token)
     {
-        if (pending.TryGetValue(url, out var running)) return await running;
-        var task = FetchAsync(token, fetch);
+        token.ThrowIfCancellationRequested();
+        if (pending.TryGetValue(url, out var running)) return await running.WaitAsync(token);
+        var task = FetchAsync(fetch, token);
         pending[url] = task;
         try { return await task; }
         finally
@@ -36,7 +37,7 @@ internal sealed class ChatMusicRequests
         }
     }
 
-    private async Task<LibraryItem> FetchAsync(CancellationToken token, Func<CancellationToken, Task<LibraryItem>> fetch)
+    private async Task<LibraryItem> FetchAsync(Func<CancellationToken, Task<LibraryItem>> fetch, CancellationToken token)
     {
         await slots.WaitAsync(token);
         try { return await fetch(token); }

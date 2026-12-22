@@ -9,13 +9,13 @@ internal sealed class EncodedTrackCache(HttpClient http) : IDisposable
     private static readonly string CacheRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "Pookie", "AudioCache"));
     internal sealed record Request(Uri Uri, int Maximum, long? Offset = null, long? Length = null, long? Total = null);
     private sealed record Key(string Uri, long? Offset, long? Length);
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly Dictionary<Key, Task<string>> files = [];
     private readonly Dictionary<string, long> progressiveLengths = [];
     private readonly Dictionary<string, ProgressiveTrackDownload> sequential = [];
     private readonly CancellationTokenSource lifetime = new();
     private readonly string directory = Path.Combine(CacheRoot, Guid.NewGuid().ToString("N"));
-    private readonly object directorySync = new();
+    private readonly Lock directorySync = new();
     private FileStream? directoryLease;
     private static readonly Lazy<Task> orphanCleanup = new(() => Task.Run(() => PruneOrphans(CacheRoot,DateTime.UtcNow.AddDays(-7))));
     private Task prefetch = Task.CompletedTask;
@@ -148,7 +148,7 @@ internal sealed class EncodedTrackCache(HttpClient http) : IDisposable
     }
 
     /// <summary>Schedules background downloads of missing byte ranges.</summary>
-    public void PrefetchRanges(Uri uri, long position, long total, int blockSize, double duration, CancellationToken token)
+    public void PrefetchRanges(Uri uri, long position, long total, int blockSize, CancellationToken token)
     {
         lock (gate) if (disposed || token.IsCancellationRequested || !progressivePrefetch.Add(uri.AbsoluteUri)) return;
         var start = Math.Min(total, Math.Max(0, position)) / blockSize * blockSize;

@@ -1,11 +1,8 @@
 using Pookie.App.Browser;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using Pookie.SoundCloud;
 
 namespace Pookie.App.Diagnostics;
 

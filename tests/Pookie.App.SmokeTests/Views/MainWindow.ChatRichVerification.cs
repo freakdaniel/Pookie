@@ -1,6 +1,5 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Pookie.App.Messages;
 
 namespace Pookie.App;
 
@@ -135,7 +134,7 @@ internal sealed partial class MainWindow
         if (!_chat.Page.Composer.AttachMenu.IsOpen) throw new InvalidOperationException("Attachment choices did not open.");
         var choices = ((StackPanel)_chat.Page.Composer.AttachMenuPanel.Content!).Children.OfType<Button>()
             .Select(b => ((TextBlock)b.FindVisualChild<TextBlock>()!).Text).ToArray();
-        if (!choices.SequenceEqual(new[] { "Трек или плейлист", "Документ", "Фото или видео" })) throw new InvalidOperationException("Attachment choices are incomplete.");
+        if (!choices.SequenceEqual(["Трек или плейлист", "Документ", "Фото или видео"])) throw new InvalidOperationException("Attachment choices are incomplete.");
         await WaitForLikedLayoutAsync(() => _chat.Page.Composer.AttachMenuPanel.ActualHeight > 100 && _chat.Page.Composer.AttachMenu.Reveal > .99);
         if (Math.Abs(_chat.Page.Composer.AttachMenuPanel.Bounds.X - _chat.Page.Composer.Card.Bounds.X) > 1 ||
             Math.Abs(_chat.Page.Composer.Card.Bounds.Y - _chat.Page.Composer.AttachMenuPanel.Bounds.Bottom - 11) > 1 ||

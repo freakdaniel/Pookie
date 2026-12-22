@@ -21,7 +21,7 @@ internal sealed class ChatHistoryStore : IAsyncDisposable
     private readonly long budget;
     internal ChatHistoryStore(AppDataPaths paths, long account, long budget = DefaultBudget)
     {
-        if (account <= 0) throw new ArgumentOutOfRangeException(nameof(account));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(account);
         path = Path.Combine(paths.Cache, "Chats", account.ToString(System.Globalization.CultureInfo.InvariantCulture), "history.sqlite3");
         this.budget = Math.Max(64 * 1024, budget);
         worker = Task.Run(RunAsync);
@@ -118,7 +118,7 @@ internal sealed class ChatHistoryStore : IAsyncDisposable
         }
         return result.OrderByDescending(c => c.LastMessage?.SentAt).ToArray();
     }, token);
-    internal Task SavePageAsync(long account, long peer, ChatMessagePage page, string? requestedCursor = null, CancellationToken token = default, bool updateRange = true) => Run(db =>
+    internal Task SavePageAsync(long account, long peer, ChatMessagePage page, string? requestedCursor = null, bool updateRange = true, CancellationToken token = default) => Run(db =>
     {
         Execute(db, "BEGIN IMMEDIATE");
         {
@@ -197,7 +197,9 @@ internal sealed class ChatHistoryStore : IAsyncDisposable
         Execute(db, "DELETE FROM attachments WHERE peer=$p AND id=$i", ("$p", peer), ("$i", id));
         foreach (var file in safe)
         {
-            var kind = file.Type.StartsWith("image/") ? "photo" : file.Type.StartsWith("video/") ? "video" : file.Type.StartsWith("audio/") ? "music" : "file";
+            var kind = file.Type.StartsWith("image/", StringComparison.Ordinal) ? "photo" :
+                    file.Type.StartsWith("video/", StringComparison.Ordinal) ? "video" :
+                    file.Type.StartsWith("audio/", StringComparison.Ordinal) ? "music" : "file";
             Execute(db, "INSERT OR IGNORE INTO attachments VALUES($p,$i,$k,$n)", ("$p", peer), ("$i", id), ("$k", kind), ("$n", file.Name));
         }
         if (!string.IsNullOrWhiteSpace(caption))
@@ -215,7 +217,7 @@ internal sealed class ChatHistoryStore : IAsyncDisposable
         { try { if (JsonSerializer.Deserialize(reader.GetString(1), ChatHistoryJson.Default.MediaFileArray) is { } files) result[reader.GetString(0)] = files; } catch (JsonException) { } }
         return result;
     }, token);
-    internal Task<ChatMessage[]> MediaMessagesAsync(long peer, CancellationToken token = default, int offset = 0) => Run(db =>
+    internal Task<ChatMessage[]> MediaMessagesAsync(long peer, int offset = 0, CancellationToken token = default) => Run(db =>
     {
         using var command = Command(db, "SELECT m.id,m.sender,m.body,m.stamp,(SELECT NULLIF(content,'') FROM resolved_content e WHERE e.peer=m.peer AND e.id=m.id AND e.wire=m.body) FROM messages m WHERE m.peer=$p AND EXISTS(SELECT 1 FROM attachments a WHERE a.peer=m.peer AND a.id=m.id) ORDER BY m.stamp DESC LIMIT 50 OFFSET $o", ("$p", peer), ("$o", Math.Max(0, offset)));
         using var reader = command.ExecuteReader(); var result = new List<ChatMessage>(); while (reader.Read()) result.Add(ReadMessage(reader)); return result.ToArray();
@@ -245,7 +247,7 @@ internal sealed class ChatHistoryStore : IAsyncDisposable
         while (reader.Read()) result.Add(new(reader.GetInt64(0), new(reader.GetString(1), reader.GetInt64(2), reader.GetString(3), DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(4))){ClientContent=reader.IsDBNull(5)?null:reader.GetString(5)}));
         return result.ToArray();
     }, token);
-    internal Task<Dictionary<string, Dictionary<long, string>>> ReactionsAsync(long peer, CancellationToken token = default, IEnumerable<string>? targets = null)
+    internal Task<Dictionary<string, Dictionary<long, string>>> ReactionsAsync(long peer, IEnumerable<string>? targets = null, CancellationToken token = default)
     {
         var ids = targets?.Distinct().Take(200).ToArray();
         return Run(db =>
@@ -271,7 +273,7 @@ internal sealed class ChatHistoryStore : IAsyncDisposable
     internal Task ClearAsync() => Run(db => { Execute(db, "DELETE FROM resolved_content; DELETE FROM messages; DELETE FROM message_search; DELETE FROM ranges; DELETE FROM media_metadata; DELETE FROM reactions; DELETE FROM events; DELETE FROM attachments; DELETE FROM dialogs; INSERT INTO message_search(message_search) VALUES('rebuild'); VACUUM; PRAGMA wal_checkpoint(TRUNCATE)"); return true; });
     private void Maintain(SqliteConnection db)
     {
-        long Scalar(string sql) { using var command = Command(db, sql); return Convert.ToInt64(command.ExecuteScalar()); }
+        long Scalar(string sql) { using var command = Command(db, sql); return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture); }
         var physical = Scalar("PRAGMA page_count") * Scalar("PRAGMA page_size");
         // page_count is constant time. Do not scan the history after every poll.
         if (physical < budget * .85) return;

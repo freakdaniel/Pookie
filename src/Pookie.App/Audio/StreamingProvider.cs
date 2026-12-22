@@ -123,7 +123,7 @@ internal sealed class StreamingProvider : ISoundDataProvider
                         segment.Initialization is { } map ? new[] {
                             new EncodedTrackCache.Request(map.Uri, 1024 * 1024, map.Offset, map.Length),
                             new EncodedTrackCache.Request(segment.Uri, 16 * 1024 * 1024, segment.Offset, segment.Length) }
-                            : new[] { new EncodedTrackCache.Request(segment.Uri, 16 * 1024 * 1024, segment.Offset, segment.Length) }).Distinct().ToArray(), stop);
+                            : [new EncodedTrackCache.Request(segment.Uri, 16 * 1024 * 1024, segment.Offset, segment.Length)]).Distinct().ToArray(), stop);
                     foreach (var segment in playlist.Segments.Where(segment => segment.Start + segment.Duration > offset))
                     {
                         stop.ThrowIfCancellationRequested();
@@ -152,7 +152,7 @@ internal sealed class StreamingProvider : ISoundDataProvider
                 else
                 {
                     using var stream = source.Transport == AudioTransport.File ? File.OpenRead(source.Location)
-                        : await HttpRangeStream.OpenAsync(http, MediaUri(source.Location, allowed), stop, cache, Duration);
+                        : await HttpRangeStream.OpenAsync(http, MediaUri(source.Location, allowed), stop, cache);
                     if (cache != null && stream is HttpRangeStream range)
                         cachedEnd = () => range.BufferedFraction * Duration;
                     if (stream is ProgressiveTrackDownload.Reader sequential)
@@ -212,7 +212,6 @@ internal sealed class StreamingProvider : ISoundDataProvider
             Format = format;
             startingSample = (long)(offset * format.SampleRate) * format.Channels;
             if (Duration <= 0 && decoder.Length > 0) Duration = decoder.Length / (double)(format.SampleRate * format.Channels);
-            if (stream is HttpRangeStream progressive) progressive.SetDuration(Duration);
             if (gainDb != 0) trackGain = new(format.SampleRate, format.Channels, gainDb);
             ready.TrySetResult(format);
         }

@@ -18,8 +18,7 @@ internal static class TrackQualityNetworkProbe
             profilePath: Path.GetFullPath("artifacts/track-quality-" + Guid.NewGuid().ToString("N")));
         var api = new SoundCloudWebClient(http) { Session = account, BrowserTransport = browser, RequireBrowserTransport = true };
         var track = await api.ResolveAsync(url, timeout.Token);
-        var upload = await api.GetTrackUploadAsync(track.Id, timeout.Token);
-        if (upload == null) throw new InvalidOperationException("SoundCloud returned no original-upload metadata.");
+        var upload = await api.GetTrackUploadAsync(track.Id, timeout.Token) ?? throw new InvalidOperationException("SoundCloud returned no original-upload metadata.");
         Console.WriteLine($"TRACK_UPLOAD: codec={upload.Codec}; container={upload.Container}; bitrate={upload.BitRate}; sample_rate={upload.SampleRate}; channels={upload.Channels}; lossless={upload.IsLossless}");
         using var native = new SoundCloudHttpTransport(http, () => browser.Account, browser);
         var nativeApi = new SoundCloudWebClient(http) { Session = browser.Account, Transport = native };

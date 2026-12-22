@@ -14,7 +14,7 @@ internal sealed class ChatGifMediaCache(ChatMediaDiskCache? disk, Func<string, C
         internal int Users;
         internal bool Completed;
     }
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly Dictionary<string, Entry> pending = [];
     private readonly SemaphoreSlim admission = new(2, 2);
 

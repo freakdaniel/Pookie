@@ -50,7 +50,7 @@ internal sealed class TrackCanvasLayer : Control
     protected override void OnDispose()
     {
         reveal.Stop();
-        backdrop.ReleaseFrame();
+        backdrop.Dispose();
         base.OnDispose();
     }
 }

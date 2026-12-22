@@ -4,7 +4,6 @@ using System.Text.Json;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Rendering;
-using Aprillz.MewUI.Resources;
 using Pookie.SoundCloud;
 using StbImageSharp;
 
@@ -302,7 +301,7 @@ internal sealed class EmbeddedWidgetPreview : ContentControl
             var image = ImageResult.FromMemory(bytes, ColorComponents.RedGreenBlueAlpha);
             for (var index = 0; index < image.Data.Length; index += 4) (image.Data[index], image.Data[index + 2]) = (image.Data[index + 2], image.Data[index]);
             snapshotPixels = image.Data; snapshotWidth = image.Width; snapshotHeight = image.Height;
-            var next = ((IImageSource)ImageSource.FromBgraPixels(image.Width, image.Height, image.Data)).CreateImage(window!.GraphicsFactory);
+            var next = ImageSource.FromBgraPixels(image.Width, image.Height, image.Data).CreateImage(window!.GraphicsFactory);
             snapshot?.Dispose(); snapshot = next; InvalidateVisual();
         }
         catch (Exception error) { if (version == revision && !disposed) Pookie.Logging.AppLog.Failure("Pookie.Widget", "Кадр предпросмотра недоступен", error, Serilog.Events.LogEventLevel.Debug); }
@@ -365,7 +364,7 @@ internal sealed class EmbeddedWidgetPreview : ContentControl
     }
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
-        if (window != null) window.FrameRendered -= Frame;
+        window?.FrameRendered -= Frame;
         base.OnVisualRootChanged(oldRoot, newRoot); window = newRoot as Window;
         if (window != null) window.FrameRendered += Frame; else Close();
     }

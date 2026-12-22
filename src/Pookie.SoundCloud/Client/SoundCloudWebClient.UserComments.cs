@@ -8,7 +8,7 @@ public sealed partial class SoundCloudWebClient
     /// <summary>Reads profile comments and their associated tracks when present.</summary>
     public async Task<UserCommentPage> GetUserCommentsAsync(long userId, string? cursor = null, CancellationToken token = default)
     {
-        if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
         var path = $"/users/{userId}/comments";
         var uri = Api(path.TrimStart('/') + "?limit=30&linked_partitioning=1");
         if (cursor != null && (!BrowserRequestCommand.IsReadUrl(cursor) || !Uri.TryCreate(cursor, UriKind.Absolute, out uri) || uri.AbsolutePath != path))

@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
             var context = new TextLineTransformContext(new(0, 0, text.Length, text.Length), text.AsMemory(),
                 new(_chat.Page.Composer.Input.FontFamily, _chat.Page.Composer.Input.FontSize), IdentityTextOffsetMap.Instance);
             var inlines = new List<InlineRun> { new(emojiOffset, 2, emojiObject, true) };
-            extension.Transform(in context, new List<GeometryStyleRun>(), inlines);
+            extension.Transform(in context, [], inlines);
             if (!inlines.Any(run => run.Object.Measure().Width == 0) ||
                 !inlines.Any(run => text.Substring(run.Position, run.Length) == "😀"))
                 throw new InvalidOperationException("Public editor transformer omitted emoji or combining-mark protection.");

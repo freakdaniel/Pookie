@@ -25,10 +25,7 @@ internal sealed partial class LinuxWindowClipboard
         InstallImageErrorHandler();
         selection = Atom(selectionName);
         image = encoded; text = "";
-        selectionTime = ServerTime();
-        XSetSelectionOwner(display, selection, (nuint)window.Handle, selectionTime);
-        XFlush(display);
-        return XGetSelectionOwner(display, selection) == (nuint)window.Handle;
+        return ClaimSelection();
     }
 
     private void ReplyImage(SelectionRequest request, Task<byte[]> encoded)
@@ -50,7 +47,7 @@ internal sealed partial class LinuxWindowClipboard
             if (imageTransfers.Count >= 16) { Notify(request, 0); return; }
             // Above the server's request limit, use ICCCM INCR: the reader
             // deletes the property to request each next chunk.
-            XSelectInput(display, request.Requestor, 1 << 22);
+            _ = XSelectInput(display, request.Requestor, 1 << 22);
             imageTransfers[(request.Requestor, property)] = new(bytes, request.Target);
             XChangeAtoms(display, request.Requestor, property, Atom("INCR"), 32, 0, [(nuint)bytes.Length], 1);
         }
@@ -92,7 +89,7 @@ internal sealed partial class LinuxWindowClipboard
         var count = Math.Min(ImageChunkSize, transfer.Bytes.Length - transfer.Offset);
         var chunk = transfer.Bytes.AsSpan(transfer.Offset, count).ToArray();
         XChangeBytes(display, property.Window, property.Atom, transfer.Target, 8, 0, chunk, count);
-        XFlush(display);
+        _ = XFlush(display);
         transfer.Offset += count; transfer.Touched = Environment.TickCount64;
         // The zero-length final chunk terminates the INCR transaction.
         if (count == 0) imageTransfers.Remove(key);
@@ -105,7 +102,7 @@ internal sealed partial class LinuxWindowClipboard
     }
 
     private static readonly ConcurrentDictionary<nint, byte> imageErrorDisplays = new();
-    private static readonly object imageErrorLock = new();
+    private static readonly Lock imageErrorLock = new();
     private static readonly ClipboardXErrorHandler imageErrorHandler = HandleImageXError;
     private static ClipboardXErrorHandler? previousImageErrorHandler;
     private static bool imageErrorHandlerInstalled;

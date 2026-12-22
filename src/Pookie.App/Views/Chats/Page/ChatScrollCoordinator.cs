@@ -1,8 +1,6 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.App.Messages;
-using Pookie.Localization;
-using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
@@ -76,7 +74,7 @@ internal sealed class ChatScrollCoordinator(ChatPageContext app, ChatPageShell s
         if (Messages.Control.FindVisualChild<ScrollViewer>() is not ScrollViewer viewer) return;
         if (chatDateViewer != viewer)
         {
-            if (chatDateViewer != null) chatDateViewer.ScrollChanged -= OnChatDateScroll;
+            chatDateViewer?.ScrollChanged -= OnChatDateScroll;
             chatDateViewer = viewer; chatDateOffset = viewer.VerticalOffset;
             viewer.ScrollChanged += OnChatDateScroll;
         }
@@ -234,7 +232,7 @@ internal sealed class ChatScrollCoordinator(ChatPageContext app, ChatPageShell s
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (chatDateViewer != null) chatDateViewer.ScrollChanged -= OnChatDateScroll;
+        chatDateViewer?.ScrollChanged -= OnChatDateScroll;
         Messages.DateLayer.Dispose();
     }
 }

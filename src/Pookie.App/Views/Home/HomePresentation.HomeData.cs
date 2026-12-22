@@ -25,7 +25,7 @@ internal sealed partial class HomePresentation
         {
             if (force) Ui.Social.LikedIdsReady = false;
             await Ui.Social.LoadLikedIdsAsync().WaitAsync(token);
-            return new(Ui.Social.LikedIds);
+            return [.. Ui.Social.LikedIds];
         }
         void FollowingLoaded(HashSet<long> ids)
         {

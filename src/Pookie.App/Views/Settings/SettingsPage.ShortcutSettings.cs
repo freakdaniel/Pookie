@@ -21,7 +21,7 @@ internal sealed partial class SettingsPage
 
     internal string Assigned(ShortcutBinding binding) => Ui.Options.Preferences.ShortcutOverrides.GetValueOrDefault(binding.Id) ?? binding.Default;
 
-    private FrameworkElement ShortcutSettingsView()
+    private StackPanel ShortcutSettingsView()
     {
         var groups = ShortcutBinding.All.GroupBy(binding => binding.GroupKey)
             .Select(group => SettingsGroup(UiText.Get(group.Key), group.Select(ShortcutRow).ToArray())).ToList();

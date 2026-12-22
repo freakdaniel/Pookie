@@ -98,7 +98,7 @@ internal sealed class ChatVoiceWave : Control
     }
     protected override void OnMouseDown(MouseEventArgs e)
     { base.OnMouseDown(e); if (!IsLive && e.Button == MouseButton.Left && Seek != null) { e.Handled = true; Progress = Math.Clamp(e.GetPosition(this).X/Math.Max(1,ActualWidth),0,1); Seek(Progress); } }
-    private Brush FadeBrush(Color color)
+    private LinearGradientBrush FadeBrush(Color color)
     {
         var edge = Math.Min(18,Bounds.Width/4);
         var portion = edge/Math.Max(1,Bounds.Width);

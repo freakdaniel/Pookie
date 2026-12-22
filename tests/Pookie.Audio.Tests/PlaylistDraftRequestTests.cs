@@ -29,8 +29,8 @@ public sealed class PlaylistDraftRequestTests
     {
         var request = PlaylistDraftRequest.Create(7, Playlist, "List", "", false,
             [Playlist.Tracks[0], Playlist.Tracks[2]], new());
-        Assert.Equal(new long[] { 5, 5 }, request.TrackIds);
-        Assert.Equal(new long[] { 5, 6, 5 }, request.ExpectedTrackIds);
+        Assert.Equal([5, 5], Assert.IsType<long[]>(request.TrackIds));
+        Assert.Equal([5, 6, 5], Assert.IsType<long[]>(request.ExpectedTrackIds));
         Assert.Null(request.Metadata);
     }
 
@@ -50,6 +50,6 @@ public sealed class PlaylistDraftRequestTests
     {
         var request = PlaylistDraftRequest.Create(7, Playlist, "List", "", false, [], new());
         Assert.Empty(Assert.IsType<long[]>(request.TrackIds));
-        Assert.Equal(new long[] { 5, 6, 5 }, request.ExpectedTrackIds);
+        Assert.Equal([5, 6, 5], Assert.IsType<long[]>(request.ExpectedTrackIds));
     }
 }

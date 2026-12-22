@@ -16,7 +16,7 @@ internal sealed partial class TrackDetailController
     internal readonly List<LikedTrackRow> SectionRows = [];
     private string? failedTrackSectionCursor;
 
-    private FrameworkElement TrackDetailSectionsView() => new StackPanel().Horizontal().Spacing(24).Margin(24, 0).Children(
+    private StackPanel TrackDetailSectionsView() => new StackPanel().Horizontal().Spacing(24).Margin(24, 0).Children(
         Enum.GetValues<TrackSection>().Select(section => (Element)SectionTabs.Create(TrackSectionTitle(section), Section, section,
             () => app.Run(() => OpenTrackSectionAsync(section)))).ToArray());
 

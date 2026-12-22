@@ -1,5 +1,4 @@
 using System.Net;
-using Pookie.SoundCloud;
 using Xunit;
 
 namespace Pookie.SoundCloud.Tests;

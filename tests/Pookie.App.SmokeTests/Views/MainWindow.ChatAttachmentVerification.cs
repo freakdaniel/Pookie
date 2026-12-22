@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Platform;
-using Pookie.App.Diagnostics;
 using Pookie.App.Platform;
 
 namespace Pookie.App;

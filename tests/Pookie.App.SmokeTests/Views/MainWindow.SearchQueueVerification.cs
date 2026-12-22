@@ -35,7 +35,7 @@ internal sealed partial class MainWindow
             AssertSource([1, 2, 3, 4, 5]);
             if (_queue.State.Context is not { Kind: PlaybackContextKind.Search, Title: "Поиск «nyan.mp3»", Filter: null } ||
                 _queue.State.Context.NextHref != SearchQueueFixture.Cursor(0) || _queue.State.Snapshot.CanLoadRecommendations ||
-                _queue.State.Snapshot.ContextUpcoming.Select(e => e.Track.Id).SequenceEqual([3L, 4L, 5L]) == false)
+                !_queue.State.Snapshot.ContextUpcoming.Select(e => e.Track.Id).SequenceEqual([3L, 4L, 5L]))
                 throw new InvalidOperationException("Search playback lost its displayed query, ranking, tail or pagination context.");
             var version = _queue.State.SourceVersion;
             transport.Release.SetResult();

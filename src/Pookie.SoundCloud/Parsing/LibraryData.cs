@@ -88,7 +88,7 @@ public static class LibraryData
 
     /// <summary>Builds a library entry with the playlist's identity and display metadata.</summary>
     public static LibraryItem FromPlaylist(SoundCloudPlaylist playlist) => new(
-        "playlist:" + (!string.IsNullOrEmpty(playlist.Urn) ? playlist.Urn : playlist.Id.ToString()), playlist.Title,
+        "playlist:" + (!string.IsNullOrEmpty(playlist.Urn) ? playlist.Urn : playlist.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), playlist.Title,
         playlist.ShortDescription ?? playlist.User?.Username ?? (playlist.MadeFor != null ? UiText.Compose($"{UiText.Get("mixes.madeForPrefix")}{playlist.MadeFor.Username}") :
             playlist.PlaylistType?.Contains("STATION", StringComparison.OrdinalIgnoreCase) == true ? UiText.Get("common.station") : UiText.Get("collection.label")),
         playlist.UsesTrackArtwork

@@ -20,7 +20,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
     private readonly BrowserRequestLog requestLog = new();
     private readonly SemaphoreSlim requests = new(1);
     private readonly CancellationTokenSource lifetime = new();
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private Worker? worker;
     private long requestNumber;
     private readonly List<Worker> workers = [];
@@ -329,7 +329,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         Dispose();
         Worker[] all;
         lock (sync) all = workers.ToArray();
-        foreach (var item in all) await item.Completion.ConfigureAwait(false);
+        foreach (var item in all) await item.DisposeAsync().ConfigureAwait(false);
         await embeddedClosing.ConfigureAwait(false);
     }
 
@@ -373,7 +373,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
             throw new ArgumentException(UiText.Get("auth.test.webViewLocalOnly"));
     }
 
-    private sealed class Worker
+    private sealed class Worker : IAsyncDisposable
     {
         public readonly Process Process;
         public readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -382,6 +382,10 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         private WebSession account;
         private readonly BrowserProtectionStore protection;
         private readonly SemaphoreSlim input = new(1, 1);
+        private readonly Lock writeState = new();
+        private readonly TaskCompletionSource writersDrained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private Task closingInput = Task.CompletedTask;
+        private int writers;
         private int stopped;
         private int blocked;
         /// <summary>Indicates whether the browser worker has shut down.</summary>
@@ -396,12 +400,13 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
             if (!account.IsValid()) throw new ArgumentException(UiText.Get("auth.session.invalid"));
             var profile = StartupLog.Run("browser.profile-open", () => BrowserProfile.Open(fixture, profilePath));
             this.account = account;
-            protection = new BrowserProtectionStore(profile.Path);
-            // The persistent native profile restores website state with its
-            // original attributes. A .NET token snapshot must never seed it.
-            var pipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+            AnonymousPipeServerStream? pipe = null;
             try
             {
+                protection = new BrowserProtectionStore(profile.Path);
+                // The persistent native profile restores website state with its
+                // original attributes. A .NET token snapshot must never seed it.
+                pipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
                 var start = new ProcessStartInfo(Environment.ProcessPath ?? throw new InvalidOperationException(UiText.Get("startup.executableMissing")))
                 { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 if (Path.GetFileNameWithoutExtension(start.FileName) == "dotnet")
@@ -417,13 +422,17 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
             }
             catch
             {
-                if (Process != null)
+                using (profile)
+                using (pipe)
+                using (input)
+                using (Process)
                 {
-                    try { if (!Process.HasExited) Process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { StartupLog.Event("browser.operation-unavailable"); }
-                    Process.Dispose();
+                    try { if (Process is { HasExited: false }) Process.Kill(entireProcessTree: true); }
+                    catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+                    {
+                        StartupLog.Event("browser.operation-unavailable");
+                    }
                 }
-                pipe.Dispose();
-                profile.Dispose();
                 throw;
             }
         }
@@ -431,17 +440,31 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         /// <summary>Sends one correlated command to the active browser host.</summary>
         public async Task SendAsync(BrowserRequestCommand command, CancellationToken token)
         {
-            await input.WaitAsync(token).ConfigureAwait(false);
+            lock (writeState)
+            {
+                ObjectDisposedException.ThrowIf(Stopped, this);
+                writers++;
+            }
+
+            var entered = false;
             try
             {
+                await input.WaitAsync(token).ConfigureAwait(false);
+                entered = true;
+                ObjectDisposedException.ThrowIf(Stopped, this);
                 token.ThrowIfCancellationRequested();
                 var update = new BrowserRequestCommand(Guid.NewGuid().ToString("N"), "session-update", Session: Volatile.Read(ref account).BrowserSnapshot());
                 await Process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(update, SoundCloudJson.Default.BrowserRequestCommand)).ConfigureAwait(false);
                 // A line must be written atomically; cancel via the next command.
                 await Process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(command, SoundCloudJson.Default.BrowserRequestCommand)).ConfigureAwait(false);
-                await Process.StandardInput.FlushAsync().ConfigureAwait(false);
+                await Process.StandardInput.FlushAsync(CancellationToken.None).ConfigureAwait(false);
             }
-            finally { input.Release(); }
+            finally
+            {
+                if (entered) input.Release();
+                lock (writeState)
+                    if (--writers == 0 && Stopped) writersDrained.TrySetResult();
+            }
         }
 
         /// <summary>Forwards new account state to the existing host.</summary>
@@ -458,7 +481,7 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         public void Abort()
         {
             // Cancelled writes must not survive long enough to replay after a challenge.
-            Interlocked.Exchange(ref stopped, 1);
+            BeginStop(graceful: false);
             try { if (!Process.HasExited) Process.Kill(entireProcessTree: true); }
             catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { StartupLog.Event("browser.process-unavailable"); }
         }
@@ -466,11 +489,34 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
         /// <summary>Stops the worker and releases pending waiters.</summary>
         public void Stop()
         {
-            if (Interlocked.Exchange(ref stopped, 1) != 0) return;
-            // EOF lets the native WebView close normally and persist website storage.
+            if (BeginStop(graceful: true)) _ = KillIfStillRunningAsync();
+        }
+
+        private bool BeginStop(bool graceful)
+        {
+            lock (writeState)
+            {
+                if (Stopped) return false;
+                Volatile.Write(ref stopped, 1);
+                if (writers == 0) writersDrained.TrySetResult();
+                closingInput = graceful ? CloseInputAsync() : writersDrained.Task;
+                return true;
+            }
+        }
+
+        private async Task CloseInputAsync()
+        {
+            // EOF lets the WebView persist its storage. Never close the pipe mid-command.
+            await writersDrained.Task.ConfigureAwait(false);
             try { Process.StandardInput.Close(); }
             catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { StartupLog.Event("browser.channel-closed"); }
-            _ = KillIfStillRunningAsync();
+        }
+
+        /// <inheritdoc/>
+        public ValueTask DisposeAsync()
+        {
+            Stop();
+            return new(Completion);
         }
 
         private async Task KillIfStillRunningAsync()
@@ -543,14 +589,25 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
             finally
             {
                 Stop();
-                changed(new("audio-closed"));
                 var error = new InvalidOperationException(UiText.Get("browser.window.reopen"));
                 Ready.TrySetException(error);
                 foreach (var pending in Pending.Values) pending.TrySetException(error);
-                await Process.WaitForExitAsync().ConfigureAwait(false);
-                await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
-                Process.Dispose();
-                profile.Dispose();
+                try
+                {
+                    try { changed(new("audio-closed")); }
+                    finally
+                    {
+                        await Process.WaitForExitAsync().ConfigureAwait(false);
+                        await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    using (profile)
+                    using (Process)
+                    using (input)
+                        await closingInput.ConfigureAwait(false);
+                }
             }
         }
 

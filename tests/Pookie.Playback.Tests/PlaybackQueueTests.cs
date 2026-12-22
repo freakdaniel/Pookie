@@ -21,11 +21,11 @@ public sealed class PlaybackQueueTests
         var queue = Queue(1, 2, 3);
         var duplicate = queue.Enqueue(Track(1));
         var next = queue.Enqueue(Track(4), next: true);
-        Assert.Equal(new long[] { 4, 1, 2, 3 }, Ids(queue.Snapshot.Upcoming));
+        Assert.Equal([4, 1, 2, 3], Ids(queue.Snapshot.Upcoming));
         Assert.Equal(next.EntryId, queue.Next()!.EntryId);
         Assert.Equal(duplicate.EntryId, queue.Next()!.EntryId);
         Assert.Equal(2, queue.Next()!.Track.Id);
-        Assert.Equal(new long[] { 1, 4, 1 }, Ids(queue.Snapshot.History));
+        Assert.Equal([1, 4, 1], Ids(queue.Snapshot.History));
         Assert.Equal(3, queue.Snapshot.History.Select(entry => entry.EntryId).Distinct().Count());
     }
 
@@ -41,7 +41,7 @@ public sealed class PlaybackQueueTests
         Assert.Equal(new[] { third.EntryId, second.EntryId }, queue.Snapshot.ManualUpcoming.Select(entry => entry.EntryId));
         Assert.False(queue.RemoveManual(queue.Snapshot.ContextUpcoming[0].EntryId));
         queue.ClearManual();
-        Assert.Equal(new long[] { 2 }, Ids(queue.Snapshot.Upcoming));
+        Assert.Equal([2], Ids(queue.Snapshot.Upcoming));
     }
 
     [Fact]
@@ -50,10 +50,10 @@ public sealed class PlaybackQueueTests
         var queue = Queue(1, 2, 3, 4);
         var manual = queue.Enqueue(Track(8));
         queue.Next(); queue.Next();
-        Assert.Equal(new long[] { 1, 8 }, Ids(queue.Snapshot.History));
+        Assert.Equal([1, 8], Ids(queue.Snapshot.History));
         Assert.Equal(manual.EntryId, queue.Previous()!.EntryId);
         Assert.Equal(1, queue.Previous()!.Track.Id);
-        Assert.Equal(new long[] { 8, 2, 3, 4 }, Ids(queue.Snapshot.Upcoming));
+        Assert.Equal([8, 2, 3, 4], Ids(queue.Snapshot.Upcoming));
         Assert.Equal(manual.EntryId, queue.Next()!.EntryId);
         Assert.Equal(2, queue.Next()!.Track.Id);
         Assert.Equal(3, queue.Next()!.Track.Id);
@@ -65,8 +65,8 @@ public sealed class PlaybackQueueTests
         var queue = Queue(1, 2, 3, 4);
         queue.Select(queue.Snapshot.ContextUpcoming[1].EntryId);
         Assert.Equal(3, queue.Current!.Track.Id);
-        Assert.Equal(new long[] { 1 }, Ids(queue.Snapshot.History));
-        Assert.Equal(new long[] { 4 }, Ids(queue.Snapshot.Upcoming));
+        Assert.Equal([1], Ids(queue.Snapshot.History));
+        Assert.Equal([4], Ids(queue.Snapshot.Upcoming));
         Assert.Equal(1, queue.Previous()!.Track.Id);
         Assert.Equal(3, queue.Next()!.Track.Id);
     }
@@ -139,7 +139,7 @@ public sealed class PlaybackQueueTests
         queue.SetPreparation(snapshot.Current!.EntryId, PlaybackPreparation.Ready, Track(10));
         Assert.Equal(2, queue.Current!.Track.Id);
         Assert.Equal(PlaybackPreparation.Preparing, queue.Preparation);
-        Assert.Equal(new long[] { 2, 3 }, Ids(snapshot.Upcoming));
+        Assert.Equal([2, 3], Ids(snapshot.Upcoming));
         var version = queue.SourceVersion;
         queue.StartContext(new("single", "Search", "Track"), [Track(20)], 0);
         Assert.False(queue.Append(version, "old-page", new([Track(21)], null)));
@@ -163,7 +163,7 @@ public sealed class PlaybackQueueTests
         await first;
         Assert.Equal(1, calls); Assert.Equal(1, changes);
         Assert.Equal("page3", queue.Context.NextHref);
-        Assert.Equal(new long[] { 2, 2, 3 }, Ids(queue.Snapshot.Upcoming));
+        Assert.Equal([2, 2, 3], Ids(queue.Snapshot.Upcoming));
         Assert.Equal(3, queue.Snapshot.Upcoming.Select(entry => entry.EntryId).Distinct().Count());
     }
 
@@ -206,7 +206,7 @@ public sealed class PlaybackQueueTests
             { calls++; return Task.FromResult(new TrackPage([Track(8)], null)); }, () => { }, CancellationToken.None);
         await loader.EnsureAheadAsync(); Assert.Equal(0, calls);
         queue.Next(); await loader.EnsureAheadAsync();
-        Assert.Equal(1, calls); Assert.Equal(new long[] { 3, 4, 5, 6, 7, 8 }, Ids(queue.Snapshot.Upcoming));
+        Assert.Equal(1, calls); Assert.Equal([3, 4, 5, 6, 7, 8], Ids(queue.Snapshot.Upcoming));
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public sealed class PlaybackQueueTests
         var queue = Queue(1, 2);
         var entries = (IList<PlaybackEntry>)queue.Snapshot.ContextUpcoming;
         Assert.True(entries.IsReadOnly);
-        Assert.Throws<NotSupportedException>(() => entries.Clear());
+        Assert.Throws<NotSupportedException>(entries.Clear);
         Assert.Equal(2, queue.Next()!.Track.Id);
     }
 
@@ -273,7 +273,7 @@ public sealed class PlaybackQueueTests
     {
         var queue = Queue(1, 2, 3); queue.Next(); queue.Previous();
         var manual = queue.Enqueue(Track(9), next: true);
-        Assert.Equal(new long[] { 9, 2, 3 }, Ids(queue.Snapshot.Upcoming));
+        Assert.Equal([9, 2, 3], Ids(queue.Snapshot.Upcoming));
         Assert.Equal(manual, queue.Next()); Assert.Equal(2, queue.Next()!.Track.Id);
     }
 

@@ -1,5 +1,4 @@
 using Pookie.Localization;
-using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.App.Messages;
 using Pookie.SoundCloud;
@@ -13,7 +12,7 @@ internal sealed record ChatMusicBindings(
 /// <summary>Shares music metadata and playback across chat messages, the inbox and the info panel.</summary>
 internal sealed partial class ChatMusicController(
     ChatPageContext app, ChatDataController Data, ChatPagePlayback audio,
-    ChatPageLibrary catalog, ChatPageViews views, ChatMusicBindings ui)
+    ChatPageLibrary catalog, ChatPageViews views, ChatMusicBindings ui) : IDisposable
 {
     private readonly Dictionary<string, LibraryItem> cache = [];
     internal IReadOnlyDictionary<string, LibraryItem> Cache => cache;
@@ -69,11 +68,18 @@ internal sealed partial class ChatMusicController(
     {
         if (Cache.TryGetValue(url, out var cached)) return Task.FromResult(cached);
         var account = Data.AccountId;
-        return requests.ResolveAsync(url, Data.AccountLifetime!.Token, async token =>
+        return requests.ResolveAsync(url, async token =>
         {
             var item = await app.Api.ResolveChatMusicAsync(url, token);
             if (!app.Disposed() && account == Data.AccountId) Remember(url, item);
             return item;
-        });
+        }, Data.AccountLifetime!.Token);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        ClosePicker();
+        ClearCache();
     }
 }

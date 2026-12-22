@@ -33,7 +33,7 @@ internal sealed partial class WebKitLoginWindow
             message = Message; source = Source; policy = Policy; create = CreatePopup; close = ClosePopup;
             focus = (view, _, _) =>
             {
-                if (!disposed && xid != 0) { Native.XSetInputFocus(display, xid, 1, 0); Native.gtk_widget_grab_focus(view); }
+                if (!disposed && xid != 0) { _ = Native.XSetInputFocus(display, xid, 1, 0); Native.gtk_widget_grab_focus(view); }
                 return 0;
             };
             permission = (_, request, _) => { Native.webkit_permission_request_deny(request); return 1; };
@@ -145,7 +145,8 @@ internal sealed partial class WebKitLoginWindow
         private void Pump()
         {
             if (disposed) return;
-            for (var count = 0; count < 32 && Native.g_main_context_pending(0) != 0; count++) Native.g_main_context_iteration(0, 0);
+            for (var count = 0; count < 32 && Native.g_main_context_pending(0) != 0; count++)
+                if (Native.g_main_context_iteration(0, 0) == 0) break;
         }
         /// <inheritdoc/>
         public void Navigate(string url) => Native.webkit_web_view_load_uri(pages[^1], url);
@@ -172,9 +173,9 @@ internal sealed partial class WebKitLoginWindow
             Native.gtk_window_set_geometry_hints(plug, 0, ref geometry, 6); // GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE
             Native.gtk_window_resize(plug, width, height);
             foreach (var page in pages) Native.gtk_widget_set_size_request(page, width, height);
-            Native.XMoveResizeWindow(display, xid, x, y,
+            _ = Native.XMoveResizeWindow(display, xid, x, y,
                 (uint)Math.Max(1, Math.Round(bounds.Width * scale)), (uint)Math.Max(1, Math.Round(bounds.Height * scale)));
-            Native.XFlush(display);
+            _ = Native.XFlush(display);
         }
         /// <inheritdoc/>
         public void SetVisible(bool visible)
@@ -187,10 +188,10 @@ internal sealed partial class WebKitLoginWindow
             {
                 Native.gtk_widget_show_all(plug);
                 foreach (var page in pages.SkipLast(1)) Native.gtk_widget_hide(page);
-                Native.XMapRaised(display, xid);
+                _ = Native.XMapRaised(display, xid);
             }
-            else { Native.gtk_widget_hide(plug); Native.XUnmapWindow(display, xid); }
-            Native.XFlush(display);
+            else { Native.gtk_widget_hide(plug); _ = Native.XUnmapWindow(display, xid); }
+            _ = Native.XFlush(display);
         }
 
         /// <inheritdoc/>
@@ -213,17 +214,17 @@ internal sealed partial class WebKitLoginWindow
                 // Moving a native child exposes/clears its old rectangle before
                 // the next GL swap. Replace those front-buffer pixels in the
                 // same X11 transaction; the compositor cannot see a dark hole.
-                Native.XGrabServer(display);
+                _ = Native.XGrabServer(display);
                 try
                 {
-                    Native.XMoveWindow(display, xid, short.MinValue, short.MinValue);
-                    Native.XPutImage(display, parentWindow, gc, image, 0, 0, (int)Math.Round(bounds.X * scale),
+                    _ = Native.XMoveWindow(display, xid, short.MinValue, short.MinValue);
+                    _ = Native.XPutImage(display, parentWindow, gc, image, 0, 0, (int)Math.Round(bounds.X * scale),
                         (int)Math.Round(bounds.Y * scale), (uint)pixelWidth, (uint)pixelHeight);
                 }
-                finally { Native.XUngrabServer(display); Native.XFlush(display); }
+                finally { _ = Native.XUngrabServer(display); _ = Native.XFlush(display); }
                 return true;
             }
-            finally { if (gc != 0) Native.XFreeGC(display, gc); Native.XDestroyImage(image); }
+            finally { if (gc != 0) _ = Native.XFreeGC(display, gc); _ = Native.XDestroyImage(image); }
         }
     
 

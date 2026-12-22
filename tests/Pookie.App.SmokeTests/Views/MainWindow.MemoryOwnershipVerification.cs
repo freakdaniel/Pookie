@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: BSD-3-Clause
-using Aprillz.MewUI;
-using Aprillz.MewUI.Controls;
 using Pookie.App.Messages;
 using System.Reflection;
 namespace Pookie.App;

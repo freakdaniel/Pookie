@@ -81,7 +81,7 @@ public sealed class ChatEmojiTests
     [Fact]
     public void ExtendedReactionAcceptsOneCatalogEmojiAndRejectsArbitraryPayloads()
     {
-        ChatMessage Event(string emoji) => new("event", 42, ChatProtocol.React(42, 90, "target", emoji), DateTimeOffset.UtcNow);
+        static ChatMessage Event(string emoji) => new("event", 42, ChatProtocol.React(42, 90, "target", emoji), DateTimeOffset.UtcNow);
         Assert.True(ChatProtocol.Project(Event("🦊"), 42, 90).IsReaction);
         Assert.True(ChatProtocol.Project(Event("👋🏽"), 42, 90).IsReaction);
         Assert.False(ChatProtocol.Project(Event("❤️🔥"), 42, 90).IsReaction);

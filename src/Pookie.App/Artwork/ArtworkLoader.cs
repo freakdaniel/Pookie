@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 namespace Pookie.App;
 
 /// <summary>Shares artwork requests, decoded images and failed URL backoff across pages.</summary>
-internal sealed class ArtworkLoader(HttpClient http, ImageDiskCache imageDiskCache, CancellationToken lifetime,
-    Func<double> dpiScale, Func<bool> isDisposed)
+internal sealed partial class ArtworkLoader(HttpClient http, ImageDiskCache imageDiskCache,
+    Func<double> dpiScale, Func<bool> isDisposed, CancellationToken lifetime)
 {
     internal static readonly Storage.CacheBudget ArtworkCacheBudget = new(64L * 1024 * 1024);
     internal static long ArtworkBytes(ImageSource source) => (long)source.PixelWidth * source.PixelHeight * 4;
@@ -159,7 +159,7 @@ internal sealed class ArtworkLoader(HttpClient http, ImageDiskCache imageDiskCac
             return Task.FromResult<ImageSource?>(null);
         return Task.Run(async () =>
         {
-            var image = await FetchImageCoreAsync(uri, token, maximumSide, cachedAlternative);
+            var image = await FetchImageCoreAsync(uri, maximumSide, cachedAlternative, token);
             if (image != null) unavailableArtwork.Remove(uri.AbsoluteUri);
             else unavailableArtwork[uri.AbsoluteUri] = DateTimeOffset.UtcNow + ArtworkRetryDelay;
             return image;
@@ -169,7 +169,7 @@ internal sealed class ArtworkLoader(HttpClient http, ImageDiskCache imageDiskCac
     internal static bool TryArtworkUri(string? url, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Uri? uri) =>
         Uri.TryCreate(url, UriKind.Absolute, out uri) && SoundCloudWebClient.IsMediaUri(uri);
 
-    private async Task<ImageSource?> FetchImageCoreAsync(Uri uri, CancellationToken token, int maximumSide, string? cachedAlternative)
+    private async Task<ImageSource?> FetchImageCoreAsync(Uri uri, int maximumSide, string? cachedAlternative, CancellationToken token)
     {
         if (await ReadCachedArtworkAsync(uri.AbsoluteUri, maximumSide, token) is { } cached) return cached;
         if (cachedAlternative != null && await ReadCachedArtworkAsync(cachedAlternative, maximumSide, token) is { } alternative)
@@ -229,9 +229,12 @@ internal sealed class ArtworkLoader(HttpClient http, ImageDiskCache imageDiskCac
     {
         if (!Uri.TryCreate(artworkUrl, UriKind.Absolute, out var uri) || !SoundCloudWebClient.IsMediaUri(uri)) return null;
         var path = uri.AbsolutePath;
-        var variant = Regex.Match(path, @"-(?:large|t\d+x\d+)(?=\.[^./]+$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var variant = ArtworkVariant().Match(path);
         if (!variant.Success || string.Equals(variant.Value, suffix, StringComparison.OrdinalIgnoreCase)) return null;
         var variantPath = string.Concat(path.AsSpan(0, variant.Index), suffix, path.AsSpan(variant.Index + variant.Length));
         return new UriBuilder(uri) { Path = variantPath }.Uri;
     }
+
+    [GeneratedRegex(@"-(?:large|t\d+x\d+)(?=\.[^./]+$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ArtworkVariant();
 }

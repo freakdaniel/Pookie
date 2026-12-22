@@ -1,8 +1,5 @@
 using Aprillz.MewUI;
-using Aprillz.MewUI.Controls;
 using Pookie.App.Messages;
-using Pookie.Localization;
-using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
@@ -14,7 +11,7 @@ internal sealed class ChatOverlayController(ChatPageContext app, ChatPageShell s
 {
     internal readonly ChatMessageMenu Menu =
         new(BubbleBindings.Data, BubbleBindings.Actions, () => columns().Bounds,
-            () => app.Page.Value == Page.Chats, peer => Data.Pending.ContainsKey(peer),
+            () => app.Page.Value == Page.Chats, Data.Pending.ContainsKey,
             id => Messages.Items.Any(item => item.Id == id),
             () => { Emoji.Close(); Composer.CloseAttachMenu(); shell.Menus.CloseAll(); },
             () => Composer.Input.Focus(), app.Run, Emoji.OpenReactionAsync);

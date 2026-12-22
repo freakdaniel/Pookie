@@ -1,4 +1,3 @@
-using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.Localization;
 

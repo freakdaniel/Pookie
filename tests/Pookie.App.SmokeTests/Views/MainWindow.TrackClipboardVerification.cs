@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text;
 using Aprillz.MewUI.Controls;
-using Pookie.App.Platform;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;

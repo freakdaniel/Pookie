@@ -15,7 +15,7 @@ internal sealed partial class PlaybackCoordinator
         {
             Ui.PlayerControls.PreviousVolume = Math.Min(Ui.PlayerControls.PreviousVolume, Ui.Options.Preferences.MaximumVolume);
             Ui.PlayerControls.Volume.Value = Math.Min(Ui.PlayerControls.Volume.Value, Ui.Options.Preferences.MaximumVolume);
-            if (Ui.PlayerControls.VolumeSlider != null) Ui.PlayerControls.VolumeSlider.Maximum = Ui.Options.Preferences.MaximumVolume;
+            Ui.PlayerControls.VolumeSlider?.Maximum = Ui.Options.Preferences.MaximumVolume;
             if (Ui.PlayerControls.Expanded?.VolumeSlider != null) Ui.PlayerControls.Expanded.VolumeSlider.Maximum = Ui.Options.Preferences.MaximumVolume;
             ApplyMusicVolume(); UpdateSystemMedia();
         }

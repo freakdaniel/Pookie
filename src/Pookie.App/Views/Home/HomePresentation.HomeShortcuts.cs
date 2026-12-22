@@ -26,7 +26,7 @@ internal sealed partial class HomePresentation
 
     private int homeHistoryTitleGeneration;
 
-    private FrameworkElement HomeShortcutsView()
+    private Grid HomeShortcutsView()
     {
         Button Card(string title, string illustration, bool history, Action open, out TextBlock subtitle)
         {

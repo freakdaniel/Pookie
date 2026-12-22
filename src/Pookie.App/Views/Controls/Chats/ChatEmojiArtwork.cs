@@ -12,7 +12,7 @@ internal static class ChatEmojiArtwork
     private static readonly ResourceCache<string, ImageSource> images = new(192, new CacheBudget(4 * 1024 * 1024), _ => 72 * 72 * 4);
     private static readonly Dictionary<string, (IImage Image, LinkedListNode<string> Node)> textures = [];
     private static readonly LinkedList<string> recency = [];
-    private static readonly object textureSync = new();
+    private static readonly Lock textureSync = new();
     internal static int CachedCount => images.Count;
     internal static int TextureCount { get { lock (textureSync) return textures.Count; } }
     internal static ImageSource? Source(string value)

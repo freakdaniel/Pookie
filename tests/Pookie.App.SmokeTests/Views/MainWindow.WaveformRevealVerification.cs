@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Rendering;
-using Aprillz.MewUI.Resources;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;

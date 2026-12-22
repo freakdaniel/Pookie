@@ -36,8 +36,10 @@ internal sealed partial class FeedPresentation
 
     private FeedPublicationView CreateFeedPublication(StackPanel host, FeedEntry entry)
     {
-        var view = new FeedPublicationView(entry);
-        view.Avatar = Icons.Avatar(28);
+        var view = new FeedPublicationView(entry)
+        {
+            Avatar = Icons.Avatar(28)
+        };
         var avatar = new Border().Width(28).Height(28).CornerRadius(14).ClipToBounds().Child(view.Avatar);
         Ui.Profiles.AttachUserLink(avatar, () => view.Actor);
         view.Name = new TextBlock().FontSize(12).SemiBold().MaxWidth(280).TextTrimming(TextTrimming.CharacterEllipsis);
@@ -72,11 +74,8 @@ internal sealed partial class FeedPresentation
         FrameworkElement? body = null;
         if (entry.Item.Track is { } track)
         {
-            if (view.Track == null)
-            {
-                view.Track = Ui.Rows.CreateTrackRow(value => Ui.Runtime.Run(() => PlayFeedTrackAsync(value)),
+            view.Track ??= Ui.Rows.CreateTrackRow(value => Ui.Runtime.Run(() => PlayFeedTrackAsync(value)),
                     (value, fraction) => Ui.Runtime.Run(() => SeekFeedTrackAsync(value, fraction)), TrackRowAppearance.Publication, pooled: true);
-            }
             Ui.Rows.BindLibraryTrackRow(view.Track, track); body = view.Track.Root;
         }
         else if (entry.Item.Playlist != null)
@@ -100,7 +99,7 @@ internal sealed partial class FeedPresentation
         foreach (var actions in view.Actions) FeedPlaylistActions.Remove(actions);
     }
 
-    private FrameworkElement FeedAvatar(SoundCloudUser? user, int size, Func<bool> currentView)
+    private Border FeedAvatar(SoundCloudUser? user, int size, Func<bool> currentView)
     {
         var image = Icons.Avatar(size).Source(Icons.Source("user-circle", ShellAppearance.MutedIcon));
         if (user?.AvatarUrl != null) Ui.Runtime.Run(async () =>
@@ -139,7 +138,7 @@ internal sealed partial class FeedPresentation
         if (history.Length > 0)
         {
             var recent = new StackPanel().Vertical().Spacing(8).Children(
-                Ui.Library.SectionHeader(UiText.Get("home.recentlyPlayed"), () => Ui.Runtime.Run(() => Ui.Library.ShowLibrarySectionAsync(Page.LibraryHistory)), 17));
+                LibraryPresentation.SectionHeader(UiText.Get("home.recentlyPlayed"), () => Ui.Runtime.Run(() => Ui.Library.ShowLibrarySectionAsync(Page.LibraryHistory)), 17));
             foreach (var track in history)
             {
                 var row = Ui.Rows.CreateCompactTrackRow(value => Ui.Runtime.Run(async () =>

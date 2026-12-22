@@ -111,7 +111,7 @@ internal sealed partial class SearchPresentation
         if (Ui.Lists.PageItems.TryGetValue(SearchList, out var source))
         {
             var retained = Enumerable.Range(0, source.View.Count).Select(source.View.GetItem).OfType<SearchBlock>()
-                .ToDictionary(block => PageLists.PageItemKey(block));
+                .ToDictionary(PageLists.PageItemKey);
             for (var i = 0; i < blocks.Length; i++)
                 if (blocks[i] is { Kind: SearchBlockKind.Cards } block && retained.TryGetValue(PageLists.PageItemKey(block), out var old) && old.Title == block.Title)
                 {

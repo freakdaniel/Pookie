@@ -8,6 +8,7 @@ internal static partial class SystemLanguage
 {
     // Capture the OS preference before installing any application override.
     private static readonly Lazy<CultureInfo> SystemPreference = new(Detect);
+    private static readonly string[] LocaleVariables = ["LC_ALL", "LC_MESSAGES", "LANG"];
     private static readonly bool NeedsRegionalFallback = CultureInfo.CurrentCulture.Equals(CultureInfo.InvariantCulture);
 
     internal static void Initialize(string? overrideLanguage = null)
@@ -27,7 +28,7 @@ internal static partial class SystemLanguage
         else if (OperatingSystem.IsMacOS()) AddMacLanguages(preferred);
         else
         {
-            var locale = new[] { "LC_ALL", "LC_MESSAGES", "LANG" }.Select(Environment.GetEnvironmentVariable)
+            var locale = LocaleVariables.Select(Environment.GetEnvironmentVariable)
                 .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
             if (locale is not ("C" or "POSIX") && Environment.GetEnvironmentVariable("LANGUAGE") is { } languages)
                 preferred.AddRange(languages.Split(':'));

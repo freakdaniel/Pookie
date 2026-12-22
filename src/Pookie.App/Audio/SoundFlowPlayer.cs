@@ -3,7 +3,6 @@ using SoundFlow.Abstracts.Devices;
 using SoundFlow.Backends.MiniAudio;
 using SoundFlow.Backends.MiniAudio.Enums;
 using SoundFlow.Components;
-using Pookie.SoundCloud;
 
 namespace Pookie.Audio;
 
@@ -14,8 +13,8 @@ public sealed class SoundFlowPlayer : IAudioPlayer
     private readonly HttpClient http;
     private readonly Func<Uri, bool> allowed;
     private readonly SemaphoreSlim operations = new(1);
-    private readonly object stateSync = new();
-    private readonly object preparationSync = new();
+    private readonly Lock stateSync = new();
+    private readonly Lock preparationSync = new();
     private readonly List<Task> decoding = [];
     private AudioPlaybackDevice? device;
     private SoundPlayer? player;
@@ -57,10 +56,10 @@ public sealed class SoundFlowPlayer : IAudioPlayer
         lock (preparationSync) pending?.Cancel();
         // Native device teardown/setup can wait for audio callbacks. Keep that
         // work off the caller's UI context, including the first synchronous part.
-        return Task.Run(() => PrepareAsync(target, position, startPaused, token, reuseCache, request));
+        return Task.Run(() => PrepareAsync(target, position, startPaused, reuseCache, request, token));
     }
 
-    private async Task PrepareAsync(AudioSource target, double position, bool startPaused, CancellationToken token, bool reuseCache, long request)
+    private async Task PrepareAsync(AudioSource target, double position, bool startPaused, bool reuseCache, long request, CancellationToken token)
     {
         await operations.WaitAsync(token).ConfigureAwait(false);
         StreamingProvider? next = null;
@@ -114,7 +113,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
             }
             finally
             {
-                if (nextDevice != null) nextDevice.Stop();
+                nextDevice?.Stop();
                 if (nextPlayer != null) { nextDevice?.MasterMixer.RemoveComponent(nextPlayer); nextPlayer.Dispose(); }
                 nextDevice?.Dispose();
             }
@@ -137,12 +136,12 @@ public sealed class SoundFlowPlayer : IAudioPlayer
     }
 
     /// <inheritdoc/>
-    public void Pause(bool value)
+    public void Pause(bool paused)
     {
         lock (stateSync)
         {
-            paused = value;
-            if (value) player?.Pause(); else player?.Play();
+            this.paused = paused;
+            if (paused) player?.Pause(); else player?.Play();
         }
     }
     /// <inheritdoc/>
@@ -154,7 +153,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
         {
             if (!double.IsFinite(percent)) throw new ArgumentOutOfRangeException(nameof(percent));
             volume = (float)Math.Clamp(percent / 100, 0, 2);
-            if (player != null) player.Volume = volume;
+            player?.Volume = volume;
         }
     }
     /// <inheritdoc/>

@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Pookie.SoundCloud;
 using Xunit;
 
 namespace Pookie.SoundCloud.Tests;
@@ -155,7 +154,7 @@ public sealed class WebClientTests
             ? Text("{\"collection\":[\"43\"],\"next_href\":null}")
             : Text("{\"collection\":[42],\"next_href\":\"https://api-v2.soundcloud.com/me/track_likes/ids?cursor=next\"}")));
         var ids = await new SoundCloudWebClient(http) { Session = Session() }.GetLikedIdsAsync();
-        Assert.Equal(new long[] { 42, 43 }, ids.Order().ToArray());
+        Assert.Equal([42, 43], ids.Order().ToArray());
     }
 
     [Theory]

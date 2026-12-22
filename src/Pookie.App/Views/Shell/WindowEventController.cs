@@ -61,6 +61,7 @@ internal sealed partial class WindowEventController : IDisposable
     private void Loaded()
     {
         StartupLog.Event("app.window-loaded");
+        if (OperatingSystem.IsWindows()) AttachFrameRecovery();
         ui.Prepare();
         if (OperatingSystem.IsLinux()) ui.WarmPlayer();
         LinuxDesktopIdentity.Apply(Window.Handle);
@@ -105,6 +106,7 @@ internal sealed partial class WindowEventController : IDisposable
 
     private void Activated()
     {
+        frameRecovery?.RequestRepaint();
         displayRefresh.Schedule();
         RefreshMotion();
         RefreshPage();
@@ -114,6 +116,7 @@ internal sealed partial class WindowEventController : IDisposable
 
     private void Deactivated()
     {
+        frameRecovery?.Deactivated();
         parts.Chats.Overlays.Deactivate();
         RefreshMotion();
         parts.Menus.CloseAll(true);
@@ -130,6 +133,7 @@ internal sealed partial class WindowEventController : IDisposable
             parts.Timeline.Stop();
             parts.Track.Comments.ResetPreview();
         }
+        else frameRecovery?.RequestRepaint();
         if (Window.Content is UIElement content) content.InvalidateVisual();
     }
 
@@ -145,7 +149,7 @@ internal sealed partial class WindowEventController : IDisposable
         Window.FrameRendered += parts.Chats.Overlays.Observe;
         Window.FrameRendered += ui.ScheduleGlass;
         if (OperatingSystem.IsLinux()) WindowPresentation.PresentDirectly(Window) = PresentDirectly;
-        WindowPresentation.HoldFrame(Window) = parts.Track.HoldTrackResizeFrame;
+        WindowPresentation.HoldFrame(Window) = OperatingSystem.IsWindows() ? HoldOrPrepareFrame : parts.Track.HoldTrackResizeFrame;
         WindowPresentation.FramePresented(Window) += parts.Track.TrackWindowFramePresented;
         if (OperatingSystem.IsWindows())
         {
@@ -167,6 +171,8 @@ internal sealed partial class WindowEventController : IDisposable
         Window.FrameRendered -= parts.Chats.Overlays.Observe;
         Window.FrameRendered -= ui.ScheduleGlass;
         if (OperatingSystem.IsLinux()) WindowPresentation.PresentDirectly(Window) = null;
+        frameRecovery?.Dispose();
+        frameRecovery = null;
         WindowPresentation.HoldFrame(Window) = null;
         WindowPresentation.FramePresented(Window) -= parts.Track.TrackWindowFramePresented;
         if (OperatingSystem.IsWindows())

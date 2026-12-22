@@ -8,7 +8,7 @@ using Pookie.SoundCloud;
 namespace Pookie.App;
 
 /// <summary>Renders and recycles one message, including delivery, replies, media and reactions.</summary>
-internal sealed class ChatBubbleRow
+internal sealed class ChatBubbleRow : IDisposable
 {
     internal static readonly Color ChatAccent = Color.FromRgb(128, 196, 249);
     internal static readonly Color ChatOutgoingColor = Color.FromRgb(37, 75, 108);
@@ -74,8 +74,8 @@ internal sealed class ChatBubbleRow
         Content.ResizeTick = () => { if (Bound && FollowMediaResize) bindings.FollowResize(); };
         Bubble = new Border().BorderThickness(0).CornerRadius(18).Padding(10, 6).Child(Content).MaxWidth(520).Left();
         Footer.Transitions = [Transition.Create(UIElement.OpacityProperty, 140)];
-        Bubble.MouseEnter += _ => UpdateMediaHover(true);
-        Bubble.MouseLeave += _ => UpdateMediaHover(false);
+        Bubble.MouseEnter += _ => RefreshMediaFooter();
+        Bubble.MouseLeave += _ => RefreshMediaFooter();
         DateBadge = new GlassCard { HoverEnabled = false, ShadowEnabled = false }.Background(Color.FromArgb(222, 48, 51, 56)).CornerRadius(14).Padding(12, 5)
             .Margin(0, 8, 0, 12).Child(date).CenterHorizontal();
         quote = TrackButtons.Action(Quote, () =>
@@ -197,7 +197,7 @@ internal sealed class ChatBubbleRow
         Error.IsVisible = own && state == ChatDelivery.Failed;
         Error.Hint(outgoing?.Error ?? UiText.Get("chats.send.retry"));
         Footer.IsHitTestVisible = Error.IsVisible;
-        UpdateMediaHover(Bubble.IsMouseOver);
+        RefreshMediaFooter();
     }
 
     internal void SetPhotoLayout(Size? size, bool video = false)
@@ -211,7 +211,7 @@ internal sealed class ChatBubbleRow
         Footer.CornerRadius = 10;
         Footer.Background = Content.PhotoOnly ? Color.FromArgb(155, 0, 0, 0) : Color.Transparent;
         Time.Foreground = Content.PhotoOnly ? Color.FromArgb(235, 255, 255, 255) : Message?.SenderId == data.CurrentUser() ? Color.FromRgb(174, 199, 219) : TextAppearance.Secondary;
-        UpdateMediaHover(Bubble.IsMouseOver);
+        RefreshMediaFooter();
     }
 
     internal void SetMusicLayout(bool compact = false)
@@ -239,7 +239,7 @@ internal sealed class ChatBubbleRow
 
     internal void ShowMusicBackdrop(ImageSource? source)
     { if (source == null) return; MusicBackdrop.Source = source; MusicBackdrop.Opacity = 1; }
-    internal void UpdateMediaHover(bool hovered)
+    internal void RefreshMediaFooter()
     {
         Footer.IsVisible = !MediaLoading || Spinner.IsVisible || Error.IsVisible;
         Footer.Opacity = 1;
@@ -293,5 +293,12 @@ internal sealed class ChatBubbleRow
         Body.Text = "";
         Open.IsEnabled = true;
         ResetMediaLayout();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        Clear();
+        commands.Dispose();
     }
 }

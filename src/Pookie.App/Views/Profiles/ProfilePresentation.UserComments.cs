@@ -42,7 +42,7 @@ internal sealed partial class ProfilePresentation
         renderedCommentsUser = renderedUserCommentsGeneration = 0; renderedUserCommentsStatus = "";
     }
 
-    private FrameworkElement UserCommentView(UserComment entry, bool preview)
+    private StackPanel UserCommentView(UserComment entry, bool preview)
     {
         var title = string.IsNullOrWhiteSpace(entry.Track?.Title) ? UiText.Get("comments.track.unavailable") : UiText.Format("comments.track.named", entry.Track.Title);
         var track = new TextBlock().Text(title).FontSize(preview ? 12 : 14).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);

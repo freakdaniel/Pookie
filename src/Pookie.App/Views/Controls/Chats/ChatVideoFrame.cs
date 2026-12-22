@@ -13,7 +13,7 @@ internal sealed class ChatVideoFrame : Panel
     internal const int AutoPlayBytes = 15 * 1024 * 1024;
     internal readonly Image Picture = new Image().StretchMode(Stretch.Uniform);
     private readonly Border badge, play;
-    private readonly Image backdrop = new Image { StretchMode = Stretch.UniformToFill, Opacity = .6 };
+    private readonly Image backdrop = new() { StretchMode = Stretch.UniformToFill, Opacity = .6 };
     private readonly TextBlock duration;
     private readonly Size intrinsic;
     private readonly DispatcherTimer timer = new(TimeSpan.FromMilliseconds(66));
@@ -58,7 +58,7 @@ internal sealed class ChatVideoFrame : Panel
         return Picture.Source as ImageSource;
     }
     internal void ShowPoster(ImageSource source, ImageSource blurred) { Picture.Source = source; backdrop.Source = blurred; }
-    internal static string VideoTime(long ms) => TimeSpan.FromMilliseconds(Math.Max(0, ms)).ToString(ms >= 3600000 ? @"h\:mm\:ss" : @"m\:ss");
+    internal static string VideoTime(long ms) => TimeSpan.FromMilliseconds(Math.Max(0, ms)).ToString(ms >= 3600000 ? @"h\:mm\:ss" : @"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
     private async void Tick()
     {
         if (disposed || starting) return;

@@ -41,7 +41,7 @@ internal sealed class MaterialSelect : GlassCard
             if (value < -1 || value >= options.Length) throw new ArgumentOutOfRangeException(nameof(value));
             if (selectedIndex == value) return;
             selectedIndex = value;
-            if (selectedContent != null) selectedContent.Child = value < 0 ? null : optionContent!(value, SelectedText);
+            selectedContent?.Child = value < 0 ? null : optionContent!(value, SelectedText);
             menu?.Select(value); InvalidateVisual(); SelectionChanged?.Invoke(value);
         }
     }

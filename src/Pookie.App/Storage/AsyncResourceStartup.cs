@@ -4,11 +4,11 @@ namespace Pookie.App.Storage;
 // explicitly takes it; cancellation can dispose a late result without a UI pump.
 internal sealed class AsyncResourceStartup<T> : IDisposable where T : class, IAsyncDisposable
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource decision = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationToken token;
-    private CancellationTokenRegistration cancellation;
+    private readonly CancellationTokenRegistration cancellation;
     private T? resource;
     private bool abandoned, taken;
 

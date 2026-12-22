@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Pookie.App;
-using Pookie.Lyrics;
 using Pookie.SoundCloud;
 using Xunit;
 
@@ -180,7 +179,7 @@ public sealed class LyricsTests : IDisposable
             return Task.FromResult(new LibraryPage([LibraryItem.FromTrack(track)], null));
         }, default);
         Assert.Equal(exact ? LyricPhraseMatch.Exact : LyricPhraseMatch.Near, matches[0].Phrase);
-        Assert.Equal(exact ? new[] { query } : new[] { query, "the internet world" }, queries);
+        Assert.Equal(exact ? new[] { query } : [query, "the internet world"], queries);
         var regular = new LibraryPage([LibraryItem.FromTrack(clip), LibraryItem.FromTrack(unrelated), LibraryItem.FromTrack(song)], "cursor");
         var merged = SearchPresentation.MergeSearchResults(regular, matches, query);
         Assert.Equal(new long[] { 1, 2, 3 }, merged.Items.Select(item => item.Track!.Id));

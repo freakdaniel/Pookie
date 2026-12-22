@@ -70,7 +70,7 @@ internal sealed partial class SettingsPage
 
     private static StackPanel SettingsGroups(params FrameworkElement[] groups) => new StackPanel().Vertical().Spacing(30).Children(groups);
 
-    private static FrameworkElement SettingsGroup(string title, params FrameworkElement[] rows)
+    private static StackPanel SettingsGroup(string title, params FrameworkElement[] rows)
     {
         // Notes or dynamic content may follow the final setting row.
         if (rows.OfType<Border>().LastOrDefault() is { } last)
@@ -80,7 +80,7 @@ internal sealed partial class SettingsPage
             new StackPanel().Vertical().Children(rows));
     }
 
-    private static FrameworkElement SettingsRow(string title, string description, FrameworkElement control)
+    private static Border SettingsRow(string title, string description, FrameworkElement control)
     {
         var text = new StackPanel().Vertical().Spacing(5).CenterVertical().Children(
             new TextBlock().Text(title).FontSize(15).TextWrapping(TextWrapping.Wrap));
@@ -89,7 +89,7 @@ internal sealed partial class SettingsPage
             .Child(new Grid().Columns("*,Auto").Rows("Auto").Spacing(24).Children(text.Column(0), control.CenterVertical().Column(1)));
     }
 
-    private FrameworkElement SettingsToggle(string key, string title, string description, Func<bool> read, Action<bool> write)
+    private Border SettingsToggle(string key, string title, string description, Func<bool> read, Action<bool> write)
     {
         var control = MaterialSwitch.Create(read(), value => { if (!RefreshingSettings) write(value); });
         SettingsToggles[key] = control;
@@ -97,10 +97,10 @@ internal sealed partial class SettingsPage
         return SettingsRow(title, description, control);
     }
 
-    private FrameworkElement SettingsChoice<T>(string key, string title, string description, Func<T> read, Action<T> write,
+    private Border SettingsChoice<T>(string key, string title, string description, Func<T> read, Action<T> write,
         params (string Title, T Value)[] options) => SettingsChoiceWithContent(key, title, description, read, write, null, options);
 
-    private FrameworkElement SettingsChoiceWithContent<T>(string key, string title, string description, Func<T> read, Action<T> write,
+    private Border SettingsChoiceWithContent<T>(string key, string title, string description, Func<T> read, Action<T> write,
         Func<string, T, FrameworkElement>? optionContent, params (string Title, T Value)[] options)
     {
         var control = new MaterialSelect(options.Select(option => option.Title).ToArray(), () => Ui.Options.Preferences.SmoothScrolling,
@@ -116,7 +116,7 @@ internal sealed partial class SettingsPage
         return SettingsRow(title, description, control);
     }
 
-    private FrameworkElement SettingsAction(string title, string description, string action, Action click, Func<bool>? enabled = null, bool externalLink = false)
+    private Border SettingsAction(string title, string description, string action, Action click, Func<bool>? enabled = null, bool externalLink = false)
     {
         FrameworkElement content = new TextBlock().Text(action).FontSize(14).SemiBold();
         if (externalLink) content = new StackPanel().Horizontal().Spacing(8).Children(
@@ -127,7 +127,7 @@ internal sealed partial class SettingsPage
         return SettingsRow(title, description, button);
     }
 
-    private FrameworkElement SettingsValue(string title, string description, Func<string> read)
+    private Border SettingsValue(string title, string description, Func<string> read)
     {
         var value = new TextBlock().Text(read()).FontSize(13).Foreground(ShellAppearance.Muted).MaxWidth(260).TextWrapping(TextWrapping.Wrap);
         settingsRefreshers.Add(() => value.Text = read());

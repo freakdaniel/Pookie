@@ -13,7 +13,7 @@ internal sealed record ChatMediaSession(Func<long?> Account, Func<long?> Peer, F
 
 /// <summary>Coalesces attachment requests, scopes reads to the active account and commits outgoing previews.</summary>
 internal sealed class ChatMediaController(ChatMediaSession session, Func<ChatMessage, long, bool> visible,
-    Func<ChatMessage, long, bool> visibleInThread, Func<long, CancellationToken, bool> writeCurrent)
+    Func<ChatMessage, long, bool> visibleInThread, Func<long, CancellationToken, bool> writeCurrent) : IDisposable
 {
     internal ChatMediaCache Cache { get; } = new(session.Peer);
     internal event Action? Clearing;
@@ -44,13 +44,17 @@ internal sealed class ChatMediaController(ChatMediaSession session, Func<ChatMes
         CancellationTokenSource.CreateLinkedTokenSource(session.AccountToken())).Token;
     internal void CancelAutomatic()
     {
-        chatAutomaticMediaCancellation?.Cancel(); chatAutomaticMediaCancellation?.Dispose(); chatAutomaticMediaCancellation = null;
+        using var previous = chatAutomaticMediaCancellation;
+        chatAutomaticMediaCancellation = null;
+        previous?.Cancel();
         requested.Clear(); chatMediaAutoOrder.Clear();
     }
 
     internal void CancelKlipy()
     {
-        chatKlipyCancellation?.Cancel(); chatKlipyCancellation?.Dispose(); chatKlipyCancellation = null;
+        using var previous = chatKlipyCancellation;
+        chatKlipyCancellation = null;
+        previous?.Cancel();
     }
 
     internal async Task<(ImageSource? Source, byte[] Bytes)> GifPreviewAsync(string url, CancellationToken token)
@@ -318,5 +322,14 @@ internal sealed class ChatMediaController(ChatMediaSession session, Func<ChatMes
         chatMediaAutoOrder.Clear();
         manual.Clear();
         chatManualMediaOrder.Clear();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        CancelAutomatic();
+        CancelKlipy();
+        Clear(clearSummaries: true);
+        ResetGifCache();
     }
 }

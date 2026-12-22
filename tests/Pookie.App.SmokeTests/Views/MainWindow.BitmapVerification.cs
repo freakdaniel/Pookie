@@ -1,7 +1,6 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Resources;
 using Aprillz.MewUI.Rendering;
-using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
@@ -338,7 +337,7 @@ internal sealed partial class MainWindow
             if (actual.Any(value => value != 73)) throw new InvalidOperationException("Header reduction changed a constant color.");
         }
         using var bitmap = new WriteableBitmap(2, 1);
-        bitmap.WritePixels(0, 0, 2, 1, new byte[] { 180, 120, 60, 128, 255, 100, 20, 0 }, 8);
+        bitmap.WritePixels(0, 0, 2, 1, [180, 120, 60, 128, 255, 100, 20, 0], 8);
         IPixelBufferSource pixels = new BitmapImage.PremultipliedPixels(bitmap);
         byte[] first;
         using (var read = pixels.Lock())
@@ -352,7 +351,7 @@ internal sealed partial class MainWindow
             using var read = pixels.Lock();
             if (!ReferenceEquals(first, read.Buffer)) throw new InvalidOperationException("An unchanged raster allocated another pixel array.");
         }
-        bitmap.WritePixels(0, 0, 1, 1, new byte[] { 30, 90, 120, 255 }, 4);
+        bitmap.WritePixels(0, 0, 1, 1, [30, 90, 120, 255], 4);
         using (var read = pixels.Lock())
         {
             if (!ReferenceEquals(first, read.Buffer) || !read.Buffer.AsSpan(0, 4).SequenceEqual(new byte[] { 30, 90, 120, 255 }))

@@ -87,7 +87,7 @@ internal sealed partial class GtkClipboardService : IClipboardService
     }
 
     /// <summary>Processes pending GTK clipboard events.</summary>
-    public void Pump()
+    public static void Pump()
     {
         for (var count = 0; count < 32 && g_main_context_iteration(0, 0) != 0; count++) { }
     }

@@ -18,13 +18,7 @@ public sealed partial class SoundCloudWebClient
             using var document = await GetJsonAsync(target, token);
             var root = document.RootElement;
             var collection = root.ValueKind == System.Text.Json.JsonValueKind.Array ? root : root.GetProperty("collection");
-            foreach (var item in collection.EnumerateArray())
-            {
-                long id = 0;
-                if (item.ValueKind == System.Text.Json.JsonValueKind.Number) item.TryGetInt64(out id);
-                else if (item.ValueKind == System.Text.Json.JsonValueKind.String) long.TryParse(item.GetString(), out id);
-                if (id is > 0 and <= 9007199254740991) ids.Add(id);
-            }
+            AddCollectionIds(collection, ids);
             target = null;
             if (root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("next_href", out var next) &&
                 next.ValueKind == System.Text.Json.JsonValueKind.String)

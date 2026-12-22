@@ -34,8 +34,6 @@ public sealed record WebSession(string ClientId, string AccessToken, string User
         IsDataDomeClientId(value) && value != expected &&
         ReferenceEquals(Interlocked.CompareExchange(ref dataDomeClientId, value, expected), expected);
 
-    internal void ShareProtectionFrom(WebSession current) => Volatile.Write(ref dataDomeClientId, current.DataDomeClientId);
-
 
     internal static bool IsDataDomeClientId(string? value) => value is { Length: > 0 and <= 4096 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~' or '+' or '/' or '=' or '%');

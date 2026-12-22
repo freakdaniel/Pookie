@@ -32,7 +32,7 @@ internal sealed partial class ShellLayout
             field.Commands.Register(StandardCommands.Paste, () => Ui.Runtime.Run(() => PasteTextAsync(field)), () => field.IsEffectivelyEnabled && !field.IsReadOnly);
         }
         ClipboardTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(20));
-        ClipboardTimer.Tick += () => { Ui.ShellControls.NativeClipboard?.Pump(); Ui.ShellControls.WindowClipboard?.Pump(); };
+        ClipboardTimer.Tick += () => { if (Ui.ShellControls.NativeClipboard != null) GtkClipboardService.Pump(); Ui.ShellControls.WindowClipboard?.Pump(); };
         SearchInput = new(Ui.Runtime.Window, TopSearchInput, Ui.Likes.LikedFilter, Ui.GetChatPage().Composer.Input, Ui.GetChatPage().Search.Field, Ui.GetChatPage().Emoji.Search);
     }
 

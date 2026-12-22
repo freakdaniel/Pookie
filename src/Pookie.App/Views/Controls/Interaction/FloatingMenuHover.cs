@@ -6,13 +6,12 @@ namespace Pookie.App;
 internal sealed class FloatingMenuHover : IDisposable
 {
     private readonly FrameworkElement anchor, card;
-    private readonly Action show, close;
     private readonly DispatcherTimer enter = new(TimeSpan.FromMilliseconds(220));
     private readonly DispatcherTimer leave = new(TimeSpan.FromMilliseconds(280));
 
     internal FloatingMenuHover(FrameworkElement anchor, FrameworkElement card, Action show, Action close)
     {
-        this.anchor = anchor; this.card = card; this.show = show; this.close = close;
+        this.anchor = anchor; this.card = card;
         anchor.MouseEnter += OnPointerEnter; anchor.MouseLeave += OnPointerLeave;
         card.MouseEnter += OnPointerEnterCard; card.MouseLeave += OnPointerLeave;
         enter.Tick += () => { enter.Stop(); show(); };

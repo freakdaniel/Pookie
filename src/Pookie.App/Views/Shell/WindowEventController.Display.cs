@@ -2,8 +2,8 @@ using System.Runtime.CompilerServices;
 using Aprillz.MewUI;
 using Pookie.App.Platform;
 using Pookie.Logging;
-#if WINDOWS
 using Aprillz.MewUI.Rendering;
+#if WINDOWS
 using System.Runtime.InteropServices;
 #endif
 
@@ -11,6 +11,18 @@ namespace Pookie.App;
 
 internal sealed partial class WindowEventController
 {
+    private WindowFrameRecovery? frameRecovery;
+
+    private void AttachFrameRecovery() =>
+        frameRecovery ??= new(Window, Window.GraphicsFactory as IGpuInteropInvalidationSource, TimeProvider.System);
+
+    private bool HoldOrPrepareFrame()
+    {
+        if (parts.Track.HoldTrackResizeFrame()) return true;
+        frameRecovery?.BeforeRender();
+        return false;
+    }
+
     private readonly DebouncedAction displayRefresh;
     private MonitorPixels monitorPixels;
     private DisplayMetrics? lastDisplay;
@@ -24,8 +36,12 @@ internal sealed partial class WindowEventController
     {
         // Moving between two equally scaled monitors need not raise DpiChanged.
 #if !POOKIE_LINUX && !POOKIE_MACOS
-        if (args is Win32NativeMessageEventArgs { Msg: 0x0003 or 0x007E }) // WM_MOVE / WM_DISPLAYCHANGE
-            displayRefresh.Schedule();
+        if (args is Win32NativeMessageEventArgs win)
+        {
+            if (win.Msg is 0x0003 or 0x007E) displayRefresh.Schedule(); // WM_MOVE / WM_DISPLAYCHANGE
+            if (win.Msg is 0x000F or 0x0200) frameRecovery?.ObserveExposure(); // WM_PAINT / WM_MOUSEMOVE
+            else if (WindowFrameRecovery.NeedsRepaint(win.Msg, win.WParam)) frameRecovery?.RequestRepaint();
+        }
 #endif
 #if !POOKIE_WINDOWS && !POOKIE_MACOS
         if (args is X11NativeMessageEventArgs { EventType: 22 }) // ConfigureNotify

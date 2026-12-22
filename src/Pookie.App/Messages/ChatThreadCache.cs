@@ -20,6 +20,9 @@ internal sealed class ChatThreadCache
         recency.Clear();
     }
 
+    private static long EstimatedBytes(ChatThreadSnapshot thread) =>
+        thread.Messages.Sum(static message => 2L * message.Body.Length + 256);
+
     internal void Remember(long peer, ChatThreadSnapshot snapshot)
     {
         threads[peer] = snapshot;
@@ -40,7 +43,7 @@ internal sealed class ChatThreadCache
                 Reactions = other.Reactions.Where(pair => keys.Contains(pair.Key)).ToDictionary()
             };
         }
-        while (threads.Count > 3 || threads.Values.Sum(t => t.Messages.Sum(m => (long)m.Body.Length * 2 + 256)) > 8 * 1024 * 1024)
+        while (threads.Count > 3 || threads.Values.Sum(EstimatedBytes) > 8 * 1024 * 1024)
         {
             threads.Remove(recency.First!.Value);
             recency.RemoveFirst();

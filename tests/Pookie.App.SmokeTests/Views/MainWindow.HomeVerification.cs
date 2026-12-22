@@ -1,15 +1,69 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using Aprillz.MewUI.Rendering;
 using System.Text.Json;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.SoundCloud;
-using Pookie.App.Home;
-using Pookie.App.Playback;
 
 namespace Pookie.App;
 
 internal sealed partial class MainWindow
 {
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_wholeFrames")]
+    private static extern ref int WholeFrames(Window window);
+
+    private sealed class HomeRenderClock : TimeProvider
+    {
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        internal TimeSpan Elapsed { get; set; }
+        public override long GetTimestamp() => Elapsed.Ticks;
+    }
+
+    private sealed class HomeRenderDevice : IGpuInteropInvalidationSource
+    {
+        public event EventHandler<GpuInteropInvalidatedEventArgs>? GpuInteropInvalidated;
+        internal void LoseDevice() => GpuInteropInvalidated?.Invoke(this, new(GpuInteropInvalidationReason.DeviceLost));
+    }
+
+    private async Task VerifyHomeFrameRecoveryAsync()
+    {
+        var device = new HomeRenderDevice();
+        var clock = new HomeRenderClock();
+        using var recovery = new WindowFrameRecovery(Window, device, clock);
+        var previous = WindowPresentation.HoldFrame(Window);
+        WindowPresentation.HoldFrame(Window) = () =>
+        {
+            if (previous?.Invoke() == true) return true;
+            recovery.BeforeRender();
+            return false;
+        };
+        try
+        {
+            var surface = WindowPresentation.RetainedFrame(Window);
+            var count = WholeFrames(Window);
+            recovery.RequestRepaint();
+            await WaitForLoginFrameAsync();
+            if (WholeFrames(Window) == count || surface != WindowPresentation.RetainedFrame(Window))
+                throw new InvalidOperationException("Restoring Home must repaint the full frame without reallocating its surface.");
+
+            recovery.Deactivated();
+            clock.Elapsed = TimeSpan.FromMinutes(30);
+            recovery.ObserveExposure();
+            await WaitForLoginFrameAsync();
+            if (surface != null && (!surface.IsDisposed || WindowPresentation.RetainedFrame(Window) is not { IsDisposed: false }))
+                throw new InvalidOperationException("Uncovering Home without focus kept the old frame.");
+            surface = WindowPresentation.RetainedFrame(Window);
+            device.LoseDevice();
+            recovery.RequestRepaint();
+            await WaitForLoginFrameAsync();
+            if (surface != null && (!surface.IsDisposed || WindowPresentation.RetainedFrame(Window) is not { IsDisposed: false }))
+                throw new InvalidOperationException("Home reused a lost render surface.");
+            Console.WriteLine("HOME_FRAME_RECOVERY_OK: full repaint, 30 min simulated occlusion without activation, simulated device loss, unchanged window size");
+        }
+        finally { WindowPresentation.HoldFrame(Window) = previous; }
+    }
+
     private async Task VerifyHomeUiAsync()
     {
         var originalPlayer = _playbackState.AudioPlayer;
@@ -70,6 +124,7 @@ internal sealed partial class MainWindow
             MoveActionPointer(new Point(2, 2));
             await WaitForLikedLayoutAsync(() => _home.HomeMix.Carousel.ActualHeight > 300 && !_home.HomeMix.Carousel.MotionActive && _home.HomeChartRows.Count == 10 &&
                 !_home.HomeChartLeftLoading.Skeleton.IsVisible && !_home.HomeChartRightLoading.Skeleton.IsVisible);
+            if (!libraryMixesUiSmoke) await VerifyHomeFrameRecoveryAsync();
             if (Environment.GetEnvironmentVariable("POOKIE_TRENDS_PROBE") == "1")
             {
                 await ShowTrendsInViewportAsync();

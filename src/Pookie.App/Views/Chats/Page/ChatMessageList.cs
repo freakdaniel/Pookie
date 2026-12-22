@@ -1,7 +1,5 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Pookie.App.Messages;
-using Pookie.Localization;
 using Pookie.SoundCloud;
 using System.Collections.ObjectModel;
 
@@ -17,7 +15,7 @@ internal sealed class ChatMessageItem(ChatMessage message)
 }
 
 /// <summary>Owns the virtualized message rows and preserves their identities between page updates.</summary>
-internal sealed class ChatMessageList
+internal sealed class ChatMessageList : IDisposable
 {
     internal readonly ObservableCollection<ChatMessageItem> Items = [];
     internal ItemsControl Control = null!;
@@ -52,7 +50,7 @@ internal sealed class ChatMessageList
         return Loading.Root;
     }
 
-    private IDataTemplate Template(ChatBubbleBindings bubbles, Func<double> gutter) => new DelegateTemplate<ChatMessageItem>(context =>
+    private DelegateTemplate<ChatMessageItem> Template(ChatBubbleBindings bubbles, Func<double> gutter) => new DelegateTemplate<ChatMessageItem>(context =>
     {
         var row = new ChatBubbleRow(bubbles);
         rows.Add(row.Root, row);
@@ -112,5 +110,12 @@ internal sealed class ChatMessageList
         static bool Connected(ChatMessage a, ChatMessage b) => a.SenderId == b.SenderId &&
             a.SentAt.ToLocalTime().Date == b.SentAt.ToLocalTime().Date && Math.Abs((b.SentAt - a.SentAt).TotalSeconds) <= 120;
         return (index > 0 && Connected(Items[index - 1].Message, message), index >= 0 && index + 1 < Items.Count && Connected(message, Items[index + 1].Message));
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        foreach (var row in Rows) row.Dispose();
+        Loading?.Dispose();
     }
 }

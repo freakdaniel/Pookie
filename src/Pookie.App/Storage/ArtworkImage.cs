@@ -9,7 +9,7 @@ internal static class ArtworkImage
     // pixels; wide profile banners can request 2048 for high-DPI displays.
     internal const int MaximumSide = 1024;
     internal const long MaximumPixels = 16L * 1024 * 1024;
-    private static readonly object decoding = new();
+    private static readonly Lock decoding = new();
     internal static ImageSource Prepare(byte[] payload, int maximumSide = MaximumSide)
     {
         lock (decoding)

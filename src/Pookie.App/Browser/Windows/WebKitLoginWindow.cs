@@ -54,8 +54,10 @@ internal sealed partial class WebKitLoginWindow
     public static bool Run(Action<WebSession> connected, string profilePath, string? fixtureUri, bool hidden = false)
     {
         var origin = fixtureUri == null ? "https://soundcloud.com" : new Uri(fixtureUri).GetLeftPart(UriPartial.Authority);
-        var app = new WebKitLoginWindow(connected, origin, false);
-        app.hiddenLogin = hidden;
+        var app = new WebKitLoginWindow(connected, origin, false)
+        {
+            hiddenLogin = hidden
+        };
         return RunCore(app, fixtureUri ?? "https://soundcloud.com/you/likes", profilePath);
     }
 

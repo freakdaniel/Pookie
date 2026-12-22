@@ -32,7 +32,7 @@ internal sealed class ShareMessageSender(SoundCloudWebClient api, ChatController
                 return new(false, Pending: true);
             }
             var before = chat.Peer() == recipient.Id ? chat.Messages().Select(message => message.Id).TakeLast(64).ToArray()
-                : Conversations.FirstOrDefault(conversation => conversation.Recipient.Id == recipient.Id)?.LastMessage is { } last ? [last.Id] : Array.Empty<string>();
+                : Conversations.FirstOrDefault(conversation => conversation.Recipient.Id == recipient.Id)?.LastMessage is { } last ? [last.Id] : [];
             pending = new(recipient.Id, body, ChatProtocol.Clip(body, 255), DateTimeOffset.UtcNow, true, before);
             var staged = controller.StageAsync(pending, store, chat.SaveDrafts());
             chat.RefreshComposer();

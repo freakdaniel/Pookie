@@ -115,7 +115,7 @@ internal sealed class ChatVoicePcm
     private long meterFrames;
     private int meterSamples;
     private float meterPeak;
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     internal double Duration { get { lock (sync) return count / (double)Rate; } }
     internal void Reserve() { lock (sync) samples ??= new float[MaximumSamples]; }
     internal void Append(ReadOnlySpan<float> input)

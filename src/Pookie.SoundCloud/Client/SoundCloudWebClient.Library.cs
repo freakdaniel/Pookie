@@ -4,7 +4,7 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
-    private readonly object libraryMetadataGate = new();
+    private readonly Lock libraryMetadataGate = new();
     private WebSession? metadataSession;
     private readonly Dictionary<string, (DateTimeOffset At, Task<JsonElement> Request)> libraryMetadata = [];
 

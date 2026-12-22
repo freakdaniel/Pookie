@@ -4,6 +4,12 @@ Pookie restores the official MewUI 0.23.0 packages from NuGet. The patcher
 verifies the package assembly version and source revision before rewriting
 private build outputs. No source checkout or local package feed is needed.
 
+On device loss the pinned Direct2D factory releases just the render target
+before clearing its window map. The patch uses the same native cleanup as
+normal window eviction, including the target bitmap, swap chain and composition
+handles. Pookie drops the affected window contexts at the next outer frame,
+after the active draw has finished.
+
 On Windows the Direct2D patch lets the host pass a high-performance DXGI
 adapter to the first D3D11 device creation attempt. If that fails, MewUI
 retries its default hardware device and retains its software fallback. The

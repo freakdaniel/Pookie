@@ -15,7 +15,7 @@ namespace Pookie.Audio;
 [GeneratedComClass]
 internal sealed unsafe partial class PlayReadyMediaSource(nint source, nint cdm) : IProtectedMediaSource, ITrustedMediaInput, IAgileObject, ICustomQueryInterface, IDisposable
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly Dictionary<(uint Stream, Guid Interface), ComReference> authorities = new();
     private ComReference? trustedInput;
     private bool closed;

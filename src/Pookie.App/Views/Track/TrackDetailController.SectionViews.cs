@@ -30,7 +30,7 @@ internal sealed partial class TrackDetailController
         internal long Revision;
     }
 
-    private FrameworkElement TrackSectionTracksView()
+    private ViewportItemsHost TrackSectionTracksView()
     {
         trackSectionTrackList = views.List().Items(Array.Empty<SoundCloudTrack>(), track => track.Title)
             .ItemsLayout(new RowsLayout { ItemHeight = TrackRowLayout.Stride }).ItemPadding(new Thickness(0, 0, 0, TrackRowLayout.Gap))
@@ -52,7 +52,7 @@ internal sealed partial class TrackDetailController
             delta => Scroll.SetScrollOffsets(0, Scroll.VerticalOffset + delta)).Initialize();
     }
 
-    private FrameworkElement TrackSectionCardsView()
+    private ViewportItemsHost TrackSectionCardsView()
     {
         trackSectionCardList = views.List().Items(Array.Empty<TrackSectionCardRow>(), row => row.Key)
             .ItemsLayout(new RowsLayout { ItemHeight = 250 }).ItemPadding(new Thickness(0, 0, 0, 24))

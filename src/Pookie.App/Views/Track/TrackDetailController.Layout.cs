@@ -1,7 +1,6 @@
 using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
@@ -56,7 +55,7 @@ internal sealed partial class TrackDetailController
             () => State?.Track.ArtworkUrl ?? State?.Track.User?.AvatarUrl).Column(1);
         // Video is already darkened by the player's blur. Apply the scrim only to still artwork.
         FrameworkElement[] background = [Backdrop, Scrim = new Border().Background(ArtworkBackdrop.CardScrim),
-            audio.Canvas, new ArtworkGlassSheen(deferResize: true)];
+            audio.Canvas, new ArtworkGlassSheen()];
         var hero = new Border().ClipToBounds();
         if (OperatingSystem.IsLinux())
         {

@@ -236,7 +236,6 @@ internal sealed partial class MainWindow
     {
         if (button.FindVisualChild<Image>() is not Image { Source: SimpleSvgSource source } glyph)
             throw new InvalidOperationException("The header button needs a retained tintable glyph.");
-        var label = button.FindVisualChild<TextBlock>() as TextBlock;
         var outside = new Point(2, 2);
         var center = SettingsCenter(button);
         MoveActionPointer(outside);
@@ -251,7 +250,7 @@ internal sealed partial class MainWindow
                 inSync = false;
                 return;
             }
-            if (label != null)
+            if (button.FindVisualChild<TextBlock>() is TextBlock label)
             {
                 var progress = (tint.R - idle.R) / (double)(hover.R - idle.R);
                 var alpha = ShellAppearance.NavText.A + (ShellAppearance.NavTextHover.A - ShellAppearance.NavText.A) * progress;

@@ -1,12 +1,11 @@
 using Pookie.Localization;
-using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
 /// <summary>Owns the editable playlist draft and commits metadata before uploading optional artwork.</summary>
-internal sealed partial class PlaylistEditor(LibraryDialogContext context, PlaylistEdits edits)
+internal sealed partial class PlaylistEditor(LibraryDialogContext context, PlaylistEdits edits) : IDisposable
 {
     internal ModalDialog Dialog = null!;
     internal TextBox Name = null!;
@@ -141,5 +140,15 @@ internal sealed partial class PlaylistEditor(LibraryDialogContext context, Playl
             edits.Finish(session, playlist.Id);
             if (!context.Disposed()) Refresh();
         }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        Reset();
+        StagedArtwork?.Dispose();
+        StagedArtwork = null;
+        ArtworkBytes = null;
+        Tracks.Clear();
     }
 }

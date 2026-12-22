@@ -36,7 +36,7 @@ internal static class TrackButtons
         Create(variant).Height(height).CornerRadius(height / 2).Padding(16, 0)
             .Content(content.CenterHorizontal().CenterVertical()).OnClick(action);
 
-    private static Button Create(string variant)
+    private static MaterialTrackButton Create(string variant)
     {
         var button = new MaterialTrackButton().StyleSheet(styles);
         if (variant == Glass) button.UseGlassFinish();

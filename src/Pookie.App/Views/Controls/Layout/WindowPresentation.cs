@@ -14,6 +14,34 @@ internal static class WindowPresentation
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_presentedFrameLost")]
     internal static extern ref bool PresentedFrameLost(Window owner);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_preservingTarget")]
+    private static extern ref object? PreservingTarget(Window owner);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_renderFrameActive")]
+    internal static extern ref bool IsRendering(Window owner);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_renderContext")]
+    private static extern ref IGraphicsContext? RenderContext(Window owner);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ReleaseRetainedScene")]
+    private static extern void ReleaseRetainedScene(Window owner);
+
+    internal static void InvalidateFrame(Window window, bool recreate)
+    {
+        if (recreate)
+        {
+            // The retained context targets the old device even if the new surface has the same size.
+            ReleaseRetainedScene(window);
+            ref var context = ref RenderContext(window);
+            context?.Dispose();
+            context = null;
+        }
+
+        // Repaint the backing surface as well as copying the whole frame to the window.
+        PreservingTarget(window) = null;
+        PresentedFrameLost(window) = true;
+    }
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ToggleDirtyRegionOverlay")]
     internal static extern void ToggleDirtyRegionOverlay(Window owner);
 

@@ -1,17 +1,19 @@
-using Pookie.Localization;
 using System.Threading.Channels;
 using Pookie.Logging;
+#if WINDOWS
+using Pookie.Localization;
+#endif
 
 namespace Pookie.Audio;
 
-internal sealed class PlayReadyPlayback
+internal sealed class PlayReadyPlayback : IAsyncDisposable
 {
     private enum ControlKind { Volume, Pause, Seek }
     private readonly record struct Control(ControlKind Kind, double Value, int Revision = 0, CancellationToken Cancellation = default);
     private readonly Channel<Control> controls = Channel.CreateUnbounded<Control>(new() { SingleReader = true });
     private readonly CancellationTokenSource lifetime = new();
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly object seekGate = new();
+    private readonly Lock seekGate = new();
     private (int Revision, TaskCompletionSource Completion)? seeking;
     private int revision;
     private Exception? failure;
@@ -44,7 +46,8 @@ internal sealed class PlayReadyPlayback
         {
             if (failure != null) throw failure;
             if (stopped) throw new OperationCanceledException();
-            seeking?.Completion.TrySetCanceled();
+            // The previous seek was superseded, independent of the new token.
+            seeking?.Completion.TrySetCanceled(CancellationToken.None);
             var next = ++revision;
             seeking = (next, completion);
             var duration = Volatile.Read(ref state).Duration;
@@ -61,13 +64,17 @@ internal sealed class PlayReadyPlayback
         return current with { Ended = ended };
     }
 
-    internal void Stop()
+    /// <summary>Stops playback and waits for the decoder to release its resources.</summary>
+    public ValueTask DisposeAsync()
     {
         lock (seekGate)
         {
-            if (stopped) return;
-            stopped = true;
-            lifetime.Cancel();
+            if (!stopped)
+            {
+                stopped = true;
+                lifetime.Cancel();
+            }
+            return new(Completion);
         }
     }
 

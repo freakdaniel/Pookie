@@ -1,11 +1,21 @@
 using System.Text.Json;
-using Pookie.SoundCloud;
 using Xunit;
 
 namespace Pookie.SoundCloud.Tests;
 
 public sealed class ChatTests
 {
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("""{"collection":false}""")]
+    public void MissingChatArraysProduceEmptyPages(string json)
+    {
+        var root = JsonElement.Parse(json);
+        Assert.Empty(SoundCloudWebClient.ParseConversations(root, 42).Conversations);
+        Assert.Empty(SoundCloudWebClient.ParseMessages(root, 42, 90).Messages);
+    }
+
     [Fact]
     public void ChatCommandsBindPaginationToAccountAndRecipient()
     {

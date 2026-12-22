@@ -1,4 +1,6 @@
+#if WINDOWS
 using Pookie.App.Playback;
+#endif
 
 namespace Pookie.App;
 

@@ -47,7 +47,7 @@ internal sealed class RimPixels : IPixelBufferSource, IDisposable
     public void Dispose()
     {
         if (pixels == null) return;
-        if (spares != null) spares[slot] = pixels;
+        spares?[slot] = pixels;
         pixels = null;
     }
 }

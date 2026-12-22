@@ -5,8 +5,6 @@ using Pookie.App.Browser;
 using Pookie.App.Home;
 using Pookie.App.Messages;
 using Pookie.App.Playback;
-using Pookie.App.Storage;
-using Pookie.Audio;
 using Pookie.SoundCloud;
 using Xunit;
 
@@ -114,7 +112,7 @@ public sealed class ControllerTests
         var transport = new Transport { Hold = new() };
         var api = new SoundCloudWebClient(http) { Session = Account(), Transport = transport };
         var clock = new Clock();
-        var library = new LibraryController(api, false, default, clock);
+        var library = new LibraryController(api, false, clock, default);
         var first = library.LoadAsync("history", 42);
         var second = library.LoadAsync("history", 42);
         Assert.Equal(1, transport.Reads);
@@ -211,7 +209,7 @@ public sealed class ControllerTests
     {
         using var http = new HttpClient();
         var api = new SoundCloudWebClient(http) { Session = Account(), Transport = new Transport() };
-        var library = new LibraryController(api, false, default, TimeProvider.System);
+        var library = new LibraryController(api, false, TimeProvider.System, default);
         var home = new HomeController(api, library, TimeProvider.System);
         var likes = new TaskCompletionSource<HashSet<long>>();
         var frames = 0;

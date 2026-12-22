@@ -1,6 +1,5 @@
 using System.Net;
 using Pookie.App.Playback;
-using Pookie.SoundCloud;
 using Xunit;
 
 namespace Pookie.Audio.Tests;

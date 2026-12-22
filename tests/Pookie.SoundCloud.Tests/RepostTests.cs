@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Pookie.SoundCloud;
 using Xunit;
 
 namespace Pookie.SoundCloud.Tests;
@@ -19,7 +18,7 @@ public sealed class RepostTests
             Assert.Equal(HttpMethod.Get, request.Method);
             Assert.Equal("/me/track_reposts/ids", request.RequestUri!.AbsolutePath);
             return requests == 1
-                ? """{"collection":[42,"90",0,-1,"invalid",9007199254740992],"next_href":"https://api-v2.soundcloud.com/me/track_reposts/ids?cursor=next"}"""
+                ? """{"collection":[42,"90",0,-1,"invalid",null,true,{},1.5,"9223372036854775808",9007199254740992],"next_href":"https://api-v2.soundcloud.com/me/track_reposts/ids?cursor=next"}"""
                 : "[90,123]";
         }));
         Assert.Equal(new long[] { 42, 90, 123 }, (await Client(http).GetRepostedIdsAsync()).Order());

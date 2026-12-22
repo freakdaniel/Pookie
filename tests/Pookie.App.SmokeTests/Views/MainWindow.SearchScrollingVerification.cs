@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Aprillz.MewUI.Input;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;
@@ -239,8 +238,7 @@ internal sealed partial class MainWindow
             browser.Reply.SetResult(JsonSerializer.Serialize(new { collection = newArtists.Concat(newTracks).ToArray(), next_href = (string?)null }));
             await WaitForLikedLayoutAsync(() => !_navigation.PaginationLoading.Value && _searchState.Results?.NextHref == null);
             await Task.Delay(200, _runtime.Lifetime.Token);
-            var retained = _rowState.CompactTrackRows.FirstOrDefault(row => row.Track?.Id == anchorId && Math.Abs(row.Root.Bounds.Y - anchorY) < 2);
-            if (retained == null) throw new InvalidOperationException($"Grouped pagination moved track {anchorId} from Y={anchorY}: now={string.Join(';', _rowState.CompactTrackRows.Where(row => row.Track?.Id == anchorId).Select(row => row.Root.Bounds.Y))}, offset={groupedScroll.VerticalOffset}");
+            var retained = _rowState.CompactTrackRows.FirstOrDefault(row => row.Track?.Id == anchorId && Math.Abs(row.Root.Bounds.Y - anchorY) < 2) ?? throw new InvalidOperationException($"Grouped pagination moved track {anchorId} from Y={anchorY}: now={string.Join(';', _rowState.CompactTrackRows.Where(row => row.Track?.Id == anchorId).Select(row => row.Root.Bounds.Y))}, offset={groupedScroll.VerticalOffset}");
             browser = new PaginationBrowser(); _runtime.Api.BrowserTransport = browser;
             _likes.LikedFilter.Text = ""; _libraryView.State.LikesMode.Value = TrackViewMode.Waveform;
             var fixtures = Enumerable.Range(1, 30).Select(id => new SoundCloudTrack { Id = 80000 + id, Title = "Трек " + id, Duration = 120000 }).ToArray();

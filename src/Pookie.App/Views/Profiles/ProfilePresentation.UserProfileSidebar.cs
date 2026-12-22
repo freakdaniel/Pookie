@@ -109,7 +109,7 @@ internal sealed partial class ProfilePresentation
         renderedUserLikes = renderedUserFollowers = renderedUserFollowing = null;
     }
 
-    private FrameworkElement UserSidebarAvatar(SoundCloudUser user, int size, long profileId)
+    private Border UserSidebarAvatar(SoundCloudUser user, int size, long profileId)
     {
         var image = Icons.Avatar(size);
         image.Source = Icons.Source("user-circle", ShellAppearance.MutedIcon);

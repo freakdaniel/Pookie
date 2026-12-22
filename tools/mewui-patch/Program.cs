@@ -24,6 +24,7 @@ else if (assembly.Name.Name == "Aprillz.MewUI.Platform.Win32")
     ScheduleWindowsFrames(assembly.MainModule);
 else if (assembly.Name.Name == "Aprillz.MewUI.Backend.Direct2D")
 {
+    ReleaseLostWindowTargets(assembly.MainModule);
     AddPreferredAdapter(assembly.MainModule);
     AllowRetainedShaderInputs(assembly.MainModule);
     ReuseClipLayers(assembly.MainModule);
@@ -359,6 +360,28 @@ static void ReuseClipLayers(ModuleDefinition module)
         il.InsertBefore(target, il.Create(OpCodes.Brtrue_S, success));
         il.InsertBefore(target, il.Create(OpCodes.Ldarg_0));
     }
+}
+
+static void ReleaseLostWindowTargets(ModuleDefinition module)
+{
+    // In 0.23.0 device loss releases only RenderTarget before clearing the dictionary.
+    // Reuse the normal eviction path so the HWND's previous swap chain is released too.
+    var factory = module.GetType("Aprillz.MewUI.Rendering.Direct2D.Direct2DGraphicsFactory");
+    var target = factory.NestedTypes.Single(type => type.Name == "CachedWindowTarget");
+    var dispose = target.Methods.Single(method => method.Name == "DisposeNativeHandles" && !method.HasParameters);
+    var invalidate = factory.Methods.Single(method => method.Name == "InvalidateAllFactoryRenderTargetsForDeviceLost");
+    var read = invalidate.Body.Instructions.Single(instruction =>
+        instruction.OpCode == OpCodes.Ldfld && instruction.Operand is FieldReference { Name: "RenderTarget" } field &&
+        field.DeclaringType.FullName == target.FullName);
+    var release = read.Next;
+    if (release.OpCode != OpCodes.Call || release.Operand is not MethodReference { Name: "Release", DeclaringType.Name: "ComHelpers" } ||
+        release.Next.OpCode != OpCodes.Pop || dispose.ReturnType.MetadataType != MetadataType.Void)
+        throw new InvalidOperationException("Review Direct2D lost window target cleanup.");
+    read.OpCode = OpCodes.Callvirt;
+    read.Operand = dispose;
+    var il = invalidate.Body.GetILProcessor();
+    il.Remove(release.Next);
+    il.Remove(release);
 }
 
 // A context that also implements IImageFilterExecutor can supply an input

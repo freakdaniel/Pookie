@@ -4,7 +4,9 @@ using Aprillz.MewUI.Resources;
 using Aprillz.MewUI.Rendering;
 using System.Xml.Linq;
 using System.Numerics;
+#if WINDOWS
 using System.Runtime.CompilerServices;
+#endif
 
 namespace Pookie.App;
 
@@ -35,7 +37,7 @@ internal static class Icons
     internal static IVectorImageSource TransitionSource(string name, Color color, bool dimmed = false) =>
         CreateTintedSource(name, color, cacheRaster: false, dimmed: dimmed);
 
-    private static IVectorImageSource CreateTintedSource(string name, Color color, bool cacheRaster, int rasterBucket = 1, bool dimmed = false)
+    private static ImmutableIconSource CreateTintedSource(string name, Color color, bool cacheRaster, int rasterBucket = 1, bool dimmed = false)
     {
         if (!templates.TryGetValue(name, out var template))
         {

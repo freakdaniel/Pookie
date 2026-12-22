@@ -54,8 +54,7 @@ internal sealed class ChatBubbleContent(FrameworkElement attachments, TextBlock 
     private bool inlineFooter, lastLineFooter, videoMode;
     private bool fileOnly, musicMode, musicOnly, voiceOnly;
     private ChatVoiceCard? voice;
-    private Color captionBackground;
-    internal Color CaptionBackground { get => captionBackground; set { captionBackground = value; InvalidateVisual(); } }
+    internal Color CaptionBackground { get; set { field = value; InvalidateVisual(); } }
     internal bool PhotoMode { get; private set; }
     internal bool InlineFooter => inlineFooter;
     internal bool PhotoOnly => PhotoMode && !caption.IsVisible;
@@ -87,7 +86,7 @@ internal sealed class ChatBubbleContent(FrameworkElement attachments, TextBlock 
         musicOnly = musicMode && !caption.IsVisible && !open.IsVisible;
         if (attachments is StackPanel music)
             foreach (var child in music.Children.OfType<IChatMusicFooter>())
-                child.ReserveFooter(musicOnly && ReferenceEquals(child, music.Children.LastOrDefault()) ? footer.DesiredSize.Width + 10 : 0);
+                child.ReserveFooter(musicOnly && ReferenceEquals(child, music.Children[^1]) ? footer.DesiredSize.Width + 10 : 0);
         attachments.Measure(new Size(width, double.PositiveInfinity));
         if (musicMode)
             width = Math.Min(width, Math.Max(attachments.DesiredSize.Width, caption.IsVisible ? Math.Min(width, captionWidth + footer.DesiredSize.Width + 10) : 0));
@@ -174,9 +173,9 @@ internal sealed class ChatBubbleContent(FrameworkElement attachments, TextBlock 
 
     protected override void OnRender(IGraphicsContext context)
     {
-        if ((!PhotoMode && !musicMode) || captionBackground.A == 0) return;
+        if ((!PhotoMode && !musicMode) || CaptionBackground.A == 0) return;
         var top = attachments.IsVisible ? attachments.Bounds.Bottom : Bounds.Y;
-        context.FillRectangle(new Rect(Bounds.X, top, Bounds.Width, Math.Max(0, Bounds.Bottom - top)), captionBackground);
+        context.FillRectangle(new Rect(Bounds.X, top, Bounds.Width, Math.Max(0, Bounds.Bottom - top)), CaptionBackground);
     }
     protected override ChildClip? GetChildClip(UIElement child) =>
         PhotoOnly && reactions.HasContent && ReferenceEquals(child, attachments)

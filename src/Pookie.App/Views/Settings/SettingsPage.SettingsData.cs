@@ -56,7 +56,7 @@ internal sealed partial class SettingsPage
     {
         if (!await WindowFeedback.ConfirmAsync(UiText.Get("settings.reset.confirmation"), detail: UiText.Get("settings.reset.description"), owner: Ui.Runtime.Window)) return "";
         Ui.UpdatePreferences(_ => new AppConfiguration());
-        Ui.PlaybackState.DiscordEnabled.Value = true; if (Ui.PlaybackState.Presence != null) Ui.PlaybackState.Presence.Enabled = true;
+        Ui.PlaybackState.DiscordEnabled.Value = true; Ui.PlaybackState.Presence?.Enabled = true;
         Ui.LibraryView.State.LikesMode.Value = TrackViewMode.Cards; Ui.LibraryView.State.CollectionMode.Value = TrackViewMode.List;
         Ui.Queue.Shuffle.Value = false; Ui.PlayerControls.Volume.Value = Ui.PlayerControls.PreviousVolume = 70;
         Ui.Queue.State.SetRepeat(Pookie.App.Playback.RepeatMode.Off); Ui.Queue.RefreshRepeatState(); Ui.Queue.RefreshQueue();

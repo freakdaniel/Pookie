@@ -1,5 +1,3 @@
-using Pookie.SoundCloud;
-
 namespace Pookie.App.Browser;
 
 internal static class LoginHandoffSmokeTest

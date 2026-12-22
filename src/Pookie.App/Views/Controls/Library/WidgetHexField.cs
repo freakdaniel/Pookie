@@ -7,7 +7,7 @@ namespace Pookie.App;
 internal sealed class WidgetHexField : ContentControl
 {
     private readonly GlassSheenRaster sheen = new();
-    internal CornerRadius Corners => new(20, 8, 8, 20);
+    internal static readonly CornerRadius Corners = new(20, 8, 8, 20);
     internal WidgetHexField(TextBox field)
     {
         Height = 40; Content = field;

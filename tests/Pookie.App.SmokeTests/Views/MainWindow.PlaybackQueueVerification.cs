@@ -103,7 +103,7 @@ internal sealed partial class MainWindow
 
             var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var loaded = new TaskCompletionSource<TrackPage>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var fixtureLoader = new PlaybackQueueLoader(_queue.State, (_, _, _) => { requested.TrySetResult(); return loaded.Task; }, () => _queue.RefreshQueue(), _runtime.Lifetime.Token);
+            using var fixtureLoader = new PlaybackQueueLoader(_queue.State, (_, _, _) => { requested.TrySetResult(); return loaded.Task; }, _queue.RefreshQueue, _runtime.Lifetime.Token);
             _queue.QueueLoader = fixtureLoader;
             _queue.Shuffle.Value = false; _queue.State.SetRepeat(RepeatMode.Off);
             _queue.StartQueueContext(new("paged", "Плейлист", "Сейчас играет из плейлиста", "page2"), [data[0]], data[0]);

@@ -17,7 +17,7 @@ internal static class PlayerAppearance
         bool hovered = false;
         void Refresh() => content.Opacity = hovered || active?.Value == true ? 1 : IdleIconOpacity;
         Refresh();
-        if (active != null) active.Changed += Refresh;
+        active?.Changed += Refresh;
         content.Transitions = [Transition.Create(UIElement.OpacityProperty, 190, Easing.CubicBezier(0.2, 0, 0, 1))];
         return new Button().Background(Color.Transparent).BorderThickness(0).Content(new Grid().Columns("*").Rows("*")
             .Children(content.CenterHorizontal().CenterVertical())).Padding(0).Width(28).Height(28).CenterVertical().CornerRadius(6)

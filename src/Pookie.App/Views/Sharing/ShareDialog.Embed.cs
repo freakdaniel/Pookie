@@ -24,7 +24,7 @@ internal sealed partial class ShareDialog
     private bool settingShareWidgetColor;
     private bool EmbedVisual;
 
-    private FrameworkElement ShareEmbedView()
+    private StackPanel ShareEmbedView()
     {
         EmbedLayout = new SegmentedSelector("list-bullets", UiText.Get("library.layout.compact"), "image", UiText.Get("playlist.widget.withArtwork"), SetEmbedLayout, liquidGlass: true);
         EmbedCompact = EmbedLayout.First; EmbedVisualButton = EmbedLayout.Second;

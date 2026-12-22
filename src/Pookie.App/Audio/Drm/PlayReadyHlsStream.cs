@@ -61,7 +61,7 @@ internal sealed class PlayReadyHlsStream : IAsyncDisposable
 
     internal async Task<int> ReadAsync(long position, Memory<byte> destination, CancellationToken token)
     {
-        if (position < 0) throw new ArgumentOutOfRangeException(nameof(position));
+        ArgumentOutOfRangeException.ThrowIfNegative(position);
         var count = (int)Math.Min(destination.Length, Math.Max(0, Length - position));
         if (count == 0) return 0;
         var index = Array.BinarySearch(offsets, position);

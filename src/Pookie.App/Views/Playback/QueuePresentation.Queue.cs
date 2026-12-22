@@ -231,7 +231,7 @@ internal sealed partial class QueuePresentation
             if (Ui.Runtime.IsDisposed || sourceVersion != State.SourceVersion || selectionGeneration != Ui.PlaybackState.PlayGeneration) return;
         }
         var next = State.Next(naturalEnd);
-        if (next != null) await Ui.PlayAsync(next.Track, queueAdvance: true);
+        if (next != null) await Ui.PlayAsync(next.Track);
         else EndPlayback();
     }
 

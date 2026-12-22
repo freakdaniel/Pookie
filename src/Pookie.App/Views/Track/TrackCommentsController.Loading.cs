@@ -1,5 +1,4 @@
 using Pookie.Localization;
-using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.SoundCloud;
 

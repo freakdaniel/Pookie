@@ -52,14 +52,14 @@ internal sealed partial class MainWindow
                     for (var shift = 0; shift <= 16; shift += 8)
                     {
                         var minimum = Math.Floor(((underlay >> shift) & 255) * (255 - ChatVideoSurface.NormalBackdropAlpha) / 255d);
-                        darkened &= (double)((pixel >> shift) & 255) < minimum - 1;
+                        darkened &= ((pixel >> shift) & 255) < minimum - 1;
                     }
                     if (!darkened) continue;
                     // A live conversation can finish loading media behind the scrim.
                     // Distinguish that legitimate change from an extra layer of black.
                     var currentUnderlay = ReadChatVideoUnderlayPixel(point);
                     for (var shift = 0; shift <= 16; shift += 8)
-                        darkened &= (double)((pixel >> shift) & 255) < Math.Floor(((currentUnderlay >> shift) & 255) * (255 - ChatVideoSurface.NormalBackdropAlpha) / 255d) - 2;
+                        darkened &= ((pixel >> shift) & 255) < Math.Floor(((currentUnderlay >> shift) & 255) * (255 - ChatVideoSurface.NormalBackdropAlpha) / 255d) - 2;
                     if (darkened)
                         failure ??= $"Playback backdrop flashed black: pass={pass}, frame={frames}, time={_chat.Page.Viewer.Session?.Snapshot().Time}, reveal={_chat.Page.Viewer.Surface.Reveal}, expansion={_chat.Page.Viewer.Expansion}, point={point}, pixel=#{pixel:x6}, underlay=#{currentUnderlay:x6}.";
                 }
@@ -131,7 +131,7 @@ internal sealed partial class MainWindow
         {
             var underlay = (chatVideoNativeUnderlay[frame.Point] >> shift) & 255;
             var minimum = Math.Floor(underlay * (255 - ChatVideoSurface.NormalBackdropAlpha) / 255d);
-            if ((double)((frame.Pixel >> shift) & 255) < minimum - 1)
+            if (((frame.Pixel >> shift) & 255) < minimum - 1)
                 throw new InvalidOperationException($"Viewer flashed dark during opening: reveal={frame.Reveal}, point={frame.Point}, pixel=#{frame.Pixel:x6}, minimum={minimum}.");
         }
     }

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Pookie.SoundCloud;
 using Xunit;
 
 namespace Pookie.SoundCloud.Tests;
@@ -9,8 +8,8 @@ public sealed class WaveformTests
     [Fact]
     public void BarsUseIndividualTimeSamplesInsteadOfAveragingPeaksAndDips()
     {
-        Assert.Equal(new[] { .1f, .2f, .3f }, WaveformData.Resample([.1f, .9f, .2f, .8f, .3f, .7f], 3));
-        Assert.Equal(new[] { 0f, 0f, 0f }, WaveformData.Resample([0, 0, 0, 0, 0, 0], 3));
+        Assert.Equal([.1f, .2f, .3f], WaveformData.Resample([.1f, .9f, .2f, .8f, .3f, .7f], 3));
+        Assert.Equal([0f, 0f, 0f], WaveformData.Resample([0, 0, 0, 0, 0, 0], 3));
     }
 
     [Fact]
@@ -18,21 +17,21 @@ public sealed class WaveformTests
     {
         float[] bars = [1, 1, 1, 1];
         Assert.Same(bars, WaveformData.Resample([0, .5f], 4, bars));
-        Assert.Equal(new[] { 0f, 0f, .5f, .5f }, bars);
-        Assert.Equal(new[] { 0f, .5f }, WaveformData.Resample(bars, 2, bars));
+        Assert.Equal([0f, 0f, .5f, .5f], bars);
+        Assert.Equal([0f, .5f], WaveformData.Resample(bars, 2, bars));
         var expanded = WaveformData.Resample(bars.AsSpan(1, 2), 4, bars);
         Assert.NotSame(bars, expanded);
-        Assert.Equal(new[] { 0f, 0f, .5f, .5f }, expanded);
-        Assert.Equal(new[] { 0f, 0f, .5f, .5f }, bars);
+        Assert.Equal([0f, 0f, .5f, .5f], expanded);
+        Assert.Equal([0f, 0f, .5f, .5f], bars);
         Assert.Empty(WaveformData.Resample([], 4, bars));
     }
 
     [Fact]
     public void FractionalWidthsAndUpsamplingRetainSourceTimePositions()
     {
-        Assert.Equal(new[] { 0f, 1f }, WaveformData.Resample([0, 1, 0], 2));
-        Assert.Equal(new[] { 0f, 0f, 1f, 1f }, WaveformData.Resample([0, 1], 4));
-        Assert.Equal(new[] { 0f, .4f, 1f }, WaveformData.Resample([0, .4f, 1], 3));
+        Assert.Equal([0f, 1f], WaveformData.Resample([0, 1, 0], 2));
+        Assert.Equal([0f, 0f, 1f, 1f], WaveformData.Resample([0, 1], 4));
+        Assert.Equal([0f, .4f, 1f], WaveformData.Resample([0, .4f, 1], 3));
     }
 
     [Fact]
@@ -51,7 +50,7 @@ public sealed class WaveformTests
         foreach (var raw in new[] { "{\"samples\":[0,10,20]}", "{\"height\":5,\"samples\":[0,10,20]}" })
         {
             using var document = JsonDocument.Parse(raw);
-            Assert.Equal(new float[] { 0, .35f, 1 }, WaveformData.Parse(document.RootElement));
+            Assert.Equal([0, .35f, 1], WaveformData.Parse(document.RootElement));
         }
     }
 

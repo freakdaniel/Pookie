@@ -33,6 +33,6 @@ internal sealed partial class QueuePresentation
             Ui.Runtime.Run(() => QueueLoader.EnsureAheadAsync());
             if (Ui.PlaybackState.Paused) await Ui.ToggleAsync();
         }
-        else await Ui.PlayAsync(track, queueAdvance: true);
+        else await Ui.PlayAsync(track);
     }
 }

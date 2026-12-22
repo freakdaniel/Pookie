@@ -1,4 +1,3 @@
-using Pookie.App.Home;
 using Pookie.App.Playback;
 using Pookie.SoundCloud;
 using Xunit;

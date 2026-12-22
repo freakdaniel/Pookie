@@ -2,7 +2,6 @@ using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Rendering;
-using Aprillz.MewUI.Resources;
 using Pookie.Localization;
 
 namespace Pookie.App;

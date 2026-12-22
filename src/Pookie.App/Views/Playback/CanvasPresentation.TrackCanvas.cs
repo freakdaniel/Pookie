@@ -51,7 +51,7 @@ internal sealed partial class CanvasPresentation
         var previous = TrackCanvas;
         TrackCanvas = null;
         ResetTrackCanvasFrame();
-        if (previous != PlayerCanvas) previous.Cancel();
+        if (previous != PlayerCanvas) previous.Dispose();
         RefreshCanvasPlayback();
     }
 

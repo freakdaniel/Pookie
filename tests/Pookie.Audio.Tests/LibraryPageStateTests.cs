@@ -84,7 +84,7 @@ public sealed class LibraryPageStateTests
     {
         using var http = new HttpClient();
         var api = new SoundCloudWebClient(http);
-        var library = new LibraryController(api, true, default, TimeProvider.System);
+        var library = new LibraryController(api, true, TimeProvider.System, default);
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var refreshes = 0;
         var overview = new LibraryOverview(library, api, true, () => null, _ => gate.Task,

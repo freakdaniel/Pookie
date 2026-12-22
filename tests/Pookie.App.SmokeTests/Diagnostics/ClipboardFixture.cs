@@ -23,7 +23,7 @@ internal static class ClipboardFixture
         var deadline = DateTime.UtcNow.AddSeconds(30);
         while (!stop.IsCompleted && DateTime.UtcNow < deadline)
         {
-            clipboard.Pump();
+            GtkClipboardService.Pump();
             Thread.Sleep(2);
         }
     }

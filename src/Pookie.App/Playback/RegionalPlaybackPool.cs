@@ -51,13 +51,13 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
         this.candidates = candidates; this.publicClientId = publicClientId; this.createSource = createSource;
         clock = timeProvider ?? TimeProvider.System; this.discoveryHttp = discoveryHttp;
         routes = new(clock, cacheDirectory);
-        VideoSearch = new YandexVideoSearch(candidates, lifetime.Token);
+        VideoSearch = new YandexVideoSearch(candidates, lifetime: lifetime.Token);
     }
 
     /// <inheritdoc/>
     public async Task<ResolvedPlayback> ResolveAsync(long trackId, CancellationToken cancellationToken = default, string[]? protocols = null)
     {
-        if (trackId <= 0) throw new ArgumentOutOfRangeException(nameof(trackId));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(trackId);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         deadline.CancelAfter(TimeSpan.FromSeconds(40));
         var token = deadline.Token;

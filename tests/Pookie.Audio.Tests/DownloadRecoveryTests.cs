@@ -8,6 +8,28 @@ namespace Pookie.Audio.Tests;
 
 public sealed class DownloadRecoveryTests
 {
+    [Fact]
+    public async Task PreCanceledDownloadReleasesResponseAndFileAndSignalsReaders()
+    {
+        using var http = new HttpClient();
+        using var body = new MemoryStream([1, 2, 3]);
+        using var response = new HttpResponseMessage { Content = new StreamContent(body) };
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var token = new CancellationToken(canceled: true);
+        try
+        {
+            var download = new ProgressiveTrackDownload(http, new("https://fixture.invalid/song"), path, response, token);
+            await download.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(body.CanRead);
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var reader = download.Open(timeout.Token);
+            var error = Assert.ThrowsAny<OperationCanceledException>(() => reader.ReadByte());
+            Assert.Equal(token, error.CancellationToken);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Theory]
     [InlineData(AudioTransport.Progressive)]
     [InlineData(AudioTransport.Hls)]
@@ -95,7 +117,7 @@ public sealed class DownloadRecoveryTests
         using var handler = new MediaHandler { NoRanges = true, BreakBody = true }; using var http = new HttpClient(handler);
         using var cache = new EncodedTrackCache(http);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        using var stream = (ProgressiveTrackDownload.Reader)await HttpRangeStream.OpenAsync(http, new("https://fixture.invalid/track.wav"), timeout.Token, cache, 240);
+        using var stream = (ProgressiveTrackDownload.Reader)await HttpRangeStream.OpenAsync(http, new("https://fixture.invalid/track.wav"), timeout.Token, cache);
         await Until(() => stream.BufferedFraction == 1, timeout.Token);
         Assert.True(handler.Reconnections > 0);
         stream.Position = 700000;

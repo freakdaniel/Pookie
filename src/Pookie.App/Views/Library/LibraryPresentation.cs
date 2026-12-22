@@ -89,7 +89,7 @@ internal sealed partial class LibraryPresentation
 
     internal void Initialize()
     {
-        Catalog = new(Ui.Runtime.Api, Ui.Runtime.Demo, Ui.Runtime.Lifetime.Token, TimeProvider.System);
+        Catalog = new(Ui.Runtime.Api, Ui.Runtime.Demo, TimeProvider.System, Ui.Runtime.Lifetime.Token);
         Overview = new(Catalog, Ui.Runtime.Api, Ui.Runtime.Demo, () => Ui.Identity.User?.Id,
             items => Ui.Artwork.PrepareCollectionArtworkAsync(items, Ui.Runtime.Lifetime.Token, preview: true), RefreshOverviewSections,
             (key, message) => { if (OverviewSections.TryGetValue(key, out var section)) section.Empty.Text = message; },

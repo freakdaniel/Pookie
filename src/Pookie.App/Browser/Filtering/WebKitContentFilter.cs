@@ -13,7 +13,7 @@ internal sealed partial class WebKitContentFilter : IDisposable
     private const string GObject = "libgobject-2.0.so.0";
     private const string GLib = "libglib-2.0.so.0";
     private const string Gio = "libgio-2.0.so.0";
-    private readonly nint filter;
+    private nint filter;
 
     public WebKitContentFilter(string profilePath)
     {
@@ -36,7 +36,11 @@ internal sealed partial class WebKitContentFilter : IDisposable
     /// <summary>Installs the compiled website content filter on the target view.</summary>
     public void Attach(nint manager) => webkit_user_content_manager_add_filter(manager, filter);
     /// <inheritdoc/>
-    public void Dispose() => webkit_user_content_filter_unref(filter);
+    public void Dispose()
+    {
+        var handle = Interlocked.Exchange(ref filter, 0);
+        if (handle != 0) webkit_user_content_filter_unref(handle);
+    }
 
     private static nint Complete(nint store, string identifier, byte[]? rules)
     {
@@ -56,6 +60,7 @@ internal sealed partial class WebKitContentFilter : IDisposable
         var timer = g_timeout_add(10000, timeout, 0);
         try
         {
+            if (timer == 0) throw new InvalidOperationException(UiText.Get("browser.filter.setupTimeout"));
             if (rules == null) webkit_user_content_filter_store_load(store, identifier, cancellable, ready, 0);
             else
             {
@@ -65,7 +70,8 @@ internal sealed partial class WebKitContentFilter : IDisposable
             }
             // This is the isolated GTK worker, before it owns any windows. Dispatch the
             // asynchronous compiler's completion and cancellation through its native loop.
-            while (!completed) g_main_context_iteration(0, 1);
+            // An interrupted iteration can return false before the callback runs.
+            while (!completed) _ = g_main_context_iteration(0, 1);
             if (expired)
             {
                 if (result != 0) webkit_user_content_filter_unref(result);
@@ -75,7 +81,8 @@ internal sealed partial class WebKitContentFilter : IDisposable
         }
         finally
         {
-            if (!expired) g_source_remove(timer);
+            if (!expired && timer != 0 && g_source_remove(timer) == 0)
+                StartupLog.Event("browser.filter-timer-missing");
             g_object_unref(cancellable);
             GC.KeepAlive(ready);
             GC.KeepAlive(timeout);

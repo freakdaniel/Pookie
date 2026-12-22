@@ -113,7 +113,7 @@ internal sealed partial class MainWindow
         _track.Details.RenderTrackDetailHeader(); _track.Details.Comments.Render();
         var full = track with { Duration = 97000, FullDuration = 0 };
         _queue.SetQueue(full); await _playback.PlayAsync(full);
-        await WaitForLikedLayoutAsync(() => _track.Details.TrackTimelineInViewport());
+        await WaitForLikedLayoutAsync(_track.Details.TrackTimelineInViewport);
         fixture.State = new(34, 97, true, false, false);
         _playback.Poll();
         await WaitForLikedLayoutAsync(() => !_playerControls.Timeline.Animating && _track.Details.PositionLabel.Text == "0:34");

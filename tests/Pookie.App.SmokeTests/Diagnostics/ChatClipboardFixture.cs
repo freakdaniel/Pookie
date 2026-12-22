@@ -11,14 +11,14 @@ internal static class ChatClipboardFixture
     private static readonly ClearCallback clear = (_, _) => { };
     internal static void Run(string selection, string mime, string path)
     {
-        var pump = GtkClipboardService.TryCreate(selection) ?? throw new InvalidOperationException("GTK unavailable");
+        _ = GtkClipboardService.TryCreate(selection) ?? throw new InvalidOperationException("GTK unavailable");
         bytes = File.ReadAllBytes(path); format = mime;
         var clipboard = gtk_clipboard_get(gdk_atom_intern(selection, 0));
         if (gtk_clipboard_set_with_data(clipboard, [new() { Target = mime }], 1, get, clear, 0) == 0)
             throw new InvalidOperationException("Cannot own private clipboard selection");
         Console.WriteLine("CLIPBOARD_READY");
         var stop = Task.Run(() => Console.ReadLine()); var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (!stop.IsCompleted && DateTime.UtcNow < deadline) { pump.Pump(); Thread.Sleep(2); }
+        while (!stop.IsCompleted && DateTime.UtcNow < deadline) { GtkClipboardService.Pump(); Thread.Sleep(2); }
     }
     [StructLayout(LayoutKind.Sequential)] private struct TargetEntry
     { [MarshalAs(UnmanagedType.LPUTF8Str)] public string Target; public uint Flags, Info; }

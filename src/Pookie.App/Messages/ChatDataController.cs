@@ -7,7 +7,7 @@ namespace Pookie.App.Messages;
 
 internal sealed record ChatDataSession(Func<SoundCloudUser?> User, Func<bool> InChats, Func<bool> Active,
     Func<bool> Disposed, Func<bool> Closing, bool Demo, Func<bool> Blocked, Func<AppConfiguration> Settings,
-    Func<ChatMediaHosting> Media, CancellationToken Lifetime, Action<Func<Task>> Run, Func<Exception, string> Error);
+    Func<ChatMediaHosting> Media, Action<Func<Task>> Run, Func<Exception, string> Error, CancellationToken Lifetime);
 
 internal sealed record ChatDeliveryBindings(Action CloseGifs, Action RefreshTimeline, Action<bool> ClearComposer);
 
@@ -22,7 +22,7 @@ internal sealed record ChatDataBindings(ObservableValue<string> InboxStatus, Obs
 
 /// <summary>Scopes inbox polling, conversation selection, message history and pending reads to one account.</summary>
 internal sealed partial class ChatDataController(SoundCloudWebClient api, AppDataPaths dataPaths,
-    ChatMediaLifetime resources, ChatDataSession app, ChatDataBindings ui, ChatDeliveryBindings delivery)
+    ChatMediaLifetime resources, ChatDataSession app, ChatDataBindings ui, ChatDeliveryBindings delivery) : IDisposable
 {
     internal readonly ChatController Inbox = new(TimeProvider.System);
     internal ChatUnreadTracker Unread => Inbox.Unread;
@@ -176,5 +176,14 @@ internal sealed partial class ChatDataController(SoundCloudWebClient api, AppDat
         catch (OperationCanceledException) { }
         catch (Exception error) { if (Current(session, user.Id, revision)) ui.InboxStatus.Value = app.Error(error); }
         finally { if (Revision == revision) { InboxBusy = false; ui.EnableMore(true); } }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        CancelReads();
+        Polling.Dispose();
+        CancelAccount();
+        RetireHistory();
     }
 }

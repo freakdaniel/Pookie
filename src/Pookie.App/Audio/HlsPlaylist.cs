@@ -24,11 +24,11 @@ internal sealed record HlsPlaylist(HlsSegment[] Segments, double Duration)
         HlsInitialization? initialization = null;
         foreach (var line in text.Split('\n').Select(line => line.Trim()))
         {
-            if (line.StartsWith("#EXT-X-KEY:") && !line[11..].Split(',').Contains("METHOD=NONE"))
+            if (line.StartsWith("#EXT-X-KEY:", StringComparison.Ordinal) && !line[11..].Split(',').Contains("METHOD=NONE"))
                 throw new InvalidOperationException(UiText.Get("audio.hls.encryptionUnsupported"));
-            if (line.StartsWith("#EXT-X-STREAM-INF:"))
+            if (line.StartsWith("#EXT-X-STREAM-INF:", StringComparison.Ordinal))
                 throw new InvalidOperationException(UiText.Get("audio.hls.variantUnsupported"));
-            if (line.StartsWith("#EXT-X-MAP:"))
+            if (line.StartsWith("#EXT-X-MAP:", StringComparison.Ordinal))
             {
                 var attributes = HlsAttributes.Parse(line[11..]);
                 if (!attributes.TryGetValue("URI", out var map) || string.IsNullOrWhiteSpace(map) ||
@@ -47,13 +47,13 @@ internal sealed record HlsPlaylist(HlsSegment[] Segments, double Duration)
                 }
                 initialization = new(uri, mapOffset, mapLength);
             }
-            if (line.StartsWith("#EXTINF:"))
+            if (line.StartsWith("#EXTINF:", StringComparison.Ordinal))
             {
                 if (!double.TryParse(line[8..].Split(',')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out duration)
                     || !double.IsFinite(duration) || duration <= 0)
                     throw new InvalidOperationException(UiText.Get("audio.hls.invalidSegmentDuration"));
             }
-            else if (line.StartsWith("#EXT-X-BYTERANGE:"))
+            else if (line.StartsWith("#EXT-X-BYTERANGE:", StringComparison.Ordinal))
             {
                 var range = line[17..].Split('@');
                 if (range.Length > 2 || !long.TryParse(range[0], NumberStyles.None, CultureInfo.InvariantCulture, out var size) || size <= 0)

@@ -46,7 +46,7 @@ internal sealed class ChatIdentityController(ChatPageContext app, ChatPageShell 
     internal void ResetAvatar()
     {
         ++avatarGeneration;
-        if (Avatar != null) Avatar.Source = Icons.Source("user", TextAppearance.MutedIcon);
+        Avatar?.Source = Icons.Source("user", TextAppearance.MutedIcon);
     }
 
     internal void SetRecipient(SoundCloudUser recipient, bool changed)

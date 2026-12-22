@@ -15,14 +15,14 @@ internal sealed record ChatPageContext(
     bool Demo,
     Func<bool> Disposed,
     Func<bool> Blocked,
-    CancellationToken Lifetime,
     AppDataPaths Paths,
     Func<AppConfiguration> Settings,
     ObservableValue<Page> Page,
     PageCoordinator Pages,
     ObservableValue<bool> SignedIn,
     Action<Func<Task>> Run,
-    Func<Exception, string> Error);
+    Func<Exception, string> Error,
+    CancellationToken Lifetime);
 
 internal sealed record ChatPageShell(
     Func<PlayerWorkspace> Workspace,

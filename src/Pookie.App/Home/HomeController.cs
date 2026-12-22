@@ -113,7 +113,7 @@ internal sealed class HomeController(SoundCloudWebClient api, LibraryController 
         var recentTask = Read("recent", () => ReadForLibraryAsync("recent"), new LibraryPage([], null));
         var historyTask = Read("recommendations", () => ReadForLibraryAsync("history"), new LibraryPage([], null));
         var likesTask = Read("recommendations", () => cachedLikes != null ? Task.FromResult(cachedLikes) : api.GetLikesAsync(userId, token), new TrackPage([], null));
-        var knownLikesTask = Read("recommendations", loadLikedIds, new HashSet<long>());
+        var knownLikesTask = Read("recommendations", loadLikedIds, []);
         async Task Recent()
         {
             recent = (await recentTask).Items; history = (await historyTask).Items;
@@ -138,7 +138,7 @@ internal sealed class HomeController(SoundCloudWebClient api, LibraryController 
                 var ids = await api.GetFollowingIdsAsync(userId, token);
                 if (Current()) followingLoaded(ids);
                 return ids;
-            }, new HashSet<long>());
+            }, []);
             await Task.WhenAll(feedTask, homeFollowingTask);
             feed = (await feedTask).Tracks; following = await homeFollowingTask; Update("releases");
         }

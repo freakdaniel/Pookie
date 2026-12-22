@@ -1,5 +1,4 @@
 using Aprillz.MewUI;
-using Aprillz.MewUI.Controls;
 using Pookie.App.Auth;
 using Pookie.App.Browser;
 using Pookie.App.Storage;
@@ -122,7 +121,7 @@ internal sealed partial class MainWindow
         {
             var inside = ChatXGetPixel(image, 0, 0); var outside = ChatXGetPixel(image, 0, radius * 2);
             double Distance(nuint a, nuint b) => Enumerable.Range(0, 3).Sum(i =>
-                Math.Pow((double)((a >> (i * 8)) & 255) - (double)((b >> (i * 8)) & 255), 2));
+                Math.Pow(((a >> (i * 8)) & 255) - (double)((b >> (i * 8)) & 255), 2));
             if (Distance(inside, outside) < 100) return null;
             var edge = 0;
             for (var y = 0; y <= radius * 2; y++)

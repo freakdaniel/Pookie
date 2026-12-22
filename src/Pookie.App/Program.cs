@@ -1,7 +1,6 @@
 using Pookie.Localization;
 using Pookie.App.Hosting;
 using Pookie.App.Browser;
-using Pookie.App;
 using Pookie.App.Storage;
 using Pookie.Logging;
 using Serilog.Events;

@@ -241,7 +241,7 @@ internal static class WidevineRuntime
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "manifest.json")));
         var manifest = json.RootElement;
         if (manifest.GetProperty("version").GetString() != package.Version ||
-            !manifest.GetProperty("x-cdm-interface-versions").GetString()!.Split(',').Contains(CdmAbi.Version.ToString()))
+            !manifest.GetProperty("x-cdm-interface-versions").GetString()!.Split(',').Contains(CdmAbi.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)))
             throw new InvalidDataException("Incompatible Widevine component manifest.");
         if (new FileInfo(Path.Combine(directory, package.Library)).Length == 0 || !File.Exists(Path.Combine(directory, "LICENSE")))
             throw new InvalidDataException("Incomplete Widevine installation.");

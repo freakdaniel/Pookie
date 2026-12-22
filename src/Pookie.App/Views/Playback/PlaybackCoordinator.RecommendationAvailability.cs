@@ -31,7 +31,7 @@ internal sealed partial class PlaybackCoordinator
         }
         if (Ui.Runtime.IsDisposed || generation != Ui.PlaybackState.PlayGeneration || version != Ui.Queue.State.SourceVersion) return;
         var next = Ui.Queue.State.Next();
-        if (next != null) await PlayAsync(next.Track, queueAdvance: true, unavailableSkips: skipped + 1);
+        if (next != null) await PlayAsync(next.Track, unavailableSkips: skipped + 1);
         else { Ui.Queue.EndPlayback(); Ui.Navigation.Status.Value = UiText.Get("queue.continuation.empty"); }
     }
 }

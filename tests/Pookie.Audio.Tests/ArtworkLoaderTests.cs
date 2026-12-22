@@ -30,7 +30,7 @@ public sealed class ArtworkLoaderTests : IDisposable
     public ArtworkLoaderTests()
     {
         http = new(handler);
-        images = new(http, new(new AppDataPaths(root.FullName)), default, () => scale, () => false);
+        images = new(http, new(new AppDataPaths(root.FullName)), () => scale, () => false, default);
     }
 
     [Fact]

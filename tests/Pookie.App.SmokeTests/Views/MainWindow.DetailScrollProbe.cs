@@ -131,8 +131,7 @@ internal sealed partial class MainWindow
     private async Task ProbeNativeTouchpadScrollingAsync(string name, bool wheelNotches = false)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Native touchpad probe requires Windows.");
-        LikedActionPoint saved = default;
-        var restoreCursor = GetLikedActionCursor(out saved);
+        var restoreCursor = GetLikedActionCursor(out LikedActionPoint saved);
         var indicator = new PresentationProbe().Width(20).Height(20).Top().Right().Margin(0, 74, 8, 0).Row(0).RowSpan(3).IsHitTestVisible(false);
         _identity.Workspace.Add(indicator);
         var frames = 0;
@@ -160,7 +159,7 @@ internal sealed partial class MainWindow
                 {
                     indicator.FrameColor = color; indicator.InvalidateVisual();
                     for (var burst = 0; burst < (wheelNotches ? 1 : 4) && wheelDelta != 0; burst++)
-                        if (!PostLikedActionMessage(Window.Handle, 0x20A, unchecked((nuint)(uint)(wheelDelta << 16)), coordinates))
+                        if (!PostLikedActionMessage(Window.Handle, 0x20A, unchecked((uint)(wheelDelta << 16)), coordinates))
                             throw new InvalidOperationException("Cannot post precision wheel input.");
                     await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5), _runtime.Lifetime.Token);
                 }

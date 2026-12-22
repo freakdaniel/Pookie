@@ -676,7 +676,7 @@ internal sealed partial class MainWindow
             var coverPoint = new Point(_playerControls.Expanded.Cover.Bounds.X + _playerControls.Expanded.Cover.Bounds.Width / 2,
                 _playerControls.Expanded.Cover.Bounds.Y + _playerControls.Expanded.Cover.Bounds.Height / 2);
             MoveLikedActionCursor(coverPoint); SendLikedActionMouse(0x200, 0, coverPoint);
-            await WaitForExpandedPointerAsync(coverPoint, () => _playerControls.Expanded.Cover.IsMouseOver && (_playerControls.Expanded.Volume.Parent as UIElement)?.Opacity > .99);
+            await WaitForExpandedPointerAsync(coverPoint, () => _playerControls.Expanded.Cover.IsMouseOver && _playerControls.Expanded.Volume.Parent is UIElement { Opacity: > .99 });
             var icon = new Point(_playerControls.Expanded.Volume.Bounds.X + 19, _playerControls.Expanded.Volume.Bounds.Y + 19);
             MoveLikedActionCursor(icon); SendLikedActionMouse(0x200, 0, icon);
             await WaitForExpandedPointerAsync(icon, () => _playerControls.Expanded.Volume.IsMouseOver && _playerControls.Expanded.Volume.Width == openWidth && _playerControls.Expanded.Volume.ActualWidth > openWidth - 1 && _playerControls.Expanded.VolumeSlider.Opacity > .99);

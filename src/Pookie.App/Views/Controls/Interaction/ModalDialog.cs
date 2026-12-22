@@ -135,7 +135,7 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
             triggerKeyboard = focused is Control control && KeyboardFocusFeedback.IsVisible(control);
         }
         IsVisible = IsHitTestVisible = IsOpen = true;
-        if (close != null) close.Opacity = backgroundAmount;
+        close?.Opacity = backgroundAmount;
         live.Opacity = pose == 1 && contentAmount == 1 ? 1 : 0;
         if (!watching) { source.FrameRendered += Prepare; watching = true; }
         Animate(1); KeyboardFocusFeedback.Restore(initialFocus, triggerKeyboard); InvalidateMeasure();
@@ -170,7 +170,7 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
     {
         clock.Stop(); clock.EasingFunction = ease;
         clock.Duration = TimeSpan.FromMilliseconds(milliseconds * Math.Max(.15, Math.Abs(target - from)));
-        clock.TickCallback = t => { set(from + (target - from) * t); if (close != null) close.Opacity = backgroundAmount; InvalidateVisual(); };
+        clock.TickCallback = t => { set(from + (target - from) * t); close?.Opacity = backgroundAmount; InvalidateVisual(); };
         clock.CompletedCallback = () =>
         {
             set(target);

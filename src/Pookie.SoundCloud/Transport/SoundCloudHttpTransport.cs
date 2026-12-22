@@ -202,7 +202,7 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
         var protection = account.DataDomeClientId;
         var accessToken = account.AccessToken;
         var generation = Interlocked.Read(ref preparationGeneration);
-        try { return await SendAsync(method, uri, body, contentType, expectJson, account, stop, validate, trace, sessionBody).ConfigureAwait(false); }
+        try { return await SendAsync(method, uri, body, contentType, expectJson, account, validate, trace, sessionBody, stop).ConfigureAwait(false); }
         catch (SoundCloudException error) when (error.StatusCode == 401 && !error.RequiresBrowserVerification &&
             account.VerifiedUserId != null && verification is ISoundCloudSessionVerifier verifier)
         {
@@ -221,7 +221,7 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
                     if (current.AccessToken == accessToken) throw;
                 }
                 Report(SoundCloudRecoveryStage.NativeRetry);
-                var result = await SendAsync(method, uri, body, contentType, expectJson, current, stop, validate, trace, sessionBody).ConfigureAwait(false);
+                var result = await SendAsync(method, uri, body, contentType, expectJson, current, validate, trace, sessionBody, stop).ConfigureAwait(false);
                 Report(SoundCloudRecoveryStage.NativeAccepted);
                 return result;
             }
@@ -297,7 +297,7 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
                 Report(SoundCloudRecoveryStage.NativeRetry);
                 try
                 {
-                    var result = await SendAsync(method, uri, body, contentType, expectJson, account, stop, validate, trace, sessionBody).ConfigureAwait(false);
+                    var result = await SendAsync(method, uri, body, contentType, expectJson, account, validate, trace, sessionBody, stop).ConfigureAwait(false);
                     Report(SoundCloudRecoveryStage.NativeAccepted);
                     return result;
                 }
@@ -309,8 +309,8 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
         void Report(SoundCloudRecoveryStage stage) => ReportRecovery(trace, method.Method, uri.AbsolutePath, stage);
     }
 
-    private async Task<JsonDocument> SendAsync(HttpMethod method, Uri uri, byte[]? body, string contentType, bool expectJson, WebSession expected, CancellationToken token,
-        Action<JsonElement>? validate, Operation trace, Func<WebSession, byte[]>? sessionBody)
+    private async Task<JsonDocument> SendAsync(HttpMethod method, Uri uri, byte[]? body, string contentType, bool expectJson, WebSession expected,
+        Action<JsonElement>? validate, Operation trace, Func<WebSession, byte[]>? sessionBody, CancellationToken token)
     {
         if (!(SoundCloudWebClient.IsApiUri(uri) || IsGraphUri(uri)) || uri.Fragment.Length != 0)
             throw new SoundCloudException(UiText.Get("soundcloud.api.externalUrl"));
@@ -399,16 +399,6 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
         }
     }
 
-    private void UpdateProtection(WebSession owner, string value)
-    {
-        var current = Account();
-        if (!owner.Equals(current)) return;
-        var previous = current.DataDomeClientId;
-        current.UpdateDataDomeClientId(value);
-        if (!ReferenceEquals(owner, current)) owner.ShareProtectionFrom(current);
-        if (previous != current.DataDomeClientId) SessionChanged?.Invoke();
-    }
-
     private void UpdateProtectionFromResponse(WebSession owner, string value, string? sentProtection)
     {
         var current = Account();
@@ -428,8 +418,10 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
 
     private static Uri WithContext(Uri uri, WebSession account)
     {
-        var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).Where(part =>
-            !new[] { "client_id=", "app_version=", "app_locale=" }.Any(key => part.StartsWith(key, StringComparison.OrdinalIgnoreCase)))
+        var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).Where(static part =>
+            !part.StartsWith("client_id=", StringComparison.OrdinalIgnoreCase) &&
+            !part.StartsWith("app_version=", StringComparison.OrdinalIgnoreCase) &&
+            !part.StartsWith("app_locale=", StringComparison.OrdinalIgnoreCase))
             .Append("client_id=" + Uri.EscapeDataString(account.ClientId));
 
         if (account.AppVersion is { } version) query = query.Append("app_version=" + Uri.EscapeDataString(version));

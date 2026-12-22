@@ -8,7 +8,6 @@ using Pookie.App.Messages;
 using Pookie.App.Preview;
 using Pookie.Audio;
 using Pookie.Discord;
-using Pookie.SoundCloud;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -106,10 +105,11 @@ internal static class AotSelfTest
     {
         var sink = new LogProbeSink();
         using var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+        var probe = new OpaqueLogValue();
         logger.ForContext("SourceContext", "Pookie.AotProbe").Information(
-            "Трек {Title}: {Volume:0.0}; {@Metadata}; {Missing}", "Тест 🎵", 1.5, new OpaqueLogValue(), null);
+            "Трек {Title}: {Volume:0.0}; {@Metadata}; {Missing}", "Тест 🎵", 1.5, probe, null);
         var entry = sink.Entry ?? throw new InvalidOperationException("Native logging did not emit an event.");
-        if (entry.Properties["Title"] is not ScalarValue { Value: "Тест 🎵" } ||
+        if (probe.Inspected || entry.Properties["Title"] is not ScalarValue { Value: "Тест 🎵" } ||
             entry.Properties["Volume"] is not ScalarValue { Value: double volume } || volume != 1.5 ||
             entry.Properties["SourceContext"] is not ScalarValue { Value: "Pookie.AotProbe" } ||
             entry.Properties["Missing"] is not ScalarValue { Value: null } ||
@@ -127,8 +127,17 @@ internal static class AotSelfTest
     }
     private sealed class OpaqueLogValue
     {
+        internal bool Inspected;
+
         /// <summary>Throws if a diagnostic sink attempts to inspect arbitrary object properties.</summary>
-        public string SensitiveData => throw new InvalidOperationException("Native logs must not invoke arbitrary property getters.");
+        public string SensitiveData
+        {
+            get
+            {
+                Inspected = true;
+                throw new InvalidOperationException("Native logs must not invoke arbitrary property getters.");
+            }
+        }
         /// <summary>Provides the safe log representation used by the AOT self-test.</summary>
         public override string ToString() => "opaque-native-value";
     }

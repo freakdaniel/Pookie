@@ -18,7 +18,7 @@ internal sealed class OverlayButtonBackdrop(FrameworkElement button, FrameworkEl
     {
         if (window == source) return;
         Dispose(); window = source;
-        if (window != null) window.FrameRendered += Prepare;
+        window?.FrameRendered += Prepare;
     }
     private void Prepare()
     {
@@ -58,7 +58,7 @@ internal sealed class OverlayButtonBackdrop(FrameworkElement button, FrameworkEl
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (window != null) window.FrameRendered -= Prepare;
+        window?.FrameRendered -= Prepare;
         window = null; Clear();
     }
 }

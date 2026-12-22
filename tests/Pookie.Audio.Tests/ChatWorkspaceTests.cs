@@ -204,7 +204,7 @@ public sealed class ChatWorkspaceTests
         pcm.Append(Enumerable.Repeat(.04f, ChatVoicePcm.MeterSamples / 2).ToArray());
         Assert.Equal(.04f, Assert.Single(pcm.Meter().Peaks));
         pcm.Append(Enumerable.Repeat(.8f, ChatVoicePcm.MeterSamples).ToArray());
-        Assert.Equal(new[] {.04f,.8f},pcm.Meter().Peaks);
+        Assert.Equal([.04f,.8f],pcm.Meter().Peaks);
         // A loud sound several seconds ago must disappear from the live window.
         pcm.Append(new float[ChatVoicePcm.MeterSamples * ChatVoicePcm.MeterCapacity]);
         var quiet = pcm.Meter();

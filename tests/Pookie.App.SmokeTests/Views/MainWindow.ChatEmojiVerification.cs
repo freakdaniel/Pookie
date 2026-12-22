@@ -145,7 +145,7 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => _chat.Page.Emoji.GifResults.Children.OfType<Button>().Count(b => b.FindVisualChild<Image>() is Image { Source: not null, Opacity: > .99 }) >= 6);
             var gifButton = _chat.Page.Emoji.GifResults.Children.OfType<Button>().First(); ClickPicker(SettingsCenter(gifButton));
             await WaitForLikedLayoutAsync(() => !_chat.Page.Emoji.Popup.IsVisible && _chat.Page.Composer.AttachmentDraft.Gif != null);
-            if (transport.Sends != 0 || _chat.Page.MediaView.Animations.Keys.Any(image => _chat.Page.Emoji.GifResults.IsAncestorOf(image)))
+            if (transport.Sends != 0 || _chat.Page.MediaView.Animations.Keys.Any(_chat.Page.Emoji.GifResults.IsAncestorOf))
                 throw new InvalidOperationException("Selecting a GIF sent it directly or kept picker animations alive.");
             _chat.Page.Composer.ClearAttachments(); await WaitForLikedLayoutAsync(() => !_chat.Page.Composer.Surface.IsResizing);
             MoveActionPointer(new Point(2, 2)); Window.Activate(); await WaitForLikedLayoutAsync(() => Window.IsActive);

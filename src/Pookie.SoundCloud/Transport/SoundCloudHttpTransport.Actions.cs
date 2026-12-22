@@ -21,7 +21,7 @@ public sealed partial class SoundCloudHttpTransport
             writer.WriteStartObject(); writer.WriteBoolean("is_public", isPublic); writer.WriteEndObject();
         }), null, token);
 
-    private readonly object identityGate = new();
+    private readonly Lock identityGate = new();
     private string? identityToken;
     private Task<long>? identity;
     private readonly string playbackSession = Guid.NewGuid().ToString();

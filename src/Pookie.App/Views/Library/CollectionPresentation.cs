@@ -3,7 +3,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal sealed partial class CollectionPresentation
+internal sealed partial class CollectionPresentation : IDisposable
 {
     internal sealed record Dependencies(
         WindowRuntime Runtime,
@@ -34,4 +34,11 @@ internal sealed partial class CollectionPresentation
     private readonly Dependencies Ui;
 
     internal CollectionPresentation(Dependencies dependencies) => Ui = dependencies;
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        CollectionFilterDebounce.Dispose();
+        CollectionWaveButtonSheen.Dispose();
+    }
 }

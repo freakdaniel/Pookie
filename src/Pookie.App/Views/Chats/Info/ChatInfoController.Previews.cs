@@ -1,7 +1,5 @@
-using Pookie.Localization;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Pookie.App.Messages;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;
@@ -17,7 +15,7 @@ internal sealed partial class ChatInfoController
         Previews.Clear();
     }
 
-    private FrameworkElement CreatePreview(ChatMessage message, long peer, int index, ImageSource? source, string name, StackPanel library)
+    private Button CreatePreview(ChatMessage message, long peer, int index, ImageSource? source, string name, StackPanel library)
     {
         var preview = new ChatLibraryPreview();
         var binding = new PreviewBinding(preview, message, peer, index, library, Data.Revision, Data.AccountId);

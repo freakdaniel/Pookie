@@ -129,7 +129,7 @@ internal sealed partial class MainWindow
                     var direction = step % 20 < 10 ? -1 : 1;
                     if (OperatingSystem.IsWindows())
                     {
-                        if (!PostLikedActionMessage(Window.Handle, 0x20A, unchecked((nuint)(uint)((direction * 120) << 16)), coordinates))
+                        if (!PostLikedActionMessage(Window.Handle, 0x20A, unchecked((uint)((direction * 120) << 16)), coordinates))
                             throw new InvalidOperationException("Cannot post native wheel input.");
                     }
                     else motion.ScrollWheel(direction);

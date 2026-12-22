@@ -22,9 +22,9 @@ internal static partial class LinuxDesktopIdentity
             XChangeProperty(display, (nuint)window, XInternAtom(display, "WM_CLASS", 0),
                 31 /* XA_STRING */, 8, 0 /* PropModeReplace */, value, value.Length);
             SetIcon(display, (nuint)window);
-            XFlush(display);
+            _ = XFlush(display);
         }
-        finally { XCloseDisplay(display); }
+        finally { _ = XCloseDisplay(display); }
     }
 
     private static void SetIcon(nint display, nuint window)
@@ -38,8 +38,8 @@ internal static partial class LinuxDesktopIdentity
         for (var index = 0; index < image.Width * image.Height; index++)
         {
             var offset = index * 4;
-            pixels[index + 2] = (nuint)((uint)image.Data[offset + 3] << 24 |
-                (uint)image.Data[offset] << 16 | (uint)image.Data[offset + 1] << 8 | image.Data[offset + 2]);
+            pixels[index + 2] = (uint)image.Data[offset + 3] << 24 |
+                (uint)image.Data[offset] << 16 | (uint)image.Data[offset + 1] << 8 | image.Data[offset + 2];
         }
         XChangeCardinals(display, window, XInternAtom(display, "_NET_WM_ICON", 0),
             6 /* XA_CARDINAL */, 32, 0, pixels, pixels.Length);

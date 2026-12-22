@@ -72,10 +72,4 @@ internal sealed partial class PlayerPresentation
         Ui.PlayerControls.Expanded.Dispose();
         HiddenPlayerWarmup?.Dispose();
     }
-
-    internal void DisposeTimeline()
-    {
-        Ui.PlayerControls.Timeline.Dispose();
-        foreach (var hover in Ui.PlayerControls.HoverReveals) hover.Dispose();
-    }
 }

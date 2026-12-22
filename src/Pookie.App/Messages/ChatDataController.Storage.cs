@@ -1,6 +1,4 @@
-using Pookie.App.Storage;
 using Pookie.Localization;
-using Pookie.SoundCloud;
 
 namespace Pookie.App.Messages;
 
@@ -65,7 +63,7 @@ internal sealed partial class ChatDataController
         }
         if (Recipient != null)
         {
-            var drafts = Workspace.Drafts ?? new Dictionary<long, ChatDraft>();
+            var drafts = Workspace.Drafts ?? [];
             var draft = new ChatDraft(text, reply, recording);
             if (draft.IsEmpty) drafts.Remove(Recipient.Id); else drafts[Recipient.Id] = draft;
             Workspace = Workspace with { Drafts = drafts }; SaveWorkspace();
@@ -121,21 +119,21 @@ internal sealed partial class ChatDataController
 
     internal CancellationToken ReadToken()
     {
-        if (ReadCancellation == null) ReadCancellation = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime);
+        ReadCancellation ??= CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime);
         return ReadCancellation.Token;
     }
 
     internal void CancelReads()
     {
-        ReadCancellation?.Cancel();
-        ReadCancellation?.Dispose();
+        using var previous = ReadCancellation;
         ReadCancellation = null;
+        previous?.Cancel();
     }
 
     internal void CancelAccount()
     {
-        AccountLifetime?.Cancel();
-        AccountLifetime?.Dispose();
+        using var previous = AccountLifetime;
         AccountLifetime = null;
+        previous?.Cancel();
     }
 }

@@ -175,7 +175,7 @@ internal sealed partial class LikesPage
                 TrackViewButton("squares-four", TrackViewMode.Cards, mode), TrackViewButton("waveform", TrackViewMode.Waveform, mode),
                 TrackViewButton("list-bullets", TrackViewMode.List, mode)), new Thickness(4)));
 
-    private Button TrackViewButton(string icon, TrackViewMode selected, ObservableValue<TrackViewMode> mode)
+    private HeaderButton TrackViewButton(string icon, TrackViewMode selected, ObservableValue<TrackViewMode> mode)
     {
         var image = Icons.TintableView(icon, 20, out var ink);
         var button = new HeaderButton(new CornerRadius(16)).Width(40).Height(32)
@@ -251,7 +251,7 @@ internal sealed partial class LikesPage
         foreach (var grid in new[] { Ui.Library.LibraryGrid, LikedGrid })
             if (grid != null) { grid.ItemsLayout(new WrapLayout { ItemWidth = cellWidth, ItemHeight = artworkSize + 90 }); grid.InvalidateMeasure(); }
         foreach (var tile in LikedTiles.Values.Concat(Ui.Library.LibraryTiles.Values)) tile.SetSize(artworkSize);
-        if (Ui.Library.LibraryGrid != null) Ui.Library.LibraryGrid.Height = Math.Max(1, Math.Ceiling(Math.Min(6, Ui.LikesState.Tracks.Count) / (double)columns)) * (artworkSize + 90);
+        Ui.Library.LibraryGrid?.Height = Math.Max(1, Math.Ceiling(Math.Min(6, Ui.LikesState.Tracks.Count) / (double)columns)) * (artworkSize + 90);
         foreach (var (grid, preview, compactRows) in Ui.Library.CollectionGrids)
         {
             grid.ItemsLayout(new WrapLayout { ItemWidth = cellWidth, ItemHeight = Ui.Library.CollectionRowHeight(compactRows) }); grid.InvalidateMeasure();

@@ -250,12 +250,12 @@ public sealed class YandexVideoSearchTests
 
         using var lifetime = new CancellationTokenSource();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pending = new YandexVideoSearch(_ => List(proxy), lifetime.Token, _ => new ProbeHandler(async (_, token) =>
+        var pending = new YandexVideoSearch(_ => List(proxy), _ => new ProbeHandler(async (_, token) =>
         {
             started.SetResult();
             await Task.Delay(Timeout.Infinite, token);
             return Empty();
-        }));
+        }), lifetime.Token);
         var warmup = pending.WarmAsync(primary, directory.Path);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
         lifetime.Cancel();

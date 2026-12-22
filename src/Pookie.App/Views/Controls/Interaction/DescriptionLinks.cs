@@ -118,7 +118,7 @@ internal sealed class DescriptionLinks : IDisposable
     }
 
     internal InlineRun[] Inlines => IsCurrent
-        ? links.Where(link => icons.ContainsKey(link)).Select(link => new InlineRun(link.Start, icons[link].CharacterLength, icons[link])).ToArray() : [];
+        ? links.Where(icons.ContainsKey).Select(link => new InlineRun(link.Start, icons[link].CharacterLength, icons[link])).ToArray() : [];
     internal TextPaintSpan[] PaintSpans => IsCurrent
         ? links.Select(link => new TextPaintSpan(new TextRange(link.Start, link.Length), Foreground: ColorFor(link))).ToArray() : [];
 

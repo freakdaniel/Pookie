@@ -1,4 +1,3 @@
-using Aprillz.MewUI;
 using System.Text.Json;
 using Pookie.SoundCloud;
 using Aprillz.MewUI.Input;

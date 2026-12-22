@@ -1,4 +1,3 @@
-using Aprillz.MewUI;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;

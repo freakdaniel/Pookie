@@ -6,7 +6,7 @@ namespace Pookie.App.Storage;
 // may retire another resource before completing; Drain waits for that work too.
 internal sealed class AsyncCleanup
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly HashSet<Task> pending = [];
     private const int MaximumRetainedFailures = 16;
     private readonly List<Exception> failures = [];

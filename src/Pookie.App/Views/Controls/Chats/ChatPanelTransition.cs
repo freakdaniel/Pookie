@@ -1,7 +1,6 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Animation;
 using Aprillz.MewUI.Controls;
-using Aprillz.MewUI.Rendering;
 
 namespace Pookie.App;
 
@@ -24,7 +23,7 @@ internal sealed class ChatPanelTransition : Panel
         if (previous != null) Remove(previous);
         previous = current; previousOpacity = previous?.Opacity ?? 1; current = content; direction = slideDirection >= 0 ? 1 : -1;
         Add(content); amount = previous == null ? 1 : 0; content.Opacity = amount;
-        motion.TickCallback = t => { amount = t; content.Opacity = t; if (previous != null) previous.Opacity = previousOpacity * (1 - t); InvalidateArrange(); };
+        motion.TickCallback = t => { amount = t; content.Opacity = t; previous?.Opacity = previousOpacity * (1 - t); InvalidateArrange(); };
         motion.CompletedCallback = () => { amount = 1; content.Opacity = 1; if (previous != null) { Remove(previous); previous = null; } InvalidateMeasure(); };
         if (previous != null) motion.Start();
         InvalidateMeasure();

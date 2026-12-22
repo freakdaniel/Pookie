@@ -40,7 +40,7 @@ internal sealed record WidevinePackage(string Version, string Rid, Uri Url, int 
         return ParseResponse(Encoding.UTF8.GetString(bytes), platform);
     }
 
-    private static HttpContent RequestContent(WidevinePlatform platform)
+    private static StringContent RequestContent(WidevinePlatform platform)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))

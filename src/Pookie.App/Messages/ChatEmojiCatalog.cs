@@ -32,7 +32,7 @@ internal static class ChatEmojiCatalog
     }
 
     // Keep only the active language's search index. Loading happens on first use.
-    private static readonly object gate = new();
+    private static readonly Lock gate = new();
     private static (string? Language, Index? Data) cached;
     private static Index Current
     {
@@ -86,7 +86,7 @@ internal static class ChatEmojiCatalog
                 (result ??= []).Add((offset, length, emoji.Value));
             offset += length;
         }
-        return result ?? (IReadOnlyList<(int, int, string)>)Array.Empty<(int, int, string)>();
+        return result is null ? [] : result;
     }
     private static ChatEmoji[] Load(string language)
     {

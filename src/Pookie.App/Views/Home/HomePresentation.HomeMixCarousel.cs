@@ -7,7 +7,7 @@ internal sealed partial class HomePresentation
 {
     internal HomeMixView HomeMix { get; private set; } = null!;
 
-    private FrameworkElement HomeMixCarouselView()
+    private StackPanel HomeMixCarouselView()
     {
         HomeMix = new(new(Ui.Artwork.Covers.ArtworkLayer, Ui.Artwork.Covers.StopCardArtwork, LoadMixArtwork),
             item => Ui.Runtime.Run(() => Ui.Library.PlayLibraryCollectionAsync(item)), item => Ui.Runtime.Run(() => Ui.Library.OpenLibraryItemAsync(item)));

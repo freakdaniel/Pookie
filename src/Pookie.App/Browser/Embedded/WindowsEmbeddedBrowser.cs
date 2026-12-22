@@ -1,5 +1,5 @@
-using Pookie.Localization;
 #if WINDOWS
+using Pookie.Localization;
 using Aprillz.MewUI;
 using Microsoft.Web.WebView2.Core;
 #if POOKIE_NATIVE_AOT

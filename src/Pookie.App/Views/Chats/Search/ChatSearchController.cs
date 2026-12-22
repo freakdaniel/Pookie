@@ -3,7 +3,6 @@ using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.App.Messages;
 using Pookie.SoundCloud;
-using Aprillz.MewUI.Animation;
 using System.Collections.ObjectModel;
 
 namespace Pookie.App;

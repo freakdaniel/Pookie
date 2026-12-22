@@ -115,11 +115,11 @@ internal static partial class LinuxDisplay
                 var monitor = Marshal.PtrToStructure<Monitor>(data + selected * stride);
                 var name = XGetAtomName(display, monitor.Name);
                 try { return (Marshal.PtrToStringUTF8(name), bounds[selected].Size); }
-                finally { if (name != 0) XFree(name); }
+                finally { if (name != 0) _ = XFree(name); }
             }
             finally { XRRFreeMonitors(data); }
         }
-        finally { XCloseDisplay(display); }
+        finally { _ = XCloseDisplay(display); }
     }
 
     [StructLayout(LayoutKind.Sequential)]

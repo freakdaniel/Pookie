@@ -230,7 +230,7 @@ internal sealed class PlaybackQueue
         Preparation = state; Changed();
     }
     private PlaybackEntry NewEntry(SoundCloudTrack track, PlaybackEntryOrigin origin, int index = -1) => new(++entrySequence, track, origin, index);
-    private static IReadOnlyList<PlaybackEntry> Copy(List<PlaybackEntry> entries) => Array.AsReadOnly(entries.ToArray());
+    private static System.Collections.ObjectModel.ReadOnlyCollection<PlaybackEntry> Copy(List<PlaybackEntry> entries) => Array.AsReadOnly(entries.ToArray());
     private void Changed() => snapshot = null;
     private void Mix(List<PlaybackEntry> entries) => random.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(entries));
     private static PlaybackEntry? TakeFirst(List<PlaybackEntry> entries)

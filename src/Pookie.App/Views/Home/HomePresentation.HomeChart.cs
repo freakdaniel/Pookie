@@ -282,6 +282,6 @@ internal sealed partial class HomePresentation
         if (HomeChartDetail is not { } chart || !IsChartTrack(track)) return;
         if (Ui.Likes.IsCurrentTrack(track)) { await Ui.Playback.ToggleAsync(); return; }
         SetChartQueue(chart, track);
-        await Ui.Playback.PlayAsync(track, queueAdvance: true);
+        await Ui.Playback.PlayAsync(track);
     }
 }

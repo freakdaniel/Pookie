@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Globalization;
 using Pookie.Localization;
 using Pookie.SoundCloud;
@@ -5,7 +6,7 @@ using Pookie.SoundCloud;
 namespace Pookie.App;
 
 /// <summary>Formats playlist details for collections, profile posts and the feed.</summary>
-internal static class PlaylistMetadata
+internal static partial class PlaylistMetadata
 {
     internal static string MixArtists(SoundCloudPlaylist playlist, SoundCloudTrack[] tracks)
     {
@@ -17,7 +18,7 @@ internal static class PlaylistMetadata
 
     internal static string[] MixTags(SoundCloudPlaylist playlist, SoundCloudTrack[] tracks)
     {
-        var tagList = System.Text.RegularExpressions.Regex.Matches(playlist.TagList ?? "", "\"([^\"]+)\"|(\\S+)")
+        var tagList = TagPattern().Matches(playlist.TagList ?? "")
             .Select(match => match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value);
         return new[] { playlist.Genre }.Concat(playlist.Tags ?? []).Concat(tagList)
             .Concat(tracks.Select(track => track.Genre).Where(genre => !string.IsNullOrWhiteSpace(genre))
@@ -34,4 +35,7 @@ internal static class PlaylistMetadata
         var days = Math.Max(0, (DateTimeOffset.UtcNow - date).TotalDays);
         return days < 1 ? UiText.Get("time.today") : days < 30 ? UiText.Format("time.ago.days", (int)days): date.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
     }
+
+    [GeneratedRegex("\"([^\"]+)\"|(\\S+)")]
+    private static partial Regex TagPattern();
 }
