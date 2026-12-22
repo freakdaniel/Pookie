@@ -47,7 +47,7 @@ internal sealed partial class MainWindow
     {
         var comments = Enumerable.Range(0, 500).Select(i => new SoundCloudComment
         {
-            Id = 10000 + i, User = new() { Id = i + 10, Username = "Слушатель " + i },
+            Id = 10000 + i, User = new() { Id = i + 10, Username = "Слушатель " + i, AvatarUrl = _track.Details.State!.Track.ArtworkUrl },
             Body = string.Concat(Enumerable.Repeat("Комментарий с переносами строк и длинным текстом. ", 1 + i % 8)),
             Timestamp = i * 100, CreatedAt = "2026-10-20T12:00:00Z",
             Replies = i % 4 == 0 ? [new() { Id = 20000 + i, Body = "Ответ на комментарий", User = new() { Username = "Автор ответа" } }] : []

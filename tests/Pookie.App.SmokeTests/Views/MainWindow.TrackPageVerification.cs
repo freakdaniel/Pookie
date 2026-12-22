@@ -359,7 +359,7 @@ internal sealed partial class MainWindow
                 ? """{"data":{"trackComments":{"comments":[{"urn":"soundcloud:comments:1","body":"duplicate"},{"urn":"soundcloud:comments:2","body":"Ещё один комментарий"}],"pageInfo":{"endCursor":null}}}}"""
                 : """
                 {"data":{"trackComments":{"comments":[{"urn":"soundcloud:comments:1","body":"Этот момент особенно хорош 🎧","createdAt":"2026-09-09T12:00:00Z","trackTime":15000,
-                "user":{"urn":"soundcloud:users:8","username":"Слушатель"},"replies":{"total":2,
+                "user":{"urn":"soundcloud:users:8","username":"Слушатель","avatarUrl":"https://i1.sndcdn.com/track-page-fixture-t500x500.jpg"},"replies":{"total":2,
                 "comments":[{"urn":"soundcloud:comments:10","body":"Согласен, отличный трек","createdAt":"2026-09-15T12:00:00Z","trackTime":15000,"user":{"urn":"soundcloud:users:9","username":"Другой слушатель"}}],
                 "pageInfo":{"hasNextPage":true,"endCursor":"reply-next"}}}],"pageInfo":{"endCursor":"next"}}}}
                 """);

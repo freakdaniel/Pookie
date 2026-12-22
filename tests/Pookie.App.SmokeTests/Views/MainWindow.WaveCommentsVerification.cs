@@ -48,28 +48,38 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Loading comments retained a status label or unmasked rows.");
             CaptureUiPreview("track-comments-loading");
             await WaitForLikedLayoutAsync(() => _track.Details.Waveform.HasSamples && _track.Details.Waveform.RevealProgress == 1);
-            var avatarFrames = new List<double>();
+            var comments = _track.Details.Comments;
+            var avatarFrames = new List<(double Opacity, float Scale, float Offset)>();
             var lostWave = false;
             void Avatars()
             {
-                avatarFrames.Add(_track.Details.Comments.MarkerLayer.Reveal);
+                if (comments.Markers.FirstOrDefault() is { } marker)
+                    avatarFrames.Add((marker.Button.Opacity, marker.Motion.Transform.M11, marker.Motion.Transform.M32));
                 lostWave |= !_track.Details.Waveform.HasSamples || _track.Details.Waveform.RevealProgress < 1;
             }
+            _track.Details.State = savedState; comments.Render();
+            var first = comments.Markers.Single();
             Window.FrameRendered += Avatars;
-            _track.Details.State = savedState; _track.Details.Comments.Render();
-            await WaitForLikedLayoutAsync(() => _track.Details.Comments.MarkerLayer.Reveal > .999 && !_track.Details.Comments.Loading.Skeleton.IsVisible);
-            Window.FrameRendered -= Avatars;
-            if (lostWave || _track.Details.Comments.MarkerLayer.Bounds.Height > 25)
-                throw new InvalidOperationException("Comment entrance reset the waveform or composited over the full wave.");
-            if (!avatarFrames.Any(v => v is > .01 and < .99)) throw new InvalidOperationException("Comment markers appeared without an entrance fade.");
-            var first = _track.Details.Comments.Markers.Single();
+            try
+            {
+                await WaitForLikedLayoutAsync(() => first.Button.Opacity == 1 && first.Motion.Transform.IsIdentity && !comments.Loading.Skeleton.IsVisible);
+            }
+            finally { Window.FrameRendered -= Avatars; }
+            if (lostWave || !comments.MarkerLayer.Bounds.Contains(first.Avatar.Bounds) || first.Button.Bounds != first.Avatar.Bounds)
+                throw new InvalidOperationException("Comment entrance reset the waveform or clipped the avatar.");
+            if (!avatarFrames.Any(f => f.Opacity is > .01 and < .99) || !avatarFrames.Any(f => f.Scale is > .5f and < 1 && f.Offset > 0))
+                throw new InvalidOperationException("The loaded avatar did not rise and fade in.");
             var longer = first.Comment with { Id = 88001, Timestamp = 30000, Body = "Длинный комментарий, который занимает несколько строк и меняет размер карточки 🎧" };
             var nearby = first.Comment with { Id = 88002, Timestamp = 18000, Body = "Следующий комментарий рядом по времени" };
-            _track.Details.State = savedState with { Comments = new([first.Comment, longer, nearby], null) }; _track.Details.Comments.Render();
-            await WaitForLoginFrameAsync();
-            if (!ReferenceEquals(first.Button, _track.Details.Comments.Markers[0].Button))
+            var noAvatar = first.Comment with { Id = 88003, Timestamp = 50000, User = first.Comment.User! with { AvatarUrl = null } };
+            _track.Details.State = savedState with { Comments = new([first.Comment, longer, nearby, noAvatar], null) }; comments.Render();
+            var second = comments.Markers.Single(m => m.Comment.Id == longer.Id);
+            var missing = comments.Markers.Single(m => m.Comment.Id == noAvatar.Id);
+            await WaitForLikedLayoutAsync(() => second.Button.Opacity == 1 && second.Motion.Transform.IsIdentity);
+            if (!ReferenceEquals(first.Button, comments.Markers[0].Button))
                 throw new InvalidOperationException("Appending comments rebuilt existing waveform avatars.");
-            var second = _track.Details.Comments.Markers.Single(m => m.Comment.Id == longer.Id);
+            if (missing.Button.Opacity != 0 || missing.Button.Focusable || Window.HitTest(missing.Button.Bounds.Center) != _track.Details.Waveform)
+                throw new InvalidOperationException("A missing avatar showed a placeholder or intercepted waveform input.");
             var reveals = new List<double>(); var widths = new List<double>();
             var missingGlass = 0; var capturedOpening = false; var capturedClosing = false;
             var previewCard = (GlassCard)_track.Details.Comments.WaveCommentPreview.FindVisualChild<GlassCard>()!;
@@ -158,7 +168,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Wave comment animation survived navigation to the artist.");
             _runtime.Api.BrowserTransport = transport;
             await _navigation.PageCoordinator.MoveAsync(-1);
-            Console.WriteLine("PLAYER_WAVE_COMMENTS_OK: centred metadata, animated links and artist navigation, idempotent title clicks, skeletons/avatar fades, glass from first frame through resizing and scrolling, white authors and seeking passthrough, timed cues with dense-comment skipping and hover priority");
+            Console.WriteLine("PLAYER_WAVE_COMMENTS_OK: centred metadata, animated links and artist navigation, idempotent title clicks, skeletons and loaded avatar entrances, glass from first frame through resizing and scrolling, white authors and seeking passthrough, timed cues with dense-comment skipping and hover priority");
         }
         finally
         {

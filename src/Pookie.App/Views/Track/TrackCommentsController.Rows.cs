@@ -1,3 +1,4 @@
+using System.Numerics;
 using Aprillz.MewUI.Animation;
 using Pookie.Localization;
 using Aprillz.MewUI;
@@ -8,9 +9,14 @@ namespace Pookie.App;
 
 internal sealed partial class TrackCommentsController
 {
+    private static readonly Transition[] MarkerRise =
+        [Transition.Create(TransformDecorator.TransformProperty, 380, Easing.CubicBezier(.26, 1.56, .46, 1))];
+    private static readonly Transition[] MarkerFade =
+        [Transition.Create(UIElement.OpacityProperty, 160, Easing.CubicBezier(.2, 0, .2, 1))];
+
     internal Grid WaveformLayer = null!;
     internal CommentMarkerLayer MarkerLayer = null!;
-    internal sealed record TrackCommentMarker(Button Button, Image Avatar, double Fraction, SoundCloudComment Comment)
+    internal sealed record TrackCommentMarker(Button Button, Image Avatar, TransformDecorator Motion, double Fraction, SoundCloudComment Comment)
     { internal long AvatarGeneration = -1; }
     internal readonly List<TrackCommentMarker> Markers = [];
     private long trackCommentMarkerTrack;
@@ -110,7 +116,7 @@ internal sealed partial class TrackCommentsController
         if (State is not { } state) return;
         if (trackCommentMarkerTrack != state.Track.Id || !app.Preferences().ShowCommentMarkers)
         {
-            ResetPreview(); MarkerLayer.ResetReveal();
+            ResetPreview();
             MarkerLayer.Clear(); Markers.Clear(); trackCommentMarkerTrack = state.Track.Id;
         }
         if (!app.Preferences().ShowCommentMarkers) return;
@@ -123,45 +129,56 @@ internal sealed partial class TrackCommentsController
             if (Markers.FirstOrDefault(m => m.Comment.Id == comment.Id) is { } existing)
             { LoadTrackCommentMarkerAvatar(existing, state.Track.Id); continue; }
             var fraction = comment.Timestamp!.Value / 1000 / state.Track.DurationSeconds;
-            var image = new Image { VectorCacheMode = ImageVectorCacheMode.Direct, Opacity = 0 }.Width(24).Height(24).StretchMode(Stretch.UniformToFill);
-            image.Transitions = [Transition.Create(UIElement.OpacityProperty, 220, Easing.CubicBezier(.2, 0, 0, 1))];
-            image.Source = Icons.Source("user", TextAppearance.MutedIcon);
-            var marker = TrackButtons.Icon(new Border().Background(Color.FromRgb(51, 53, 59)).CornerRadius(12).ClipToBounds().Child(image),
-                () => app.Run(() => audio.SeekAsync(state.Track, fraction)), TrackButtons.Text, 24).Left().Top();
-            var slot = new TrackCommentMarker(marker, image, fraction, comment);
+            const int size = CommentMarkerLayer.Diameter;
+            var image = new Image().Width(size).Height(size).StretchMode(Stretch.UniformToFill);
+            var motion = new TransformDecorator
+            {
+                Child = new Border().CornerRadius(size / 2).ClipToBounds().Child(image),
+                Transform = Matrix3x2.CreateScale(.5f) * Matrix3x2.CreateTranslation(0, 6),
+                Transitions = MarkerRise
+            };
+            // Override the theme's 28 DIP minimum so the hit area matches the avatar.
+            var marker = TrackButtons.Icon(motion, () => app.Run(() => audio.SeekAsync(state.Track, fraction)), TrackButtons.Text, size)
+                .MinHeight(size).Left().CenterVertical();
+            marker.IsHitTestVisible = marker.Focusable = false;
+            marker.Opacity = 0;
+            marker.Transitions = MarkerFade;
+            var slot = new TrackCommentMarker(marker, image, motion, fraction, comment);
             // The cached strip must include complete avatars even when it is
             // captured while their screen positions are partly above the window.
             VisualTree.Visit(marker, element => { if (element is UIElement visual) visual.SkipViewportCull = true; });
-            marker.MouseEnter += _ => { MarkerLayer.Interact(); trackHoveredComment = slot; RefreshTrackCommentPreview(); };
-            marker.MouseLeave += _ => { MarkerLayer.Interact(); if (trackHoveredComment == slot) trackHoveredComment = null; RefreshTrackCommentPreview(); };
+            marker.MouseEnter += _ => { trackHoveredComment = slot; RefreshTrackCommentPreview(); };
+            marker.MouseLeave += _ => { if (trackHoveredComment == slot) trackHoveredComment = null; RefreshTrackCommentPreview(); };
             marker.GotFocus += () => { trackFocusedComment = slot; RefreshTrackCommentPreview(); };
             marker.LostFocus += () => { if (trackFocusedComment == slot) trackFocusedComment = null; RefreshTrackCommentPreview(); };
             Markers.Add(slot); MarkerLayer.Add(marker);
             LoadTrackCommentMarkerAvatar(slot, state.Track.Id);
         }
-        if (Markers.Count > 0) MarkerLayer.RevealMarkers(); else MarkerLayer.ResetReveal();
         RefreshTrackCommentPreview();
         PositionTrackCommentMarkers();
     }
 
     private void LoadTrackCommentMarkerAvatar(TrackCommentMarker marker, long trackId)
     {
-        if (marker.Avatar.Opacity > .999 || marker.AvatarGeneration == app.Navigation.Generation) return;
+        if (marker.Avatar.Source != null || marker.AvatarGeneration == app.Navigation.Generation) return;
         marker.AvatarGeneration = app.Navigation.Generation;
         ui.LoadAvatar(marker.Avatar, marker.Comment.User?.AvatarUrl, trackId, () =>
         {
-            marker.Avatar.Opacity = 1;
-            MarkerLayer.Interact();
-            MarkerLayer.RefreshSnapshot();
+            if (marker.Avatar.Source == null || !Markers.Contains(marker)) return;
+            marker.Motion.Transform = Matrix3x2.Identity;
+            marker.Button.Opacity = 1;
+            marker.Button.IsHitTestVisible = marker.Button.Focusable = true;
         });
     }
 
     private void PositionTrackCommentMarkers()
     {
         var width = WaveformLayer.ActualWidth;
+        const int size = CommentMarkerLayer.Diameter, inset = CommentMarkerLayer.Inset;
+        var right = Math.Max(inset, width - size - inset);
         foreach (var marker in Markers)
-            marker.Button.Margin = new Thickness(Math.Clamp(marker.Fraction * width - 12, 0, Math.Max(0, width - 24)), 0, 0, 0);
-        MarkerLayer.RefreshSnapshot();
+            marker.Button.Margin = new Thickness(Math.Clamp(marker.Fraction * width - size / 2, inset, right), 0, 0, 0);
+        MarkerLayer.InvalidateVisual();
     }
 
     private void RefreshTrackCommentPreview()

@@ -368,7 +368,7 @@ capture. `icon_raster_builds` reports SVG texture creation during each phase.
 
 `--track-page-ui-smoke-test` checks native title navigation without starting audio,
 centred player metadata and animated title/artist links, artist navigation and
-idempotent title clicks, comment skeletons and avatar fades, waveform preview
+idempotent title clicks, comment skeletons, loaded avatar motion, clipping and missing avatar input, waveform preview
 appearance/resizing/dismissal, live glass waveform previews with white author names and seeking passthrough,
 timed comment cues with dense-comment skipping and hover priority,
 responsive reference hero, stable single-line title/artist/metadata geometry across

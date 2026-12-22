@@ -41,7 +41,7 @@ internal sealed partial class TrackCommentsController(TrackPageContext app, Trac
     {
         waveform = trackWaveform;
         MarkerLayer = new CommentMarkerLayer();
-        MarkerLayer.Columns("*").Rows("*").Top().Height(24).Margin(0, 103, 0, 0);
+        MarkerLayer.Columns("*").Rows("*").Top().Margin(0, 103, 0, 0);
         WaveCommentPreview = new WaveCommentPreview();
         CommentPreviewTimer = new DispatcherTimer(TimeSpan.FromSeconds(4));
         CommentPreviewTimer.Tick += () => { CommentPreviewTimer.Stop(); AutoComment = null; RefreshTrackCommentPreview(); };
