@@ -203,12 +203,33 @@ internal sealed partial class MainWindow
         root.Insert(root.Children.ToList().IndexOf(_dialogsView.ShareDialog.Dialog), fixture.Row(0));
         async Task<Color> Sample(Color color)
         {
-            fixture.LeftColor = fixture.RightColor = color; fixture.InvalidateVisual();
+            // The color ends under the middle of the close button. Pixels on
+            // the black side can pick it up only through the backdrop blur.
+            fixture.Split = Window.ClientSize.Width - 44;
+            fixture.LeftColor = color;
+            fixture.RightColor = Color.Black;
+            fixture.InvalidateVisual();
             await WaitForLoginFrameAsync();
             _dialogsView.ShareDialog.OpenTrack(track);
             await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.Running && !_dialogsView.ShareDialog.Content.Animating && _dialogsView.ShareDialog.Dialog.HasGlassBackdrop);
             var point = new Point(_dialogsView.ShareDialog.Content.BodyBounds.X + 14, _dialogsView.ShareDialog.Content.BodyBounds.Center.Y);
             var result = ReadShareGlassPixel(point);
+            var close = _dialogsView.ShareDialog.Dialog.Children.OfType<MaterialTrackButton>().Single();
+            var center = close.Bounds.Center;
+            var probe = new Point(center.X + 3, center.Y - 11);
+            var blurred = ReadShareGlassPixel(probe);
+            if (OperatingSystem.IsLinux())
+            {
+                var pixel = ReadPlaylistEditorPixel(probe);
+                var native = Color.FromRgb((byte)(pixel >> 16), (byte)(pixel >> 8), (byte)pixel);
+                var difference = color.R > color.B ? native.R - native.B : native.B - native.R;
+                Console.WriteLine($"CLOSE_BLUR: source={color} offscreen={blurred} native={native}");
+                if (difference < 4)
+                    throw new InvalidOperationException("The presented close button did not blur the color boundary.");
+            }
+            var contrast = color.R > color.B ? blurred.R - blurred.B : blurred.B - blurred.R;
+            if (Math.Abs(center.X - fixture.Split) > 1 || contrast < 4)
+                throw new InvalidOperationException($"Share close button lost its backdrop blur: source={color}, sample={blurred}.");
             _dialogsView.ShareDialog.Close();
             await WaitForLikedLayoutAsync(() => !_dialogsView.ShareDialog.Dialog.IsVisible);
             return result;
@@ -219,7 +240,7 @@ internal sealed partial class MainWindow
             var blue = await Sample(Color.FromRgb(30, 30, 240));
             if (red.R - red.B is < 4 or > 20 || blue.B - blue.R is < 4 or > 20)
                 throw new InvalidOperationException($"Share matte glass lost its subtle backdrop or allowed too much color through: red={red}, blue={blue}.");
-            Console.WriteLine("SHARE_GLASS_OK: background colors reach the glass, one backdrop per opening, stable body, cached standard animation and hover");
+            Console.WriteLine("SHARE_GLASS_OK: close button blurs a contrasting edge, background colors reach the glass, one backdrop per opening, stable body, cached standard animation and hover");
         }
         finally { _dialogsView.ShareDialog.Close(true); root.Remove(fixture); fixture.Dispose(); }
     }

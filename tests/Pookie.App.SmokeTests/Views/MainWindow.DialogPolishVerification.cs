@@ -56,9 +56,9 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistDialogPages.Animating && !_dialogs.PlaylistDialogContent.Resizing);
         }
         finally { Window.FrameRendered -= CheckViewport; }
-        if (((MaterialTrackButton)_dialogs.PlaylistPickerClose).HasOverlayBlur || _dialogs.PlaylistPickerClose.StyleName != TrackButtons.Glass ||
+        if (!_dialogsView.PlaylistDialog.HasCloseBlur || ((MaterialTrackButton)_dialogs.PlaylistPickerClose).HasOverlayBlur || _dialogs.PlaylistPickerClose.StyleName != TrackButtons.Glass ||
             _dialogs.PlaylistPickerClose.Background.R != 255 || _dialogs.PlaylistPickerClose.Background.A >= 100)
-            throw new InvalidOperationException("Playlist close button lost its light glass finish or restored CPU backdrop captures.");
+            throw new InvalidOperationException("Playlist close button lost its blurred light glass finish or restored CPU backdrop captures.");
         transport.PickerCount = 2; await _dialogs.OpenPlaylistPickerAsync(track);
         await WaitForLikedLayoutAsync(() => !_dialogs.PlaylistDialogContent.Resizing);
         Console.WriteLine("PLAYLIST_DIALOG_POLISH_OK: stable viewport through both transitions, measured compact form, no privacy heading, moving neutral pill/icons and light glass close without CPU backdrop captures");

@@ -252,13 +252,16 @@ internal sealed partial class ProfilePresentation
 
     internal LibraryPage? UserMusicPage => ProfileState?.Sections.GetValueOrDefault(SelectedSection.Value);
 
-    internal async Task PlayUserTrackAsync(SoundCloudTrack track)
+    internal Task PlayUserTrackAsync(SoundCloudTrack track) =>
+        Ui.Navigation.CurrentPage.Value == Page.UserProfile && ProfileState is { } state
+            ? PlayProfileTrackAsync(state.User, SelectedSection.Value, UserMusicPage, track)
+            : Task.CompletedTask;
+
+    internal async Task PlayProfileTrackAsync(SoundCloudUser user, UserSection source, LibraryPage? items, SoundCloudTrack track)
     {
-        if (Ui.Navigation.CurrentPage.Value != Page.UserProfile || ProfileState is not { } state) return;
-        var source = SelectedSection.Value; var key = $"user:{state.User.Id}:{UserSectionApi(source)}";
+        var key = $"user:{user.Id}:{UserSectionApi(source)}";
         if (Ui.Likes.IsCurrentTrack(track)) { await Ui.Playback.ToggleAsync(); return; }
-        var items = UserMusicPage;
-        Ui.Queue.StartQueueContext(new(key, state.User.Username, UiText.Get("queue.source.profile"), items?.NextHref,
+        Ui.Queue.StartQueueContext(new(key, user.Username, UiText.Get("queue.source.profile"), items?.NextHref,
             LibraryCursor: true, Kind: PlaybackContextKind.Artist), items?.Items.Select(item => item.Track).OfType<SoundCloudTrack>().ToArray() ?? [track], track);
         await Ui.Playback.PlayAsync(track);
     }

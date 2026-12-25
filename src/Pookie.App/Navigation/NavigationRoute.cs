@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal enum Page { Home, Feed, Search, Track, Chats, Library, LibraryTracks, LibraryPlaylists, LibraryAlbums, LibraryStations, LibraryFollowing, LibraryHistory, LibraryCollection, Settings, UserProfile, LibraryMixes }
+internal enum Page { Home, Feed, Search, Track, Chats, Library, LibraryTracks, LibraryPlaylists, LibraryAlbums, LibraryStations, LibraryFollowing, LibraryHistory, LibraryCollection, Settings, UserProfile, LibraryMixes, Studio }
 internal enum TrackSection { Overview, Reposts, Albums, Playlists, Related }
 internal enum SettingsSection { General, Interface, Playback, Chats, Data, About, Shortcuts }
 internal enum UserSection { Overview, Tracks, Albums, Playlists, Reposts, Likes, About, Followers, Following, Comments }
@@ -26,6 +26,8 @@ internal sealed record NavigationRoute(Page Page, string? Search = null, Library
         OriginChart?.Chart.Item.Key == other.OriginChart?.Chart.Item.Key && OriginChart?.Filter == other.OriginChart?.Filter &&
         TrackSection == other.TrackSection && SettingsSection == other.SettingsSection && UserSection == other.UserSection;
 }
+
+internal sealed record StudioSnapshot(SoundCloudUser Owner, LibraryPage Tracks, ArtistInsights? Insights);
 
 internal sealed record NavigationSnapshot(TrackPage Tracks, string Heading, string Eyebrow, string Status,
     LibrarySnapshot Library, double Scroll, LibraryPage? SearchResults, TrackDetailState? Detail, CachedProfile? UserProfile,

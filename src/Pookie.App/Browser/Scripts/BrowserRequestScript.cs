@@ -30,6 +30,7 @@ internal static class BrowserRequestScript
             .Replace("__POOKIE_GRAPH_ORIGIN__", BrowserScript.Quote(origin == "https://soundcloud.com" ? "https://graph.soundcloud.com" : origin))
             .Replace("__POOKIE_VALIDATORS__", BrowserScript.Load("browser-validation"))
             .Replace("__POOKIE_OPERATIONS__", BrowserScript.Load("browser-operations"))
+            .Replace("__POOKIE_ARTIST_INSIGHTS__", BrowserScript.Quote(ArtistInsights.Query))
             .Replace("__POOKIE_TRACK_COMMENTS__", BrowserScript.Quote(TrackReadQueries.Comments))
             .Replace("__POOKIE_TRACK_REPLIES__", BrowserScript.Quote(TrackReadQueries.Replies))
             .Replace("__POOKIE_TRACK_SIDEBAR__", BrowserScript.Quote(TrackReadQueries.Sidebar))

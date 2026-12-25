@@ -42,6 +42,7 @@ public sealed class UserProfileTests
         var user = JsonSerializer.Deserialize(fields, SoundCloudJson.Default.SoundCloudUser)!;
         Assert.Equal(verified, user.IsVerified);
         Assert.Equal(artistPro, user.HasArtistPro);
+        Assert.Equal(artistPro, user.EffectiveUploadQuota?.UnlimitedDuration == true);
         var restored = JsonSerializer.Deserialize(JsonSerializer.Serialize(user, SoundCloudJson.Default.SoundCloudUser), SoundCloudJson.Default.SoundCloudUser)!;
         Assert.Equal(verified, restored.IsVerified);
         Assert.Equal(artistPro, restored.HasArtistPro);

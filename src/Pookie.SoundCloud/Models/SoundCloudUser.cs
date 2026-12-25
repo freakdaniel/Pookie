@@ -31,6 +31,12 @@ public sealed record SoundCloudUser
     public long? LikesCount { get; init; }
     /// <summary>Reported number of playlists, or null when omitted.</summary>
     public long? PlaylistCount { get; init; }
+    /// <summary>Audio upload allowance when supplied for the signed-in account.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UploadQuota? Quota { get; init; }
+    private static readonly UploadQuota ArtistProQuota = new(UnlimitedUploadDurationQuota: true);
+    /// <summary>Artist Pro has unlimited upload time even when the profile omits the quota flags.</summary>
+    [JsonIgnore] public UploadQuota? EffectiveUploadQuota => HasArtistPro ? ArtistProQuota : Quota;
     /// <summary>Verification flag on the top-level profile.</summary>
     public bool Verified { get; init; }
     /// <summary>Optional profile badges, including verification and subscription indicators.</summary>
@@ -48,6 +54,27 @@ public sealed record SoundCloudUser
     public UserVisuals? Visuals { get; init; }
     /// <summary>First nonblank profile visual address, or null.</summary>
     [JsonIgnore] public string? BannerUrl => Visuals?.Visuals?.FirstOrDefault(visual => !string.IsNullOrWhiteSpace(visual.VisualUrl))?.VisualUrl;
+}
+
+/// <summary>Duration allowance for new uploads, independent of the number of tracks allowed.</summary>
+/// <param name="UploadSecondsLeft">Remaining audio duration in seconds.</param>
+/// <param name="UnlimitedUploadDurationQuota">Whether the duration limit is lifted.</param>
+/// <param name="UnlimitedUploadQuota">Fallback for accounts reporting only an overall limit.</param>
+/// <param name="UploadSecondsUsed">Audio duration already counted against the allowance.</param>
+public sealed record UploadQuota(int? UploadSecondsLeft = null, bool? UnlimitedUploadDurationQuota = null,
+    bool? UnlimitedUploadQuota = null, int? UploadSecondsUsed = null)
+{
+    /// <summary>Share of the duration allowance used, or null when the total is unknown.</summary>
+    [JsonIgnore] public double? UsedFraction => this switch
+    {
+        { UnlimitedDuration: true } => 0,
+        { UploadSecondsLeft: <= 0 } => 1,
+        { UploadSecondsLeft: int left, UploadSecondsUsed: >= 0 and int used } => used / ((double)left + used),
+        _ => null
+    };
+
+    /// <summary>Whether SoundCloud explicitly reports no duration limit.</summary>
+    [JsonIgnore] public bool UnlimitedDuration => UnlimitedUploadDurationQuota ?? UnlimitedUploadQuota ?? false;
 }
 
 /// <summary>Account badges returned with a user profile.</summary>

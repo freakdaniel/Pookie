@@ -12,7 +12,8 @@ internal sealed partial class WindowLifecycle
             SettingsSection: Ui.SettingsView.SelectedSection,
             Blocked: () => Ui.Runtime.IsDisposed || !Ui.Identity.CanUseWorkspace || Ui.StartupView.Splash.IsVisible || Ui.SettingsView.SettingsBusy || Ui.SettingsView.ConfirmingShortcut,
             Widevine: Ui.Splash.Widevine == null ? null : Ui.Splash.WidevineDialog, Login: Ui.Account.EmbeddedLoginDialog,
-            Playlist: Ui.DialogsView.PlaylistDialog, PickerClosing: () => Ui.Dialogs.PlaylistPickerClosing, PickerOpen: Ui.Dialogs.PlaylistPickerOpen,
+            Playlist: Ui.DialogsView.PlaylistDialog, StudioTrack: Ui.Pages.Studio.TrackEditor.Dialog,
+            PickerClosing: () => Ui.Dialogs.PlaylistPickerClosing, PickerOpen: Ui.Dialogs.PlaylistPickerOpen,
             ClosePicker: Ui.Dialogs.ClosePlaylistPicker, Searching: Ui.ShellControls.Searching, CloseSearch: () => Ui.Shell.CloseTopSearch(clear: true)),
         new(Run: Ui.Runtime.Run, Disposed: () => Ui.Runtime.IsDisposed, Close: Dispose, Prepare: PrepareWindowServices,
             StartMedia: () => { if (Ui.Playback.EnableSystemMedia && Ui.PlaybackState.AudioPlayer != null) Ui.Runtime.Run(Ui.Playback.InitializeSystemMediaAsync); },
@@ -20,7 +21,8 @@ internal sealed partial class WindowLifecycle
             RefreshHome: Ui.Home.RefreshHomeMixMotion, RefreshDpi: Ui.Rows.RefreshCompactArtworkDpi, UpdateInsets: Ui.Shell.UpdatePageInsets,
             UpdateCardSize: Ui.Library.UpdateLibraryCardSize, WarmPlayer: Ui.Player.ScheduleHiddenPlayerWarmup,
             ObserveScrolling: Ui.Pages.ObservePageScrolling, ScheduleGlass: Ui.Artwork.ScheduleCardGlass,
-            PresentDirectly: display => Ui.PlayerControls.Expanded.PresentPlayerDirectly(display, Ui.DialogsView.TrackDialogVisible, Ui.Canvas.CanvasAmount > 0)));
+            PresentDirectly: display => Ui.PlayerControls.Expanded.PresentPlayerDirectly(display,
+                Ui.DialogsView.TrackDialogVisible || Ui.Pages.Studio.TrackEditor.Dialog.IsVisible, Ui.Canvas.CanvasAmount > 0)));
 
     private void PrepareWindowServices()
     {

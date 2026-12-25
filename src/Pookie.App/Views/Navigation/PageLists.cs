@@ -7,7 +7,7 @@ internal sealed class PageLists(LikedTrackState likes)
     internal readonly Dictionary<ScrollableItemsBase, PaginationItems> PageItems = [];
     internal readonly List<(LibrarySkeleton Skeleton, PaginationItems Source)> PageSkeletons = [];
     internal void SetPageItems<T>(ScrollableItemsBase control, IEnumerable<T> items, LoadingRowStyle style,
-        Func<object, object, bool>? equal = null)
+        Func<object, object, bool>? equal = null, IReadOnlyList<int>? statColumns = null)
     {
         if (!PageItems.TryGetValue(control, out var source))
         {
@@ -19,7 +19,7 @@ internal sealed class PageLists(LikedTrackState likes)
 
             LibrarySkeleton CreateSkeleton()
             {
-                var skeleton = new LibrarySkeleton();
+                var skeleton = new LibrarySkeleton { StatColumns = statColumns };
                 skeleton.ConfigureLoadingRow(likes.LikedArtworkSize, likes.LibraryColumns, source.Style);
                 PageSkeletons.Add((skeleton, source));
                 return skeleton;

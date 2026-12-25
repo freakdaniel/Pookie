@@ -41,7 +41,8 @@ internal sealed partial class ShellLayout
         Ui.ShellControls.ShellPageScroll = new ShellPageScroll(Ui.ShellControls.ContentFrame, Ui.ShellControls.ShellScroll, Ui.Pages.PageContentScroll, ScrollShellWheel,
             () => Ui.Navigation.CurrentPage.Value != Page.Chats ? ContentEdgeFade.BottomHeight : 0,
             () => Ui.Navigation.CurrentPage.Value == Page.Chats ? double.PositiveInfinity : 1440,
-            () => Ui.Navigation.CurrentPage.Value == Page.Track);
+            () => Ui.Navigation.CurrentPage.Value == Page.Track,
+            () => Ui.Navigation.CurrentPage.Value == Page.Studio ? Ui.Pages.Studio.DraftScroll : null);
         Ui.ShellControls.ShellScroll.Content = Ui.ShellControls.ShellPageScroll;
         Ui.Navigation.CurrentPage.Changed += () =>
         {
@@ -102,6 +103,7 @@ internal sealed partial class ShellLayout
             Ui.Player.ExpandedPlayer().Row(0),
             Ui.Dialogs.PlaylistPickerView().Row(0),
             Ui.DialogsView.Editor.CreateView().Row(0),
+            Ui.Pages.Studio.TrackEditor.Dialog.Row(0),
             Ui.DialogsView.ShareDialog.CreateView().Row(0),
             Ui.GetChatPage().Composer.BuildAttachMenu().Row(0),
             Ui.GetChatPage().Overlays.Menu.CreateView().Row(0),
@@ -136,7 +138,8 @@ internal sealed partial class ShellLayout
         TopNavigation = new StackPanel().Horizontal().Spacing(8)
             .Height(ShellHeader.NavigationButtonHeight).ClipToBounds().Children(
                 Nav("house-simple", UiText.Get("header.home"), Page.Home), Nav("broadcast", UiText.Get("header.feed"), Page.Feed),
-                Nav("books", UiText.Get("header.library"), Page.Library), searchTrigger);
+                Nav("books", UiText.Get("header.library"), Page.Library),
+                Nav("waveform", UiText.Get("header.studio"), Page.Studio), searchTrigger);
         TopNavigationMotion = new TransformDecorator { Child = TopNavigation };
         TopSearchInput = new TextBox().BindText(Ui.SearchState.Query).Placeholder(TopSearchPlaceholder)
             .Background(Color.Transparent).BorderThickness(0).FontSize(13).Focusable(false)
@@ -198,6 +201,7 @@ internal sealed partial class ShellLayout
         Func<float, Matrix3x2>? activation = target switch
         {
             Page.Home => progress => Matrix3x2.CreateTranslation(0, -3.2f * MathF.Sin(MathF.PI * progress)),
+            Page.Studio => progress => Matrix3x2.CreateScale(1, 1 + .32f * MathF.Sin(2 * MathF.PI * progress) * (1 - progress)),
             Page.Feed => progress => Matrix3x2.CreateScale(1 + .18f * MathF.Sin(MathF.PI * progress)),
             Page.Library => progress => Matrix3x2.CreateRotation(-.24f * MathF.Sin(2 * MathF.PI * progress) * (1 - progress)),
             Page.Chats => progress =>
@@ -208,7 +212,7 @@ internal sealed partial class ShellLayout
             _ => null
         };
         // The damped motions already ease each swing. Give both phases time to read.
-        var damped = target is Page.Library or Page.Chats;
+        var damped = target is Page.Library or Page.Studio or Page.Chats;
         FrameworkElement iconView = activation == null ? glyph : button.WithActivationMotion(glyph, activation,
             durationMs: damped ? 440 : 300, easing: damped ? Easing.Linear : null);
         button.Content(new StackPanel().Horizontal().Spacing(6).CenterVertical().Children(iconView.CenterVertical(), text));
@@ -290,6 +294,7 @@ internal sealed partial class ShellLayout
             Ui.Home.HomePageView().BindIsVisible(Ui.Navigation.CurrentPage, value => value == Page.Home),
             Ui.Pages.CreateHomeLoadingView().IsVisible(false),
             Ui.Feed.FeedPageView().BindIsVisible(Ui.Navigation.CurrentPage, value => value == Page.Feed),
+            Ui.Pages.Studio.Build(Ui.Library).BindIsVisible(Ui.Navigation.CurrentPage, value => value == Page.Studio),
             Ui.Search.SearchPage().BindIsVisible(Ui.Navigation.CurrentPage, value => value == Page.Search),
             Ui.GetChatPage().Build().BindIsVisible(Ui.Navigation.CurrentPage, value => value == Page.Chats),
             Ui.Track.Details.Build().BindIsVisible(Ui.Navigation.CurrentPage, value => value == Page.Track),

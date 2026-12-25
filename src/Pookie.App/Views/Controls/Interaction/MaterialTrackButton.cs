@@ -216,16 +216,16 @@ internal sealed class MaterialTrackButton : Button
         if (coloredGlass)
         {
             var bounds = GetSnappedBorderBounds(Bounds);
-            var corners = new CornerRadius(CornerRadius);
+            var corners = connected ? ConnectedCorners : new CornerRadius(CornerRadius);
             var finish = tintedGlass ??= new();
             finish.DrawShadow(context, bounds, CornerRadius);
             if (overlayBackdrop is { Ready: true }) overlayBackdrop.Draw(context, bounds, CornerRadius);
             glassBackdrop?.Draw(context, bounds, corners, geometry.Get(bounds, corners), lens ??= new(), GetDpi() / 96d, invalidateDecoration ??= InvalidateVisual);
             // Keep the expensive optical rim raster fixed. Hover/press animate a
             // cheap GPU state layer over the same blue glass pigment.
-            finish.Draw(context, bounds, CornerRadius, accentStateLayer ? palette!.Value.Surface : Background, GetDpi() / 96d);
+            finish.Draw(context, bounds, corners, accentStateLayer ? palette!.Value.Surface : Background, GetDpi() / 96d);
             if (accentStateLayer && accentState > 0 && palette is { } ink)
-                context.FillRoundedRectangle(bounds, CornerRadius, CornerRadius,
+                context.FillPath(geometry.Get(bounds, corners),
                     Color.FromArgb((byte)Math.Round(255 * accentState), ink.Foreground.R, ink.Foreground.G, ink.Foreground.B));
             return;
         }

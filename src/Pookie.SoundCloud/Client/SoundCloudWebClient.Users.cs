@@ -5,6 +5,33 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
+    /// <summary>Reads the same all-time totals as the Artist Studio toolbar for the current session.</summary>
+    public async Task<ArtistInsights> GetArtistInsightsAsync(CancellationToken token = default)
+    {
+        if (Session?.IsValid() != true) throw new SoundCloudException(UiText.Get("auth.required.signInFirst"));
+        var transport = Transport ?? throw new SoundCloudException(UiText.Get("soundcloud.connection.notReady"));
+        transport.Require(SoundCloudTransportCapabilities.ArtistInsights);
+        using var document = await transport.ReadArtistInsightsAsync(token).ConfigureAwait(false);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("data", out var data) ||
+            data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("totalsByWindow", out var totals) ||
+            totals.ValueKind != JsonValueKind.Object)
+            throw new SoundCloudException(UiText.Get("soundcloud.response.invalidJson"));
+
+        // The website treats a null counter in an available summary as zero.
+        return new(Count("plays"), Count("reposts"), Count("likes"), Count("comments"));
+
+        long Count(string key)
+        {
+            if (totals.TryGetProperty(key, out var value))
+            {
+                if (value.ValueKind == JsonValueKind.Null) return 0;
+                if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var count) && count >= 0) return count;
+            }
+            throw new SoundCloudException(UiText.Get("soundcloud.response.invalidJson"));
+        }
+    }
+
     /// <summary>Retrieves the profile for a numeric SoundCloud user ID.</summary>
     public async Task<SoundCloudUser> GetUserAsync(long userId, CancellationToken token = default)
     {

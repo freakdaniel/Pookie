@@ -14,6 +14,8 @@ internal sealed class ShellPageScroll : Panel
     private readonly Func<double> trailingSpace;
     private readonly Func<double> maximumContentWidth;
     private readonly Func<bool> keepOffsetDuringLayout;
+    private readonly Func<ScrollViewer?> measuredForm;
+    private FrameworkElement? Form => inner != null && ReferenceEquals(inner, measuredForm()) ? inner.Content as FrameworkElement : null;
     private readonly Dictionary<ScrollViewer, (Action Changed, Action<MouseWheelEventArgs> Wheel)> handlers = [];
     private ScrollViewer? inner;
     private double prefix, tail, extent, collapse;
@@ -29,11 +31,12 @@ internal sealed class ShellPageScroll : Panel
 
     internal ShellPageScroll(FrameworkElement content, ScrollViewer owner, Func<ScrollViewer?> current,
         Func<MouseWheelEventArgs, bool> scroll, Func<double> trailingSpace, Func<double> maximumContentWidth,
-        Func<bool> keepOffsetDuringLayout)
+        Func<bool> keepOffsetDuringLayout, Func<ScrollViewer?> measuredForm)
     {
         this.content = content; this.owner = owner; this.current = current; this.scroll = scroll; this.trailingSpace = trailingSpace;
         this.maximumContentWidth = maximumContentWidth;
         this.keepOffsetDuringLayout = keepOffsetDuringLayout;
+        this.measuredForm = measuredForm;
         // Keep the native thumb, track and hit testing below the glass header.
         // The content viewport still spans the header for the scroll-under effect.
         if (VerticalBar(owner) is { } bar) bar.Margin = new Thickness(0, ShellHeader.HeaderHeight, 0, 0);
@@ -103,10 +106,15 @@ internal sealed class ShellPageScroll : Panel
     private double ContentExtent()
     {
         if (inner == null) return owner.ActualHeight;
-        var maximum = SmoothScroll.Maximum(inner);
-        var height = maximum + inner.ViewportHeight;
-        if (maximum <= 0 && inner.Content is FrameworkElement element)
-            height = Math.Min(height, Math.Min(inner.DesiredSize.Height, element.DesiredSize.Height));
+        double height;
+        if (Form is { } form) height = form.DesiredSize.Height;
+        else
+        {
+            var maximum = SmoothScroll.Maximum(inner);
+            height = maximum + inner.ViewportHeight;
+            if (maximum <= 0 && inner.Content is FrameworkElement element)
+                height = Math.Min(height, Math.Min(inner.DesiredSize.Height, element.DesiredSize.Height));
+        }
         var total = Snap(prefix + height + tail + trailingSpace());
         // Independent pixel rounding of the heading/list/footer can leave a
         // sub-DIP remainder on a page that otherwise fits its viewport.
@@ -128,6 +136,9 @@ internal sealed class ShellPageScroll : Panel
     {
         var height = owner.ActualHeight > 0 ? owner.ActualHeight : 840;
         content.Measure(new Size(Math.Min(availableSize.Width, maximumContentWidth()), height + collapse));
+        // An expanding form has a finite measured height before Arrange updates
+        // its scrollbar. Use it now so the outer viewport clamps in the same frame.
+        if (Form != null) extent = ContentExtent();
         return new Size(availableSize.Width, Math.Max(height, extent));
     }
 
@@ -136,11 +147,17 @@ internal sealed class ShellPageScroll : Panel
         // Use the actual arranged position. The observable offset isn't
         // published until after this pass when a new viewport clamps it.
         var offset = Snap(Math.Max(0, owner.Bounds.Y - Bounds.Y));
-        var maximum = inner == null ? 0 : SmoothScroll.Maximum(inner);
+        var form = Form;
+        var maximum = form != null
+            ? Math.Max(0, Snap(form.DesiredSize.Height) - inner!.ViewportHeight)
+            : inner == null ? 0 : SmoothScroll.Maximum(inner);
         var desired = Math.Clamp(offset - prefix, 0, maximum);
         // The final breathing room scrolls with the page. Mid-list viewports
         // reach the player, so rows pass through the fade instead of a blank gutter.
         var endShift = inner == null ? 0 : Math.Max(0, offset - prefix - maximum);
+        // For a resizing form the measured collapse can be one frame behind
+        // the clamped offset. Split this frame's offset between both viewers.
+        var shift = form != null ? offset - desired : collapse + endShift;
         // Keep measurement in MeasureContent. Remeasuring the rounded width here
         // can oscillate at fractional DPI. Refresh reconciles changes at the frame boundary.
         var width = Math.Min(finalSize.Width, maximumContentWidth());
@@ -152,8 +169,8 @@ internal sealed class ShellPageScroll : Panel
         {
             if (inner != null && (Math.Abs(Snap(inner.VerticalOffset) - desired) > HalfPixel || inner.HorizontalOffset != 0))
                 inner.SetScrollOffsets(0, desired);
-            applyingOffset = keepOffsetDuringLayout();
-            content.Arrange(new Rect(Bounds.X + (finalSize.Width - width) / 2, Bounds.Y + offset - collapse - endShift,
+            applyingOffset = form != null || keepOffsetDuringLayout();
+            content.Arrange(new Rect(Bounds.X + (finalSize.Width - width) / 2, Bounds.Y + offset - shift,
                 width, owner.ActualHeight + collapse));
         }
         finally { applyingOffset = false; }

@@ -13,7 +13,7 @@ public sealed class BrowserOperationPolicyTests
         Assert.True(BrowserOperationPolicy.IsWrite(new("fixture", "playlist-edit")));
         Assert.True(BrowserOperationPolicy.IsWrite(new("fixture", "chat", Chat: new("send", 1, 2, "hello"))));
         Assert.True(BrowserOperationPolicy.IsWrite(new("fixture", "chat", Chat: new("read", 1, 2))));
-        foreach (var operation in new[] { "api-get", "me", "liked-ids", "track-read", "follow-signature", "audio", "cancel" })
+        foreach (var operation in new[] { "api-get", "me", "liked-ids", "artist-insights", "track-read", "follow-signature", "audio", "cancel" })
             Assert.False(BrowserOperationPolicy.IsWrite(new("fixture", operation)));
         Assert.False(BrowserOperationPolicy.IsWrite(new("fixture", "chat", Chat: new("thread", 1, 2))));
     }

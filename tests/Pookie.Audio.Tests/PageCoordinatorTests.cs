@@ -34,13 +34,25 @@ public sealed class PageCoordinatorTests : IDisposable
             section => Record(section.ToString()), item => Record(item.Key),
             (text, section) => Record($"search {text} {section}"),
             (track, section, chart) => Record($"track {track.Id} {section} {chart?.Filter}"),
-            (user, section) => Record($"user {user.Id} {section}"));
+            (user, section) => Record($"user {user.Id} {section}"), () => Record("studio"));
         pages = new(history, destinations, () => enabled, () => false,
             () => new(new([], null), "", "", "", new(null, "", "", "", false, "", ""), offset, null, null, null, false),
             (page, _) => events.Add($"activate {page}"), value => events.Add($"scroll {value}"),
             (page, _) => events.Add($"failed {page}"), page => events.Add($"finish {page}"),
             (route, _) => events.Add($"restore {route.Page}"),
             (route, _) => Record($"refresh {route.Page}"), clock);
+    }
+
+    [Fact]
+    public async Task StudioHasItsOwnDestinationAndRestoresHistory()
+    {
+        await pages.OpenAsync(Page.Studio);
+        Assert.Contains("studio", events);
+        await pages.LoadAsync(new(Page.Studio), _ => Task.CompletedTask);
+        await pages.LoadAsync(new(Page.Library), _ => Task.CompletedTask);
+        await pages.MoveAsync(-1);
+        Assert.Contains("restore Studio", events);
+        Assert.False(NavigationRoute.IsCollectionPage(Page.Studio));
     }
 
     [Fact]

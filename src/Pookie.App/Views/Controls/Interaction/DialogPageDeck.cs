@@ -73,10 +73,18 @@ internal class DialogPageDeck : Panel
         }
         InvalidateMeasure();
     }
+
     protected override Size MeasureContent(Size availableSize)
     {
-        for (var i = 0; i < pages.Length; i++) pages[i].Measure(new(availableSize.Width, heights[i]));
-        return new(double.IsFinite(availableSize.Width) ? availableSize.Width : 480, heights[SelectedIndex]);
+        // Keep the outgoing page's viewport until the fade ends. The outer card
+        // clips it progressively as the card animates to the selected page height.
+        var height = heights[SelectedIndex];
+        for (var i = 0; i < pages.Length; i++)
+        {
+            pages[i].Measure(new(availableSize.Width, heights[i]));
+            if (pages[i].IsVisible) height = Math.Max(height, heights[i]);
+        }
+        return new(double.IsFinite(availableSize.Width) ? availableSize.Width : 480, height);
     }
     protected override Size ArrangeOverride(Size finalSize)
     {

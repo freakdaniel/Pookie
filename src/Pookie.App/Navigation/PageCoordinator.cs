@@ -7,7 +7,8 @@ internal sealed record PageDestinations(
     Func<Task> Home, Func<Task> Feed, Func<Task> Chats, Func<SettingsSection> ActiveSettings,
     Func<SettingsSection, Task> Settings, Func<bool, Task> Likes, Action ShowTracks,
     Func<Page, Task> Library, Func<LibraryItem, Task> Item, Func<string, SearchSection, Task> Search,
-    Func<SoundCloudTrack, TrackSection, ChartOrigin?, Task> Track, Func<SoundCloudUser, UserSection, Task> Profile)
+    Func<SoundCloudTrack, TrackSection, ChartOrigin?, Task> Track, Func<SoundCloudUser, UserSection, Task> Profile,
+    Func<Task> Studio)
 {
     internal Task OpenAsync(Page target)
     {
@@ -15,6 +16,7 @@ internal sealed record PageDestinations(
         {
             case Page.Home: return Home();
             case Page.Feed: return Feed();
+            case Page.Studio: return Studio();
             case Page.Chats: return Chats();
             case Page.Settings: return Settings(ActiveSettings());
             case Page.Library: return Likes(false);

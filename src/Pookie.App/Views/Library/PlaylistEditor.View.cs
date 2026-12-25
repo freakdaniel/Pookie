@@ -38,40 +38,18 @@ internal sealed partial class PlaylistEditor
 
     private TextBox PlaylistEditInput(string placeholder, int max = 255)
     {
-        var field = new TextBox().Placeholder(placeholder).MaxLength(max).Height(28).FontSize(14)
-            .Background(Color.Transparent).BorderThickness(0).Padding(0);
+        var field = EditorForm.Input(placeholder, max);
         field.OnTextChanged(_ => { if (!LoadingFields) Refresh(); });
         return field;
     }
 
-    private static Grid PlaylistEditRow(string label, FrameworkElement input, bool multiline = false, bool compact = false) =>
-        new Grid().Columns(compact ? "80,*" : "124,*").Spacing(12).MinHeight(28).Margin(16, 8).Children(
-            new TextBlock().Text(label).FontSize(14).Foreground(TrackButtons.OnSurface)
-                .VerticalAlignment(multiline ? VerticalAlignment.Top : VerticalAlignment.Center).Margin(0, multiline ? 4 : 0, 0, 0),
-            input.Column(1).VerticalAlignment(multiline ? VerticalAlignment.Top : VerticalAlignment.Center));
-
-    private static Border PlaylistEditGroup(params FrameworkElement[] rows)
-    {
-        var content = new StackPanel().Vertical();
-        for (var i = 0; i < rows.Length; i++)
-        {
-            if (i > 0) content.Add(new Border().Height(1).Margin(16, 0).BorderThickness(0).Background(Color.FromArgb(20, 255, 255, 255)));
-            content.Add(rows[i]);
-        }
-        return new Border().CornerRadius(18).BorderThickness(0).Background(Color.FromRgb(41, 41, 45)).Child(content);
-    }
-
-    private static StackPanel PlaylistEditSection(string title, params FrameworkElement[] rows) =>
-        new StackPanel().Vertical().Spacing(6).Children(
-            new TextBlock().Text(title).FontSize(12).Foreground(TextAppearance.Secondary).Margin(16, 0), PlaylistEditGroup(rows));
     internal FrameworkElement CreateView()
     {
         Name = PlaylistEditInput(UiText.Get("playlist.edit.title"));
         Permalink = PlaylistEditInput(""); Genre = PlaylistEditInput(UiText.Get("playlist.edit.genrePlaceholder"));
         Tags = PlaylistEditInput(UiText.Get("playlist.edit.addTags"), 4000); Date = PlaylistEditInput(CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern, 20);
         Buy = PlaylistEditInput("https://", 2000); Label = PlaylistEditInput(UiText.Get("playlist.edit.labelName"));
-        Description = new MultiLineTextBox().Placeholder(UiText.Get("playlist.edit.descriptionPlaceholder")).MaxLength(4000).Wrap(true).FontSize(14)
-            .Background(Color.Transparent).BorderThickness(0).Padding(0, 4, 18, 4).Height(64);
+        Description = EditorForm.Description(UiText.Get("playlist.edit.descriptionPlaceholder"));
         Description.OnTextChanged(_ => { if (!LoadingFields) Refresh(); });
         Privacy = new PlaylistPrivacySelector(value => { IsPrivate = value; Refresh(); });
         ReleaseType = new PlaylistEditorChoice(UiText.Get("playlist.edit.releaseType"), ("playlist", UiText.Get("common.playlist")), ("album", UiText.Get("common.album")), ("ep", "EP"), ("single", UiText.Get("playlist.releaseType.single")), ("compilation", UiText.Get("playlist.releaseType.compilation")))
@@ -94,41 +72,30 @@ internal sealed partial class PlaylistEditor
         Cover.MouseEnter += _ => ArtworkOverlay.SetHovered(true);
         Cover.MouseLeave += _ => ArtworkOverlay.SetHovered(false);
         var basic = new StackPanel().Vertical().Margin(24, 0, 24, 24).Children(
-            new Grid().Columns("128,*").Spacing(16).Children(Cover.Top(), PlaylistEditGroup(
-                PlaylistEditRow(UiText.Get("common.title"), Name, compact: true),
-                PlaylistEditRow(UiText.Get("common.description"), Description, multiline: true, compact: true)).Column(1)));
+            new Grid().Columns("128,*").Spacing(16).Children(Cover.Top(), EditorForm.Group(
+                EditorForm.Row(UiText.Get("common.title"), Name, compact: true),
+                EditorForm.Row(UiText.Get("common.description"), Description, multiline: true, compact: true)).Column(1)));
         TrackSummary = new TextBlock().FontSize(13).Foreground(TextAppearance.Secondary).TextWrapping(TextWrapping.Wrap).IsVisible(false);
         TrackRows = new StackPanel().Vertical().Spacing(6);
         var tracks = new StackPanel().Vertical().Spacing(16).Margin(24, 0, 24, 24).Children(TrackSummary, TrackRows);
         var release = new StackPanel().Vertical().Spacing(12).Margin(24, 0, 24, 24).Children(
-            PlaylistEditSection(UiText.Get("playlist.edit.release"), PlaylistEditRow(UiText.Get("playlist.edit.releaseType"), ReleaseType), PlaylistEditRow(UiText.Get("playlist.edit.releaseDate"), Date)),
-            PlaylistEditSection(UiText.Get("playlist.edit.categories"), PlaylistEditRow(UiText.Get("common.genre"), Genre), PlaylistEditRow(UiText.Get("playlist.edit.tags"), Tags)),
-            PlaylistEditSection(UiText.Get("feed.post.label"), PlaylistEditRow(UiText.Get("playlist.edit.label"), Label), PlaylistEditRow(UiText.Get("playlist.edit.buyLink"), Buy),
-                PlaylistEditRow(UiText.Get("common.license"), License)));
+            EditorForm.Section(UiText.Get("playlist.edit.release"), EditorForm.Row(UiText.Get("playlist.edit.releaseType"), ReleaseType), EditorForm.Row(UiText.Get("playlist.edit.releaseDate"), Date)),
+            EditorForm.Section(UiText.Get("playlist.edit.categories"), EditorForm.Row(UiText.Get("common.genre"), Genre), EditorForm.Row(UiText.Get("playlist.edit.tags"), Tags)),
+            EditorForm.Section(UiText.Get("feed.post.label"), EditorForm.Row(UiText.Get("playlist.edit.label"), Label), EditorForm.Row(UiText.Get("playlist.edit.buyLink"), Buy),
+                EditorForm.Row(UiText.Get("common.license"), License)));
         PermalinkGlass = new PlaylistAddressField(Permalink);
         var access = new StackPanel().Vertical().Spacing(12).Margin(24, 0, 24, 24).Children(
             new StackPanel().Vertical().Spacing(8).Children(PermalinkGlass,
                 new TextBlock().Text(UiText.Get("playlist.edit.urlHint")).FontSize(12).Foreground(TextAppearance.Secondary).Margin(16, 0)),
-            PlaylistEditGroup(PlaylistEditRow(UiText.Get("playlist.edit.visibility"), Privacy)));
-        static FrameworkElement Scroll(FrameworkElement child) => new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(0, 0, 4, 0).Content(child);
+            EditorForm.Group(EditorForm.Row(UiText.Get("playlist.edit.visibility"), Privacy)));
         PageContents = [basic, tracks, release, access];
-        Pages = new DialogPageDeck(PlaylistEditorFrame.MotionEasing, Scroll(basic), Scroll(tracks), Scroll(release), Scroll(access));
-        Tabs = new StackPanel().Horizontal().Spacing(24).Children(
-            SectionTabs.Create(UiText.Get("playlist.edit.basics"), Tab, 0, () => SelectTab(0), animateSelection: false),
-            SectionTabs.Create(UiText.Get("common.tracks"), Tab, 1, () => SelectTab(1), animateSelection: false),
-            SectionTabs.Create(UiText.Get("playlist.releaseType.release"), Tab, 2, () => SelectTab(2), animateSelection: false),
-            SectionTabs.Create(UiText.Get("common.access"), Tab, 3, () => SelectTab(3), animateSelection: false));
+        Pages = new DialogPageDeck(PlaylistEditorFrame.MotionEasing, EditorForm.Scroll(basic), EditorForm.Scroll(tracks), EditorForm.Scroll(release), EditorForm.Scroll(access));
+        Tabs = EditorForm.Tabs(Tab, SelectTab, "playlist.edit.basics", "common.tracks", "playlist.releaseType.release", "common.access");
         Message = new TextBlock().FontSize(12).Foreground(TextAppearance.Secondary).TextWrapping(TextWrapping.Wrap).MaxHeight(44).IsVisible(false);
         Validation = new TextBlock().FontSize(12).Foreground(TrackButtons.OnSelected).TextWrapping(TextWrapping.Wrap).MaxHeight(44).IsVisible(false);
-        SaveButton = TrackButtons.Icon(Icons.View("check", 26, Color.White), () => context.Run(SaveAsync), TrackButtons.Glass, 44)
-            .Hint(UiText.Get("playlist.edit.saveChanges")).IsVisible(false);
-        ((MaterialTrackButton)SaveButton).GlassAccent(Color.FromArgb(235, 0, 155, 245), Color.White);
-        ((MaterialTrackButton)SaveButton).UseGlassAccentStateLayer();
+        SaveButton = EditorForm.CheckButton(UiText.Get("playlist.edit.saveChanges"), () => context.Run(SaveAsync));
         SaveReveal = new FadingAction(SaveButton).Width(44).Height(44);
-        // Reserve the action's column while hidden so editing never moves the tabs or resizes the card.
-        Focus = new Border { Focusable = true, IsTabStop = false }.Background(Color.Transparent).BorderThickness(0)
-            .Height(44).Margin(24, 24, 24, 16).Child(new Grid().Columns("*,44").Spacing(12).Children(
-                Tabs.CenterVertical(), SaveReveal.Column(1)));
+        Focus = EditorForm.Header(Tabs, SaveReveal);
         Footer = new StackPanel().Vertical().Spacing(12).Margin(24, 0, 24, 24).Children(Validation, Message);
         Fields = new StackPanel().Vertical().Children(Pages);
         var content = new DockPanel().LastChildFill().Children(Focus.DockTop(), Footer.DockBottom(),
@@ -187,16 +154,8 @@ internal sealed partial class PlaylistEditor
     {
         if (Frame == null || LoadingFields || Target == null) return;
         Footer.IsVisible = Validation.IsVisible || Message.IsVisible;
-        var width = Math.Min(PlaylistEditorFrame.PreferredWidth, Math.Max(0, context.Window().ClientSize.Width - 32));
-        Focus.Measure(new(width, double.PositiveInfinity));
-        Footer.Measure(new(width, double.PositiveInfinity));
-        var chrome = Focus.DesiredSize.Height + Footer.DesiredSize.Height;
-        var selected = PageContents[Tab.Value];
-        selected.Measure(new(Math.Max(0, width - 4), double.PositiveInfinity));
-        var pageHeight = Math.Min(selected.DesiredSize.Height,
-            Math.Max(0, Math.Min(PlaylistEditorFrame.MaximumHeight, context.Window().ClientSize.Height - 32) - chrome));
-        Pages.SetPageHeight(Tab.Value, pageHeight);
-        Frame.Fit(chrome + pageHeight, animate && Dialog.IsOpen && !Dialog.Running);
+        EditorForm.Fit(context.Window().ClientSize, Frame, Focus, Pages, PageContents[Tab.Value],
+            animate && Dialog.IsOpen && !Dialog.Running, Footer);
     }
 
     private static string PlaylistEditDateValue(SoundCloudPlaylist playlist)

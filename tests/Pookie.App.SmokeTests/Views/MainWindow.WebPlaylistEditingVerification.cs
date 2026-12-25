@@ -220,6 +220,27 @@ internal sealed partial class MainWindow
         Console.WriteLine("WEB_PLAYLIST_EDIT_UI_OK: matte glass overlay, four sliding tabs, neutral focus, changed-only save, metadata/privacy confirmation, cancelable staged track edits, pending isolation, reorder/remove, hidden-track protection and inline deletion confirmation/library refresh; fixture only");
     }
 
+    private async Task VerifyShrinkingTabAsync(DialogPageDeck pages, Action select, string preview)
+    {
+        var outgoing = (UIElement)pages.PageContent(pages.SelectedIndex).Parent!;
+        select();
+        if (DesktopMotion.PrefersReducedMotion()) return;
+        var sampled = false;
+        while (pages.Animating && outgoing.Opacity > 0)
+        {
+            await WaitForLoginFrameAsync();
+            if (outgoing.Opacity <= 0) break;
+            if (pages.DesiredSize.Height < outgoing.Bounds.Height - 1)
+                throw new InvalidOperationException("The shorter tab clipped the outgoing page before it faded.");
+            if (!sampled && outgoing.Opacity < .8)
+            {
+                CaptureUiPreview(preview);
+                sampled = true;
+            }
+        }
+        if (!sampled) throw new InvalidOperationException("The outgoing page skipped its fade.");
+    }
+
     private async Task VerifyPlaylistEditorMotionAsync(bool presented = false, nint nativeDisplay = 0)
     {
         var body = (GlassCard)VisualTree.Find(_dialogsView.Editor.Frame, element => element is GlassCard)!;
@@ -307,6 +328,8 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => !_dialogsView.Editor.Pages.Animating && !_dialogsView.Editor.Frame.Resizing);
             if (_dialogsView.Editor.Frame.Bounds.Height <= basicHeight + 40)
                 throw new InvalidOperationException("Release did not grow to fit the additional settings.");
+            await VerifyShrinkingTabAsync(_dialogsView.Editor.Pages, () => _dialogsView.Editor.SelectTab(0), "web-playlist-editor-shrink");
+            await WaitForLikedLayoutAsync(() => !_dialogsView.Editor.Pages.Animating && !_dialogsView.Editor.Frame.Resizing);
             _dialogsView.Editor.SelectTab(1);
             await WaitForLikedLayoutAsync(() => !_dialogsView.Editor.Pages.Animating && !_dialogsView.Editor.Frame.Resizing);
             while (_dialogsView.Editor.Tracks.Count > 1) _dialogsView.Editor.EditDraftTrack(_dialogsView.Editor.Tracks.Count - 1, 0);

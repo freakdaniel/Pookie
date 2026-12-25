@@ -64,7 +64,11 @@ internal sealed class LibraryLoadingView : IDisposable
     /// <summary>Switches between placeholders and loaded content.</summary>
     public void SetLoading(bool loading, bool animateReveal = true)
     {
-        if (Loading == loading) return;
+        if (Loading == loading)
+        {
+            if (!loading && !animateReveal) FinishReveal();
+            return;
+        }
         Loading = loading;
         fade.Stop();
         content.IsHitTestVisible = !loading;
@@ -104,6 +108,8 @@ internal sealed class LibrarySkeleton : Control
     public bool ListView { get; set; }
     /// <summary>Uses the reduced-height list layout.</summary>
     public bool CompactList { get; set; }
+    internal IReadOnlyList<int>? StatColumns { get; set; }
+    internal int MaxCompactRows { get; set; } = int.MaxValue;
     /// <summary>Enables playlist-specific row placeholders.</summary>
     public bool PlaylistRows { get; set; }
     /// <summary>Gap between compact placeholder rows.</summary>
@@ -172,7 +178,7 @@ internal sealed class LibrarySkeleton : Control
         if (active && FindVisualRoot() is Window) shimmer.Start(); else shimmer.Stop();
     }
     private double PreviewCardStride => artworkSize + PreviewCardFooter + PreviewCardRowGap;
-    private bool CompactRows => loadingRowStyle == LoadingRowStyle.Compact || CompactList && ListView;
+    private bool CompactRows => StatColumns != null || loadingRowStyle == LoadingRowStyle.Compact || CompactList && ListView;
 
     protected override Size MeasureContent(Size availableSize) => new(0,
         !Preview ? 0 : CompactRows
@@ -252,11 +258,23 @@ internal sealed class LibrarySkeleton : Control
         }
         if (CompactRows)
         {
-            for (var y = 0d; y < bounds.Height; y += 64 + CompactRowSpacing)
+            var rowWidth = bounds.Width - (StatColumns?.Sum() ?? 0);
+            for (var i = 0; i < MaxCompactRows; i++)
             {
-                Block(8, y + 10, 44, 44, 5); Block(64, y + 17, Math.Min(240, bounds.Width * .45), 12);
-                Block(64, y + 38, Math.Min(130, bounds.Width * .3), 10);
-                Block(bounds.Width - 50, y + 26, 38, 10);
+                var y = i * (64d + CompactRowSpacing);
+                if (y >= bounds.Height) break;
+                Block(8, y + 10, 44, 44, 5);
+                Block(64, y + 17, Math.Min(240, rowWidth * .45), 12);
+                Block(64, y + 38, Math.Min(130, rowWidth * .3), 10);
+                Block(rowWidth - 50, y + 26, 38, 10);
+                if (StatColumns == null) continue;
+                var xOffset = rowWidth;
+                for (var column = 0; column < StatColumns.Count; column++)
+                {
+                    var width = column == StatColumns.Count - 1 ? 68 : 30;
+                    Block(xOffset + (StatColumns[column] - width) / 2d, y + 27, width, 10);
+                    xOffset += StatColumns[column];
+                }
             }
             return;
         }

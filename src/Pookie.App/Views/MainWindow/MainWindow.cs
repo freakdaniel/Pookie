@@ -352,6 +352,7 @@ internal sealed partial class MainWindow : IDisposable
         _runtime, _identity, _lists, _searchState, _likesState, _rowState, _options, _playerControls, _navigation,
         _shellControls, _dialogsView, _libraryView, _canvas, _artwork, _queue, _library, _settingsView, _likes,
         _search, _home, _profiles, _collection, _feed,
+        new StudioPage(_runtime, _identity, _navigation, _lists, _rows, _rowState, _profiles, OpenExternalUrl, _playbackState, _playback, _playerControls, _options),
         GetTrackDetails: GetTrackDetails,
         CloseTopSearch: clear => _shell.CloseTopSearch(clear),
         RefreshNavVisuals: RefreshNavVisuals,

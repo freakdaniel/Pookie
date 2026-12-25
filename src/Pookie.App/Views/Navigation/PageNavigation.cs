@@ -28,6 +28,7 @@ internal sealed partial class PageNavigation
         ProfilePresentation Profiles,
         CollectionPresentation Collection,
         FeedPresentation Feed,
+        StudioPage Studio,
         Func<TrackDetailController> GetTrackDetails,
         CloseTopSearchAction CloseTopSearch,
         Action RefreshNavVisuals,
@@ -37,6 +38,8 @@ internal sealed partial class PageNavigation
     private readonly Dependencies Ui;
 
     internal PageNavigation(Dependencies dependencies) => Ui = dependencies;
+
+    internal StudioPage Studio => Ui.Studio;
 
     internal CancellationToken BeginLoad()
     {

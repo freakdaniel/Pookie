@@ -29,7 +29,7 @@ internal sealed class AnimatedContextMenu : InAppPopup
     private CommandTarget commandTarget;
     private AnimatedContextMenu? parent, child;
     private Point? pointer;
-    private bool keepTriggerClear;
+    private UIElement? triggerLayoutRoot;
 
     internal AnimatedContextMenu(MenuPlacement placement, Point offset, Menu? model = null)
     {
@@ -50,7 +50,7 @@ internal sealed class AnimatedContextMenu : InAppPopup
             .Child(scroller);
         card.MaxWidth = 360; card.MaxHeight = 520;
         InitializePopup(card, Anchor, () => pointer != null ? MenuPlacement.Pointer : Model.Placement,
-            keepTriggerClear: () => keepTriggerClear);
+            keepTriggerClear: () => triggerLayoutRoot != null);
     }
 
     internal AnimatedContextMenu Item(Command command, bool opensDialog = false)
@@ -63,17 +63,17 @@ internal sealed class AnimatedContextMenu : InAppPopup
     internal AnimatedContextMenu Separator() { Model.AddSeparator(); return this; }
 
     internal void Show(UIElement owner) => Show(owner, null);
-    internal void Toggle(UIElement owner, Point? pointer = null)
+    internal void Toggle(UIElement owner, Point? pointer = null, UIElement? layoutRoot = null)
     {
         if (IsOpen && ReferenceEquals(PlacementTarget, owner)) { Close(); return; }
-        Show(owner, pointer, keepTriggerClear: pointer == null && Model.Placement == MenuPlacement.Below);
+        Show(owner, pointer, pointer == null && Model.Placement == MenuPlacement.Below ? layoutRoot ?? owner : null);
     }
-    internal void Show(UIElement owner, Point? pointer, bool keepTriggerClear = false)
+    internal void Show(UIElement owner, Point? pointer, UIElement? triggerLayoutRoot = null)
     {
         if (owner.FindVisualRoot() is not Window window) return;
         sourceWindow = window; PlacementTarget = owner;
         this.pointer = pointer;
-        this.keepTriggerClear = keepTriggerClear;
+        this.triggerLayoutRoot = triggerLayoutRoot;
         commandTarget = parent?.commandTarget ?? window.CommandRouter.CaptureTarget(owner);
         if (confirmationButtons != null || pageMotion?.IsRunning == true)
         {
@@ -92,8 +92,12 @@ internal sealed class AnimatedContextMenu : InAppPopup
     private Rect Anchor()
     {
         var anchor = PlacementTarget?.Bounds ?? Rect.Empty;
-        if (keepTriggerClear && PlacementTarget is { } trigger && sourceWindow is { } window && trigger.FindVisualRoot() == window)
-            anchor = trigger.TranslateRect(new Rect(Point.Zero, anchor.Size), window);
+        if (triggerLayoutRoot is { } root && sourceWindow is { } window && root.FindVisualRoot() == window)
+        {
+            // Follow layout and scrolling, but ignore hover transforms inside the chosen ancestor.
+            var local = new Rect(anchor.X - root.Bounds.X, anchor.Y - root.Bounds.Y, anchor.Width, anchor.Height);
+            anchor = root.TranslateRect(local, window);
+        }
         if (pointer != null || Model.Placement == MenuPlacement.Pointer)
         { var position = pointer ?? new Point(anchor.X, anchor.Bottom); anchor = new(position.X, position.Y, 0, 0); }
         var offset = Model.PlacementOffset;

@@ -10,9 +10,29 @@ namespace Pookie.App;
 internal sealed class ModalDialog : Panel, IVisualTreeHost
 {
     private readonly LiveGlassBackdrop? glass;
+    private readonly LiveGlassBackdrop? closeBackdrop;
     private bool capturingBackdrop;
     internal bool HasGlassBackdrop => glass?.Ready == true;
-    internal void CaptureLiveGlass(IGraphicsContext context) => glass?.CaptureLive(context);
+    internal bool HasCloseBlur => closeBackdrop?.Ready == true;
+    internal long CloseBackdropVersion => closeBackdrop?.Version ?? 0;
+    internal void CaptureLiveGlass(IGraphicsContext context)
+    {
+        glass?.CaptureLive(context);
+        closeBackdrop?.CaptureLive(context);
+        DrawCloseBackdrop(context);
+    }
+
+    // Paint in the modal's replay pass. A separate empty decoration can be
+    // culled by the retained renderer before it gets a chance to draw.
+    private void DrawCloseBackdrop(IGraphicsContext context)
+    {
+        if (closeBackdrop == null || close is not Control { IsVisible: true } button || backgroundAmount <= 0) return;
+        var alpha = context.GlobalAlpha;
+        context.GlobalAlpha = alpha * (float)backgroundAmount;
+        try { closeBackdrop.Draw(button, context, presented: true); }
+        finally { context.GlobalAlpha = alpha; }
+    }
+
     private readonly FrameworkElement content;
     private readonly Panel live;
     private readonly bool cacheTransition;
@@ -58,7 +78,16 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
         this.refreshTransition = refreshTransition;
         this.transitionMaximumHeight = transitionMaximumHeight;
         live = new Grid().Columns("*").Rows("*").Children(content);
-        Add(live); if (close != null) Add(close); IsVisible = IsHitTestVisible = false;
+        Add(live);
+        if (close is MaterialTrackButton button && staticBackdrop)
+        {
+            // Blend the local blur before the scrim so it dims with the rest of the window.
+            closeBackdrop = new LiveGlassBackdrop(this, RenderBehind, captureArea: () => button.Bounds,
+                tint: Color.Transparent, staticBackdrop: true);
+            closeBackdrop.Register(button);
+        }
+        if (close != null) Add(close);
+        IsVisible = IsHitTestVisible = false;
         if ((glassSurface ?? content as GlassCard) is { } card)
         {
             Rect CaptureArea() => glassMaximumHeight is { } height
@@ -125,6 +154,7 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
         if (IsOpen) return;
         window = source;
         glass?.Attach(source);
+        closeBackdrop?.Attach(source);
         if (source.FocusManager.FocusedElement is { } focused && !IsAncestorOf(focused))
         {
             // A menu command may open the dialog before the menu detaches.
@@ -294,7 +324,9 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
     }
     protected override void OnRender(IGraphicsContext context)
     {
-        if (!capturingBackdrop) OverlayScrim.Draw(context, Bounds, backgroundAmount);
+        if (capturingBackdrop) return;
+        if (!WindowPresentation.IsRecording(context)) DrawCloseBackdrop(context);
+        OverlayScrim.Draw(context, Bounds, backgroundAmount);
     }
     protected override void OnRenderOverlay(IGraphicsContext context)
     {
@@ -388,6 +420,7 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
     {
         IsVisible = IsHitTestVisible = false;
         glass?.Attach(null);
+        closeBackdrop?.Attach(null);
         if (watching && window != null) { window.FrameRendered -= Prepare; watching = false; }
         stamp?.Dispose(); stamp = null;
         Closed?.Invoke();
@@ -406,5 +439,5 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) Close(true);
     }
-    protected override void OnDispose() { Close(true); glass?.Dispose(); DismissRequested = Presented = Closed = Opened = null; base.OnDispose(); }
+    protected override void OnDispose() { Close(true); glass?.Dispose(); closeBackdrop?.Dispose(); DismissRequested = Presented = Closed = Opened = null; base.OnDispose(); }
 }

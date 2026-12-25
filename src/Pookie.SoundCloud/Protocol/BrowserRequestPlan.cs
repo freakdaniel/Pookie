@@ -53,6 +53,7 @@ public sealed class BrowserRequestPlan
                 UserId = c.UserId, ArtistId = c.ArtistId, Path = FollowPath(c.ArtistId),
                 Method = c.Following ? "POST" : "DELETE"
             },
+            "artist-insights" => request with { Body = Text(ArtistInsightsBody()) },
             "track-read" => request with { Body = Text(TrackBody(c.Detail!, includeNullCursor: true)) },
             "comment-write" => request with { Body = Text(CommentBody(c.Comment!)) },
             "chat" => PrepareChat(request, c.Chat!),

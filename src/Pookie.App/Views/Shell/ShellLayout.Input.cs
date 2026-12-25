@@ -25,7 +25,7 @@ internal sealed partial class ShellLayout
         Ui.GetChatPage().Composer.Input.ClipboardService = Ui.ShellControls.WindowClipboard;
         Ui.GetChatPage().Search.Field.ClipboardService = Ui.ShellControls.WindowClipboard;
         Ui.GetChatPage().Emoji.Search.ClipboardService = Ui.ShellControls.WindowClipboard;
-        foreach (var field in new TextBox[] { TopSearchInput, Ui.Likes.LikedFilter, Ui.GetChatPage().Search.Field, Ui.GetChatPage().Emoji.Search, Ui.GetChatPage().Search.MessageSearch, Ui.GetChatPage().Music.Search })
+        foreach (var field in new TextBox[] { TopSearchInput, Ui.Likes.LikedFilter, Ui.Pages.Studio.Search.Field, Ui.GetChatPage().Search.Field, Ui.GetChatPage().Emoji.Search, Ui.GetChatPage().Search.MessageSearch, Ui.GetChatPage().Music.Search })
         {
             field.ClipboardService = Ui.ShellControls.WindowClipboard;
             field.Commands.Unregister(StandardCommands.Paste);
@@ -33,7 +33,7 @@ internal sealed partial class ShellLayout
         }
         ClipboardTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(20));
         ClipboardTimer.Tick += () => { if (Ui.ShellControls.NativeClipboard != null) GtkClipboardService.Pump(); Ui.ShellControls.WindowClipboard?.Pump(); };
-        SearchInput = new(Ui.Runtime.Window, TopSearchInput, Ui.Likes.LikedFilter, Ui.GetChatPage().Composer.Input, Ui.GetChatPage().Search.Field, Ui.GetChatPage().Emoji.Search);
+        SearchInput = new(Ui.Runtime.Window, TopSearchInput, Ui.Likes.LikedFilter, Ui.Pages.Studio.Search.Field, Ui.GetChatPage().Composer.Input, Ui.GetChatPage().Search.Field, Ui.GetChatPage().Emoji.Search);
     }
 
     private async Task PasteTextAsync(TextBox field)

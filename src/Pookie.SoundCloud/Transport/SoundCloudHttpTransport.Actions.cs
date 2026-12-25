@@ -208,6 +208,11 @@ public sealed partial class SoundCloudHttpTransport
     }
 
     /// <inheritdoc/>
+    public Task<JsonDocument> ReadArtistInsightsAsync(CancellationToken cancellationToken = default) =>
+        ExecuteAsync(HttpMethod.Post, GraphEndpoint, ArtistInsightsBody(),
+            verification == null ? null : verification.ReadArtistInsightsAsync, cancellationToken);
+
+    /// <inheritdoc/>
     public Task<JsonDocument> ReadTrackAsync(TrackReadRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("track.page.invalidRequest"));

@@ -12,6 +12,9 @@ internal class SegmentedSelector : Panel
     private double stretch;
     private bool selectedSecond;
     private readonly bool liquidGlass;
+    private readonly double inset, itemHeight;
+    private double Radius => itemHeight / 2;
+    private double ItemWidth(double width) => Math.Max(0, width / 2 - inset);
     private readonly GlassSheenRaster sheen = new();
     private readonly List<(Button Button, Image Icon, TextBlock Label, string Name, bool Second)> choices = [];
     internal Button First { get; }
@@ -22,16 +25,19 @@ internal class SegmentedSelector : Panel
     {
         get
         {
-            var width = Math.Max(0, (Bounds.Width - 8) / 2);
-            var left = Bounds.X + 4 + position * width - width * stretch / 2;
+            var width = ItemWidth(Bounds.Width);
+            var left = Bounds.X + inset + position * width - width * stretch / 2;
             var right = left + width * (1 + stretch);
-            left = Math.Max(Bounds.X + 4, left); right = Math.Min(Bounds.Right - 4, right);
-            return new(left, Bounds.Y + 4 + stretch * 6, Math.Max(0, right - left), 40 - stretch * 12);
+            left = Math.Max(Bounds.X + inset, left); right = Math.Min(Bounds.Right - inset, right);
+            return new(left, Bounds.Y + inset + stretch * 6, Math.Max(0, right - left), itemHeight - stretch * 12);
         }
     }
-    internal SegmentedSelector(string firstIcon, string firstLabel, string secondIcon, string secondLabel, Action<bool> select, bool liquidGlass = false)
+    internal SegmentedSelector(string firstIcon, string firstLabel, string secondIcon, string secondLabel, Action<bool> select,
+        bool liquidGlass = false, bool compact = false)
     {
         this.liquidGlass = liquidGlass;
+        inset = compact ? 3 : 4;
+        itemHeight = compact ? 30 : 40;
         First = Choice(firstIcon, firstLabel, () => select(false), false);
         Second = Choice(secondIcon, secondLabel, () => select(true), true);
         Add(First); Add(Second); Select(false, animate: false);
@@ -47,7 +53,7 @@ internal class SegmentedSelector : Panel
     {
         var image = Icons.View(icon, 16, TrackButtons.OnSurface).CenterVertical();
         var text = new TextBlock().Text(label).FontSize(13).CenterVertical();
-        var button = TrackButtons.Action(new StackPanel().Horizontal().Spacing(8).Center().Children(image, text), action, TrackButtons.Text, 40);
+        var button = TrackButtons.Action(new StackPanel().Horizontal().Spacing(8).Center().Children(image, text), action, TrackButtons.Text, itemHeight);
         choices.Add((button, image, text, icon, second));
         if (liquidGlass)
         {
@@ -83,27 +89,29 @@ internal class SegmentedSelector : Panel
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : 320;
-        First.Measure(new(Math.Max(0, (width - 8) / 2), 40)); Second.Measure(new(Math.Max(0, (width - 8) / 2), 40));
-        return new(width, 48);
+        var size = new Size(ItemWidth(width), itemHeight);
+        First.Measure(size);
+        Second.Measure(size);
+        return new(width, itemHeight + 2 * inset);
     }
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var width = Math.Max(0, (finalSize.Width - 8) / 2);
-        First.Arrange(new(Bounds.X + 4, Bounds.Y + 4, width, 40));
-        Second.Arrange(new(Bounds.X + 4 + width, Bounds.Y + 4, width, 40));
+        var width = ItemWidth(finalSize.Width);
+        First.Arrange(new(Bounds.X + inset, Bounds.Y + inset, width, itemHeight));
+        Second.Arrange(new(Bounds.X + inset + width, Bounds.Y + inset, width, itemHeight));
         return finalSize;
     }
     protected override void OnRender(IGraphicsContext context)
     {
-        context.FillRoundedRectangle(Bounds, 24, 24, Color.FromRgb(37, 37, 41));
-        if (!liquidGlass) { context.FillRoundedRectangle(SelectionBounds, 20, 20, Color.FromArgb(24, 255, 255, 255)); return; }
-        var bounds = SelectionBounds; var width = Math.Max(1, (Bounds.Width - 8) / 2);
+        context.FillRoundedRectangle(Bounds, Radius + inset, Radius + inset, Color.FromRgb(37, 37, 41));
+        if (!liquidGlass) { context.FillRoundedRectangle(SelectionBounds, Radius, Radius, Color.FromArgb(24, 255, 255, 255)); return; }
+        var bounds = SelectionBounds; var width = Math.Max(1, ItemWidth(Bounds.Width));
         // Stretch a fixed optical surface on the GPU. Re-rasterizing a moving
         // rim at every intermediate width would make switching noticeably slow.
-        context.Save(); context.Translate(bounds.X, bounds.Y); context.Scale(bounds.Width / width, bounds.Height / 40);
-        var local = new Rect(0, 0, width, 40);
-        context.FillRoundedRectangle(local, 20, 20, Color.FromArgb(32, 255, 255, 255));
-        sheen.Draw(context, local, new CornerRadius(20), .4, GetDpi() / 96d);
+        context.Save(); context.Translate(bounds.X, bounds.Y); context.Scale(bounds.Width / width, bounds.Height / itemHeight);
+        var local = new Rect(0, 0, width, itemHeight);
+        context.FillRoundedRectangle(local, Radius, Radius, Color.FromArgb(32, 255, 255, 255));
+        sheen.Draw(context, local, new CornerRadius(Radius), .4, GetDpi() / 96d);
         context.Restore();
     }
     protected override void OnDispose() { motion.Stop(); sheen.Dispose(); base.OnDispose(); }

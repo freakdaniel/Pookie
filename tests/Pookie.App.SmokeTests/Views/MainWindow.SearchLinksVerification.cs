@@ -137,7 +137,7 @@ internal sealed partial class MainWindow
             }
             _searchState.Query.Value = "https://soundcloud.com/artist/song"; await _search.SearchAsync();
             if (_navigation.CurrentPage.Value != Page.Track) throw new InvalidOperationException("Search did not recover after an unavailable link");
-            await VerifyHeaderActivationMotionAsync();
+            await VerifyHeaderActivationMotionAsync(fixture);
             Console.WriteLine("SEARCH_LINKS_UI_OK: paste displays a chip, metadata resolves before Enter, direct navigation without a search frame or duplicate request, native editing/undo, profiles/playlists/albums/mixes, text search, history, stale isolation and error recovery");
         }
         catch (Exception error)
@@ -289,14 +289,15 @@ internal sealed partial class MainWindow
         }
     }
 
-    private async Task VerifyHeaderActivationMotionAsync()
+    private async Task VerifyHeaderActivationMotionAsync(SearchLinksFixture fixture)
     {
-        var targets = new[] { Page.Home, Page.Feed, Page.Library, Page.Chats, Page.Settings };
-        var buttons = _shell.TopNavigation.Children.OfType<Button>().Take(3).Append(_chat.Page.Inbox.Header.Button).Append(_shell.SettingsButton).ToArray();
+        var targets = new[] { Page.Home, Page.Feed, Page.Library, Page.Studio, Page.Chats, Page.Settings };
+        var buttons = _shell.TopNavigation.Children.OfType<Button>().Take(4).Append(_chat.Page.Inbox.Header.Button).Append(_shell.SettingsButton).ToArray();
         for (var i = 0; i < targets.Length; i++)
         {
             var button = buttons[i];
             var target = targets[i];
+            if (target == Page.Studio) fixture.HoldStudio = new(TaskCreationOptions.RunContinuationsAsynchronously);
             if (button.FindVisualChild<TransformDecorator>() is not TransformDecorator icon || !icon.Transform.IsIdentity)
                 throw new InvalidOperationException($"The {target} icon is missing its resting transform.");
             var bounds = button.Bounds;
@@ -317,8 +318,565 @@ internal sealed partial class MainWindow
                     throw new InvalidOperationException($"The {target} activation did not animate the rendered icon independently of its button.");
             }
             finally { Window.FrameRendered -= Sample; }
+            if (target == Page.Studio)
+            {
+                await VerifyStudioLoadingAsync(fixture);
+                fixture.InsightsReady.SetResult();
+                await WaitForLikedLayoutAsync(() => _pages.Studio.State?.Insights == new ArtistInsights(52, 0, 2, 2));
+                if (_pages.Studio.State is not { Owner.Quota.UploadSecondsLeft: 1200, Tracks.Items:
+                    [{ Track: { Id: 92, Sharing: "private", PlaybackCount: 87 } }, { Track.Id: 93 }] })
+                    throw new InvalidOperationException("Studio did not load the signed-in account and its tracks.");
+                await WaitForLoginFrameAsync();
+                CaptureUiPreview("studio");
+                var originalSize = Window.WindowSize;
+                var width = Window.ClientSize.Width;
+                Window.WindowSize = WindowSize.Resizable(1000, 680, minWidth: 1000, minHeight: 680);
+                await WaitForLikedLayoutAsync(() => Window.ClientSize.Width == 1000 && _pages.Studio.List.ActualWidth <= 1000);
+                await WaitForLoginFrameAsync();
+                CaptureUiPreview("studio-narrow");
+                await VerifyStudioSearchAsync();
+                await VerifyStudioQuotaAsync(fixture);
+                await VerifyStudioDraftAsync();
+                Window.WindowSize = originalSize;
+                await WaitForLikedLayoutAsync(() => Window.ClientSize.Width == width && button.Bounds == bounds);
+            }
         }
-        Console.WriteLine("HEADER_ACTIVATION_MOTION_OK: home, feed, library, chats and settings animate their rendered icons in place after activation");
+        Console.WriteLine("HEADER_ACTIVATION_MOTION_OK: home, feed, library, studio, chats and settings animate their rendered icons in place after activation");
+    }
+
+    private async Task VerifyStudioLoadingAsync(SearchLinksFixture fixture)
+    {
+        var studio = _pages.Studio;
+        var skeleton = studio.TrackLoading.Skeleton;
+        await WaitForLikedLayoutAsync(() => skeleton.Running && skeleton.Opacity == 1);
+        CaptureUiPreview("studio-loading");
+        var top = skeleton.Bounds.Y;
+        var faded = false;
+        void Sample() => faded |= !studio.TrackLoading.Loading && skeleton.IsVisible && skeleton.Opacity is > 0 and < 1;
+        Window.FrameRendered += Sample;
+        try
+        {
+            fixture.HoldStudio!.SetResult();
+            await WaitForLikedLayoutAsync(() => !_navigation.History.Current.Pending && studio.State?.Tracks.NextHref == null && !skeleton.IsVisible);
+        }
+        finally { Window.FrameRendered -= Sample; }
+        if (!faded || skeleton.Running || Math.Abs(top - studio.List.Bounds.Y) > 1)
+            throw new InvalidOperationException("Studio did not fade from placeholders to tracks at the same position.");
+        Console.WriteLine("STUDIO_LOADING_OK: tracks crossfade in place and the shimmer stops");
+    }
+
+    private async Task VerifyStudioSearchAsync()
+    {
+        var studio = _pages.Studio;
+        var search = studio.Search;
+        var top = studio.List.Bounds.Y;
+        var slot = search.Bounds;
+        var upload = studio.DraftButton.Bounds;
+        if (search.Trigger.Bounds.Right > studio.QuotaButton.Bounds.X || upload.Right > slot.Right + 1)
+            throw new InvalidOperationException("Studio search does not fit beside upload.");
+        RouteWaveformClick(SettingsCenter(search.Trigger));
+        await WaitForLikedLayoutAsync(() => search.Reveal is > 0 and < 1);
+        await WaitForLikedLayoutAsync(() => search.Reveal == 1 && search.Field.IsFocused);
+        if (search.Bounds != slot || studio.List.Bounds.Y != top || search.Field.Bounds.X >= search.Trigger.Bounds.X ||
+            search.Field.Bounds.Right < upload.Right - 1)
+            throw new InvalidOperationException("Studio search did not expand in place.");
+        CaptureUiPreview("studio-search");
+        var source = _lists.PageItems[studio.List];
+        ((ITextInputClient)search.Field).HandleTextInput(new("OLDER"));
+        await WaitForLikedLayoutAsync(() => source.DataCount == 1);
+        await WaitForLoginFrameAsync();
+        CaptureUiPreview("studio-filter");
+        if (studio.State?.Insights?.Plays != 52 || VisualTree.Find(studio.List, element => element is TextBlock { Text: "52" }) != null)
+            throw new InvalidOperationException("Filtering tracks changed the all-time statistics.");
+        search.Field.Text = "not-a-match";
+        await WaitForLikedLayoutAsync(() => source.DataCount == 0 && !studio.List.IsVisible);
+        search.Field.Text = "fixture";
+        await WaitForLikedLayoutAsync(() => source.DataCount == 1);
+        RouteSettingsKey(Key.Escape);
+        await WaitForLikedLayoutAsync(() => search.Reveal == 0 && source.DataCount == 2);
+        RouteWaveformClick(SettingsCenter(search.Trigger));
+        await WaitForLikedLayoutAsync(() => search.Reveal == 1);
+        search.Field.Text = "older";
+        await WaitForLikedLayoutAsync(() => source.DataCount == 1);
+        RouteWaveformClick(new(slot.Right - 10, slot.Center.Y));
+        RouteWaveformClick(new(slot.X + 20, slot.Center.Y));
+        if (!search.Open || !search.Field.IsFocused || search.Field.Text != "older")
+            throw new InvalidOperationException("Clicking inside the search pill dismissed Studio search.");
+        RouteWaveformClick(new(slot.Right + 10, slot.Center.Y));
+        await WaitForLikedLayoutAsync(() => search.Reveal == 0 && !search.Open && source.DataCount == 2);
+        if (studio.DraftButton.Bounds != upload || studio.List.Bounds.Y != top || studio.QuotaPopup.IsOpen)
+            throw new InvalidOperationException("Closing Studio search displaced the toolbar.");
+        RouteWaveformClick(SettingsCenter(search.Trigger));
+        await WaitForLikedLayoutAsync(() => search.Reveal == 1);
+        search.Field.Text = "older";
+        await WaitForLikedLayoutAsync(() => source.DataCount == 1);
+        await WaitForLoginFrameAsync();
+        var result = (TextBlock)VisualTree.Find(studio.List, element => element is TextBlock { Text: "Older track" })!;
+        RouteWaveformClick(SettingsCenter(result));
+        await WaitForLikedLayoutAsync(() => _navigation.History.Current.Route.Track?.Id == 93 && !search.Open);
+        await _navigation.PageCoordinator.MoveAsync(-1);
+        await WaitForLikedLayoutAsync(() => _navigation.CurrentPage.Value == Page.Studio && !studio.Refreshing && source.DataCount == 2);
+        Console.WriteLine("STUDIO_SEARCH_OK: stable toolbar, input focus, title and artist filters, empty results, Esc, outside click and result navigation");
+    }
+
+    private async Task VerifyStudioQuotaAsync(SearchLinksFixture fixture)
+    {
+        var studio = _pages.Studio;
+        if (studio.QuotaButton is not MaterialTrackButton { IsConnected: true } ||
+            studio.DraftButton is not MaterialTrackButton { IsConnected: true } ||
+            studio.State?.Owner.Quota?.UsedFraction != .4)
+            throw new InvalidOperationException("Studio upload buttons or quota fraction were not initialized.");
+        var requests = fixture.ProfileRequests;
+        RouteWaveformClick(SettingsCenter(studio.QuotaButton));
+        await WaitForLikedLayoutAsync(() => studio.QuotaPopup.IsOpen && studio.QuotaPopup.Reveal == 1);
+        if (VisualTree.Find(studio.QuotaPopup, element => element is TextBlock { Text: "20:00" }) == null || studio.Draft != null)
+            throw new InvalidOperationException("Quota button did not show remaining time independently of upload.");
+        CaptureUiPreview("studio-quota");
+        var hint = Pookie.Localization.UiText.Get("studio.quotaHint");
+        if (VisualTree.Find(studio.QuotaPopup, element => element is Border border && TooltipHints.TextFor(border) == hint) is not Border info)
+            throw new InvalidOperationException("The quota explanation is missing.");
+        MoveActionPointer(SettingsCenter(info));
+        var tooltip = _shellControls.TooltipLayer;
+        await WaitForLikedLayoutAsync(() => tooltip.Owner == info && tooltip.IsOpen && tooltip.Reveal == 1);
+        CaptureUiPreview("studio-quota-help", tooltip);
+        if (VisualTree.Find(studio.QuotaPopup, element => element is Button) != null)
+            throw new InvalidOperationException("The quota popup still contains a button.");
+        MoveActionPointer(new Point(2, 2));
+        var original = studio.DraftButton.Bounds;
+        fixture.ArtistPro = true;
+        fixture.InsightsFailed = true;
+        await studio.RefreshIfDueAsync();
+        if (fixture.ProfileRequests != requests) throw new InvalidOperationException("Fresh quota was polled again.");
+        studio.Resume();
+        await WaitForLikedLayoutAsync(() => !studio.Refreshing);
+        await studio.RefreshIfDueAsync();
+        if (fixture.ProfileRequests != requests + 1) throw new InvalidOperationException("Expected one profile refresh on Studio reentry.");
+        await WaitForLikedLayoutAsync(() => !studio.Refreshing && !studio.QuotaButton.IsVisible &&
+            !studio.QuotaPopup.IsVisible && studio.DraftButton.Bounds.X < original.X);
+        if (studio.DraftButton is not MaterialTrackButton { IsConnected: false, IsEnabled: true } ||
+            Math.Abs(studio.DraftButton.Bounds.X - studio.Search.Trigger.Bounds.Right - 6) > 1)
+            throw new InvalidOperationException("Artist Pro left a split upload button or a vacant quota slot.");
+        CaptureUiPreview("studio-artist-pro");
+        if (studio.State?.Insights != new ArtistInsights(52, 0, 2, 2))
+            throw new InvalidOperationException("An analytics failure discarded the cached totals.");
+        fixture.InsightsFailed = false;
+        fixture.ArtistPro = false;
+        studio.Resume();
+        await WaitForLikedLayoutAsync(() => !studio.Refreshing && studio.QuotaButton.IsVisible && studio.DraftButton.Bounds == original);
+        if (studio.DraftButton is not MaterialTrackButton { IsConnected: true })
+            throw new InvalidOperationException("Returning to a limited plan did not restore the split button.");
+        Console.WriteLine("STUDIO_QUOTA_OK: remaining time popup, Artist Pro without quota, limited plan restored");
+        await VerifyStudioRefreshAsync(fixture);
+    }
+
+    private async Task VerifyStudioRefreshAsync(SearchLinksFixture fixture)
+    {
+        var studio = _pages.Studio;
+        var top = studio.List.Bounds.Y;
+        var cached = studio.State;
+        await _navigation.PageCoordinator.MoveAsync(-1);
+        fixture.HoldStudio = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.UpdatedStudio = true;
+        await _navigation.PageCoordinator.MoveAsync(1);
+        await WaitForLoginFrameAsync();
+        if (!studio.Refreshing || studio.TrackLoading.Skeleton.IsVisible || studio.List.Bounds.Y != top ||
+            !ReferenceEquals(cached, studio.State) || _navigation.History.Current.Pending)
+            throw new InvalidOperationException("Returning to Studio displaced the existing track list.");
+
+        bool FadingRow() => VisualTree.Find(studio.List, element =>
+            element is LibraryItemMotion { TrackId: 96, Opacity: > 0 and < 1 }) != null;
+        bool MovingRow() => VisualTree.Find(studio.List, element =>
+            element is LibraryItemMotion { TrackId: 92, Moving: true }) != null;
+        bool Counting() => VisualTree.Find(studio.List, element => element is TextBlock text &&
+            int.TryParse(text.Text, out var value) && value is > 87 and < 187) != null;
+        var faded = false;
+        var moved = false;
+        var counted = false;
+        var displaced = false;
+        void Sample()
+        {
+            faded |= FadingRow();
+            moved |= MovingRow();
+            counted |= Counting();
+            displaced |= studio.TrackLoading.Skeleton.IsVisible || studio.List.Bounds.Y != top || studio.State?.Tracks.Items.Length < 2;
+        }
+        Window.FrameRendered += Sample;
+        try
+        {
+            fixture.HoldStudio.SetResult();
+            await WaitForLikedLayoutAsync(() => !studio.Refreshing &&
+                VisualTree.Find(studio.List, element => element is LibraryItemMotion { TrackId: 96, Opacity: 1 }) != null &&
+                !MovingRow() && !Counting() && VisualTree.Find(studio.List, element => element is TextBlock { Text: "187" }) != null);
+        }
+        finally { Window.FrameRendered -= Sample; }
+        if (!faded || !moved || !counted || displaced || studio.State?.Tracks.Items is not
+            [{ Track.Id: 96 }, { Track.Id: 92 }, { Track.Id: 93 }])
+            throw new InvalidOperationException($"Studio update failed: faded={faded}, moved={moved}, counted={counted}, displaced={displaced}.");
+        if (studio.State?.Insights != new ArtistInsights(72, 1, 10, 4))
+            throw new InvalidOperationException("Studio did not refresh the account totals.");
+        var updated = studio.State;
+        await studio.RefreshIfDueAsync();
+        if (!ReferenceEquals(updated, studio.State)) throw new InvalidOperationException("Studio refreshed before its next tick.");
+        await studio.OpenAsync();
+        await WaitForLikedLayoutAsync(() => !studio.Refreshing);
+        await WaitForLoginFrameAsync();
+        if (FadingRow() || MovingRow() || Counting() || studio.TrackLoading.Skeleton.IsVisible || studio.State?.Tracks.Items.Length != 3)
+            throw new InvalidOperationException("An unchanged Studio response restarted the transition.");
+        CaptureUiPreview("studio-updated");
+        Console.WriteLine("STUDIO_REFRESH_OK: cached history, stable pagination, new row fade, counter tween and unchanged response");
+    }
+
+    private async Task VerifyStudioDraftAsync()
+    {
+        var studio = _pages.Studio;
+        var path = Path.Combine(_runtime.DataPaths.Root, "Новый трек.wav");
+        // Silent, one-second mono fixture. Exercise the real metadata reader without a system file dialog.
+        using (var writer = new BinaryWriter(File.Create(path)))
+        {
+            writer.Write("RIFF"u8); writer.Write(16036); writer.Write("WAVEfmt "u8);
+            writer.Write(16); writer.Write((short)1); writer.Write((short)1); writer.Write(8000);
+            writer.Write(16000); writer.Write((short)2); writer.Write((short)16);
+            writer.Write("data"u8); writer.Write(16000); writer.Write(new byte[16000]);
+        }
+        var second = Path.Combine(_runtime.DataPaths.Root, "Sunrise.wav");
+        File.Copy(path, second);
+        try { await VerifyDraftEditingAsync(studio, path, second); }
+        finally { File.Delete(path); File.Delete(second); }
+    }
+
+    private async Task VerifyStudioDetailsAsync(StudioDraft draft)
+    {
+        var details = (StudioDetails)VisualTree.Find(draft.Scroll, e => e is StudioDetails)!;
+        var header = details.Header;
+        var scroll = _shellControls.ShellScroll;
+        var mode = draft.Release.Multiple ? "release" : "single";
+        Point Center() => header.TranslatePoint(new(header.ActualWidth / 2, header.ActualHeight / 2), Window);
+        async Task Bottom()
+        {
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
+            scroll.SetScrollOffsets(0, SmoothScroll.Maximum(scroll));
+            await WaitForLoginFrameAsync();
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady);
+            await WaitForLoginFrameAsync();
+        }
+
+        await Bottom();
+        MoveActionPointer(Center());
+        await Task.Delay(260);
+        CaptureUiPreview("studio-" + mode + "-hover");
+        var closed = details.ActualHeight;
+        var startY = Center().Y;
+        var width = draft.Description.ActualWidth;
+        RouteWaveformClick(Center());
+        await WaitForLikedLayoutAsync(() => details.Progress == 1);
+        if (Math.Abs(Center().Y - startY) > 1)
+            throw new InvalidOperationException("Opening Studio details moved its header.");
+        await Bottom();
+        CaptureUiPreview("studio-" + mode + "-details");
+        var open = details.ActualHeight;
+        if (open <= closed || draft.Description.ActualWidth != width)
+            throw new InvalidOperationException("Studio details failed to expand at a stable width.");
+        if (draft.Release.Multiple)
+        {
+            var license = (PlaylistEditorChoice)VisualTree.Find(details, e => e is PlaylistEditorChoice { Value: "all-rights-reserved" })!;
+            var type = (PlaylistEditorChoice)VisualTree.Find(details, e => e is PlaylistEditorChoice { Value: "ep" })!;
+            if (type.Bounds.X <= license.Bounds.Right || Math.Abs(type.Bounds.Y - license.Bounds.Y) > 1)
+                throw new InvalidOperationException("Release type should be next to the license.");
+        }
+
+        var frames = new List<(double Height, double Y, double Outer, double Inner)>();
+        void Record() => frames.Add((details.ActualHeight, Center().Y, scroll.VerticalOffset, draft.Scroll.VerticalOffset));
+        Record();
+        Window.FrameRendered += Record;
+        try
+        {
+            RouteWaveformClick(Center());
+            await WaitForLikedLayoutAsync(() => details.Progress == 0 && _shellControls.ShellPageScroll.IsReady);
+            await WaitForLoginFrameAsync();
+        }
+        finally { Window.FrameRendered -= Record; }
+        if (Math.Abs(details.ActualHeight - closed) > 1 || scroll.VerticalOffset > SmoothScroll.Maximum(scroll) + 1)
+            throw new InvalidOperationException("Collapsing Studio details left extra space.");
+        for (var i = 1; i < frames.Count; i++)
+        {
+            var delta = frames[i - 1].Height - frames[i].Height;
+            var scrollDelta = frames[i].Y - frames[i - 1].Y;
+            if (delta < -1 || scrollDelta < -1 || scrollDelta > delta + 2)
+                throw new InvalidOperationException($"Studio details jumped during collapse: {string.Join(", ", frames)}");
+        }
+        Console.WriteLine($"STUDIO_DETAILS_OK: {mode}, {frames.Count} frames, {open} to {closed}, header {frames[0].Y} to {frames[^1].Y}");
+        scroll.SetScrollOffsets(0, 0);
+        MoveActionPointer(new Point(2, 2));
+        await WaitForLoginFrameAsync();
+    }
+
+    private async Task VerifyStudioTrackDialogAsync(StudioTrackEditor editor, StudioDraft draft)
+    {
+        var dialog = editor.Dialog;
+        var deck = (DialogPageDeck)VisualTree.Find(dialog, e => e is DialogPageDeck)!;
+        var outer = _shellControls.ShellScroll.VerticalOffset;
+        var bounds = dialog.SurfaceBounds;
+        var tabs = editor.Tabs.Bounds;
+        var closeVersion = dialog.CloseBackdropVersion;
+        if (!dialog.HasCloseBlur) throw new InvalidOperationException("Studio close button has no glass sample.");
+        if (!dialog.IsOpen || Math.Abs(bounds.Center.X - dialog.Bounds.Center.X) > 1 ||
+            Math.Abs(bounds.Center.Y - dialog.Bounds.Center.Y) > 1 || bounds.Width > PlaylistEditorFrame.PreferredWidth ||
+            bounds.Height > dialog.Bounds.Height - 31 || deck.SelectedIndex != 0 || editor.Done.IsVisible || editor.Done.IsEnabled)
+            throw new InvalidOperationException("The Studio track editor must open centered on Basics with no save action.");
+        var artist = draft.TrackArtist!;
+        var initial = artist.Text;
+        artist.Text = "Guest";
+        await WaitForLikedLayoutAsync(() => !editor.Animating && editor.Done.IsVisible && editor.Done.IsEnabled);
+        if (editor.Done.ActualWidth != 44 || editor.Done.ActualHeight != 44 || editor.Tabs.Bounds != tabs ||
+            Math.Abs(bounds.Right - editor.Done.Bounds.Right - 24) > 1 || Math.Abs(editor.Done.Bounds.Top - bounds.Top - 24) > 1)
+            throw new InvalidOperationException("Studio save action moved the tabs or lost the playlist editor layout.");
+        artist.Text = initial;
+        await WaitForLikedLayoutAsync(() => !editor.Animating && !editor.Done.IsVisible);
+        if (draft.Release.Tracks[1].Overrides.ContainsKey(StudioField.Artist))
+            throw new InvalidOperationException("Reverting the artist must restore the inherited value.");
+        draft.TrackTitle!.Text = "Morning Light";
+        artist.Text = "Guest";
+        await WaitForLikedLayoutAsync(() => !editor.Animating && editor.Done.IsVisible);
+        CaptureUiPreview("studio-track-edit");
+        async Task Tab(int index)
+        {
+            RouteWaveformClick(SettingsCenter((Button)editor.Tabs.Children[index]));
+            await WaitForLikedLayoutAsync(() => deck.SelectedIndex == index && !editor.Animating);
+            await WaitForLoginFrameAsync();
+        }
+        await Tab(1);
+        var viewer = (ScrollViewer)deck.PageContent(1);
+        if (dialog.SurfaceBounds.Height <= bounds.Height || !editor.Done.IsVisible || deck.ContentOverlaps)
+            throw new InvalidOperationException("Release metadata did not fit its tab.");
+        if (dialog.CloseBackdropVersion != closeVersion)
+            throw new InvalidOperationException("Changing tabs recaptured the close button background.");
+        CaptureUiPreview("studio-modal-details");
+        var size = Window.WindowSize;
+        Window.WindowSize = WindowSize.Resizable(1000, 380, minWidth: 1000, minHeight: 380);
+        await WaitForLikedLayoutAsync(() => Window.ClientSize.Height == 380);
+        await WaitForLoginFrameAsync();
+        if (!dialog.HasCloseBlur) throw new InvalidOperationException("Close button lost blur after resizing.");
+        CaptureUiPreview("studio-modal-small");
+        await WaitForLikedLayoutAsync(() => SmoothScroll.Maximum(viewer) > 1);
+        var maximum = SmoothScroll.Maximum(viewer);
+        var wheel = new Point(viewer.Bounds.Right - 6, viewer.Bounds.Center.Y);
+        RouteSearchTestWheel(wheel, -5);
+        if (_options.Preferences.SmoothScrolling && !DesktopMotion.PrefersReducedMotion() && viewer.VerticalOffset == maximum)
+            throw new InvalidOperationException("Modal jumped to the bottom without scrolling.");
+        await WaitForLikedLayoutAsync(() => viewer.VerticalOffset >= maximum - 1);
+        RouteSearchTestWheel(viewer.Bounds.Center, 5);
+        await WaitForLikedLayoutAsync(() => viewer.VerticalOffset < 1);
+        Window.WindowSize = size;
+        await WaitForLikedLayoutAsync(() => SmoothScroll.Maximum(viewer) < 1);
+        await VerifyShrinkingTabAsync(deck, () => RouteWaveformClick(SettingsCenter((Button)editor.Tabs.Children[0])),
+            "studio-modal-shrink");
+        await WaitForLikedLayoutAsync(() => deck.SelectedIndex == 0 && !editor.Animating);
+        if (Math.Abs(_shellControls.ShellScroll.VerticalOffset - outer) > 1 ||
+            Math.Abs(dialog.SurfaceBounds.Height - bounds.Height) > 1 || draft.TrackTitle.Text != "Morning Light")
+            throw new InvalidOperationException("Changing tabs moved the draft or lost track edits.");
+    }
+
+    private async Task VerifyDraftEditingAsync(StudioPage studio, string path, string second)
+    {
+        await studio.PrepareDraftAsync(path);
+        if (studio.Draft is not { IsPrivate: true, Title.Text: "Новый трек", Artist.Text: "Search fixture" } draft)
+            throw new InvalidOperationException("Studio did not prepare a private draft from the local file.");
+        await WaitForLikedLayoutAsync(() => draft.Back.ActualWidth > 0 && draft.Title.ActualWidth > 0);
+        draft.Title.Text = "Night Drive";
+        draft.Genre.Text = "Ambient";
+        await WaitForLoginFrameAsync();
+        var wave = (TrackWaveform)VisualTree.Find(draft.View, e => e is TrackWaveform)!;
+        await WaitForLikedLayoutAsync(() => wave.HasSamples && wave.RevealProgress == 1);
+        void CheckHeader(StudioDraft editor)
+        {
+            if (Math.Abs(editor.Privacy.Bounds.Top - editor.Discard.Bounds.Top) > 1 ||
+                Math.Abs(editor.Privacy.Bounds.Bottom - editor.Discard.Bounds.Bottom) > 1 ||
+                Math.Abs(editor.Privacy.SelectionBounds.Center.Y - editor.Back.Bounds.Center.Y) > 1)
+                throw new InvalidOperationException("Draft privacy selector must match the height and center of the actions.");
+            if (editor.Discard is not MaterialTrackButton { IsConnected: true, GlassAccentSurface: not null } ||
+                editor.Back is not MaterialTrackButton { IsConnected: true, GlassAccentSurface: null } ||
+                Math.Abs(editor.Back.Bounds.X - editor.Discard.Bounds.Right - 2) > 1 ||
+                Math.Abs(editor.Back.Bounds.Y - editor.Discard.Bounds.Y) > 1)
+                throw new InvalidOperationException("Draft actions must pair discard on the left with close on the right.");
+            if (VisualTree.Find(editor.View, e => e is Button button &&
+                TooltipHints.TextFor(button) == Pookie.Localization.UiText.Get("common.copy")) != null)
+                throw new InvalidOperationException("Draft still has a copy button.");
+        }
+        CheckHeader(draft);
+        var originalWave = wave.Bounds;
+        CaptureUiPreview("studio-draft");
+        await VerifyStudioDetailsAsync(draft);
+        if (_runtime.IsolatedRun && _playbackState.AudioPlayer == null)
+        {
+            var play = (Button)VisualTree.Find(draft.View, e => e is Button button &&
+                TooltipHints.TextFor(button) == Pookie.Localization.UiText.Get("playback.playPause"))!;
+            if (Math.Abs(play.Bounds.X - draft.Add.Bounds.X) > 1)
+                throw new InvalidOperationException("Add tracks and preview are not aligned.");
+            RouteWaveformClick(SettingsCenter(play));
+            await WaitForLikedLayoutAsync(() => draft.PreviewPlaying);
+            await WaitForLoginFrameAsync();
+            if (wave.Bounds != originalWave) throw new InvalidOperationException("Preview resized the waveform.");
+            RouteWaveformClick(SettingsCenter(play));
+            await WaitForLikedLayoutAsync(() => !draft.PreviewPlaying);
+            RouteWaveformClick(SettingsCenter(play));
+            await WaitForLikedLayoutAsync(() => draft.PreviewPlaying);
+        }
+        RouteWaveformClick(SettingsCenter(draft.Privacy.Public));
+        if (draft.IsPrivate) throw new InvalidOperationException("Draft visibility did not change.");
+        RouteWaveformClick(SettingsCenter(draft.Back));
+        await WaitForLikedLayoutAsync(() => studio.DraftScroll == null && studio.DraftButton.ActualWidth > 0);
+        if (draft.PreviewPlaying) throw new InvalidOperationException("Leaving the editor did not stop the preview.");
+        RouteWaveformClick(SettingsCenter(studio.DraftButton));
+        await WaitForLikedLayoutAsync(() => studio.DraftScroll != null && draft.Discard.ActualWidth > 0);
+        if (studio.Draft != draft || draft.IsPrivate || draft.Title.Text != "Night Drive")
+            throw new InvalidOperationException("Returning to the Studio draft lost local edits.");
+        await studio.PrepareDraftAsync(second);
+        if (draft.Release.Tracks.Count != 2 || draft.Release.Tracks[0].Title != "Night Drive" ||
+            draft.Release.Get(StudioField.Genre, draft.Release.Tracks[1]) != "Ambient")
+            throw new InvalidOperationException("Adding a file lost the first draft or its defaults.");
+        draft.Title.Text = "After Hours";
+        draft.Description.Text = "Shared description";
+        var last = draft.Release.Tracks[1];
+        draft.SelectType("ep");
+        await WaitForLoginFrameAsync();
+        await Task.Delay(280);
+        CheckHeader(draft);
+        CaptureUiPreview("studio-release");
+        await VerifyStudioDetailsAsync(draft);
+        FrameworkElement FindHint(string key, int index = 0)
+        {
+            int found = 0;
+            return (FrameworkElement)VisualTree.Find(draft.View, element => element is FrameworkElement control &&
+                TooltipHints.TextFor(control) == Pookie.Localization.UiText.Get(key) && found++ == index)!;
+        }
+        var rowTitle = (TextBox)VisualTree.Find(draft.Scroll, e => e is TextBox { Text: "Sunrise" })!;
+        var rowPlay = (Button)VisualTree.Find(rowTitle.Parent!.Parent!, e => e is Button button &&
+            TooltipHints.TextFor(button) == Pookie.Localization.UiText.Get("playback.playPause"))!;
+        var rowInfo = FindHint("studio.drag", 1);
+        if (Math.Abs((rowTitle.Bounds.Center.Y + rowInfo.Bounds.Center.Y) / 2 - rowPlay.Bounds.Center.Y) > 1)
+            throw new InvalidOperationException($"Track text is not centered: title={rowTitle.Bounds}, info={rowInfo.Bounds}, play={rowPlay.Bounds}.");
+        var modal = studio.TrackEditor.Dialog;
+        void EditRow(int index) => RouteWaveformClick(SettingsCenter(FindHint("studio.editTrack", index)));
+        void ClickClose() => RouteWaveformClick(SettingsCenter(studio.TrackEditor.CloseButton));
+        void Escape()
+        {
+            Stroke(Key.Escape);
+            if (modal.IsOpen) throw new InvalidOperationException("Escape left the track editor open.");
+        }
+        EditRow(1);
+        await WaitForLikedLayoutAsync(() => modal.IsOpen && !modal.Running && draft.TrackTitle is { ActualWidth: > 0 });
+        await VerifyStudioTrackDialogAsync(studio.TrackEditor, draft);
+        if (rowTitle.Text != "Sunrise") throw new InvalidOperationException("Title changed before closing the modal.");
+        ClickClose();
+        Escape();
+        await WaitForLikedLayoutAsync(() => draft.TrackTitle == null);
+        if (modal.HasCloseBlur) throw new InvalidOperationException("A closed editor retained its blur sample.");
+        if (!DesktopMotion.PrefersReducedMotion())
+            await WaitForLikedLayoutAsync(() => rowTitle.Opacity is > 0 and < 1);
+        await WaitForLikedLayoutAsync(() => rowTitle.Text == "Morning Light" && rowTitle.Opacity == 1);
+        if (!draft.Scroll.IsAncestorOf(rowTitle) ||
+            VisualTree.Find(draft.Scroll, e => e is TextBlock { Text: "Guest" }) == null)
+            throw new InvalidOperationException("Editing rebuilt the track row or lost the artist.");
+        await WaitForLoginFrameAsync();
+        // Interleave dismissals while the modal is entering and leaving. A new
+        // pencil click must never wait for an old animation's completion.
+        EditRow(0);
+        await WaitForLikedLayoutAsync(() => modal.IsOpen && modal.Reveal > 0 && draft.TrackTitle?.Text == "Night Drive");
+        Escape();
+        Escape();
+        EditRow(1);
+        await WaitForLikedLayoutAsync(() => modal.IsOpen && !modal.Running && draft.TrackTitle?.Text == "Morning Light");
+        if (draft.TrackArtist?.Text != "Guest") throw new InvalidOperationException("Fast reopen lost track metadata.");
+        RouteWaveformClick(new Point(20, modal.Bounds.Center.Y));
+        await WaitForLikedLayoutAsync(() => !modal.IsVisible && draft.TrackTitle == null);
+        EditRow(1);
+        await WaitForLikedLayoutAsync(() => modal.IsOpen && modal.Reveal > 0);
+        ClickClose();
+        Escape();
+        EditRow(1);
+        await WaitForLikedLayoutAsync(() => modal.IsOpen && !modal.Running && draft.TrackTitle?.Text == "Morning Light");
+        if (studio.TrackEditor.Done.IsVisible) throw new InvalidOperationException("Reopening retained stale changes.");
+        draft.TrackTitle!.Text = "Morning Light!";
+        await WaitForLikedLayoutAsync(() => studio.TrackEditor.Done.IsEnabled && !studio.TrackEditor.Animating);
+        RouteWaveformClick(SettingsCenter(studio.TrackEditor.Done));
+        await WaitForLikedLayoutAsync(() => !modal.IsVisible && draft.TrackTitle == null);
+        Console.WriteLine("STUDIO_TRACK_MODAL_OK: centered, tabs, checkmark, revert, smooth scroll, X, Esc, outside, Done and rapid reopen");
+        var from = SettingsCenter(FindHint("studio.drag", 1));
+        var to = SettingsCenter(FindHint("studio.drag"));
+        MoveActionPointer(from);
+        PressActionPointer(from, true);
+        RouteActionHeldPointer(to);
+        PressActionPointer(to, false);
+        draft.SelectType("separate");
+        await WaitForLoginFrameAsync();
+        CaptureUiPreview("studio-separate");
+        if (draft.Release.HasRelease || draft.Release.Tracks[0].Title != "Morning Light!")
+            throw new InvalidOperationException("Separate track mode or track order was lost.");
+        draft.SelectType("album");
+        if (draft.Title.Text != "After Hours") throw new InvalidOperationException("Switching types lost the release title.");
+        await studio.PrepareFilesAsync([path], last);
+        if (last.File.Path != path || last.Title != "Morning Light!") throw new InvalidOperationException("Replacing audio lost title.");
+        draft.RemoveTrack(last);
+        if (draft.Release.Multiple || draft.Title.Text != "Night Drive") throw new InvalidOperationException("Failed to restore single track.");
+        await WaitForLoginFrameAsync();
+        var trash = SettingsCenter(draft.Discard);
+        RouteWaveformClick(trash);
+        await WaitForLikedLayoutAsync(() => draft.DiscardPopup.Reveal == 1);
+        CaptureUiPreview("studio-discard");
+        if (draft.ConfirmDiscard.Bounds.Y <= draft.Discard.Bounds.Bottom || SettingsCenter(draft.Discard) != trash)
+            throw new InvalidOperationException("The confirmation must open below the stationary split button.");
+        RouteWaveformClick(SettingsCenter(draft.CancelDiscard));
+        await WaitForLikedLayoutAsync(() => !draft.DiscardPopup.IsVisible);
+        if (studio.Draft != draft) throw new InvalidOperationException("Cancel lost the draft.");
+        CheckHeader(draft);
+        RouteWaveformClick(SettingsCenter(draft.Discard));
+        await WaitForLikedLayoutAsync(() => draft.DiscardPopup.Reveal == 1);
+        RouteWaveformClick(SettingsCenter(draft.ConfirmDiscard));
+        await WaitForLikedLayoutAsync(() => studio.Draft == null && studio.DraftScroll == null);
+        await studio.PrepareDraftAsync(path, second, path + ".invalid");
+        if (studio.Draft is not { IsPrivate: true, Release.Tracks.Count: 2 } batch)
+            throw new InvalidOperationException("Multi-selection did not keep both valid tracks.");
+        await WaitForLikedLayoutAsync(() => batch.Discard.ActualWidth > 0);
+        RouteWaveformClick(SettingsCenter(batch.Discard));
+        await WaitForLikedLayoutAsync(() => batch.DiscardPopup.Reveal == 1);
+        RouteWaveformClick(SettingsCenter(batch.ConfirmDiscard));
+        await WaitForLikedLayoutAsync(() => studio.Draft == null);
+        if (Environment.GetEnvironmentVariable("POOKIE_STUDIO_FIXTURES")?.Split(Path.PathSeparator) is [var firstFile, var secondFile])
+        {
+            await studio.PrepareDraftAsync(firstFile);
+            var real = studio.Draft ?? throw new InvalidOperationException("Failed to prepare audio fixture.");
+            var envelope = (TrackWaveform)VisualTree.Find(real.View, element => element is TrackWaveform)!;
+            await WaitForLikedLayoutAsync(() => envelope.HasSamples && envelope.RevealProgress == 1, 15000);
+            await WaitForLoginFrameAsync();
+            CaptureUiPreview("studio-file");
+            if (_runtime.IsolatedRun && _playbackState.AudioPlayer == null)
+            {
+                var bounds = envelope.Bounds;
+                foreach (var progress in new[] { .07, .56 })
+                {
+                    RouteWaveformClick(new Point(bounds.X + bounds.Width * progress, bounds.Center.Y));
+                    await WaitForLikedLayoutAsync(() => real.PreviewPlaying && envelope.Progress > progress);
+                    await WaitForLoginFrameAsync();
+                    if (envelope.Bounds != bounds) throw new InvalidOperationException("Seeking resized the waveform.");
+                }
+                CaptureUiPreview("studio-seek");
+            }
+            await studio.PrepareDraftAsync(secondFile);
+            if (!real.Release.Multiple) throw new InvalidOperationException("Second audio fixture missing.");
+            await WaitForLoginFrameAsync();
+            CaptureUiPreview("studio-files");
+            real.EditTrack(real.Release.Tracks[1]);
+            await WaitForLikedLayoutAsync(() => modal.IsOpen && !modal.Running && VisualTree.Find(modal,
+                element => element is TrackWaveform { IsVisible: true, HasSamples: true, RevealProgress: 1 }) != null, 15000);
+            CaptureUiPreview("studio-file-details");
+            real.CloseTrack();
+            await WaitForLikedLayoutAsync(() => real.TrackTitle == null);
+            RouteWaveformClick(SettingsCenter(real.Discard));
+            await WaitForLikedLayoutAsync(() => real.DiscardPopup.Reveal == 1);
+            RouteWaveformClick(SettingsCenter(real.ConfirmDiscard));
+            await WaitForLikedLayoutAsync(() => studio.Draft == null);
+        }
+        Console.WriteLine("STUDIO_DRAFT_OK: single and batch metadata, editor, order, modes, partial import, replacement, privacy and discard");
     }
 
     private sealed class SearchLinksFixture : ISoundCloudBrowserTransport
@@ -329,6 +887,24 @@ internal sealed partial class MainWindow
         private const string Playlist = """{"kind":"playlist","id":94,"title":"List","tracks":[],"user":{"id":7,"username":"Artist"}}""";
         private const string Album = """{"kind":"playlist","id":95,"title":"Album","is_album":true,"tracks":[],"user":{"id":7,"username":"Artist"}}""";
         private const string Mix = """{"kind":"system-playlist","id":"soundcloud:system-playlists:mix","title":"Mix","tracks":[]}""";
+        internal TaskCompletionSource InsightsReady { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal bool InsightsFailed { get; set; }
+        public SoundCloudTransportCapabilities Capabilities => SoundCloudTransportCapabilities.Read | SoundCloudTransportCapabilities.TrackLikes |
+            SoundCloudTransportCapabilities.TrackDetails | SoundCloudTransportCapabilities.ArtistInsights;
+
+        public async Task<JsonDocument> ReadArtistInsightsAsync(CancellationToken cancellationToken = default)
+        {
+            await InsightsReady.Task.WaitAsync(cancellationToken);
+            if (InsightsFailed) throw new HttpRequestException("Insights fixture unavailable.");
+            return JsonDocument.Parse(UpdatedStudio
+                ? """{"data":{"totalsByWindow":{"plays":72,"reposts":1,"likes":10,"comments":4}}}"""
+                : """{"data":{"totalsByWindow":{"plays":52,"reposts":0,"likes":2,"comments":2}}}""");
+        }
+
+        internal bool UpdatedStudio { get; set; }
+        internal int ProfileRequests { get; private set; }
+        internal bool ArtistPro { get; set; }
+        internal TaskCompletionSource? HoldStudio { get; set; }
         internal int Searches { get; private set; }
         internal int Resolutions { get; private set; }
         internal string? LastSearchPath { get; private set; }
@@ -340,6 +916,8 @@ internal sealed partial class MainWindow
         public async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken = default)
         {
             var path = uri.AbsolutePath;
+            if (path == "/me") ProfileRequests++;
+            if (path == "/users/42/tracks" && HoldStudio != null) await HoldStudio.Task.WaitAsync(cancellationToken);
             if (path == "/resolve")
             {
                 Resolutions++;
@@ -365,7 +943,23 @@ internal sealed partial class MainWindow
             if (path.StartsWith("/search", StringComparison.Ordinal)) { Searches++; LastSearchPath = path; }
             return JsonDocument.Parse(path switch
             {
+                "/me" when ArtistPro => """{"id":42,"username":"Search fixture","track_count":2,"followers_count":126,"playlist_count":3,"badges":{"pro_unlimited":true}}""",
+                "/me" when UpdatedStudio => """{"id":42,"username":"Search fixture","track_count":3,"followers_count":143,"playlist_count":3,"quota":{"upload_seconds_left":900,"upload_seconds_used":1100}}""",
+                "/me" => """{"id":42,"username":"Search fixture","track_count":2,"followers_count":126,"playlist_count":3,"quota":{"upload_seconds_left":1200,"upload_seconds_used":800}}""",
+                "/users/42/tracks" when uri.Query.Contains("cursor=next", StringComparison.Ordinal) => """
+                    {"collection":[{"kind":"track","id":92,"title":"Studio track"},{"kind":"track","id":93,"title":"Older track"}],"next_href":null}
+                    """,
+                "/users/42/tracks" when UpdatedStudio => """
+                    {"collection":[{"kind":"track","id":96,"title":"New track","sharing":"public","user":{"id":42,"username":"Search fixture"}},
+                    {"kind":"track","id":92,"title":"Studio track","user":{"id":42,"username":"Search fixture"},
+                    "sharing":"private","playback_count":187}],"next_href":"https://api-v2.soundcloud.com/users/42/tracks?cursor=next"}
+                    """,
+                "/users/42/tracks" => """
+                    {"collection":[{"kind":"track","id":92,"title":"Studio track","user":{"id":42,"username":"Search fixture"},
+                    "sharing":"private","playback_count":87}],"next_href":"https://api-v2.soundcloud.com/users/42/tracks?cursor=next"}
+                    """,
                 "/tracks/91" => Track,
+                "/tracks/93" => """{"kind":"track","id":93,"title":"Older track"}""",
                 "/users/7" => User,
                 "/playlists/94" => Playlist,
                 "/playlists/95" => Album,

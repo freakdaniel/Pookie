@@ -15,7 +15,7 @@ internal sealed partial class TrackRows
         var repost = TrackButtons.Icon(repostIcon, () => { if (row.Track is { } track) Ui.Runtime.Run(() => Ui.Social.ToggleTrackRepostAsync(track)); }, TrackButtons.Text, 32).Hint(UiText.Get("reposts.action.repost"));
         var share = Ui.DialogsView.ShareDialog.TrackButton(() => row.Track, TrackButtons.Text, 32);
         var more = TrackButtons.Icon(Icons.View("dots-three", 20), () => { }, TrackButtons.Text, 32).Hint(UiText.Get("common.more"));
-        more.Click += () => PopupAppearance.MenuFor(row.Root).Toggle(more);
+        more.Click += () => PopupAppearance.MenuFor(row.Root).Toggle(more, layoutRoot: row.Trailing);
         var extras = new StackPanel().Horizontal().Spacing(4).Children(repost, share).IsVisible(row.Root.ActualWidth >= CompactTrackTail.FullActionsThreshold);
         row.Actions.Content = new StackPanel().Horizontal().Spacing(4).Right().CenterVertical().Children(extras, more);
         row.ExtraActions = extras; row.More = more; row.Repost = repost; row.RepostIcon = repostIcon;

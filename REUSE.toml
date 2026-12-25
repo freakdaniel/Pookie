@@ -100,11 +100,18 @@ SPDX-FileCopyrightText = "Icons8"
 SPDX-License-Identifier = "LicenseRef-Icons8"
 SPDX-FileComment = """
 User-supplied, unmodified Icons8 Stickle PNGs: heart.png, star.png, tranding.png,
-pixel-heart.png and pixel-clock.png, scaled proportionally in Home cards.
+pixel-heart.png and pixel-clock.png, scaled proportionally in Home and Studio cards.
 User-identified source: https://icons8.com/i; individual download URLs and account
 plan were not supplied for those icons.
 pixel-globe.png is the unmodified Icons8 3D Stickle PNG used on the offline screen.
 Source: https://icons8.com/icon/xwnkoXDr7aSP/cursor-arrow-clicking-pixelated-www-globe-made-from-blue-cubes
+Studio also uses these unmodified Icons8 3D Stickle PNGs:
+chat-pencil.png https://icons8.com/icon/EK07oYxZfE6L/chatbot
+megaphone.png https://icons8.com/icon/xgzolxyag2dH/megaphone
+headphones.png https://icons8.com/icon/F6leEn8PsOvm/headphones
+cassette.png https://icons8.com/icon/rmtCRNzxhJgj/cassette
+pixel-heart.png https://icons8.com/icon/sCH20gl6oa08/heart
+pixel-clock.png https://icons8.com/icon/ojbdidDsr8TA/clock
 Application settings include a clickable Icons8 credit:
 https://icons8.com/license. Full terms: licenses/LicenseRef-Icons8.txt, Universal
 Multimedia License Agreement published 2025-11-27 and retrieved 2026-10-12 from

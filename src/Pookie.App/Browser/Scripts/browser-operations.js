@@ -280,6 +280,7 @@ function createOperations(valid, services) {
     ['me', { validate: () => true, run: (_, context) => verifyWebsiteProfile(context) }],
     ['liked-ids', { validate: () => true, run: likedIds }],
     ['api-get', { validate: (c) => valid.readUrl(c.url), run: readApi }],
+    ['artist-insights', { validate: (c) => valid.graph(c.body, [__POOKIE_ARTIST_INSIGHTS__]), run: graph }],
     ['track-read', { validate: (c) => valid.graph(c.body, trackQueries), run: graph }],
     ['comment-write', { validate: (c) => valid.graph(c.body, commentQueries), run: graph }],
     ['chat', { validate: valid.chat, run: chat }],

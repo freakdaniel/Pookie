@@ -49,6 +49,7 @@ public sealed record BrowserRequestCommand(string Id, string Operation, long Use
             "session-update" => noIds && Session?.IsValid() == true,
             "chat" => noIds && Chat?.IsValid() == true,
             "comment-write" => noIds && Comment?.IsValid() == true,
+            "artist-insights" => noIds,
             "track-read" => Detail?.IsValid() == true,
             "audio" => Audio?.IsValid() == true,
             "api-get" => IsReadUrl(Url),

@@ -53,6 +53,7 @@ internal sealed partial class WindowLifecycle
         Ui.Canvas.Dispose();
         Ui.Player.ReleaseExpandedPlayer();
         Ui.Feed.DisposeFeed();
+        Ui.Pages.Studio.DisposeDraft();
         Ui.Profiles.DisposeUserPublicationViews();
         Ui.Track.Details.Dispose();
         Ui.Artwork.DisposeBackdrops(Ui.Profiles.UserHeader);

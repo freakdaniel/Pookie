@@ -19,7 +19,7 @@ internal sealed partial class PageNavigation
             Ui.SettingsView.ShowSettingsAsync, Ui.Likes.LikesAsync, Ui.Likes.ShowLibraryTracks, Ui.Library.ShowLibrarySectionAsync, item => Ui.Library.OpenLibraryItemAsync(item),
             (text, section) => { Ui.SearchState.Query.Value = text; return Ui.Search.SearchAsync(section); },
             (track, section, origin) => Ui.GetTrackDetails().OpenAsync(track, section, reload: true, originChart: origin),
-            Ui.Profiles.OpenUserProfileAsync), () => Ui.Identity.CanUseWorkspace, () => Ui.Runtime.IsDisposed, CaptureNavigation, ActivatePage,
+            Ui.Profiles.OpenUserProfileAsync, Studio.OpenAsync), () => Ui.Identity.CanUseWorkspace, () => Ui.Runtime.IsDisposed, CaptureNavigation, ActivatePage,
             RestoreNavigationScroll, ReportPageFailure, FinishPageLoad, RestorePage, RefreshRestoredPageAsync,
             TimeProvider.System);
 
@@ -34,6 +34,7 @@ internal sealed partial class PageNavigation
         Page.Home => Ui.Home.HomeScroll,
         Page.Feed => Ui.Feed.FeedList.FindVisualChild<ScrollViewer>() as ScrollViewer,
         Page.Library => Ui.Library.OverviewScroll,
+        Page.Studio => Studio.DraftScroll ?? Studio.List.FindVisualChild<ScrollViewer>() as ScrollViewer,
         Page.Search => Ui.Search.SearchList.FindVisualChild<ScrollViewer>() as ScrollViewer,
         Page.Track => Ui.GetTrackDetails().Scroll,
         Page.UserProfile => Ui.Profiles.UserProfileScroll,
@@ -46,6 +47,7 @@ internal sealed partial class PageNavigation
 
     private void PrepareNavigation()
     {
+        if (Ui.Navigation.CurrentPage.Value == Page.Studio) Studio.Leave();
         Ui.LibraryView.State.Retry.Value = false;
         ResetPageScrolling(); Ui.Home.ResetHomeLoading(); Ui.Search.SearchLoading.Value = false;
         Ui.Feed.FeedLoading = false; Ui.Feed.FeedSkeleton.SetActive(false); Ui.Profiles.ResetUserLoading();
@@ -70,6 +72,7 @@ internal sealed partial class PageNavigation
             Ui.LibraryView.State.Status.Value = WindowFeedback.FriendlyError(error);
             Ui.LibraryView.State.Retry.Value = target != Page.LibraryCollection && error is not OperationCanceledException;
         }
+        if (target == Page.Studio) Studio.ShowError(error);
         if (target == Page.Search) Ui.Search.SearchStatus.Value = "";
     }
 
@@ -82,6 +85,7 @@ internal sealed partial class PageNavigation
             Ui.LibraryView.State.CollectionMode.Value == TrackViewMode.Waveform && LibraryItemRules.IsSystemCollection(Ui.LibraryView.State.Displayed);
         Ui.Library.CollectionLoadingView.SetLoading(false, animateReveal: !directMixReveal);
         Ui.Navigation.HomeLoadingView.SetLoading(false);
+        if (target == Page.Studio) Studio.TrackLoading.SetLoading(false);
         if (target == Page.Search) Ui.Search.SearchLoading.Value = false;
     }
 
@@ -106,6 +110,7 @@ internal sealed partial class PageNavigation
         Ui.Likes.ReplaceTracks((route.Page is Page.Library or Page.LibraryTracks) && Ui.LibraryView.State.Likes != null ? Ui.LibraryView.State.Likes : state.Tracks);
         if (route.Page == Page.Home) Ui.Home.RefreshCachedHome();
         else if (route.Page == Page.Library) { Ui.Library.RefreshLibraryCards(); Ui.Library.RefreshOverviewSections(); }
+        else if (route.Page == Page.Studio) Studio.Resume();
         else if (route.Page == Page.Chats) Ui.Runtime.Run(Ui.RefreshChatsAsync);
         else if (route.Page == Page.Settings) { Ui.SettingsView.SelectedSection.Value = route.SettingsSection; Ui.SettingsView.RefreshSettingsControls(); Ui.SettingsView.RefreshSettingsData(); }
         else if (NavigationRoute.IsCollectionPage(route.Page))
@@ -133,6 +138,7 @@ internal sealed partial class PageNavigation
     {
         if (Ui.Runtime.IsDisposed || !Ui.Runtime.Window.IsActive || Ui.Runtime.Api.Session == null || Ui.Identity.BrowserSession?.Embedded?.IsBlocked == true)
             return Task.CompletedTask;
+        if (Ui.Navigation.CurrentPage.Value == Page.Studio) return Studio.RefreshIfDueAsync();
         if (Ui.Navigation.CurrentPage.Value == Page.UserProfile) return Ui.Profiles.RefreshVisibleProfileAsync();
         if (Ui.Navigation.CurrentPage.Value == Page.Feed && !Ui.Feed.FeedLoading && Ui.Feed.State is { Loaded: true } feed &&
             Ui.Navigation.PageCoordinator.TryRefreshFeed(feed.Checked))
@@ -146,6 +152,7 @@ internal sealed partial class PageNavigation
     internal void ResetNavigationHistory()
     {
         Ui.Navigation.History.Reset();
+        Studio.Reset();
         Ui.GetTrackDetails().State = null; Ui.Profiles.ProfileState = null; Ui.Feed.State = null; Ui.Feed.FeedLoading = false;
         ResetPageScrolling(); Ui.Home.ResetHomeLoading(); Ui.Search.SearchLoading.Value = false; Ui.SearchState.Results = null; Ui.Search.RefreshSearchViews();
         Ui.Navigation.CurrentPage.Value = Page.Home;

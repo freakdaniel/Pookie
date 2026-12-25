@@ -19,11 +19,17 @@ internal sealed partial class PageNavigation
         foreach (var existing in Ui.Lists.PageItems.Values) existing.SetLoading(0);
         // A filtered library scans metadata pages. Its search-field spinner
         // reports progress without appending unrelated track placeholders.
+        if (Ui.Navigation.CurrentPage.Value == Page.Studio && Studio.Filtering)
+        {
+            Studio.Search.SetLoading(loading);
+            return;
+        }
         if (!loading || Ui.Likes.FilteringLikes) return;
         var control = Ui.Navigation.CurrentPage.Value switch
         {
             Page.Search => Ui.Search.SearchList,
             Page.Feed => Ui.Feed.FeedList,
+            Page.Studio => Studio.List,
             Page.LibraryTracks => Ui.Likes.LikedTrackView,
             var collection when NavigationRoute.IsCollectionPage(collection) => Ui.LibraryView.State.PlaylistVisible.Value ? Ui.Collection.CollectionTrackView : Ui.Library.CollectionGrid,
             _ => (ScrollableItemsBase)Ui.RowState.TrackList
@@ -101,14 +107,22 @@ internal sealed partial class PageNavigation
         Page.UserProfile => null,
         Page.Chats => null,
         Page.Settings => null,
+        Page.Studio => !Studio.Refreshing && Studio.DraftScroll == null ? Studio.State?.Tracks.NextHref : null,
         Page.Search => Ui.SearchState.Results?.NextHref,
         var collection when NavigationRoute.IsCollectionPage(collection) => Ui.LibraryView.State.Collection?.NextHref,
         _ => Ui.LikesState.NextHref
     };
 
-    private int PageItemCount() => Ui.Navigation.CurrentPage.Value == Page.Feed ? Ui.Feed.VisibleFeedEntries.Length : Ui.Navigation.CurrentPage.Value == Page.Search ? Ui.SearchState.Results?.Items.Length ?? 0 :
-        NavigationRoute.IsCollectionPage(Ui.Navigation.CurrentPage.Value) ? Ui.Lists.PageItems.GetValueOrDefault(Ui.LibraryView.State.PlaylistVisible.Value ? Ui.Collection.CollectionTrackView : Ui.Library.CollectionGrid)?.DataCount ?? 0 :
-        Ui.Navigation.CurrentPage.Value == Page.LibraryTracks ? Ui.Lists.PageItems.GetValueOrDefault(Ui.Likes.LikedTrackView)?.DataCount ?? 0 : Ui.LikesState.Tracks.Count;
+    private int PageItemCount() => Ui.Navigation.CurrentPage.Value switch
+    {
+        Page.Studio => Studio.State?.Tracks.Items.Length ?? 0,
+        Page.Feed => Ui.Feed.VisibleFeedEntries.Length,
+        Page.Search => Ui.SearchState.Results?.Items.Length ?? 0,
+        Page.LibraryTracks => Ui.Lists.PageItems.GetValueOrDefault(Ui.Likes.LikedTrackView)?.DataCount ?? 0,
+        var collection when NavigationRoute.IsCollectionPage(collection) => Ui.Lists.PageItems.GetValueOrDefault(
+            Ui.LibraryView.State.PlaylistVisible.Value ? Ui.Collection.CollectionTrackView : Ui.Library.CollectionGrid)?.DataCount ?? 0,
+        _ => Ui.LikesState.Tracks.Count
+    };
 
     private void OnPageWheel(MouseWheelEventArgs args)
     {
@@ -136,7 +150,8 @@ internal sealed partial class PageNavigation
         }
         // No matches on a page does not mean older likes cannot match. Follow
         // every distinct library cursor while filtering, even with a full viewport.
-        if (!Ui.Navigation.Pagination.CanLoad(cursor, Ui.Likes.FilteringLikes)) return;
+        var filteringStudio = Ui.Navigation.CurrentPage.Value == Page.Studio && Studio.Filtering;
+        if (!Ui.Navigation.Pagination.CanLoad(cursor, Ui.Likes.FilteringLikes || filteringStudio)) return;
         Ui.Runtime.Run(LoadNextVisiblePageAsync);
     }
 
@@ -150,6 +165,7 @@ internal sealed partial class PageNavigation
         try
         {
             if (Ui.Navigation.CurrentPage.Value == Page.Feed) await Ui.Feed.LoadFeedAsync(append: true);
+            else if (Ui.Navigation.CurrentPage.Value == Page.Studio) await Studio.LoadMoreAsync(cursor);
             else if (Ui.Navigation.CurrentPage.Value == Page.Search) await Ui.Search.LoadMoreSearchAsync();
             else if (NavigationRoute.IsCollectionPage(Ui.Navigation.CurrentPage.Value)) await Ui.Library.LoadMoreLibraryAsync();
             else await Ui.Likes.MoreAsync();
@@ -161,6 +177,7 @@ internal sealed partial class PageNavigation
         {
             if (Ui.Runtime.IsDisposed || generation != Ui.Navigation.NavigationGeneration) return;
             Ui.Navigation.Pagination.RecordFailure(cursor);
+            if (Ui.Navigation.CurrentPage.Value == Page.Studio) Studio.ShowError(error);
             if (error is Pookie.SoundCloud.SoundCloudException { StatusCode: 401 }) throw;
         }
         finally
@@ -169,7 +186,7 @@ internal sealed partial class PageNavigation
             {
                 RefreshPaginationSkeletons(false); Ui.Navigation.PaginationLoading.Value = false;
                 // Even a page with no tracks/matches must schedule the next scan.
-                if (Ui.Likes.FilteringLikes) Ui.Runtime.Window.InvalidateVisual();
+                if (Ui.Likes.FilteringLikes || Ui.Navigation.CurrentPage.Value == Page.Studio && Studio.Filtering) Ui.Runtime.Window.InvalidateVisual();
             }
         }
     }
@@ -189,6 +206,8 @@ internal sealed partial class PageNavigation
 
     internal void DisposePageScrolling()
     {
+        Studio.Leave();
+        Studio.QuotaPopup.Dispose();
         Ui.ShellControls.ShellScroll.ScrollChanged -= Ui.Collection.ObserveLibraryPointerMotion;
         Ui.Collection.LibraryHoverTimer?.Dispose();
         foreach (var motion in Ui.Likes.LikedItemMotions.Keys) motion.ResetMotion();

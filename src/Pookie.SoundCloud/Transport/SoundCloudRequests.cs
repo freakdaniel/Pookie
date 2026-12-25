@@ -73,6 +73,13 @@ internal static class SoundCloudRequests
         writer.WriteEndObject(); writer.WriteEndObject();
     });
 
+    internal static byte[] ArtistInsightsBody() => Graph(ArtistInsights.Query, writer =>
+    {
+        writer.WriteStartObject("windowInput");
+        writer.WriteString("timewindow", "ALL_TIME");
+        writer.WriteEndObject();
+    });
+
     internal static byte[] TrackBody(TrackReadRequest request, bool includeNullCursor = false) =>
         Graph(request.Kind switch { "comments" => TrackReadQueries.Comments, "replies" => TrackReadQueries.Replies, "quality" => TrackReadQueries.Quality, _ => TrackReadQueries.Sidebar }, writer =>
         {

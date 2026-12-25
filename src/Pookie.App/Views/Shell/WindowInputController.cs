@@ -8,7 +8,7 @@ namespace Pookie.App;
 internal sealed record WindowInputBindings(
     ShortcutRecorder Recorder, Func<ShortcutBinding, string> Assigned, List<Action> Refreshers,
     Func<ShortcutAction, bool> Execute, ObservableValue<SettingsSection> SettingsSection,
-    Func<bool> Blocked, ModalDialog? Widevine, ModalDialog Login, ModalDialog Playlist,
+    Func<bool> Blocked, ModalDialog? Widevine, ModalDialog Login, ModalDialog Playlist, ModalDialog StudioTrack,
     Func<bool> PickerClosing, ObservableValue<bool> PickerOpen, Action ClosePicker,
     ObservableValue<bool> Searching, Action CloseSearch);
 
@@ -59,6 +59,12 @@ internal sealed class WindowInputController : IDisposable
         if (input.Recorder.HandleKey(e, window.FocusManager.FocusedElement is Button)) return;
         if (input.Widevine?.HandleKey(e) == true || input.Login.HandleKey(e) || parts.Chats.Music.Dialog.HandleKey(e)) return;
         if (input.PickerClosing()) { e.Handled = true; return; }
+        if (input.StudioTrack.IsVisible)
+        {
+            if (!input.StudioTrack.IsOpen) e.Handled = true;
+            else if (!InAppPopup.HandleKey(window, e)) input.StudioTrack.HandleKey(e);
+            return;
+        }
         if (parts.Editor.Dialog.IsOpen && InAppPopup.HandleKey(window, e)) return;
         if (parts.Editor.Dialog.HandleKey(e) || parts.Sharing.HandleKey(e) || input.Playlist.HandleKey(e)) return;
         if (InAppPopup.HandleKey(window, e)) return;
@@ -95,7 +101,7 @@ internal sealed class WindowInputController : IDisposable
     }
 
     internal bool OverlayActive => input.Blocked() || !window.IsActive || input.Widevine?.IsOpen == true ||
-        input.Login.IsOpen || input.PickerClosing() || input.Playlist.IsOpen || parts.Editor.Dialog.IsOpen ||
+        input.Login.IsOpen || input.PickerClosing() || input.Playlist.IsOpen || parts.Editor.Dialog.IsOpen || input.StudioTrack.IsVisible ||
         parts.Sharing.Dialog.IsOpen || parts.Chats.Overlays.BlocksShortcuts || InAppPopup.IsPresenting(window) ||
         Application.Current!.AllWindows.Any(child => child.Owner == window && child.IsVisible);
 

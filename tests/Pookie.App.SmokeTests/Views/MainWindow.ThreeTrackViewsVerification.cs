@@ -51,10 +51,42 @@ internal sealed partial class MainWindow
         VerifyCompactCoverDimming(row);
         if (OperatingSystem.IsWindows()) await VerifyTrendingActionPixelsAsync(row);
         CaptureUiPreview("home-trending-actions");
+        await VerifyCompactMenuAnchorAsync(row);
         _home.SetHomeChartDetail(chart);
         MoveActionPointer(new Point(1, 1));
         Window.FocusManager.ClearFocus();
         await WaitForLikedLayoutAsync(() => row.Trailing.Reveal < .001 && row.Overlay.Opacity < .001);
+    }
+
+    private async Task VerifyCompactMenuAnchorAsync(CompactTrackRow row)
+    {
+        var more = row.More!;
+        var menu = PopupAppearance.MenuFor(row.Root);
+        var trigger = more.TranslateRect(new Rect(Point.Zero, more.Bounds.Size), Window);
+        var drift = 0d;
+        void Sample()
+        {
+            if (!menu.IsVisible || menu.Reveal <= 0 || menu.Card.Bounds.IsEmpty) return;
+            var x = Math.Min(trigger.X, Window.ClientSize.Width - menu.Card.ActualWidth - 8);
+            drift = Math.Max(drift, Math.Abs(menu.Card.Bounds.X - x));
+        }
+
+        Window.FrameRendered += Sample;
+        try
+        {
+            MoveActionPointer(trigger.Center);
+            RouteWaveformClick(trigger.Center);
+            MoveActionPointer(new Point(2, 2));
+            await WaitForLikedLayoutAsync(() => menu.IsOpen && menu.Reveal == 1 && row.Trailing.Reveal == 0);
+            Sample();
+            MoveActionPointer(trigger.Center);
+            menu.Close();
+            await WaitForLikedLayoutAsync(() => !menu.IsVisible && row.Trailing.Reveal == 1);
+        }
+        finally { Window.FrameRendered -= Sample; }
+        if (drift > 1 / Window.DpiScale)
+            throw new InvalidOperationException($"Compact menu moved {drift:0.##} DIPs with the hover animation.");
+        Console.WriteLine($"COMPACT_MENU_ANCHOR_OK: maximum drift {drift:0.##} DIPs during pointer exit, return and dismissal");
     }
 
     private async Task VerifyTrendingActionPixelsAsync(CompactTrackRow row)

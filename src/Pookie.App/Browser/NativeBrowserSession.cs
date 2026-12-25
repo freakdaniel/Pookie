@@ -177,6 +177,14 @@ internal sealed class NativeBrowserSession(WebSession account, string? fixtureUr
     }
 
     /// <inheritdoc/>
+    public async Task<JsonDocument> ReadArtistInsightsAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "artist-insights"), cancellationToken).ConfigureAwait(false);
+        try { return JsonDocument.Parse(result.Json ?? throw new SoundCloudException(UiText.Get("browser.response.missing"))); }
+        catch (JsonException) { throw new SoundCloudException(UiText.Get("soundcloud.response.invalidJson")); }
+    }
+
+    /// <inheritdoc/>
     public async Task<JsonDocument> ReadTrackAsync(TrackReadRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "track-read", Detail: request), cancellationToken).ConfigureAwait(false);

@@ -20,7 +20,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
     private ShaderFilter? filter;
     private IImage? optical;
     private bool shaderUnavailable;
-    private readonly Dictionary<GlassCard, CardInk> cards = [];
+    private readonly Dictionary<Control, CardInk> cards = [];
     private const double Halo = 40;
     private Window? window;
     private DialogSnapshot? sample;
@@ -59,8 +59,8 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
             return true;
         }
     }
-    internal void Register(GlassCard card) { cards.Add(card, new()); filter = null; }
-    internal void Unregister(GlassCard card) { cards.Remove(card); filter = null; }
+    internal void Register(Control card) { cards.Add(card, new()); filter = null; }
+    internal void Unregister(Control card) { cards.Remove(card); filter = null; }
 
     internal static void WarmWindow(Window owner)
     {
@@ -357,7 +357,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
         sample.Blur(20);
     }
 
-    internal void Draw(GlassCard card, IGraphicsContext context, bool presented)
+    internal void Draw(Control card, IGraphicsContext context, bool presented)
     {
         if (popup is { Reveal: <= 0 } || !cards.TryGetValue(card, out var ink) || card.Bounds.IsEmpty) return;
         var local = card.Bounds;
@@ -383,10 +383,10 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
             var bitmapScale = OperatingSystem.IsWindows() ? sample!.Scale : 1;
             var texture = new Rect(0, 0, optical.PixelWidth / bitmapScale, optical.PixelHeight / bitmapScale);
             context.FillPath(shape, ink.BrushFor(optical, texture, destination));
-            if (presented)
+            if (presented && card is GlassCard surfaceCard)
             {
-                card.PopupBackdropPaintVersion = Version;
-                card.PopupOpticsPaintVersion = OpticalPaints;
+                surfaceCard.PopupBackdropPaintVersion = Version;
+                surfaceCard.PopupOpticsPaintVersion = OpticalPaints;
             }
             return;
         }
@@ -419,7 +419,7 @@ internal sealed class LiveGlassBackdrop(FrameworkElement surface, Action<IGraphi
         var source = new Rect(0, 0, image.PixelWidth / sample.Scale, image.PixelHeight / sample.Scale);
         context.FillPath(shape, ink.BrushFor(image, source, warped));
         context.FillPath(shape, Tint);
-        if (presented) card.PopupBackdropPaintVersion = Version;
+        if (presented && card is GlassCard fallbackCard) fallbackCard.PopupBackdropPaintVersion = Version;
     }
 
     private Rect PresentedBounds(Rect bounds) => popup?.PresentedBounds(bounds) ?? bounds;

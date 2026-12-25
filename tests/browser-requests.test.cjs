@@ -825,6 +825,19 @@ test('library reads use the same browser transport and preserve the read-only al
   assert.equal(h.calls.length, paths.length);
 });
 
+test('artist insights read all-time totals for the signed-in account', async () => {
+  const h = harness(() => response(200, {data:{totalsByWindow:{plays:52,reposts:0,likes:2,comments:2}}}));
+  h.request({id:command(699).id, operation:'artist-insights'});
+  await tick();
+  assert.equal(h.calls.length, 1);
+  const [url, options] = h.calls[0];
+  assert.equal(new URL(url).origin, 'https://graph.soundcloud.com');
+  assert.equal(new URL(url).pathname, '/graphql');
+  const body = JSON.parse(options.body);
+  assert.match(body.query, /query ArtistToolbarInsights/);
+  assert.deepEqual(body.variables, {windowInput:{timewindow:'ALL_TIME'}});
+});
+
 test('track reads use fixed read-only GraphQL documents and bounded thread options', async () => {
   const h=harness(()=>response(200,{data:{trackComments:{comments:[],pageInfo:{endCursor:null}}}}));
   for (const [index,kind] of ['comments','replies','sidebar'].entries())

@@ -349,7 +349,8 @@ internal sealed partial class ShareDialog(LibraryDialogContext context, ShareMes
         Form.Measure(new(width, double.PositiveInfinity));
         // Opening already animates the whole dialog. Settle its initial size
         // before that capture; only tab/content changes resize an open dialog.
-        var height = Form.DesiredSize.Height;
+        // The deck temporarily retains the taller outgoing page for painting.
+        var height = Form.DesiredSize.Height - Pages.DesiredSize.Height + Pages.PageHeight(Tab.Value);
         // Keep painting the outgoing row in its full page viewport while the card
         // moves toward the already-collapsed layout. Detaching it then costs no height.
         if (selected == LinksPanel && !ActionsShown && DestinationsPanel.IsVisible)

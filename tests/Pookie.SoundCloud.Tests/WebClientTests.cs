@@ -6,6 +6,34 @@ namespace Pookie.SoundCloud.Tests;
 
 public sealed class WebClientTests
 {
+    [Fact]
+    public async Task ArtistInsightsReadAllTimeTotalsFromTheCurrentAccount()
+    {
+        using var http = new HttpClient(new Handler(request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("graph.soundcloud.com", request.RequestUri!.Host);
+            using var body = JsonDocument.Parse(request.Content!.ReadAsStream());
+            var variables = body.RootElement.GetProperty("variables");
+            Assert.Equal("ALL_TIME", variables.GetProperty("windowInput").GetProperty("timewindow").GetString());
+            return Text("""{"data":{"totalsByWindow":{"plays":5000000000,"likes":20,"comments":4,"reposts":null}}}""");
+        }));
+        using var transport = new SoundCloudHttpTransport(http, Session);
+        var client = new SoundCloudWebClient(http) { Session = Session(), Transport = transport };
+        Assert.Equal(new ArtistInsights(5000000000, 0, 20, 4), await client.GetArtistInsightsAsync());
+    }
+
+    [Theory]
+    [InlineData("""{"data":{"totalsByWindow":null}}""")]
+    [InlineData("""{"data":{"totalsByWindow":{"plays":52,"likes":2,"reposts":0}}}""")]
+    public async Task MissingArtistInsightsDoNotBecomeZeroes(string json)
+    {
+        using var http = new HttpClient(new Handler(_ => Text(json)));
+        using var transport = new SoundCloudHttpTransport(http, Session);
+        var client = new SoundCloudWebClient(http) { Session = Session(), Transport = transport };
+        await Assert.ThrowsAsync<SoundCloudException>(() => client.GetArtistInsightsAsync());
+    }
+
     [Theory]
     [InlineData(30000, 97000, 97)]
     [InlineData(123456, 0, 123.456)]
@@ -66,6 +94,37 @@ public sealed class WebClientTests
         var page = await new SoundCloudWebClient(http).SearchAsync("ambient & birds");
         Assert.Single(page.Tracks);
         Assert.Equal(2, requests.Count);
+    }
+
+    [Theory]
+    [InlineData("""{"upload_seconds_left":10606,"unlimited_upload_track_quota":true}""", 10606, false)]
+    [InlineData("""{"upload_seconds_left":0,"unlimited_upload_duration_quota":false}""", 0, false)]
+    [InlineData("""{"upload_seconds_left":null,"unlimited_upload_duration_quota":true}""", null, true)]
+    [InlineData("""{"unlimited_upload_quota":true}""", null, true)]
+    [InlineData("null", null, null)]
+    public async Task AccountReportsAudioTimeSeparatelyFromTrackCount(string quota, int? seconds, bool? unlimited)
+    {
+        using var http = new HttpClient(new Handler(_ => Text($$"""{"id":7,"quota":{{quota}} }""")));
+        var me = await new SoundCloudWebClient(http) { Session = Session() }.GetMeAsync();
+        Assert.Equal(seconds, me.Quota?.UploadSecondsLeft);
+        Assert.Equal(unlimited, me.Quota?.UnlimitedDuration);
+        Assert.Equal(unlimited, me.EffectiveUploadQuota?.UnlimitedDuration);
+    }
+
+    [Theory]
+    [InlineData(1200, 800, false, .4)]
+    [InlineData(10606, 194, false, 194d / 10800)]
+    [InlineData(0, 0, false, 1d)]
+    [InlineData(0, 10800, false, 1d)]
+    [InlineData(-5, 800, false, 1d)]
+    [InlineData(600, 0, false, 0d)]
+    [InlineData(null, 800, false, null)]
+    [InlineData(500, null, false, null)]
+    [InlineData(500, -1, false, null)]
+    [InlineData(null, null, true, 0d)]
+    public void UploadTimeRingShowsUsedShareOfDurationLimit(int? left, int? used, bool unlimited, double? fraction)
+    {
+        Assert.Equal(fraction, new UploadQuota(left, unlimited, UploadSecondsUsed: used).UsedFraction);
     }
 
     [Fact]

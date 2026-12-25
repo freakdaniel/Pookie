@@ -29,8 +29,10 @@ public enum SoundCloudTransportCapabilities
     FollowSigning = 256,
     /// <summary>Change public link availability for generated mixes.</summary>
     SystemPlaylistPrivacy = 512,
+    /// <summary>Read the signed-in artist's all-time engagement totals.</summary>
+    ArtistInsights = 1024,
     /// <summary>All capabilities understood by this version.</summary>
-    All = SystemPlaylistPrivacy | Read | TrackLikes | TrackDetails | Comments | Chats | Playlists | Following | History | FollowSigning
+    All = ArtistInsights | SystemPlaylistPrivacy | Read | TrackLikes | TrackDetails | Comments | Chats | Playlists | Following | History | FollowSigning
 }
 
 /// <summary>Session-specific API operations. Optional methods require corresponding capabilities.</summary>
@@ -57,6 +59,9 @@ public interface ISoundCloudTransport
     /// <exception cref="NotSupportedException">The adapter does not implement this operation.</exception>
     Task<JsonDocument> RequestChatAsync(ChatRequest request, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("This transport does not support chats.");
+    /// <summary>Reads the current artist's all-time totals. The caller owns the returned document.</summary>
+    Task<JsonDocument> ReadArtistInsightsAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This transport does not support artist insights.");
     /// <summary>Reads JSON from the supplied API endpoint with the current session.</summary>
     /// <returns>A JSON document owned by the caller. Dispose it after reading.</returns>
     Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken = default);
