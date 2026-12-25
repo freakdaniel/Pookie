@@ -1111,6 +1111,8 @@
   "speed.slow": "Långsamt",
   "speed.veryFast": "Mycket snabb",
   "startup.appIconMissing": "Applikationsikonen saknas.",
+  "startup.connectionHeading": "Något gick fel...",
+  "startup.connectionRetry": "Det går inte att ansluta till SoundCloud. Du kanske saknar internetanslutning.",
   "startup.executableMissing": "Pookie verkställbart inte hittat.",
   "startup.font.bungeeMissing": "Den sammanlagda Bungee fonten saknas.",
   "startup.font.googleSansMissing": "Den sammanlagda Google Sans fonten saknas.",

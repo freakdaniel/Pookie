@@ -3,7 +3,6 @@ using Aprillz.MewUI;
 using Pookie.App.Auth;
 using Pookie.App.Browser;
 using Pookie.App.Diagnostics;
-using Pookie.App.Storage;
 using Pookie.Localization;
 using Pookie.SoundCloud;
 
@@ -13,10 +12,11 @@ internal sealed record StartupBindings(Func<Task>? PrepareRuntime, Func<Task> Hi
     Func<Task> RejectSessionAsync, Func<Task> LoginAsync, Func<bool> SignedIn, Func<bool> HasUser,
     Action RefreshSocial, Action Initialized, Action Resume, Func<WebSession, NativeBrowserSession> CreateBrowser,
     Action<NativeBrowserSession> Attach, Action<NativeBrowserSession> Persist, Action<SoundCloudUser> SetProfile,
-    Action<string> LoginError, ObservableValue<string> Status, ObservableValue<string> AudioStatus);
+    Action<string> LoginError, Func<TimeSpan, Task> WaitForConnectionRetryAsync,
+    ObservableValue<string> Status, ObservableValue<string> AudioStatus);
 
 /// <summary>Orders runtime preparation, session restoration, splash dismissal and optional sign-in.</summary>
-internal sealed class ApplicationStartup(AppRunOptions options, AppDataPaths dataPaths, SoundCloudWebClient api,
+internal sealed class ApplicationStartup(AppRunOptions options, Func<ISessionVault> openVault, SoundCloudWebClient api,
     SessionController sessions, StartupBindings ui, CancellationToken token)
 {
     internal async Task StartAsync()
@@ -28,14 +28,18 @@ internal sealed class ApplicationStartup(AppRunOptions options, AppDataPaths dat
         }
         if (token.IsCancellationRequested) return;
         try { await StartupLog.RunAsync("startup.initialize", InitializeAsync); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (SoundCloudException error) when (error.SessionRejected)
         {
             await ui.RejectSessionAsync();
         }
         finally
         {
-            await StartupLog.RunAsync("startup.splash-hide", ui.HideSplashAsync);
-            StartupLog.Event("startup.screen-ready");
+            if (!token.IsCancellationRequested)
+            {
+                await StartupLog.RunAsync("startup.splash-hide", ui.HideSplashAsync);
+                StartupLog.Event("startup.screen-ready");
+            }
         }
         if (token.IsCancellationRequested) return;
         if (ui.SignedIn()) ui.RefreshSocial();
@@ -57,7 +61,7 @@ internal sealed class ApplicationStartup(AppRunOptions options, AppDataPaths dat
             WebSession? saved = null;
             try
             {
-                saved = await sessions.LoadAsync(() => SessionVault.Open(dataPaths));
+                saved = await sessions.LoadAsync(openVault);
             }
             catch (InvalidOperationException) { StartupLog.Event("session.restore-unavailable"); }
 
@@ -69,7 +73,7 @@ internal sealed class ApplicationStartup(AppRunOptions options, AppDataPaths dat
                 try
                 {
                     ui.Attach(connected);
-                    var restoredProfile = await StartupLog.RunAsync("session.profile-verify", () => sessions.RestoreProfileAsync(connected, token));
+                    var restoredProfile = await RestoreWhenConnectedAsync(connected);
                     token.ThrowIfCancellationRequested();
                     api.Session = connected.Account;
                     ui.SetProfile(restoredProfile);
@@ -95,4 +99,35 @@ internal sealed class ApplicationStartup(AppRunOptions options, AppDataPaths dat
         }
         if (!token.IsCancellationRequested && ui.HasUser()) ui.Resume();
     }
+
+    private async Task<SoundCloudUser> RestoreWhenConnectedAsync(NativeBrowserSession connected)
+    {
+        // The authenticated /me request checks the actual SoundCloud route, including the user's proxy.
+        // Retrying only this read preserves the attached browser and any session refresh in progress.
+        var delaySeconds = 5;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                return await StartupLog.RunAsync("session.profile-verify", () => sessions.RestoreProfileAsync(connected, token));
+            }
+            catch (Exception error) when (!token.IsCancellationRequested && IsTemporaryFailure(error))
+            {
+                await ui.WaitForConnectionRetryAsync(TimeSpan.FromSeconds(delaySeconds));
+                delaySeconds = Math.Min(30, delaySeconds * 2);
+            }
+        }
+    }
+
+    private static bool IsTemporaryFailure(Exception error) => error switch
+    {
+        HttpRequestException http => http.StatusCode == null || IsTemporaryStatus((int)http.StatusCode),
+        SoundCloudException service => !service.SessionRejected && !service.RequiresBrowserVerification &&
+            service.ChallengeKind == null && IsTemporaryStatus(service.StatusCode),
+        OperationCanceledException or TimeoutException or IOException or System.Net.Sockets.SocketException => true,
+        _ => false
+    };
+
+    private static bool IsTemporaryStatus(int status) => status is 0 or 408 or >= 500 and < 600;
 }

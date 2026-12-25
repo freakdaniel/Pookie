@@ -1,3 +1,4 @@
+using Pookie.App.Auth;
 using Pookie.App.Diagnostics;
 using Pookie.App.Hosting;
 using Pookie.Localization;
@@ -7,7 +8,7 @@ namespace Pookie.App;
 
 internal sealed partial class WindowLifecycle
 {
-    private ApplicationStartup CreateStartup(AppRunOptions options) => new(options, Ui.Runtime.DataPaths, Ui.Runtime.Api, Ui.Identity.Sessions, new(
+    private ApplicationStartup CreateStartup(AppRunOptions options) => new(options, () => SessionVault.Open(Ui.Runtime.DataPaths), Ui.Runtime.Api, Ui.Identity.Sessions, new(
         PrepareRuntime: Ui.Splash.Widevine == null ? null : Ui.Splash.PrepareWidevineAtStartupAsync,
         HideSplashAsync: Ui.Splash.HideStartupSplashAsync, DemoAsync: ShowDemoAsync,
         RejectSessionAsync: () => Ui.Account.DisconnectSoundCloudAsync(forgetAccount: false), LoginAsync: Ui.Account.LoginAsync,
@@ -24,7 +25,8 @@ internal sealed partial class WindowLifecycle
             StartupLog.Event("session.authenticated");
             Ui.Artwork.UpdateProfileAvatar(user);
         },
-        LoginError: text => Ui.Account.LoginView.SetError(text), Status: Ui.Navigation.Status, AudioStatus: Ui.PlaybackState.AudioStatus), Ui.Runtime.Lifetime.Token);
+        LoginError: text => Ui.Account.LoginView.SetError(text), WaitForConnectionRetryAsync: Ui.Splash.WaitForConnectionRetryAsync,
+        Status: Ui.Navigation.Status, AudioStatus: Ui.PlaybackState.AudioStatus), Ui.Runtime.Lifetime.Token);
 
     private async Task ShowDemoAsync()
     {

@@ -86,15 +86,12 @@ internal sealed partial class ShareDialog
         RecipientDetails.Text = string.IsNullOrWhiteSpace(Recipient?.FullName) ? UiText.Get("share.recipients.label") : Recipient.FullName;
 
         var busy = Sending || SendBusyHeld;
-        SendBusy.SetBusy(busy, !snap);
         RecipientEdit.IsEnabled = ComposeText.IsEnabled = !Sending;
-        var available = !busy && Recipient is { Id: > 0 } recipient && recipient.Id != context.User()?.Id &&
+        var available = Recipient is { Id: > 0 } recipient && recipient.Id != context.User()?.Id &&
             !delivery.Pending.ContainsKey(recipient.Id) &&
             context.User() != null && context.Api.Session != null && Link.Text.Length > 0 &&
             ShareContent.SharedMessageDraft("", ComposeText.Text, Link.Text).Length <= ChatRequest.MaxBodyLength;
-        TrackButtons.SetAvailability(Send, available, busy);
-        Send.Transitions = snap ? [] : [Transition.Create(UIElement.OpacityProperty, 220)];
-        Send.Opacity = busy ? .72 : 1;
+        SendBusy.UpdateButton(Send, available, busy, snap);
     }
 
     internal async Task SearchRecipientsAsync()

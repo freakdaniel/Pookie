@@ -102,7 +102,10 @@ SPDX-FileComment = """
 User-supplied, unmodified Icons8 Stickle PNGs: heart.png, star.png, tranding.png,
 pixel-heart.png and pixel-clock.png, scaled proportionally in Home cards.
 User-identified source: https://icons8.com/i; individual download URLs and account
-plan were not supplied. Application settings include a clickable Icons8 credit:
+plan were not supplied for those icons.
+pixel-globe.png is the unmodified Icons8 3D Stickle PNG used on the offline screen.
+Source: https://icons8.com/icon/xwnkoXDr7aSP/cursor-arrow-clicking-pixelated-www-globe-made-from-blue-cubes
+Application settings include a clickable Icons8 credit:
 https://icons8.com/license. Full terms: licenses/LicenseRef-Icons8.txt, Universal
 Multimedia License Agreement published 2025-11-27 and retrieved 2026-10-12 from
 https://intercom.help/icons8-7fb7577e8170/en/articles/5534926-universal-multimedia-license-agreement-for-icons8

@@ -24,7 +24,7 @@ internal sealed partial class AccountSession
         var fromStartup = Ui.StartupView.Splash.IsVisible;
         if (fromStartup) await Ui.StartupView.StartupMinimumDisplay;
         LoginView.BeginReveal(fromStartup);
-        if (fromStartup)
+        if (fromStartup && Ui.StartupView.StartupBrandLayer.IsVisible)
         {
             await Ui.AnimateStartupAsync(StartupTiming.BrandFadeDurationMs, Easing.CubicBezier(0.2, 0, 0, 1),
                 progress => Ui.StartupView.StartupBrand.Opacity = 1 - progress);

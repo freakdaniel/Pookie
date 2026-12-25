@@ -1111,6 +1111,8 @@
   "speed.slow": "Slow",
   "speed.veryFast": "Very fast",
   "startup.appIconMissing": "The app icon is missing.",
+  "startup.connectionHeading": "Something went wrong...",
+  "startup.connectionRetry": "Can’t connect to SoundCloud. You may be offline.",
   "startup.executableMissing": "Pookie executable not found.",
   "startup.font.bungeeMissing": "The bundled Bungee font is missing.",
   "startup.font.googleSansMissing": "The bundled Google Sans font is missing.",

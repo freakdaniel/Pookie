@@ -81,28 +81,19 @@ internal sealed partial class StartupPresentation
         await StartupLog.RunAsync("startup.splash-minimum-wait", () => Ui.StartupView.StartupMinimumDisplay);
         if (!Ui.Identity.CanUseWorkspace)
         {
+            if (connectionNotice.IsVisible) await DismissConnectionNoticeAsync();
             await Ui.Account.ShowLoginScreenAsync();
             return;
         }
         Ui.Identity.Workspace.IsVisible = true;
         try
         {
-            // Wait for actual rendered animation completion before changing any curtain geometry.
-            await AnimateStartupAsync(StartupTiming.BrandFadeDurationMs, Easing.CubicBezier(0.2, 0, 0, 1),
-                progress => Ui.StartupView.StartupBrand.Opacity = 1 - progress);
-            Ui.StartupView.StartupBrandLayer.IsVisible = false;
-            Ui.StartupView.StartupSpinner.IsActive = false;
-
-            StartupCurtain.Height = Ui.StartupView.Splash.ActualHeight;
-            StartupCurtain.Bottom();
-            StartupCurtainOffset = 0;
-            // A single clock drives position and color on every frame.
-            await AnimateStartupAsync(StartupCurtainSlideDurationMs, Easing.CubicBezier(0.65, 0, 0.35, 1), progress =>
+            if (connectionNotice.IsVisible)
             {
-                StartupCurtainOffset = 64 * progress;
-                StartupCurtain.Height = Math.Max(0, Ui.StartupView.Splash.ActualHeight - StartupCurtainOffset);
-                Ui.ShellControls.StartupBackdrop.Background = ShellAppearance.Surface.Lerp(ShellAppearance.HeaderSurface, progress);
-            });
+                await DismissConnectionNoticeAsync();
+                Ui.ShellControls.StartupBackdrop.Background = ShellAppearance.HeaderSurface;
+            }
+            else await DismissStartupBrandAsync();
 
             Ui.ShellControls.StartupHeader.IsHitTestVisible = true;
             Ui.ShellControls.StartupContent.IsHitTestVisible = true;
@@ -119,6 +110,26 @@ internal sealed partial class StartupPresentation
             Ui.Identity.Workspace.IsHitTestVisible = true;
         }
         catch (OperationCanceledException) { Ui.StartupView.Splash.IsVisible = false; }
+    }
+
+    private async Task DismissStartupBrandAsync()
+    {
+        // Wait for actual rendered animation completion before changing any curtain geometry.
+        await AnimateStartupAsync(StartupTiming.BrandFadeDurationMs, Easing.CubicBezier(0.2, 0, 0, 1),
+            progress => Ui.StartupView.StartupBrand.Opacity = 1 - progress);
+        Ui.StartupView.StartupBrandLayer.IsVisible = false;
+        Ui.StartupView.StartupSpinner.IsActive = false;
+
+        StartupCurtain.Height = Ui.StartupView.Splash.ActualHeight;
+        StartupCurtain.Bottom();
+        StartupCurtainOffset = 0;
+        // A single clock drives position and color on every frame.
+        await AnimateStartupAsync(StartupCurtainSlideDurationMs, Easing.CubicBezier(0.65, 0, 0.35, 1), progress =>
+        {
+            StartupCurtainOffset = 64 * progress;
+            StartupCurtain.Height = Math.Max(0, Ui.StartupView.Splash.ActualHeight - StartupCurtainOffset);
+            Ui.ShellControls.StartupBackdrop.Background = ShellAppearance.Surface.Lerp(ShellAppearance.HeaderSurface, progress);
+        });
     }
 
     internal async Task AnimateStartupAsync(int durationMs, Func<double, double> easing, Action<double> frame)

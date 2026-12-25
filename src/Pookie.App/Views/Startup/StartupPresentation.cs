@@ -43,6 +43,7 @@ internal sealed partial class StartupPresentation
         StartupCurtain = new Border().Background(ShellAppearance.Surface).ClipToBounds();
         // Loader content belongs to the viewport, never to the moving curtain.
         Ui.StartupView.StartupBrandLayer = new Grid().Columns("*").Rows("*").Children(Ui.StartupView.StartupBrand,
+            ConnectionRetryView().Margin(32),
             WidevineStartupFailureView().Bottom().Margin(32, 0, 32, 32));
         Ui.StartupView.Splash = new Grid().Columns("*").Rows("*").Children(StartupCurtain, Ui.StartupView.StartupBrandLayer);
         Ui.StartupView.Splash.SizeChanged += e =>

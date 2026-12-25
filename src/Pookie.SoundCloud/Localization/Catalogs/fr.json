@@ -1111,6 +1111,8 @@
   "speed.slow": "lenteur",
   "speed.veryFast": "très rapide",
   "startup.appIconMissing": "L’icône de l’application manque.",
+  "startup.connectionHeading": "Une erreur est survenue...",
+  "startup.connectionRetry": "Impossible de se connecter à SoundCloud. Vous n’êtes peut-être pas connecté à Internet.",
   "startup.executableMissing": "Pookie exécutables n'ont pas été trouvés.",
   "startup.font.bungeeMissing": "Le Bungee chiffre est absent.",
   "startup.font.googleSansMissing": "Le Google Sans chiffre est absent.",

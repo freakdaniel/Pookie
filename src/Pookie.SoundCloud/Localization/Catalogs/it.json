@@ -1111,6 +1111,8 @@
   "speed.slow": "lentamente",
   "speed.veryFast": "molto veloce",
   "startup.appIconMissing": "L’icona dell’app è scomparsa.",
+  "startup.connectionHeading": "Qualcosa è andato storto...",
+  "startup.connectionRetry": "Impossibile connettersi a SoundCloud. Potresti non avere accesso a Internet.",
   "startup.executableMissing": "Pookie eseguibili non trovati.",
   "startup.font.bungeeMissing": "Il numero Bungee è scomparso.",
   "startup.font.googleSansMissing": "Il numero Google Sans è scomparso.",

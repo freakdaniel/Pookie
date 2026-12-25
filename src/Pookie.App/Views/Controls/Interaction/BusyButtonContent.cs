@@ -21,7 +21,15 @@ internal sealed class BusyButtonContent(TextBlock label) : Panel
         motion.CompletedCallback = () => { if (!Busy) spinner.IsActive = false; };
         return this;
     }
-    internal void SetBusy(bool value, bool animate = true)
+    internal void UpdateButton(Button button, bool available, bool busy, bool snap = false)
+    {
+        SetBusy(busy, !snap);
+        TrackButtons.SetAvailability(button, available && !busy, busy);
+        button.Transitions = snap ? [] : [Transition.Create(UIElement.OpacityProperty, 220)];
+        button.Opacity = busy ? .72 : 1;
+    }
+
+    private void SetBusy(bool value, bool animate)
     {
         if (value == Busy && animate) return;
         Busy = value; motion.Stop(); from = amount; target = value ? 1 : 0;

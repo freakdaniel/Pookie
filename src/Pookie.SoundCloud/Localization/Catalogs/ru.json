@@ -1111,6 +1111,8 @@
   "speed.slow": "Медленно",
   "speed.veryFast": "Очень быстро",
   "startup.appIconMissing": "Встроенная иконка приложения не найдена.",
+  "startup.connectionHeading": "Что-то пошло не так...",
+  "startup.connectionRetry": "Не удается установить соединение с SoundCloud, возможно у вас отсутствует подключение к интернету",
   "startup.executableMissing": "Не найден исполняемый файл Pookie.",
   "startup.font.bungeeMissing": "Встроенный шрифт Bungee не найден.",
   "startup.font.googleSansMissing": "Встроенный шрифт Google Sans не найден.",
