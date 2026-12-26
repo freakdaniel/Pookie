@@ -202,6 +202,27 @@ public sealed class LyricsTests : IDisposable
         await service.ResolveAsync(track, default); Assert.Equal(1, provider.Calls);
     }
 
+    [Fact] public async Task CompareNearDirectHitWithCloserSyncedReleasesBeforeUsingAlbumAsTieBreaker()
+    {
+        var direct = Candidate() with { Duration = 181, AlbumName = "Album" };
+        var provider = new Provider { Exact = direct, Search = [direct, Candidate(2), Candidate(3) with { Duration = 179 }] };
+        using var service = Service(provider);
+        var result = await service.ResolveAsync(track with { Duration = 180.25, Album = "Album" }, default);
+        Assert.Equal(2, result.Document!.ProviderId);
+        Assert.Equal(2, provider.Calls);
+    }
+
+    [Fact] public async Task ExactDurationWithLateVocalsStillSearchesForAUsableTimeline()
+    {
+        var direct = Candidate() with { SyncedLyrics = "[00:01]First\n[03:12]Last" };
+        var usable = Candidate(2) with { Duration = 181, SyncedLyrics = "[00:01]First\n[02:52]Last\n[03:12]" };
+        var provider = new Provider { Exact = direct, Search = [direct, usable, Candidate(3) with { Duration = 179.5, SyncedLyrics = null }] };
+        using var service = Service(provider);
+        var result = await service.ResolveAsync(track, default);
+        Assert.Equal(usable.Id, result.Document!.ProviderId);
+        Assert.Equal(LyricsStatus.Synced, result.Status);
+    }
+
     [Fact] public async Task PlainExactLookupStillSearchesForTimedLyrics()
     {
         var provider = new Provider { Exact = Candidate() with { SyncedLyrics = null }, Search = [Candidate(2) with { Duration = 181 }] };

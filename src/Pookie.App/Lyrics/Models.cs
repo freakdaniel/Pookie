@@ -38,6 +38,9 @@ public sealed record LyricsDocument(string Source, long? ProviderId, string Titl
 {
     /// <summary>Distinguishes instrumental, synchronized and plain documents.</summary>
     public LyricsStatus Status => Instrumental ? LyricsStatus.Instrumental : Lines.Length > 0 ? LyricsStatus.Synced : LyricsStatus.Plain;
+    internal LyricsDocument ScaleTiming(double factor) =>
+        this with { Lines = Lines.Select(line => line with { Start = line.Start * factor }).ToArray() };
+
     /// <summary>Finds the last line whose start time has passed after applying the display delay.</summary>
     /// <param name="position">Playback position in seconds.</param>
     /// <param name="delayMs">Positive values delay display by this many milliseconds.</param>

@@ -241,7 +241,7 @@ public static partial class LyricsMatcher
         if (SpedUpOriginal(identity) == null) return document;
         if (!CanScale(identity, candidate, document)) return document with { Lines = [] };
         var factor = identity.Duration / candidate.Duration;
-        return document with { Lines = document.Lines.Select(line => line with { Start = line.Start * factor }).ToArray() };
+        return document.ScaleTiming(factor);
     }
 
     // Query fragments retrieve candidates. Compare the complete titles before using one.
@@ -324,9 +324,23 @@ public static partial class LyricsMatcher
     public static bool IsExact(LyricsIdentity identity, LyricsCandidate candidate)
     {
         candidate = AlignMetadata(identity, candidate);
-        return Matches(identity, candidate) &&
-            MatchingQueries(identity).Any(query => NormalizeTitle(query.Title) == NormalizeTitle(candidate.TrackName) &&
-                ArtistSimilarity(query.Artist, candidate.ArtistName) == 1) && Math.Abs(identity.Duration - candidate.Duration) <= 2;
+        return Matches(identity, candidate) && ExactMetadata(identity, candidate);
+    }
+
+    private static bool ExactMetadata(LyricsIdentity identity, LyricsCandidate candidate) =>
+        Math.Abs(identity.Duration - candidate.Duration) <= 2 &&
+        MatchingQueries(identity).Any(query => NormalizeTitle(query.Title) == NormalizeTitle(candidate.TrackName) &&
+            ArtistSimilarity(query.Artist, candidate.ArtistName) == 1);
+
+    internal static bool CanStopSearch(LyricsIdentity identity, LyricsCandidate? chosen)
+    {
+        if (chosen == null || !ExactMetadata(identity, chosen)) return false;
+        if (chosen.Instrumental) return true;
+        // LRCLIB often reports whole seconds. A more distant match or a copied
+        // timeline extending past the recording warrants comparing other releases.
+        var document = chosen.ToDocument();
+        return document.Status == LyricsStatus.Synced && Math.Abs(identity.Duration - chosen.Duration) <= .5 &&
+            !LyricsTiming.Overruns(document, identity.Duration);
     }
 
     /// <summary>Returns the highest-ranked acceptable candidate, or null when none match.</summary>
@@ -335,8 +349,12 @@ public static partial class LyricsMatcher
         .DistinctBy(candidate => candidate.Id)
         .Select(candidate => (Candidate: candidate, Score: Score(identity, candidate), Document: candidate.ToDocument()))
         .Where(item => item.Score >= 0 && (item.Document.Instrumental || !string.IsNullOrWhiteSpace(item.Document.PlainText)))
-        // Timed lyrics win among plausible versions; duration still strongly affects their rank.
+        // Within exact matches prefer a timeline that fits, then the closest
+        // duration. Album credit breaks ties between otherwise equal releases.
         .OrderByDescending(item => item.Document.Status == LyricsStatus.Synced)
+        .ThenBy(item => item.Document.Status == LyricsStatus.Synced && ExactMetadata(identity, item.Candidate) &&
+            !LyricsTiming.Overruns(item.Document, identity.Duration)
+                ? Math.Abs(identity.Duration - item.Candidate.Duration) : double.PositiveInfinity)
         .ThenByDescending(item => item.Score)
         .ThenBy(item => Math.Abs(identity.Duration - item.Candidate.Duration))
         .ThenBy(item => item.Candidate.Id)

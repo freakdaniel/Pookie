@@ -7,7 +7,7 @@ namespace Pookie.Lyrics;
 
 // Automatic resolution is independent of the audio player and UI dispatcher.
 /// <summary>Coordinates provider searches, matching and persistent caching.</summary>
-public sealed class LyricsService : IDisposable
+public sealed partial class LyricsService : IDisposable
 {
     private const int SelectionVersion = 5;
     private readonly ILyricsProvider provider;
@@ -80,7 +80,7 @@ public sealed class LyricsService : IDisposable
             }
             catch (Exception error) when (IsProviderFailure(error, token)) { failed = true; }
             var chosen = LyricsMatcher.Choose(identity, candidates);
-            if (chosen == null || chosen.ToDocument().Status == LyricsStatus.Plain || !LyricsMatcher.IsExact(identity, chosen))
+            if (!LyricsMatcher.CanStopSearch(identity, chosen))
             {
                 // Try original metadata first. Parenthesis-free titles are a bounded
                 // fallback, also allowing a plain match to be upgraded to timed lyrics.
@@ -92,7 +92,7 @@ public sealed class LyricsService : IDisposable
                     try { candidates.AddRange(await RetryAsync(() => provider.SearchAsync(query.Title, query.Artist, token), token).ConfigureAwait(false)); }
                     catch (Exception error) when (IsProviderFailure(error, token)) { failed = true; }
                     chosen = LyricsMatcher.Choose(identity, candidates);
-                    if (chosen != null && chosen.ToDocument().Status != LyricsStatus.Plain && LyricsMatcher.IsExact(identity, chosen)) break;
+                    if (LyricsMatcher.CanStopSearch(identity, chosen)) break;
                 }
             }
             token.ThrowIfCancellationRequested();

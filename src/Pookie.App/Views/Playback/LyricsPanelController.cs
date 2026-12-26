@@ -11,7 +11,8 @@ namespace Pookie.App;
 
 internal sealed record LyricsPanelBindings(Func<Window> Window, Func<ExpandedPlayerController> Player,
     Func<AppConfiguration> Settings, Func<bool> Disposed, Func<bool> AudioReady, Func<bool> Playing,
-    Action<double> Seek, Dictionary<ScrollViewer, SmoothScroll> Scrolls, ObservableValue<string> Status,
+    Func<SoundCloudTrack, Task<float[]?>> Waveform, Action<double> Seek,
+    Dictionary<ScrollViewer, SmoothScroll> Scrolls, ObservableValue<string> Status,
     Action<string, Action> OpenExternal, Action<Func<Task>> Run, CancellationToken Lifetime);
 
 /// <summary>Owns lyric lookup, row recycling, time synchronization and follow mode for the expanded player.</summary>
@@ -23,6 +24,7 @@ internal sealed class LyricsPanelController : IDisposable
     internal CancellationTokenSource? Request;
     internal LyricsIdentity? Identity;
     internal LyricsResult Result = new(LyricsStatus.Loading);
+    private SoundCloudTrack? Track;
     private string? ResolvedFingerprint;
     private long Generation;
     private double Position;
@@ -200,7 +202,7 @@ internal sealed class LyricsPanelController : IDisposable
     internal void BeginTrack(SoundCloudTrack track)
     {
         CancelRequest(); Generation++;
-        Identity = TrackLyrics.Identify(track); ResolvedFingerprint = null;
+        Track = track; Identity = TrackLyrics.Identify(track); ResolvedFingerprint = null;
         Result = new(ui.Settings().LyricsEnabled ? LyricsStatus.Loading : LyricsStatus.NotFound); Position = 0; ActiveLine = -1; Playing = false;
         ResumeFollowing(); Render();
         if (Visible) Load();
@@ -212,7 +214,16 @@ internal sealed class LyricsPanelController : IDisposable
         if (Identity is not { } previous || previous.Fingerprint != updated.Fingerprint ||
             previous.Isrc != updated.Isrc && Result.Status is not (LyricsStatus.Synced or LyricsStatus.Instrumental))
             BeginTrack(track);
-        else Identity = updated;
+        else
+        {
+            var waveformChanged = Track?.WaveformUrl != track.WaveformUrl;
+            Track = track; Identity = updated;
+            if (waveformChanged && (Request != null || Result.Status == LyricsStatus.Plain || LyricsTiming.CanCheck(Result, updated.Duration)))
+            {
+                ResolvedFingerprint = null;
+                if (Visible) Load();
+            }
+        }
     }
 
     internal void SetActive(bool active)
@@ -237,14 +248,45 @@ internal sealed class LyricsPanelController : IDisposable
             {
                 await Task.Delay(450, request.Token);
                 if (!ui.Settings().LyricsEnabled) return;
-                var result = await Service.ResolveAsync(identity, request.Token);
-                if (ui.Disposed() || !ui.Settings().LyricsEnabled || request.IsCancellationRequested || Request != request || Generation != generation) return;
+                var raw = await Service.ResolveAsync(identity, request.Token);
+                bool Current() => !ui.Disposed() && ui.Settings().LyricsEnabled && !request.IsCancellationRequested &&
+                    Request == request && Generation == generation;
+                if (!Current()) return;
+                var initial = LyricsTiming.ForDisplay(raw, identity.Duration);
+                var result = initial;
+                if (LyricsTiming.CanCheck(raw, identity.Duration) || initial.Status != raw.Status)
+                {
+                    var timing = CheckTimingAsync(raw, identity, request.Token);
+                    // A slow waveform or secondary provider must not block reading.
+                    if (!timing.IsCompleted && await Task.WhenAny(timing, Task.Delay(150, request.Token)) != timing && Current())
+                        Apply(initial);
+                    result = await timing;
+                }
+                if (!Current()) return;
                 ResolvedFingerprint = result.Status == LyricsStatus.Unavailable ? null : identity.Fingerprint;
-                Apply(result);
+                if (Result.Status == LyricsStatus.Synced && result.Status == LyricsStatus.Synced &&
+                    result.Document?.Source == Result.Document?.Source)
+                {
+                    Result = result;
+                    Tick(Position);
+                }
+                else if (Result != result) Apply(result);
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
             finally { if (Request == request) Request = null; request.Dispose(); }
         });
+    }
+
+    private async Task<LyricsResult> CheckTimingAsync(LyricsResult raw, LyricsIdentity identity, CancellationToken token)
+    {
+        float[]? samples = null;
+        if (Track is { WaveformUrl: not null } track && LyricsTiming.CanCheck(raw, identity.Duration))
+        {
+            try { samples = await ui.Waveform(track).WaitAsync(TimeSpan.FromSeconds(2), token); }
+            catch (TimeoutException) { }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+        }
+        return await Task.Run(() => Service.AlignAsync(raw, identity, samples ?? [], token), token);
     }
 
     internal void CancelRequest() { Request?.Cancel(); Request = null; }

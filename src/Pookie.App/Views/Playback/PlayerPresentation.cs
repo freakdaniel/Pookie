@@ -48,6 +48,7 @@ internal sealed partial class PlayerPresentation
             Window: () => Ui.Runtime.Window!, Player: () => Ui.PlayerControls.Expanded, Settings: () => Ui.Options.Preferences,
             Disposed: () => Ui.Runtime.IsDisposed, AudioReady: () => Ui.PlaybackState.AudioReady,
             Playing: () => Ui.PlaybackState.IsPlaying.Value && !Ui.PlaybackState.Loading.Value,
+            Waveform: Ui.Rows.GetTrackWaveformAsync,
             Seek: time => { Ui.PlayerControls.Progress.Value = Math.Clamp(time, 0, Ui.PlayerControls.Progress.Maximum); Ui.Playback.FlushSeek(); },
             Scrolls: Ui.Navigation.SmoothScrolls, Status: Ui.Navigation.Status, OpenExternal: Ui.OpenExternalUrl, Run: Ui.Runtime.Run, Lifetime: Ui.Runtime.Lifetime.Token));
     }
