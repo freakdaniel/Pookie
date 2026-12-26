@@ -35,7 +35,7 @@ public sealed class ControllerTests
 
         public async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken token)
         {
-            Reads++;
+            Interlocked.Increment(ref Reads);
             if (Hold != null) await Hold.Task;
             return JsonDocument.Parse("""{"collection":[]}""");
         }
@@ -140,6 +140,76 @@ public sealed class ControllerTests
         transport.Hold.SetResult();
         await late;
         Assert.Empty(library.Pages);
+    }
+
+    [Fact]
+    public async Task ConcurrentLibraryReadersShareOneLoadAndCacheCommitPerSource()
+    {
+        using var http = new HttpClient();
+        var transport = new Transport { Hold = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var api = new SoundCloudWebClient(http) { Session = Account(), Transport = transport };
+        var library = new LibraryController(api, false, new Clock(), default);
+        string[] sources = ["history", "recent", "collections", "stations", "following"];
+        var reads = new Task<LibraryPage>[sources.Length * 16];
+        Parallel.For(0, reads.Length, i => reads[i] = library.LoadAsync(sources[i % sources.Length], 42));
+        transport.Hold.SetResult();
+        await Task.WhenAll(reads);
+
+        Assert.Equal(sources.Length, transport.Reads);
+        var pages = library.Pages;
+        for (var i = 0; i < reads.Length; i++)
+        {
+            var index = i % sources.Length;
+            Assert.Same(reads[index], reads[i]);
+            Assert.Same(await reads[i], pages[sources[index]]);
+        }
+    }
+
+    [Fact]
+    public async Task InvalidatedLibraryLoadJoinsReplacementWithoutRemovingIt()
+    {
+        using var http = new HttpClient();
+        var old = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new Transport { Hold = old };
+        var api = new SoundCloudWebClient(http) { Session = Account(), Transport = transport };
+        var library = new LibraryController(api, false, new Clock(), default);
+        var first = library.LoadAsync("history", 42);
+        library.Invalidate("history");
+        transport.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replacement = library.LoadAsync("history", 42);
+        old.SetResult();
+        transport.Hold.SetResult();
+        var page = await replacement;
+        Assert.Same(page, await first);
+        Assert.Same(page, library.Pages["history"]);
+        Assert.Equal(2, transport.Reads);
+        Assert.Empty(library.StaleSources);
+    }
+
+    [Fact]
+    public async Task FailedLibraryLoadReleasesOnlyItsOwnSlot()
+    {
+        using var http = new HttpClient();
+        var old = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new Transport { Hold = old };
+        var api = new SoundCloudWebClient(http) { Session = Account(), Transport = transport };
+        var library = new LibraryController(api, false, new Clock(), default);
+        var first = library.LoadAsync("history", 42);
+        library.HistoryRecorded();
+        transport.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replacement = library.LoadAsync("history", 42);
+
+        old.SetCanceled();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        Assert.Same(replacement, library.LoadAsync("history", 42));
+        transport.Hold.SetException(new HttpRequestException());
+        await Assert.ThrowsAsync<HttpRequestException>(() => replacement);
+        Assert.Empty(library.Pages);
+
+        transport.Hold = null;
+        var page = await library.LoadAsync("history", 42);
+        Assert.Same(page, library.Pages["history"]);
+        Assert.Equal(3, transport.Reads);
     }
 
     private static ChatConversation Dialog(string id, bool read = false) =>

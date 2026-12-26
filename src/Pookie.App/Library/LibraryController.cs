@@ -2,62 +2,81 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Account-scoped library pages, pagination and coalesced requests on the UI dispatcher.</summary>
+/// <summary>Account-scoped library pages, pagination and coalesced requests.</summary>
 internal sealed class LibraryController(SoundCloudWebClient api, bool demo, TimeProvider clock, CancellationToken token)
 {
+    private readonly Lock gate = new();
     private readonly Dictionary<string, LibraryPage> pages = [];
     private readonly Dictionary<string, int> depths = [];
-    private readonly Dictionary<string, Task<LibraryPage>> loads = [];
+    private readonly Dictionary<string, Lazy<Task<LibraryPage>>> loads = [];
     private readonly Dictionary<string, DateTimeOffset> loadedAt = [];
     private readonly HashSet<string> stale = [];
     private readonly List<LibraryItem> recent = [];
-    private long accountGeneration;
+    private long accountGeneration, historyRevision;
 
-    internal IReadOnlyDictionary<string, LibraryPage> Pages => pages;
-    internal IReadOnlyList<LibraryItem> Recent => recent;
-    internal string[] StaleSources => stale.ToArray();
-    internal long HistoryRevision { get; private set; }
+    // Callers enumerate these collections after the lock is released.
+    internal IReadOnlyDictionary<string, LibraryPage> Pages { get { lock (gate) return new Dictionary<string, LibraryPage>(pages); } }
+    internal IReadOnlyList<LibraryItem> Recent { get { lock (gate) return recent.ToArray(); } }
+    internal string[] StaleSources { get { lock (gate) return stale.ToArray(); } }
+    internal long HistoryRevision { get { lock (gate) return historyRevision; } }
 
     internal void Clear()
     {
-        ++accountGeneration;
-        ++HistoryRevision;
-        pages.Clear();
-        depths.Clear();
-        loads.Clear();
-        loadedAt.Clear();
-        stale.Clear();
-        recent.Clear();
+        lock (gate)
+        {
+            ++accountGeneration;
+            ++historyRevision;
+            pages.Clear();
+            depths.Clear();
+            loads.Clear();
+            loadedAt.Clear();
+            stale.Clear();
+            recent.Clear();
+        }
     }
 
-    internal void ClearRecent() => recent.Clear();
+    internal void ClearRecent() { lock (gate) recent.Clear(); }
 
     internal void Played(SoundCloudTrack track)
     {
         var item = LibraryItem.FromTrack(track);
-        recent.RemoveAll(previous => previous.Key == item.Key);
-        recent.Insert(0, item);
-        if (recent.Count > 30) recent.RemoveAt(30);
+        lock (gate)
+        {
+            recent.RemoveAll(previous => previous.Key == item.Key);
+            recent.Insert(0, item);
+            if (recent.Count > 30) recent.RemoveAt(30);
+        }
     }
 
     internal void HistoryRecorded()
     {
-        ++HistoryRevision;
-        foreach (var source in new[] { "history", "recent" })
+        lock (gate)
         {
-            loadedAt.Remove(source);
-            loads.Remove(source);
+            ++historyRevision;
+            foreach (var source in new[] { "history", "recent" })
+            {
+                loadedAt.Remove(source);
+                loads.Remove(source);
+            }
         }
     }
 
     internal void Invalidate(string source)
     {
-        stale.Add(source);
-        loads.Remove(source);
-        loadedAt.Remove(source);
+        lock (gate)
+        {
+            stale.Add(source);
+            loads.Remove(source);
+            loadedAt.Remove(source);
+        }
     }
 
     internal void Store(string source, LibraryPage page)
+    {
+        lock (gate) StorePage(source, page);
+    }
+
+    private void StorePage(string source, LibraryPage page)
     {
         pages[source] = page;
         loadedAt[source] = clock.GetUtcNow();
@@ -65,14 +84,20 @@ internal sealed class LibraryController(SoundCloudWebClient api, bool demo, Time
 
     internal void AcceptHomePage(string source, LibraryPage page, long revision)
     {
-        if (revision == HistoryRevision && !stale.Contains(source) && !loads.ContainsKey(source) &&
-            depths.GetValueOrDefault(source, 1) == 1) Store(source, page);
+        lock (gate)
+        {
+            if (revision == historyRevision && !stale.Contains(source) && !loads.ContainsKey(source) &&
+                depths.GetValueOrDefault(source, 1) == 1) StorePage(source, page);
+        }
     }
 
     internal void Expanded(string source, LibraryPage page)
     {
-        pages[source] = page;
-        depths[source] = depths.GetValueOrDefault(source, 1) + 1;
+        lock (gate)
+        {
+            pages[source] = page;
+            depths[source] = depths.GetValueOrDefault(source, 1) + 1;
+        }
     }
 
     private bool Fresh(string source)
@@ -83,37 +108,66 @@ internal sealed class LibraryController(SoundCloudWebClient api, bool demo, Time
         return loadedAt.TryGetValue(source, out var at) && clock.GetUtcNow() - at < TimeSpan.FromSeconds(seconds);
     }
 
-    internal async Task<LibraryPage> LoadAsync(string source, long? userId)
+    internal Task<LibraryPage> LoadAsync(string source, long? userId)
     {
+        Lazy<Task<LibraryPage>> load;
+        lock (gate)
+        {
+            if (pages.TryGetValue(source, out var cached) && Fresh(source)) return Task.FromResult(cached);
+            if (demo || userId == null) return Task.FromResult(new LibraryPage([], null));
+            load = GetOrCreateLoad(source, userId.Value);
+        }
+        return load.Value;
+    }
+
+    // Register the whole operation under the lock, but start the HTTP read outside it.
+    private Lazy<Task<LibraryPage>> GetOrCreateLoad(string source, long userId)
+    {
+        if (loads.TryGetValue(source, out var request)) return request;
         var session = api.Session;
         var owner = accountGeneration;
-        while (true)
+        var depth = stale.Contains(source) ? depths.GetValueOrDefault(source, 1) : 1;
+        request = new(ReadAndStoreAsync);
+        loads[source] = request;
+        return request;
+
+        async Task<LibraryPage> ReadAndStoreAsync()
         {
-            if (pages.TryGetValue(source, out var cached) && Fresh(source)) return cached;
-            if (demo || userId == null) return new([], null);
-            if (!loads.TryGetValue(source, out var request))
-                loads[source] = request = ReadLibraryWindowAsync(source, userId.Value);
-            try
+            LibraryPage result;
+            try { result = await ReadLibraryWindowAsync(source, userId, depth); }
+            catch
             {
-                var result = await request;
+                lock (gate)
+                {
+                    if (loads.GetValueOrDefault(source) == request) loads.Remove(source);
+                }
+                throw;
+            }
+
+            Lazy<Task<LibraryPage>> replacement;
+            lock (gate)
+            {
+                var current = loads.GetValueOrDefault(source) == request;
+                if (current) loads.Remove(source);
                 if (token.IsCancellationRequested || api.Session != session || owner != accountGeneration) return result;
-                // A write may have invalidated this page while its HTTP request was in flight.
-                if (loads.GetValueOrDefault(source) != request) continue;
-                stale.Remove(source);
-                Store(source, result);
-                return result;
+                if (current)
+                {
+                    stale.Remove(source);
+                    StorePage(source, result);
+                    return result;
+                }
+
+                // A write invalidated this request. Join the new load or use its completed result.
+                if (pages.TryGetValue(source, out var cached) && Fresh(source)) return cached;
+                replacement = GetOrCreateLoad(source, userId);
             }
-            finally
-            {
-                if (loads.GetValueOrDefault(source) == request) loads.Remove(source);
-            }
+            return await replacement.Value;
         }
     }
 
-    private async Task<LibraryPage> ReadLibraryWindowAsync(string source, long userId)
+    private async Task<LibraryPage> ReadLibraryWindowAsync(string source, long userId, int depth)
     {
         if (source == "mixes") return new(await api.GetPersonalMixesAsync(userId, token), null);
-        var depth = stale.Contains(source) ? depths.GetValueOrDefault(source, 1) : 1;
         var session = api.Session;
         var page = await api.GetLibraryAsync(source, userId, token);
         if (depth <= 1 || page.NextHref == null) return page;
@@ -131,12 +185,18 @@ internal sealed class LibraryController(SoundCloudWebClient api, bool demo, Time
     internal LibraryItem[] Items(string key)
     {
         var source = key is "playlists" or "albums" ? "collections" : key;
-        var items = pages.GetValueOrDefault(source)?.Items ?? [];
+        LibraryItem[] items;
+        LibraryItem[] local;
+        lock (gate)
+        {
+            items = pages.GetValueOrDefault(source)?.Items ?? [];
+            local = key == "history" || (key == "recent" && demo) ? recent.ToArray() : [];
+        }
         return key switch {
             "playlists" => items.Where(item => !item.IsAlbum).ToArray(),
             "albums" => items.Where(item => item.IsAlbum).ToArray(),
-            "recent" => demo ? recent.Concat(items).DistinctBy(item => item.Key).ToArray() : items,
-            "history" => recent.Where(item => item.Track != null).Concat(items).DistinctBy(item => item.Key).ToArray(),
+            "recent" => demo ? local.Concat(items).DistinctBy(item => item.Key).ToArray() : items,
+            "history" => local.Where(item => item.Track != null).Concat(items).DistinctBy(item => item.Key).ToArray(),
             _ => items };
     }
 }

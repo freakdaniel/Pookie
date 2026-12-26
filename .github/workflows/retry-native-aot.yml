@@ -1,49 +1,88 @@
-name: Retry macOS Intel GPU failure
+name: Retry macOS runner and Intel GPU failures
 
 on:
   workflow_run:
-    workflows: [Native AOT]
+    workflows: [Build and package, Native AOT]
     types: [completed]
 
 jobs:
   retry:
     if: >-
-      github.event.workflow_run.path == '.github/workflows/native-aot.yml' &&
+      (github.event.workflow_run.path == '.github/workflows/main.yml' ||
+       github.event.workflow_run.path == '.github/workflows/native-aot.yml') &&
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-latest
     permissions:
       actions: write
+      checks: read
     steps:
       # This workflow can run after a pull request. Never check out its code
       # or execute anything from the failed run.
-      - name: Retry only the Intel WKWebView failure caused by Metal
+      - name: Retry confirmed macOS infrastructure failures once
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
         run: |
-          api="repos/$GITHUB_REPOSITORY/actions"
-          job=$(gh api "$api/runs/$RUN_ID/jobs?per_page=100" --jq '
-            .jobs[] | select(.run_attempt == 1 and .conclusion == "failure")
-            | select(.name == "native (macos-15-intel, osx-x64)")
-            | select([.steps[] | select(.conclusion == "failure") | .name]
-                     == ["Verify native UI and WKWebView on macOS"])
-            | .id')
-          if [[ -z "$job" ]]; then
-            echo "No eligible Intel UI failure."
-            exit 0
+          api="repos/$GITHUB_REPOSITORY"
+          jobs="$RUNNER_TEMP/jobs.json"
+          gh api "$api/actions/runs/$RUN_ID/jobs?per_page=100" > "$jobs"
+
+          # GitHub marks an unassigned job cancelled even though the run failed.
+          arm_name="build (macos-latest, osx-arm64)"
+          if [[ "$WORKFLOW_PATH" == ".github/workflows/native-aot.yml" ]]; then
+            arm_name="native (macos-latest, osx-arm64)"
+          fi
+          arm=$(jq -r --arg name "$arm_name" '
+            .jobs[] | select(.run_attempt == 1 and .name == $name)
+            | select(.conclusion == "cancelled" and .runner_id == 0 and (.steps | length) == 0)
+            | .id' "$jobs")
+          if [[ -n "$arm" ]]; then
+            annotations=$(gh api "$api/check-runs/$arm/annotations")
+            if ! jq -e '
+              any(.[]; .annotation_level == "failure" and
+                (.message | contains("The job was not acquired by Runner of type hosted even after multiple attempts")))
+              ' <<< "$annotations" > /dev/null; then
+              echo "No runner acquisition failure for cancelled ARM64 job $arm."
+              arm=""
+            fi
           fi
 
-          # Ignore GPU diagnostics from the earlier dependency checks.
-          log="$RUNNER_TEMP/intel-ui.log"
-          gh api "$api/jobs/$job/logs" | sed '1,/NATIVE_AOT_OK: osx-x64/d' > "$log"
-          if grep -Fq 'kIOAccelCommandBufferCallbackErrorSubmissionsIgnored' "$log" &&
-             grep -Fq 'AppleParavirtCommandBuffer' "$log" &&
-             grep -Fq 'System.Threading.Tasks.TaskCanceledException' "$log" &&
-             grep -Fq 'Pookie.App.Diagnostics.AotBrowserCheck.' "$log"; then
-            echo "Metal rejected GPU commands during the browser check. Retrying job $job once."
-            gh api --method POST "$api/jobs/$job/rerun"
+          intel=""
+          if [[ "$WORKFLOW_PATH" == ".github/workflows/native-aot.yml" ]]; then
+            intel=$(jq -r '
+              .jobs[] | select(.run_attempt == 1 and .conclusion == "failure")
+              | select(.name == "native (macos-15-intel, osx-x64)")
+              | select([.steps[] | select(.conclusion == "failure") | .name]
+                       == ["Verify native UI and WKWebView on macOS"])
+              | .id' "$jobs")
+          fi
+          if [[ -n "$intel" ]]; then
+            # Ignore GPU diagnostics from the earlier dependency checks.
+            log="$RUNNER_TEMP/intel-ui.log"
+            gh api "$api/actions/jobs/$intel/logs" | sed '1,/NATIVE_AOT_OK: osx-x64/d' > "$log"
+            if ! grep -Fq 'kIOAccelCommandBufferCallbackErrorSubmissionsIgnored' "$log" ||
+               ! grep -Fq 'AppleParavirtCommandBuffer' "$log" ||
+               ! grep -Fq 'System.Threading.Tasks.TaskCanceledException' "$log" ||
+               ! grep -Fq 'Pookie.App.Diagnostics.AotBrowserCheck.' "$log"; then
+              echo "The UI failure did not match the virtual GPU error."
+              intel=""
+            fi
+          fi
+
+          # Two separate rerun requests would compete for the same workflow run.
+          if [[ -n "$arm" && -n "$intel" ]] &&
+             jq -e --argjson arm "$arm" --argjson intel "$intel" '
+               all(.jobs[]; .conclusion == "success" or .conclusion == "skipped" or
+                 .id == $arm or .id == $intel)' "$jobs" > /dev/null; then
+            echo "Retrying ARM64 capacity and Intel GPU failures together."
+            gh api --method POST "$api/actions/runs/$RUN_ID/rerun-failed-jobs"
+          elif [[ -n "$arm$intel" ]]; then
+            job=${arm:-$intel}
+            echo "Retrying macOS job $job once."
+            gh api --method POST "$api/actions/jobs/$job/rerun"
           else
-            echo "The UI failure did not match the virtual GPU error."
+            echo "No eligible macOS infrastructure failure."
           fi
