@@ -55,6 +55,16 @@ a physical 155 Hz display. A zero override leaves MewUI's XRandR lookup intact.
 Linux builds use the reported refresh rate for invalidation above 60 Hz and
 keep the original 16 ms interval when the rate is lower or unknown.
 Idle windows keep the same event-driven loop.
+
+XInput2 reports cumulative scroll values across X11 windows. The X11 patch
+refreshes the device cache on `EnterNotify` and seeds each scroll axis from
+the matching valuator in the same `XIQueryDevice` result. This preserves
+the first wheel or touchpad movement without counting input in other windows.
+To check on XWayland, scroll another X11 window before launching Pookie so
+the master pointer advertises scroll axes. Start midway down a long Pookie
+page, scroll the other window several screens, then move back and scroll one
+notch in the opposite direction. Only that last notch should move the page.
+
 The X11 window uses MewUI's retained frame surface throughout page changes,
 scrolling, modal transitions and idle repaints. Switching presentation targets
 mid-gesture can leave the next partial repaint with an older frame.

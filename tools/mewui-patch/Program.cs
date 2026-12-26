@@ -17,7 +17,10 @@ if (assembly.Name.Name == "Aprillz.MewVG.Metal")
 else if (assembly.Name.Version != new Version(0,23,0,0) || information?.Contains("8dca070e732989d33e18a095d7b8e7e1070a0619", StringComparison.Ordinal) != true)
     throw new InvalidOperationException("Review Pookie's MewUI extensions for this dependency version.");
 if (assembly.Name.Name == "Aprillz.MewUI.Platform.X11")
+{
     X11FramePacingPatch.Apply(assembly.MainModule);
+    X11ScrollAxisPatch.Apply(assembly.MainModule);
+}
 else if (assembly.Name.Name == "Aprillz.MewUI.Backend.MewVG.X11")
     SeparateFilteredGlyphs(assembly.MainModule);
 else if (assembly.Name.Name == "Aprillz.MewUI.Platform.Win32")
