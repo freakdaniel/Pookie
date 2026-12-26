@@ -15,7 +15,6 @@ msi:
   minimal_ui: true
   # These bundled PE files ship without a Windows version resource.
   file_versions:
-    /InfiniFrame.Native.dll: ""
     /miniaudio.dll: ""
     /soundflow-ffmpeg.dll: ""
     /System.Diagnostics.EventLog.Messages.dll: ""

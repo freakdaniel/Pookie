@@ -40,9 +40,9 @@ internal sealed partial class MainWindow
             shutdownFixture.MapGet("/me", () => Results.Json(new { id = 42, username = "fixture" }));
             await shutdownFixture.StartAsync();
 
-            _account.AttachBrowser(new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium")));
+            _account.AttachBrowser(new NativeBrowserSession(Window, new("fixtureid", "fixture-token", "Chromium")));
             lateBrowserCallbacks.Add(_identity.Sessions.NotificationHandler!);
-            var connected = new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium"), shutdownFixture.Urls.Single() + "/");
+            var connected = new NativeBrowserSession(Window, new("fixtureid", "fixture-token", "Chromium"), shutdownFixture.Urls.Single() + "/");
             _account.AttachBrowser(connected);
             if (_runtime.Api.Transport is not SoundCloudHttpTransport)
                 throw new InvalidOperationException("The application did not select native HTTP as the default SoundCloud transport.");

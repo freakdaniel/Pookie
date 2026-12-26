@@ -280,6 +280,8 @@ function createOperations(valid, services) {
     ['me', { validate: () => true, run: (_, context) => verifyWebsiteProfile(context) }],
     ['liked-ids', { validate: () => true, run: likedIds }],
     ['api-get', { validate: (c) => valid.readUrl(c.url), run: readApi }],
+    ['studio-upload', { validate: c => c.write === true && valid.id(c.user_id) &&
+      ['policy', 'artwork', 'track', 'album', 'ep'].includes(c.studio?.kind), run: services.studioUpload }],
     ['artist-insights', { validate: (c) => valid.graph(c.body, [__POOKIE_ARTIST_INSIGHTS__]), run: graph }],
     ['track-read', { validate: (c) => valid.graph(c.body, trackQueries), run: graph }],
     ['comment-write', { validate: (c) => valid.graph(c.body, commentQueries), run: graph }],

@@ -6,7 +6,7 @@ namespace Pookie.App;
 
 internal sealed partial class StudioDraft
 {
-    private sealed record Row(StudioTrack Track, Image Glyph, TextBox Title, TextBlock Artist, Grid Info);
+    private sealed record Row(StudioTrack Track, Image Glyph, TextBox Title, TextBlock Artist);
     private readonly AnimationClock rowChange = new(TimeSpan.FromMilliseconds(280), Easing.CubicBezier(.28, 0, .2, 1));
     private Row? changingRow;
     private readonly List<Row> rows = [];
@@ -51,20 +51,17 @@ internal sealed partial class StudioDraft
                 Icon("caret-down", "common.moveDown", () => Move(track, 1)).IsEnabled(index + 1 < Release.Tracks.Count),
                 Icon("pencil-simple", "studio.editTrack", () => EditTrack(track)),
                 Icon("x-mark", "common.remove", () => RemoveTrack(track)));
-            var name = Caption(Path.GetFileName(track.File.Path)).TextTrimming(TextTrimming.CharacterEllipsis);
-            var info = new Grid().Columns("Auto,Auto,*").Spacing(7).Children(
-                artist.MaxWidth(160), Caption("·").Column(1), name.Column(2));
-            rows.Add(new(track, glyph, title, artist, info));
+            rows.Add(new(track, glyph, title, artist));
             list.Add(new Border().CornerRadius(14).Background(RowSurface).BorderThickness(0).Padding(12, 6)
                 .Child(new Grid().Columns("Auto,*,Auto,Auto").Spacing(12).MinHeight(49).Children(
                     play.CenterVertical(),
-                    new StackPanel().Vertical().Spacing(4).CenterVertical().Column(1).Children(title, Handle(track, index, info)),
+                    new StackPanel().Vertical().Spacing(4).CenterVertical().Column(1).Children(title, Handle(track, index, artist)),
                     Caption(Duration(track.File.Duration)).CenterVertical().Column(2), actions.Column(3))));
         }
         RenderProgress();
     }
 
-    private Border Handle(StudioTrack track, int index, Grid info)
+    private Border Handle(StudioTrack track, int index, TextBlock info)
     {
         var handle = new Border().Background(Color.Transparent).BorderThickness(0)
             .Child(info.IsHitTestVisible(false)).Hint(T("studio.drag"));
@@ -206,7 +203,7 @@ internal sealed partial class StudioDraft
             }
             var opacity = Math.Abs(2 * t - 1);
             if (titleChanged) row.Title.Opacity = opacity;
-            if (artistChanged) row.Info.Opacity = opacity;
+            if (artistChanged) row.Artist.Opacity = opacity;
         };
         rowChange.CompletedCallback = FinishRowChange;
         rowChange.Start();
@@ -224,7 +221,7 @@ internal sealed partial class StudioDraft
         rowChange.Stop();
         changingRow = null;
         UpdateRowText(row);
-        row.Title.Opacity = row.Info.Opacity = 1;
+        row.Title.Opacity = row.Artist.Opacity = 1;
     }
 
     private void RenderProgress()

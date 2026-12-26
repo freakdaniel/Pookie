@@ -18,7 +18,7 @@ internal sealed partial class MainWindow
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
             using var savedVault = SessionVault.Open(new AppDataPaths());
             var account = savedVault.Load() ?? throw new InvalidOperationException("No saved account for the live chat video check.");
-            _account.AttachBrowser(new NativeBrowserSession(account));
+            _account.AttachBrowser(new NativeBrowserSession(Window, account));
             _identity.User = await _identity.BrowserSession!.GetMeAsync(timeout.Token);
             _runtime.Api.Session = _identity.BrowserSession.Account; _identity.SignedIn.Value = true;
             await _account.ShowWorkspaceAsync();

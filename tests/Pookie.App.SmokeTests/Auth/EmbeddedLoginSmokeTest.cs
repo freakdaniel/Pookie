@@ -113,11 +113,7 @@ internal static class EmbeddedLoginSmokeTest
             return Results.Content($$"""
             <!doctype html><title>Embedded website popup fixture</title><script>
             window.ddoptions={sessionByHeader:true};window.__sc_version='123';
-            const ready=setInterval(()=>{
-              if(!window.__pookiePost) return;
-              clearInterval(ready);
-              window.open({{JsonSerializer.Serialize(app.Urls.Single() + "/popup")}},'pookie-popup');
-            },20);
+            window.openFixturePopup = () => window.open({{JsonSerializer.Serialize(app.Urls.Single() + "/popup")}},'pookie-popup');
             </script>
             """, "text/html");
         });

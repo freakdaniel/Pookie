@@ -19,6 +19,7 @@
   const identity = { userId: 0 };
   const dispatchKey = __POOKIE_DISPATCH_KEY__;
   const createValidators = __POOKIE_VALIDATORS__;
+  const createStudioUpload = __POOKIE_STUDIO__;
   const createOperations = __POOKIE_OPERATIONS__;
   const validators = createValidators(apiOrigin);
 
@@ -616,6 +617,7 @@
   }
 
   const selectOperation = createOperations(validators, {
+    studioUpload: createStudioUpload({ verifyWebsiteProfile, websiteOAuthToken, account, sendJson }),
     send,
     sendJson,
     prepareSnapshot,

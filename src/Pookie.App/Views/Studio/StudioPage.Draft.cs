@@ -17,17 +17,52 @@ internal sealed partial class StudioPage
     internal StudioDraft? Draft { get; private set; }
     internal ScrollViewer? DraftScroll => editor.IsVisible ? Draft?.Scroll : null;
 
+    private async Task UploadAsync()
+    {
+        if (picking || Draft is not { } draft || State is not { } state || identity.User?.Id != state.Owner.Id) return;
+        var browser = runtime.Api.Transport as IStudioUploadTransport ?? identity.BrowserSession;
+        if (runtime.Demo || browser == null)
+        {
+            draft.Error("studio.uploadFailed");
+            return;
+        }
+        if (!await draft.SendAsync(browser, state.Owner.Id) || runtime.IsDisposed ||
+            Draft != draft || identity.User?.Id != state.Owner.Id) return;
+        navigation.Status.Value = UiText.Get("studio.uploadComplete");
+        runtime.Run(RefreshAsync);
+        nextRefresh = Environment.TickCount64 + 10000;
+        if (navigation.CurrentPage.Value != Page.Studio || DesktopMotion.PrefersReducedMotion())
+        {
+            ClearDraft();
+            return;
+        }
+
+        draftTransition.Stop();
+        draftLabel.Text = UiText.Get("studio.uploadTrack");
+        dashboard.Opacity = 0;
+        dashboard.IsHitTestVisible = false;
+        dashboard.IsVisible = true;
+        draftTransition.TickCallback = t =>
+        {
+            editor.Opacity = 1 - t;
+            dashboard.Opacity = t;
+        };
+        draftTransition.CompletedCallback = ClearDraft;
+        draftTransition.Start();
+    }
+
     private Task ToggleDraftAsync()
     {
         QuotaPopup.Close();
         if (Draft == null) return PickAsync();
+        if (Draft.Uploaded) return Task.CompletedTask;
         ShowDraft(true);
         return Task.CompletedTask;
     }
 
     private async Task PickAsync(StudioTrack? replace = null)
     {
-        if (picking || State is not { } state || identity.User?.Id != state.Owner.Id) return;
+        if (picking || Draft?.Uploading == true || State is not { } state || identity.User?.Id != state.Owner.Id) return;
         var generation = navigation.NavigationGeneration;
         var draft = Draft;
         picking = true;
@@ -70,7 +105,7 @@ internal sealed partial class StudioPage
 
     internal async Task PrepareFilesAsync(string[] paths, StudioTrack? replace)
     {
-        if (State is not { } state || paths.Length == 0) return;
+        if (Draft?.Uploading == true || State is not { } state || paths.Length == 0) return;
         var draft = Draft;
         var generation = navigation.NavigationGeneration;
         var token = navigation.History.Token;
@@ -102,7 +137,7 @@ internal sealed partial class StudioPage
             else
             {
                 Draft = new StudioDraft(new StudioRelease(files, state.Owner.Username), runtime,
-                    ClearDraft, () => ShowDraft(false), track => runtime.Run(() => PickAsync(track)),
+                    ClearDraft, () => ShowDraft(false), () => runtime.Run(UploadAsync), track => runtime.Run(() => PickAsync(track)),
                     new StudioPreview(runtime, playbackState, playback, controls), TrackEditor);
                 Draft.UpdateQuota(State!.Owner.EffectiveUploadQuota);
                 editor.Content = Draft.View;
@@ -127,6 +162,7 @@ internal sealed partial class StudioPage
     {
         if (show) Draft?.Resume();
         else Draft?.Suspend();
+        dashboard.IsHitTestVisible = true;
         dashboard.IsVisible = !show;
         editor.IsVisible = show;
         draftLabel.Text = UiText.Get(Draft == null ? "studio.uploadTrack" : "studio.draft");

@@ -68,8 +68,8 @@ internal sealed partial class WebKitContentFilter : IDisposable
                 try { webkit_user_content_filter_store_save(store, identifier, bytes, cancellable, ready, 0); }
                 finally { g_bytes_unref(bytes); }
             }
-            // This is the isolated GTK worker, before it owns any windows. Dispatch the
-            // asynchronous compiler's completion and cancellation through its native loop.
+            // Dispatch the filter compiler's completion and cancellation through GLib
+            // while the embedded browser is waiting for its content filter.
             // An interrupted iteration can return false before the callback runs.
             while (!completed) _ = g_main_context_iteration(0, 1);
             if (expired)

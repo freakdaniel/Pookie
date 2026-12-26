@@ -34,7 +34,7 @@ internal sealed class EmbeddedWebWorker(Window window, WebSession account, strin
         {
             DiagnosticInstance = Guid.NewGuid().ToString("N");
             AppLog.For("Pookie.Browser.Protection").Debug("browser_instance={BrowserInstance} stage=created request={RequestId}", DiagnosticInstance, command.Id);
-            view = new(profilePath ?? BrowserProfile.DefaultPath(), fixture, Volatile.Read(ref currentAccount));
+            view = new(profilePath, fixture, Volatile.Read(ref currentAccount));
             view.Changed += Observe;
             initializing = view.PrepareWorkerAsync(window, token);
         }

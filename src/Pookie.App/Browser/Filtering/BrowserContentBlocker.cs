@@ -1,7 +1,3 @@
-using Pookie.App.Diagnostics;
-#if !POOKIE_NATIVE_AOT
-using InfiniFrame;
-#endif
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -11,23 +7,6 @@ internal static class BrowserContentBlocker
 {
     private sealed record Rule(string Host, string PathPrefix);
     private static readonly Rule[] rules = ReadRules();
-
-#if !POOKIE_NATIVE_AOT
-    /// <summary>Installs request filtering for the browser window.</summary>
-    public static void Attach(IInfiniFrameWindow window)
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        // Register after environment creation: HTTP(S) are built-in protocols, not
-        // new WebView2 custom protocols. Null content preserves the original request.
-        window.RegisterCustomSchemeHandler("https", Filter);
-        window.RegisterCustomSchemeHandler("http", Filter);
-        StartupLog.Event("browser.content-filter-ready");
-    }
-
-    private static (Stream? Data, string? ContentType) Filter(IInfiniFrameWindow window, string url) =>
-        ShouldBlock(url)
-            ? (new MemoryStream("[]"u8.ToArray(), writable: false), "application/json") : (null, null);
-#endif
 
     /// <summary>Tests a resource address against the configured blocking rules.</summary>
     public static bool ShouldBlock(string url)

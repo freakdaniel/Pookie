@@ -15,7 +15,7 @@ internal sealed partial class MainWindow
         {
             using var vault = SessionVault.Open(new AppDataPaths());
             var account = vault.Load() ?? throw new InvalidOperationException("No saved account for the live carousel probe.");
-            _account.AttachBrowser(new NativeBrowserSession(account, profilePath: Path.Combine(_runtime.DataPaths.Browser, "MixProbe")));
+            _account.AttachBrowser(new NativeBrowserSession(Window, account, profilePath: Path.Combine(_runtime.DataPaths.Browser, "MixProbe")));
             _identity.User = await _identity.BrowserSession!.GetMeAsync(_runtime.Lifetime.Token);
             _runtime.Api.Session = _identity.BrowserSession.Account;
         }

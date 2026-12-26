@@ -2,13 +2,13 @@ namespace Pookie.App.Browser;
 
 internal static class LoginHandoffSmokeTest
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(MainWindow host)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         try
         {
-            var account = await NativeWebLogin.ConnectAsync(timeout.Token);
-            await using var browser = new NativeBrowserSession(account);
+            var account = await host.ProbeLoginAsync(timeout.Token);
+            await using var browser = host.CreateLiveProbeSession(account);
             var user = await browser.GetMeAsync(timeout.Token);
             if (user.Id <= 0) throw new InvalidOperationException("SoundCloud не подтвердил вход.");
             Console.WriteLine("LOGIN_HANDOFF_OK: native sign-in completed, session transferred, authenticated profile accepted; credentials redacted");

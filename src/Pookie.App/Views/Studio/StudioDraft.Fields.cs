@@ -22,7 +22,7 @@ internal sealed partial class StudioDraft
     private static Button Icon(string icon, string label, Action click, string style = TrackButtons.Text) =>
         TrackButtons.Icon(Icons.View(icon, 18), click, style, 36).Hint(T(label));
 
-    private static Button RedGlass(Button button)
+    internal static Button RedGlass(Button button)
     {
         var glass = (MaterialTrackButton)button;
         glass.GlassAccent(Color.FromArgb(220, 207, 48, 65), Color.White);

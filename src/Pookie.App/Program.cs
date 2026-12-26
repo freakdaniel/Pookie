@@ -1,6 +1,5 @@
 using Pookie.Localization;
 using Pookie.App.Hosting;
-using Pookie.App.Browser;
 using Pookie.App.Storage;
 using Pookie.Logging;
 using Serilog.Events;
@@ -18,7 +17,6 @@ internal static class Program
         var preferredLanguage = args.Contains("--demo") ? null : ConfigurationStore.Read(
             Path.Combine(AppDataPaths.DefaultRoot(), "Config", ConfigurationStore.FileName)).InterfaceLanguage;
         SystemLanguage.Initialize(preferredLanguage);
-        if (BrowserChildHost.TryRun(args, out var childExitCode)) { Environment.ExitCode = childExitCode; return; }
         try { RunAsync(args).GetAwaiter().GetResult(); }
         catch (Exception error)
         {
@@ -72,7 +70,7 @@ internal static class Program
             if (!verified || Environment.ExitCode != 0) throw new InvalidOperationException("Native UI check did not finish.");
             return;
         }
-        if (args.Any(arg => arg.EndsWith("-smoke-test", StringComparison.Ordinal) || arg is "--smoke-test" or "--clipboard-fixture" or "--login-fixture"))
+        if (args.Any(arg => arg.EndsWith("-smoke-test", StringComparison.Ordinal) || arg is "--smoke-test" or "--clipboard-fixture"))
         {
             Console.Error.WriteLine(UiText.Get("diagnostics.smoke.separateHost"));
             Environment.ExitCode = 2;

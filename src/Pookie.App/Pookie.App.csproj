@@ -7,7 +7,6 @@
     <ApplicationIcon>Assets/Branding/app-icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="InfiniLore.InfiniFrame" Version="0.62.1" Condition="'$(PublishAot)' != 'true'" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
   </ItemGroup>
   <Import Project="Pookie.App.Shared.props" />

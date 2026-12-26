@@ -63,9 +63,6 @@ internal static class StartupLogSmokeTest
             try { await StartupLog.RunAsync("probe.failure", () => Task.FromException(new InvalidOperationException(privateValue))); }
             catch (InvalidOperationException error) when (error.Message == privateValue) { propagated = true; }
             if (!propagated) throw new InvalidOperationException("Logging swallowed an operation failure.");
-            StartupLog.ForwardChild("POOKIE_STARTUP|12|browser.engine-ready", 123);
-            StartupLog.ForwardChild("POOKIE_STARTUP|12|" + privateValue, 123);
-            StartupLog.ForwardChild("arbitrary website output: " + privateValue, 123);
             AppLog.For("Pookie.Probe").Verbose("probe-trace");
             AppLog.For("Pookie.Probe").Debug("probe-debug");
             AppLog.For("Pookie.Probe").Information("probe-information");
@@ -87,11 +84,11 @@ internal static class StartupLogSmokeTest
             if (!events.All(line => Regex.IsMatch(line,
                 @"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{2}:\d{2}\] \[(DBG|INF|WRN|ERR|FTL)\] \[Pookie[.\w]*\] \[pid=\d+\] .+")))
                 throw new InvalidOperationException("Log entries must be readable timestamp/level/source/PID/message lines.");
-            foreach (var stage in new[] { "probe.before-file", "probe.sync", "probe.async", "probe.failure", "browser.engine-ready" })
+            foreach (var stage in new[] { "probe.before-file", "probe.sync", "probe.async", "probe.failure" })
                 if (!events.Any(line => line.Contains("stage=" + stage)))
                     throw new InvalidOperationException("Missing startup log stage: " + stage);
-            if (!events.Any(line => line.Contains("child_pid=123")) || !events.Any(line => Regex.IsMatch(line, @"duration_ms=\d+")))
-                throw new InvalidOperationException("Child metadata or durations were not recorded.");
+            if (!events.Any(line => Regex.IsMatch(line, @"duration_ms=\d+")))
+                throw new InvalidOperationException("Durations were not recorded.");
             foreach (var level in new[] { "DBG", "INF", "WRN", "ERR", "FTL" })
                 if (!events.Any(line => line.Contains("[" + level + "]"))) throw new InvalidOperationException("Missing log level: " + level);
             if (log.Contains(privateValue, StringComparison.Ordinal)) throw new InvalidOperationException("Private text reached startup logs.");
@@ -151,14 +148,6 @@ internal static class StartupLogSmokeTest
                 throw new InvalidOperationException("Invalid setting fallback failed or exposed its value.");
 
             output.GetStringBuilder().Clear();
-            Environment.SetEnvironmentVariable("POOKIE_LOG_FILE_LEVEL", null);
-            AppLog.Initialize(Path.Combine(root, "worker"), worker: true);
-            AppLog.For("Pookie.Probe").Error("probe-worker-error");
-            AppLog.Shutdown();
-            if (output.ToString().Length != 0 || !File.ReadAllText(Directory.GetFiles(Path.Combine(root, "worker", "Logs"), "pookie-*.log").Single()).Contains("probe-worker-error"))
-                throw new InvalidOperationException("Worker logs leaked into the console or were lost.");
-
-            output.GetStringBuilder().Clear();
             var unavailable = Path.Combine(root, "unavailable");
             Directory.CreateDirectory(unavailable);
             File.WriteAllText(Path.Combine(unavailable, "Logs"), "fixture");
@@ -174,6 +163,6 @@ internal static class StartupLogSmokeTest
             foreach (var (name, value) in original) Environment.SetEnvironmentVariable(name, value);
             Directory.Delete(root, recursive: true);
         }
-        Console.WriteLine("STARTUP_LOG_OK: default/explicit thresholds, worker file output, console fallback, timings, propagation and private-data filtering");
+        Console.WriteLine("STARTUP_LOG_OK: default/explicit thresholds, console fallback, timings, propagation and private-data filtering");
     }
 }

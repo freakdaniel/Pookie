@@ -54,9 +54,8 @@ internal sealed partial class MainWindow
             else
             {
                 var profile = Path.Combine(_runtime.DataPaths.Browser, "ProtectedAudioProbe");
-                connected = new(account, profilePath: profile);
-                worker = new(Window, account, profilePath: profile);
-                connected.UseEmbedded(worker);
+                connected = new NativeBrowserSession(Window, account, profilePath: profile);
+                worker = connected.Embedded!;
                 _account.AttachBrowser(connected, useNativeHttp: false);
                 _identity.SignedIn.Value = true;
             }

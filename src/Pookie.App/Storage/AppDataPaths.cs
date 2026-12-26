@@ -10,8 +10,9 @@ internal sealed class AppDataPaths
     public string Cache => Path.Combine(Root, "Cache");
     /// <summary>Directory reserved for downloaded files.</summary>
     public string Downloads => Path.Combine(Root, "Downloads");
+    internal const string BrowserDirectory = "Browser";
     /// <summary>Durable website profile directory kept outside the disposable cache.</summary>
-    public string Browser => Path.Combine(Root, "Browser");
+    public string Browser => Path.Combine(Root, BrowserDirectory);
     /// <summary>Cached waveform envelopes under the application cache.</summary>
     public string Waveforms => Path.Combine(Cache, "Waveforms");
     /// <summary>Cached artwork under the application cache.</summary>

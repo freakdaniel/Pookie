@@ -8,7 +8,7 @@ namespace Pookie.App.Diagnostics;
 
 internal static class ContentBlockerSmokeTest
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(MainWindow host)
     {
         string[] blocked = ["https://pixel.quantserve.com/pookie-fixture", "https://cm.g.doubleclick.net/pookie-fixture",
             "https://telemetry.soundcloud.com/events", "https://api-v2.soundcloud.com/audio-ads?client_id=fixture",
@@ -76,7 +76,7 @@ internal static class ContentBlockerSmokeTest
         });
         await server.StartAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await using var browser = new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium"), server.Urls.Single() + "/");
+        await using var browser = new NativeBrowserSession(host.Window, new("fixtureid", "fixture-token", "Chromium"), server.Urls.Single() + "/");
         var user = await browser.GetMeAsync(timeout.Token);
         if (user.Id != 42 || allowedRequests != 1) throw new InvalidOperationException("Allowed resource or profile verification failed.");
         Console.WriteLine("CONTENT_BLOCKER_OK: native requests filtered; page assets, authorized API, DRM and login allow rules verified");

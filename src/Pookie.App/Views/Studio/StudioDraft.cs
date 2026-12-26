@@ -49,7 +49,7 @@ internal sealed partial class StudioDraft : IDisposable
     internal Button Add { get; }
 
     internal StudioDraft(StudioRelease release, WindowRuntime runtime, Action clear,
-        Action back, Action<StudioTrack?> pick, StudioPreview preview, StudioTrackEditor trackEditor)
+        Action back, Action submit, Action<StudioTrack?> pick, StudioPreview preview, StudioTrackEditor trackEditor)
     {
         Release = release;
         this.runtime = runtime;
@@ -70,6 +70,7 @@ internal sealed partial class StudioDraft : IDisposable
                 new StackPanel().Horizontal().Spacing(8).CenterHorizontal().Children(CancelDiscard, ConfirmDiscard)));
         DiscardPopup.InitializePopup(prompt, () => Discard.TranslateRect(new Rect(Point.Zero, Discard.Bounds.Size), runtime.Window),
             () => MenuPlacement.Below, alignCenter: true, keepTriggerClear: () => true);
+        Submit = ActionButton("upload-simple", "studio.uploadTrack", submit);
         Add = ActionButton("plus", "studio.uploadMore", () => pick(null));
         replace = Icon("arrows-clockwise", "studio.replace", () => pick(Release.Tracks[0]));
         type = new PlaylistEditorChoice(T("playlist.edit.releaseType"),
@@ -79,7 +80,7 @@ internal sealed partial class StudioDraft : IDisposable
         Privacy = new PlaylistPrivacySelector(value => { Release.IsPrivate = value; Privacy!.Select(value); }, compact: true);
         Privacy.Select(true, animate: false);
         var actions = new StackPanel().Horizontal().Spacing(10).CenterVertical().Children(
-            Privacy.Width(300).CenterVertical(), draftActions.CenterVertical());
+            Privacy.Width(300).CenterVertical(), Submit.CenterVertical(), draftActions.CenterVertical());
         var header = new Grid().Columns("*,Auto,Auto").Spacing(10).Children(
             heading.TextTrimming(TextTrimming.CharacterEllipsis), spinner.Column(1).CenterVertical(), actions.Column(2));
 
@@ -134,8 +135,12 @@ internal sealed partial class StudioDraft : IDisposable
             advanced, new Grid().Columns("*,*").Spacing(14).Children(licenseField, typeField)));
 
         form.Children(header, error, warning, metadata, single, trackHeader, list, description, settings);
-        Scroll.Content = form.Margin(StudioDetails.Inset, 0, 0, 0);
-        View = new Grid().Children(Scroll);
+        Transfer = new StudioTransferView(() =>
+        {
+            if (attempt is { Saving: false }) sending?.Cancel();
+        });
+        Scroll.Content = new Grid().Margin(StudioDetails.Inset, 0, 0, 0).Children(form, Transfer.Body);
+        View = new Grid().Children(new DockPanel().LastChildFill().Children(Transfer.Header.DockTop(), Scroll));
         preview.Progress = RenderProgress;
         RefreshFiles();
         LoadEmbeddedArtwork();
@@ -208,7 +213,7 @@ internal sealed partial class StudioDraft : IDisposable
         if (replace != null && !Release.Tracks.Contains(replace)) return;
         preview.Stop();
         trackEditor.Close(immediate: true);
-        error.IsVisible = false;
+        if (!needsReview) error.IsVisible = false;
         if (replace == null) Release.Add(files);
         else replace.File = files[0];
         RefreshFiles();
@@ -225,6 +230,7 @@ internal sealed partial class StudioDraft : IDisposable
     internal void SetBusy(bool busy)
     {
         spinner.IsActive = busy;
+        Submit.IsEnabled = !busy && !needsReview;
         Add.IsEnabled = replace.IsEnabled = list.IsEnabled = !busy;
     }
 
@@ -232,7 +238,7 @@ internal sealed partial class StudioDraft : IDisposable
 
     internal void Resume()
     {
-        if (!Release.Multiple && decoding == null && !waveform.HasSamples)
+        if (!Uploading && !Release.Multiple && decoding == null && !waveform.HasSamples)
             LoadWaveform(Release.Tracks[0], waveform);
     }
 
@@ -250,6 +256,8 @@ internal sealed partial class StudioDraft : IDisposable
     public void Dispose()
     {
         disposed = true;
+        sending?.Cancel();
+        Transfer.Hide();
         trackEditor.Close(immediate: true);
         rowChange.Stop();
         DiscardPopup.Dispose();

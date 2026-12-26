@@ -23,12 +23,13 @@ internal static class BrowserScript
 
 internal static class BrowserRequestScript
 {
-    /// <summary>Assembles a standalone WebView worker for the supplied origin, optionally including audio playback.</summary>
+    /// <summary>Assembles the embedded WebView script for the supplied origin, optionally including audio playback.</summary>
     public static string Read(WebSession? account, string origin, bool? includeAudio = null, string? dispatchKey = null)
     {
         var requests = BrowserScript.WithOrigins("browser-requests", origin)
             .Replace("__POOKIE_GRAPH_ORIGIN__", BrowserScript.Quote(origin == "https://soundcloud.com" ? "https://graph.soundcloud.com" : origin))
             .Replace("__POOKIE_VALIDATORS__", BrowserScript.Load("browser-validation"))
+            .Replace("__POOKIE_STUDIO__", BrowserScript.Load("browser-studio"))
             .Replace("__POOKIE_OPERATIONS__", BrowserScript.Load("browser-operations"))
             .Replace("__POOKIE_ARTIST_INSIGHTS__", BrowserScript.Quote(ArtistInsights.Query))
             .Replace("__POOKIE_TRACK_COMMENTS__", BrowserScript.Quote(TrackReadQueries.Comments))

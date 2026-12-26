@@ -1,6 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Daniel Freak
 # SPDX-FileCopyrightText: Serilog Contributors
-# SPDX-FileCopyrightText: InfiniFrame and TryPhotino contributors
 # SPDX-FileCopyrightText: VideoLAN and VLC contributors
 # SPDX-License-Identifier: BSD-3-Clause AND Apache-2.0 AND LGPL-2.1-or-later
 version = 1
@@ -223,13 +222,6 @@ precedence = "closest"
 SPDX-FileCopyrightText = "Serilog Contributors"
 SPDX-License-Identifier = "Apache-2.0"
 SPDX-FileComment = "Unmodified Serilog.Sinks.File 7.0.0; https://github.com/serilog/serilog-sinks-file; source commit 23c732a8658a0df2a5434fe69b0011800b14f0da. Complete terms: licenses/Apache-2.0.txt."
-
-[[annotations]]
-path = ["InfiniFrame.dll", "InfiniFrame.Js.dll", "InfiniFrame.Native.dll", "InfiniFrame.NativeBridge.dll", "InfiniFrame.Shared.dll", "libInfiniFrame.Native.so", "libInfiniFrame.Native.dylib"]
-precedence = "closest"
-SPDX-FileCopyrightText = "InfiniFrame and TryPhotino contributors"
-SPDX-License-Identifier = "Apache-2.0"
-SPDX-FileComment = "Unmodified InfiniLore.InfiniFrame 0.62.1; https://github.com/InfiniLore/InfiniFrame; source commit 3b6b0e1ad9430ad5ea70296c7746aef63b82d1c2. Complete terms: licenses/Apache-2.0.txt. Uses system WebView2, WebKitGTK or WKWebView; no separate Chromium or proprietary Widevine binary is bundled."
 
 [[annotations]]
 path = "LibSMTC.dll"

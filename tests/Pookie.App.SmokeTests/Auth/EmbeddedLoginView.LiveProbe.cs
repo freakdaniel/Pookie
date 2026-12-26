@@ -8,9 +8,8 @@ internal sealed partial class EmbeddedLoginView
     internal async Task OpenFixturePopupForVerificationAsync(CancellationToken token)
     {
         await ready.Task.WaitAsync(token);
-        // Native script execution supplies the gesture context that the fixture's
-        // interval lacks in WebKit's default popup policy.
-        await browser!.ExecuteAsync("window.open('/popup','pookie-popup')");
+        // Native script execution supplies the gesture context that the fixture lacks in WebKit's default popup policy.
+        await browser!.ExecuteAsync("window.openFixturePopup()");
     }
     internal async Task CapturePresentedPageForVerificationAsync(Aprillz.MewUI.Window window, CancellationToken token)
     {

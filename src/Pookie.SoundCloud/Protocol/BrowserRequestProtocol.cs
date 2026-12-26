@@ -30,11 +30,14 @@ public sealed record BrowserRequestCommand(string Id, string Operation, long Use
     /// <summary>Payload reserved for playlist edits, including cover uploads.</summary>
     public PlaylistEditRequest? Edit { get; init; }
 
+    /// <summary>Payload reserved for the signed-in upload form.</summary>
+    public StudioUploadRequest? Studio { get; init; }
+
     /// <summary>Checks the request ID and the typed payload before building a browser instruction.</summary>
     public bool IsValid()
     {
         if (Id is not { Length: 32 } || !Id.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f')) return false;
-        if (Edit != null && Operation != "playlist-edit" || Playlist != null && Operation != "playlist-create" ||
+        if (Studio != null && Operation != "studio-upload" || Edit != null && Operation != "playlist-edit" || Playlist != null && Operation != "playlist-create" ||
             Session != null && Operation != "session-update" || Chat != null && Operation != "chat" ||
             Comment != null && Operation != "comment-write" || Detail != null && Operation != "track-read" ||
             Audio != null && Operation != "audio" || Url != null && Operation != "api-get" ||
@@ -49,6 +52,7 @@ public sealed record BrowserRequestCommand(string Id, string Operation, long Use
             "session-update" => noIds && Session?.IsValid() == true,
             "chat" => noIds && Chat?.IsValid() == true,
             "comment-write" => noIds && Comment?.IsValid() == true,
+            "studio-upload" => IsId(UserId) && TrackId == 0 && ArtistId == 0 && PlaylistId == 0 && Studio?.IsValid() == true,
             "artist-insights" => noIds,
             "track-read" => Detail?.IsValid() == true,
             "audio" => Audio?.IsValid() == true,

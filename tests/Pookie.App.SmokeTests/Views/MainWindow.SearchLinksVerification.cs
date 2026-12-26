@@ -837,10 +837,60 @@ internal sealed partial class MainWindow
         if (studio.Draft is not { IsPrivate: true, Release.Tracks.Count: 2 } batch)
             throw new InvalidOperationException("Multi-selection did not keep both valid tracks.");
         await WaitForLikedLayoutAsync(() => batch.Discard.ActualWidth > 0);
-        RouteWaveformClick(SettingsCenter(batch.Discard));
-        await WaitForLikedLayoutAsync(() => batch.DiscardPopup.Reveal == 1);
-        RouteWaveformClick(SettingsCenter(batch.ConfirmDiscard));
-        await WaitForLikedLayoutAsync(() => studio.Draft == null);
+        if (_runtime.Api.Transport is not SearchLinksFixture fixture) throw new InvalidOperationException();
+        if (VisualTree.Find(batch.View, e => e is TextBlock block &&
+            (block.Text.Contains("Sunrise.wav") || block.Text.Contains("Новый трек.wav"))) != null)
+            throw new InvalidOperationException("Release subtitles include local filenames.");
+        RouteWaveformClick(SettingsCenter(batch.Submit));
+        await WaitForLikedLayoutAsync(() => VisualTree.Find(batch.View, e => e is TextBlock { IsVisible: true } block &&
+            block.Text == Pookie.Localization.UiText.Get("studio.titleRequired")) != null);
+        if (fixture.UploadStarted) throw new InvalidOperationException("A release without a title was sent.");
+        batch.Title.Text = "After Hours";
+        batch.Artist.Text = "Lumen";
+        batch.Release.Tracks[0].Title = "Night Drive";
+        batch.SelectType("ep");
+        RouteWaveformClick(SettingsCenter(batch.Submit));
+        await WaitForLikedLayoutAsync(() => batch.Uploading && fixture.UploadStarted && batch.CancelUpload.ActualWidth > 0);
+        if (batch.Submit.IsEnabled) throw new InvalidOperationException("Submit allowed a duplicate upload.");
+        await WaitForLikedLayoutAsync(() => batch.Transfer.Body.Opacity == 1);
+        bool ActiveRing(double fraction) => VisualTree.Find(batch.Transfer.Body, e =>
+            e is StudioProgressRing { Opacity: 1 } ring && Math.Abs(ring.Fraction - fraction) < .001) != null;
+        batch.Transfer.Report(new(1, 2, 68));
+        await WaitForLikedLayoutAsync(() => ActiveRing(.68));
+        CaptureUiPreview("studio-uploading");
+        batch.Transfer.Report(new(2, 2, 40));
+        if (!DesktopMotion.PrefersReducedMotion())
+            await WaitForLikedLayoutAsync(() => VisualTree.Find(batch.Transfer.Body,
+                e => e is StudioProgressRing { Opacity: > 0 and < 1 }) != null);
+        await WaitForLikedLayoutAsync(() => ActiveRing(.40) && VisualTree.Find(batch.Transfer.Body,
+            e => e is Border disk && disk.Background == TrackButtons.ConfirmedSurface) != null);
+        if (VisualTree.Find(batch.Transfer.Body, e => e is TextBlock { Text: "70%" }) == null)
+            throw new InvalidOperationException("The second file reset total progress.");
+        CaptureUiPreview("studio-uploading-second");
+        RouteWaveformClick(SettingsCenter(batch.CancelUpload));
+        await WaitForLikedLayoutAsync(() => !batch.Uploading && batch.Submit.IsEnabled);
+        await WaitForLoginFrameAsync();
+        if (studio.Draft != batch || batch.Release.Title != "After Hours") throw new InvalidOperationException("Cancel lost the release.");
+        fixture.CompleteUploads = true;
+        var save = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.SaveGate = save.Task;
+        RouteWaveformClick(SettingsCenter(batch.Submit));
+        if (!DesktopMotion.PrefersReducedMotion())
+            await WaitForLikedLayoutAsync(() => batch.CancelUpload is { IsVisible: true, IsEnabled: false, Opacity: > 0 and < 1 });
+        await WaitForLikedLayoutAsync(() => !batch.CancelUpload.IsVisible);
+        save.SetResult();
+        fixture.SaveGate = null;
+        await WaitForLikedLayoutAsync(() => batch.Uploaded);
+        if (!DesktopMotion.PrefersReducedMotion())
+        {
+            await WaitForLikedLayoutAsync(() => batch.View.Parent is UIElement { Opacity: > 0 and < 1 }, 500);
+            if (batch.Submit.IsEnabled || VisualTree.Find(batch.Transfer.Body, e => e is TextBlock block &&
+                block.Text == Pookie.Localization.UiText.Get("common.done")) != null)
+                throw new InvalidOperationException("Upload must transition directly to Studio without a completion screen.");
+        }
+        await WaitForLikedLayoutAsync(() => studio.Draft == null && studio.DraftScroll == null && studio.DraftButton.IsEnabled);
+        fixture.CompleteUploads = false;
+        Console.WriteLine("STUDIO_UPLOAD_OK: title, progress, duplicate protection, cancel, resume, completion and return to Studio");
         if (Environment.GetEnvironmentVariable("POOKIE_STUDIO_FIXTURES")?.Split(Path.PathSeparator) is [var firstFile, var secondFile])
         {
             await studio.PrepareDraftAsync(firstFile);
@@ -861,6 +911,13 @@ internal sealed partial class MainWindow
                 }
                 CaptureUiPreview("studio-seek");
             }
+            RouteWaveformClick(SettingsCenter(real.Submit));
+            await WaitForLikedLayoutAsync(() => real.Uploading && real.Transfer.Body.Opacity == 1 && real.CancelUpload.ActualWidth > 0);
+            real.Transfer.Report(new(1, 1, 54));
+            await Task.Delay(260);
+            CaptureUiPreview("studio-uploading-single");
+            RouteWaveformClick(SettingsCenter(real.CancelUpload));
+            await WaitForLikedLayoutAsync(() => !real.Uploading && real.Submit.IsEnabled);
             await studio.PrepareDraftAsync(secondFile);
             if (!real.Release.Multiple) throw new InvalidOperationException("Second audio fixture missing.");
             await WaitForLoginFrameAsync();
@@ -879,8 +936,38 @@ internal sealed partial class MainWindow
         Console.WriteLine("STUDIO_DRAFT_OK: single and batch metadata, editor, order, modes, partial import, replacement, privacy and discard");
     }
 
-    private sealed class SearchLinksFixture : ISoundCloudBrowserTransport
+    private sealed class SearchLinksFixture : ISoundCloudBrowserTransport, IStudioUploadTransport
     {
+        private sealed class LocalStorage : HttpMessageHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            {
+                await request.Content!.CopyToAsync(Stream.Null, token);
+                return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
+            }
+        }
+
+        private static readonly HttpClient Storage = new(new LocalStorage());
+        private int policies, created;
+        internal bool CompleteUploads { get; set; }
+        internal Task? SaveGate { get; set; }
+        internal bool UploadStarted { get; private set; }
+        public StudioUpload CreateUpload(long owner) => new(this, owner, Storage);
+        public async Task<JsonDocument> UploadStepAsync(long owner, StudioUploadRequest step, CancellationToken token)
+        {
+            if (owner != 42) throw new InvalidOperationException();
+            UploadStarted = true;
+            if (!CompleteUploads) await Task.Delay(Timeout.Infinite, token);
+            if (step.Kind == "track" && SaveGate is { } gate) await gate.WaitAsync(token);
+            return step.Kind switch
+            {
+                "policy" => JsonDocument.Parse($$"""{"uid":"local-{{++policies}}","url":"https://fixture.s3.amazonaws.com/upload","headers":[]}"""),
+                "track" => JsonDocument.Parse($$"""{"urn":"soundcloud:tracks:{{100 + ++created}}"}"""),
+                "ep" or "album" => JsonDocument.Parse("""{"urn":"soundcloud:playlists:99"}"""),
+                _ => throw new InvalidOperationException()
+            };
+        }
+
         internal const string TrackTitle = "Общество — песня с очень длинным названием, которое должно обрезаться внутри строки поиска";
         private static readonly string Track = JsonSerializer.Serialize(new { kind = "track", id = 91, title = TrackTitle, duration = 120000, user = new { id = 7, username = "Artist" } });
         private const string User = """{"kind":"user","id":7,"username":"Artist"}""";

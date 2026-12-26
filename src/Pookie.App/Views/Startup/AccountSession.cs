@@ -175,12 +175,7 @@ internal sealed partial class AccountSession
         }
     }
 
-    internal NativeBrowserSession CreateBrowserSession(WebSession account)
-    {
-        var connected = new NativeBrowserSession(account);
-        connected.UseEmbedded(new EmbeddedWebWorker(Ui.Runtime.Window, account));
-        return connected;
-    }
+    internal NativeBrowserSession CreateBrowserSession(WebSession account) => new(Ui.Runtime.Window, account);
 
     internal void SetBrand(string brandFontFamily)
     {

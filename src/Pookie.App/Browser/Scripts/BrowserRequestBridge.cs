@@ -26,22 +26,6 @@ internal sealed class BrowserRequestBridge
 
     private readonly ConcurrentDictionary<string, Pending> snapshots = new();
 
-    private static readonly SoundCloudJson Input = new(new JsonSerializerOptions(SoundCloudJson.Default.Options)
-    {
-        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
-    });
-
-    internal static BrowserRequestCommand? ParseCommand(string line)
-    {
-        if (line.Length > BrowserRequestCommand.MaxLength) return null;
-        try
-        {
-            var command = JsonSerializer.Deserialize(line, Input.BrowserRequestCommand);
-            return command?.IsValid() == true ? command : null;
-        }
-        catch (JsonException) { return null; }
-    }
-
     internal string Dispatch(BrowserRequestCommand command, string origin)
     {
         var plan = new BrowserRequestPlan(command);

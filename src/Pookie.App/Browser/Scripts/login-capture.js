@@ -5,7 +5,7 @@
   const allowedOrigin = __POOKIE_SITE_ORIGIN__;
   if (location.origin !== allowedOrigin || window !== window.top || window.__pookieLoginCapture) return;
   window.__pookieLoginCapture = true;
-  const post = window.__pookiePost || ((message) => window.infiniframe.host.postData(message));
+  const post = window.__pookiePost;
   let clientId = '';
   let accessToken = '';
   let dataDomeClientId = '';

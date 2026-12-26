@@ -16,7 +16,7 @@ internal sealed partial class MainWindow
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             using var vault = SessionVault.Open(new AppDataPaths());
             var account = vault.Load() ?? throw new InvalidOperationException("No saved account for the live editor check.");
-            var connected = new NativeBrowserSession(account, profilePath: Path.Combine(_runtime.DataPaths.Browser, "EditorLiveProbe"));
+            var connected = new NativeBrowserSession(Window, account, profilePath: Path.Combine(_runtime.DataPaths.Browser, "EditorLiveProbe"));
             _account.AttachBrowser(connected);
             _identity.User = await _account.RestoreSoundCloudProfileAsync(connected, timeout.Token);
             _runtime.Api.Session = connected.Account; _identity.SignedIn.Value = true;

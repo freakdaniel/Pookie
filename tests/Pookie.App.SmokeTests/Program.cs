@@ -1,5 +1,4 @@
 using Pookie.App.Hosting;
-using Pookie.App.Browser;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 using Pookie.App;
@@ -39,7 +38,6 @@ internal static class Program
             var profiler = profilerType.GetProperty("Instance")!.GetValue(null)!;
             profilerType.GetProperty("IsEnabled")!.SetValue(profiler, true);
         }
-        if (BrowserChildHost.TryRun(args, out var childExitCode)) { Environment.ExitCode = childExitCode; return; }
         RunAsync(args).GetAwaiter().GetResult();
     }
 

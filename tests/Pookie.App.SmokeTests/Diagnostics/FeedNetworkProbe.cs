@@ -1,5 +1,4 @@
 using Pookie.App.Auth;
-using Pookie.App.Browser;
 using Pookie.App.Storage;
 using Pookie.SoundCloud;
 
@@ -7,12 +6,12 @@ namespace Pookie.App.Diagnostics;
 
 internal static class FeedNetworkProbe
 {
-    internal static async Task RunAsync()
+    internal static async Task RunAsync(MainWindow host)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         using var vault = SessionVault.Open(new AppDataPaths());
         var account = vault.Load() ?? throw new InvalidOperationException("No saved session for feed reads");
-        await using var browser = new NativeBrowserSession(account);
+        await using var browser = host.CreateLiveProbeSession(account);
         using var http = new HttpClient();
         var api = new SoundCloudWebClient(http) { Session = account, BrowserTransport = browser, RequireBrowserTransport = true };
         using var raw = await browser.GetJsonAsync(new Uri("https://api-v2.soundcloud.com/stream?limit=30&linked_partitioning=1"), timeout.Token);

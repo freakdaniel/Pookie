@@ -21,7 +21,7 @@ internal sealed partial class MainWindow
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             using var savedVault = SessionVault.Open(new AppDataPaths());
             var account = savedVault.Load() ?? throw new InvalidOperationException("No saved account for the live playlist check.");
-            _account.AttachBrowser(new NativeBrowserSession(account, profilePath: Path.Combine(_runtime.DataPaths.Browser, "PlaylistLiveProbe")));
+            _account.AttachBrowser(new NativeBrowserSession(Window, account, profilePath: Path.Combine(_runtime.DataPaths.Browser, "PlaylistLiveProbe")));
             _identity.User = await _identity.BrowserSession!.GetMeAsync(timeout.Token);
             _runtime.Api.Session = _identity.BrowserSession.Account;
             _identity.SignedIn.Value = true;

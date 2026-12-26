@@ -59,28 +59,30 @@ internal static class StorageSmokeTest
             if (await waveforms.ReadAsync(waveUrl, default) != null) throw new InvalidOperationException("Expired waveform cache reused");
             await waveforms.WriteAsync("oversized", new byte[WaveformDiskCache.MaxEntrySize + 1], default);
             if (await waveforms.ReadAsync("oversized", default) != null) throw new InvalidOperationException("Unbounded waveform cache accepted");
-            var profilePath = Path.Combine(paths.Browser, "InfiniFrame");
-            using (var profile = BrowserProfile.Open(path: profilePath))
+            var legacyPath = Path.Combine(paths.Browser, "InfiniFrame");
+            var profilePath = Path.Combine(paths.Browser, "Default");
+            var linuxPath = Path.Combine(paths.Browser, "WebKit");
+            foreach (var existing in new[] { legacyPath, linuxPath })
             {
-                try { using var second = BrowserProfile.Open(path: profilePath); throw new IOException("Concurrent profile accepted"); }
-                catch (InvalidOperationException) { }
-                File.WriteAllText(Path.Combine(profilePath, "fixture"), "data");
-                var account = new WebSession("fixtureid", "private-oauth", "fixture-engine");
-                var protection = new BrowserProtectionStore(profilePath);
-                protection.Save(account, "rotated-protection");
-                protection.Restore(account);
-                if (account.DataDomeClientId != "rotated-protection" || File.ReadAllText(Path.Combine(profilePath, "protection.json")).Contains("private-oauth"))
-                    throw new InvalidOperationException("Protection fallback lost rotation or stored OAuth in plain text");
-                var other = new WebSession("fixtureid", "another-oauth", "fixture-engine");
-                protection.Restore(other);
-                if (other.DataDomeClientId != null) throw new InvalidOperationException("Protection session leaked to another account");
+                Directory.CreateDirectory(existing);
+                File.WriteAllText(Path.Combine(existing, "fixture"), existing);
             }
-            if (!File.Exists(Path.Combine(profilePath, "fixture"))) throw new InvalidOperationException("Persistent profile was deleted");
+            foreach (var (linux, setting) in new[] { (true, ""), (true, "infiniframe"), (false, "") })
+            {
+                var selected = BrowserProfile.ResolvePath(paths, linux, setting);
+                using var profile = BrowserProfile.Open(path: selected);
+                if (selected != profilePath || Directory.Exists(linuxPath) ||
+                    File.ReadAllText(Path.Combine(profile.Path, "fixture")) != linuxPath ||
+                    File.ReadAllText(Path.Combine(legacyPath, "fixture")) != legacyPath)
+                    throw new InvalidOperationException("The update switched or cleared a saved browser profile.");
+                try { using var second = BrowserProfile.Open(path: selected); throw new IOException("Concurrent profile accepted"); }
+                catch (InvalidOperationException) { }
+            }
             File.WriteAllText(Path.Combine(paths.Downloads, "keep-fixture"), "download");
-            BrowserProfile.Clear(paths);
-            if (File.Exists(Path.Combine(profilePath, "fixture")) || !File.Exists(Path.Combine(paths.Downloads, "keep-fixture")) ||
+            await BrowserProfile.ClearAsync(paths);
+            if (File.Exists(Path.Combine(legacyPath, "fixture")) || File.Exists(Path.Combine(profilePath, "fixture")) || !File.Exists(Path.Combine(paths.Downloads, "keep-fixture")) ||
                 !File.Exists(Path.Combine(paths.Config, "settings.json"))) throw new InvalidOperationException("Logout cleared unrelated data or retained the browser profile");
-            Console.WriteLine("STORAGE_SMOKE_OK: platform paths, settings roundtrip, corrupt JSON fallback, persistent/expired cache exclusive browser profile and logout preserving settings/downloads");
+            Console.WriteLine("STORAGE_SMOKE_OK: platform paths, settings roundtrip, corrupt JSON fallback, persistent/expired cache, existing profile paths, profile lock and logout preserving settings/downloads");
         }
         finally { Directory.Delete(root, recursive: true); }
     }

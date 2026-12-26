@@ -3,7 +3,6 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Pookie.App.Auth;
-using Pookie.App.Browser;
 using Pookie.App.Storage;
 using Pookie.Audio;
 using Pookie.SoundCloud;
@@ -15,7 +14,7 @@ namespace Pookie.App.Diagnostics;
 // This WinRT check tests license acquisition independently of Media Foundation.
 internal static class NativeDrmProbe
 {
-    public static async Task RunAsync(string url)
+    public static async Task RunAsync(MainWindow host, string url)
     {
 #if WINDOWS
         if (!SoundCloudWebClient.IsSoundCloudUrl(url)) throw new ArgumentException("Expected a SoundCloud track URL.", nameof(url));
@@ -24,7 +23,7 @@ internal static class NativeDrmProbe
         var account = vault.Load() ?? throw new InvalidOperationException("A saved Pookie session is required.");
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
         ResolvedPlayback resolved;
-        await using (var browser = new NativeBrowserSession(account,
+        await using (var browser = host.CreateLiveProbeSession(account,
             profilePath: Path.GetFullPath("artifacts/drm-probe-native-investigation")))
         {
             var api = new SoundCloudWebClient(http) { Session = account, BrowserTransport = browser, RequireBrowserTransport = true };

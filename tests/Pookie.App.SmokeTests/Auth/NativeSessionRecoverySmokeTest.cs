@@ -9,7 +9,7 @@ namespace Pookie.App.Diagnostics;
 
 internal static class NativeSessionRecoverySmokeTest
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(MainWindow host)
     {
         var builder = WebApplication.CreateBuilder(); builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var app = builder.Build();
@@ -51,10 +51,9 @@ internal static class NativeSessionRecoverySmokeTest
         var root = Directory.CreateTempSubdirectory("pookie-persistence-test-recovery-").FullName;
         try
         {
-            Pookie.Logging.AppLog.Initialize(Pookie.App.Storage.AppDataPaths.DefaultRoot());
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             var initial = new WebSession("fixtureid", "fixture-token", "Fixture/1") { DataDomeClientId = "initial" };
-            await using var browser = new NativeBrowserSession(initial, app.Urls.Single() + "/browser", root);
+            await using var browser = new NativeBrowserSession(host.Window, initial, app.Urls.Single() + "/browser", root);
             using var http = new HttpClient(new FixtureRoutingHandler(new(app.Urls.Single()))) { Timeout = TimeSpan.FromSeconds(10) };
             using var native = new SoundCloudHttpTransport(http, () => browser.Account, browser);
             native.Observed += NativeRequestLog.Attempt;
@@ -83,7 +82,11 @@ internal static class NativeSessionRecoverySmokeTest
                 throw new InvalidOperationException("Requests did not return to native HTTP after browser fallback.");
             Console.WriteLine("NATIVE_SESSION_RECOVERY_OK: direct HTTP read, real WebView preparation, cookie handoff, native writes, bounded browser fallback and return to native; loopback fixture only");
         }
-        finally { await BrowserPersistenceSmokeTest.DeleteFixtureProfileAsync(root); }
+        finally
+        {
+            await MacEmbeddedBrowser.ClearProfileAsync(root);
+            await BrowserPersistenceSmokeTest.DeleteFixtureProfileAsync(root);
+        }
     }
 
     private sealed class FixtureRoutingHandler(Uri origin) : DelegatingHandler(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })

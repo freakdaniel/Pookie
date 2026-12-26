@@ -1273,3 +1273,82 @@ test('opening a session still reads GET /me once the page is ready', async () =>
   assert.equal(h.messages.at(-1).user.id, 42);
   assert.equal(h.messages.at(-1).request_id, id);
 });
+
+function studioHarness(user = 42, fail = false) {
+  const names = ['createUploadPolicyAction','uploadImageToS3','createTrackAction','createAlbumAction'];
+  const ids = names.map((_, i) => String(i + 1).repeat(42));
+  const posts = [];
+  const h = harness((url, options) => {
+    if (url.startsWith('https://api-v2.soundcloud.com/me')) return response(200, {id:user});
+    if (url.startsWith('https://assets.web.soundcloud.cloud/')) return {ok:true, text:async () =>
+      names.map((name,i) => 'createServerReference("' + ids[i] + '",callServer,null,null,"' + name + '")').join(';')};
+    if (options.method !== 'POST') return {ok:true,text:async () =>
+      '<script src="https://assets.web.soundcloud.cloud/_next/static/chunks/current.js?dpl=test"></script>'};
+    const index = ids.indexOf(options.headers['Next-Action']);
+    posts.push({url,options,index,args:JSON.parse(options.body)});
+    if (fail) throw new Error('connection lost');
+    const signed = 'https://test.s3.amazonaws.com/file?' + 'a'.repeat(1100);
+    const prefix = index === 0 ? '2:T' + Buffer.byteLength(signed).toString(16) + ',' + signed : '';
+    const result = [{uid:'key',url:'$2',headers:[]},{value:'https://cover.example/art'},
+      {urn:'soundcloud:tracks:1'}, {urn:'soundcloud:playlists:2'}][index];
+    return {ok:true,text:async () => prefix + '0:{"a":"$@1"}\n1:' + JSON.stringify(result) + '\n'};
+  }, 'https://soundcloud.com', false, true, true, true, {verified_user_id:42});
+  h.document.cookie = 'oauth_token=secret-token';
+  let n = 799;
+  return {...h, posts, async upload(studio) {
+    h.request({id:command(++n).id, operation:'studio-upload', user_id:42, studio});
+    await tick();
+    return h.messages.at(-1)?.status;
+  }};
+}
+
+test('Studio uses the website session and ordered release URNs with the deployed upload form', async () => {
+  const h = studioHarness();
+  const metadata = {title:'$demo',private:true,artist:'Artist',genre:'genre',tags:'one "two words"',description:'',
+    license:'cc-by',label:'',purchase_url:'',artwork_url:'https://cover.example/art',preview_seconds:18};
+  assert.equal(await h.upload({kind:'policy',name:'audio.m4a',mime:'audio/mp4',bytes:60}),200);
+  assert.ok(JSON.parse(h.messages.filter(m=>m.kind==='json-chunk').map(m=>m.chunk).join('')).url.endsWith('a'.repeat(1100)));
+  assert.equal(await h.upload({kind:'artwork',artwork:'iVBORw0KGgo='}),200);
+  assert.equal(await h.upload({kind:'track',name:'audio.m4a',uid:'key',metadata}),200);
+  const urns = ['soundcloud:tracks:2','soundcloud:tracks:1'];
+  assert.equal(await h.upload({kind:'ep',metadata,urns}),200);
+  assert.deepEqual(h.posts.map(p => p.index),[0,1,2,3]);
+  for (const {url,options} of h.posts) {
+    assert.ok(url.startsWith('/n/upload?'));
+    assert.equal(options.headers['x-deployment-id'],'test');
+    assert.equal(options.credentials,'same-origin');
+    assert.equal(options.headers.Authorization,undefined);
+    assert.equal(options.redirect,'error');
+  }
+  assert.deepEqual(h.posts[0].args,['audio.m4a',60,'audio/mp4']);
+  assert.deepEqual(h.posts[1].args,['data:image/png;base64,iVBORw0KGgo=']);
+  const {uid,trackInput} = h.posts[2].args[0];
+  assert.equal(uid,'key');
+  assert.equal(trackInput.title,'$$demo');
+  assert.equal(trackInput.shareAccess,'PRIVATE');
+  assert.equal(trackInput.s3ArtworkUrl,metadata.artwork_url);
+  assert.deepEqual(trackInput.tagList,['one','two words']);
+  const {createPlaylist} = h.posts[3].args[0];
+  assert.equal(createPlaylist.public,false);
+  assert.equal(createPlaylist.setType,'EP');
+  assert.deepEqual(createPlaylist.tracks.urns,urns);
+  assert.deepEqual(h.messages.filter(m=>m.kind==='json-chunk').slice(-2).map(m=>JSON.parse(m.chunk).urn),
+    ['soundcloud:tracks:1','soundcloud:playlists:2']);
+});
+
+test('Studio refuses account changes and never replays failed actions', async () => {
+  const policy = {kind:'policy',name:'audio.m4a',mime:'audio/mp4',bytes:60};
+  const h = studioHarness(43);
+  assert.notEqual(await h.upload(policy),200);
+  assert.equal(h.posts.length,0);
+  const noCookie = studioHarness();
+  noCookie.document.cookie = '';
+  assert.notEqual(await noCookie.upload(policy),200);
+  assert.equal(noCookie.posts.length,0);
+  const lost = studioHarness(42,true);
+  const metadata = {title:'Public track',private:false,artist:'Artist',genre:'',tags:'',description:'',
+    license:'all-rights-reserved',label:'',purchase_url:''};
+  assert.notEqual(await lost.upload({kind:'track',name:'audio.m4a',uid:'key',metadata}),200);
+  assert.equal(lost.posts.length,1);
+  assert.equal(lost.posts[0].args[0].trackInput.shareAccess,'PUBLIC');
+});

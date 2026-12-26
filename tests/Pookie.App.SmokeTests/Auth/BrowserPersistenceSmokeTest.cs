@@ -10,9 +10,24 @@ namespace Pookie.App.Browser;
 
 internal static class BrowserPersistenceSmokeTest
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(MainWindow host)
+    {
+        if (OperatingSystem.IsMacOS() && !OperatingSystem.IsMacOSVersionAtLeast(14))
+        {
+            Console.WriteLine("BROWSER_PERSISTENCE_SKIPPED: macOS 14 is required for separate persistent WKWebsiteDataStores.");
+            return;
+        }
+        if (OperatingSystem.IsLinux()) await VerifyProfileAsync(host, "WebKit");
+        await VerifyProfileAsync(host, "InfiniFrame");
+    }
+
+    private static async Task VerifyProfileAsync(MainWindow host, string previousName)
     {
         var root = Directory.CreateTempSubdirectory("pookie-persistence-test-").FullName;
+        var paths = new AppDataPaths(root);
+        var previousPath = Path.Combine(paths.Browser, previousName);
+        var expectedPath = Path.Combine(paths.Browser, "Default");
+        string Resolve() => BrowserProfile.ResolvePath(paths, OperatingSystem.IsLinux(), null);
         try
         {
             var builder = WebApplication.CreateSlimBuilder();
@@ -35,6 +50,13 @@ internal static class BrowserPersistenceSmokeTest
                     </script></html>
                     """);
             });
+            // This endpoint must never issue a replacement cookie or seed localStorage.
+            app.MapGet("/restore", () => Results.Content("""
+                <!doctype html><html lang="en"><title>Restore existing sign-in</title><script>
+                if (localStorage.getItem('ddSession_datadome') === 'fixture-initial')
+                    window.__sc_hydration=[{hydratable:'apiClient',data:{id:'fixtureid'}}];
+                </script></html>
+                """, "text/html"));
             app.MapGet("/", async context =>
             {
                 context.Response.ContentType = "text/html";
@@ -81,19 +103,26 @@ internal static class BrowserPersistenceSmokeTest
             await app.StartAsync();
             var uri = app.Urls.Single();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
-            var profile = Path.Combine(root, "Profile");
-            var login = await NativeWebLogin.ConnectAsync(timeout.Token, uri + "/login", profile);
+            var login = await host.ProbeLoginAsync(timeout.Token, uri + "/login", previousPath);
             if (login.DataDomeClientId != "fixture-initial") throw new InvalidOperationException("Login protection state missing");
-            var restored = await NativeWebLogin.TryRestoreAsync(timeout.Token, uri + "/login", profile);
+            var profile = Resolve();
+            // WebView2 may retain handles briefly after the login window closes.
+            for (var attempt = 0; OperatingSystem.IsWindows() && profile != expectedPath && attempt < 30; attempt++)
+            {
+                await Task.Delay(100, timeout.Token);
+                profile = Resolve();
+            }
+            if (profile != expectedPath || Directory.Exists(previousPath))
+                throw new InvalidOperationException("The saved profile did not reach its expected directory.");
+            var restored = await host.ProbeRestoreAsync(timeout.Token, uri + "/restore", profile);
             if (restored?.AccessToken != login.AccessToken) throw new InvalidOperationException("Persistent WebView profile could not restore without a session vault");
             var staleLogin = login with { };
-            var paths = new AppDataPaths(root);
             if (OperatingSystem.IsWindows())
             {
                 using var vault = SessionVault.Open(paths);
                 vault.Save(staleLogin);
             }
-            await using (var first = new NativeBrowserSession(login, uri + "/", profile))
+            await using (var first = new NativeBrowserSession(host.Window, login, uri + "/", profile))
             {
                 await first.GetMeAsync(timeout.Token);
                 await first.SetLikedAsync(42, 90, true, timeout.Token);
@@ -105,16 +134,21 @@ internal static class BrowserPersistenceSmokeTest
                 using var vault = SessionVault.Open(paths);
                 staleLogin = vault.Load() ?? throw new InvalidOperationException("Windows lost the saved login after worker shutdown.");
             }
-            await using (var restartedBrowser = new NativeBrowserSession(staleLogin, uri + "/", profile))
+            if (Resolve() != profile) throw new InvalidOperationException("A restart selected another profile.");
+            await using (var restartedBrowser = new NativeBrowserSession(host.Window, staleLogin, uri + "/", profile))
             {
                 await restartedBrowser.GetMeAsync(timeout.Token);
                 await restartedBrowser.SetLikedAsync(42, 90, true, timeout.Token);
                 if (restartedBrowser.Account.DataDomeClientId != "fixture-rotated") throw new InvalidOperationException("Latest session not restored after restart");
             }
             if (challenges != 1 || requests != 3) throw new InvalidOperationException("Restart requested another browser challenge");
-            Console.WriteLine("BROWSER_PERSISTENCE_OK: login-to-worker cookies/localStorage, challenge rotation, graceful process exit, restart with stale login token and protected action without another check");
+            Console.WriteLine($"BROWSER_PERSISTENCE_OK: {previousName} -> Default, cookies/localStorage, challenge rotation, embedded view shutdown, restart with stale login token and protected action without another check");
         }
-        finally { await DeleteFixtureProfileAsync(root); }
+        finally
+        {
+            await MacEmbeddedBrowser.ClearProfileAsync(Directory.Exists(expectedPath) ? expectedPath : previousPath);
+            await DeleteFixtureProfileAsync(root);
+        }
     }
 
     internal static async Task DeleteFixtureProfileAsync(string root)
@@ -130,7 +164,7 @@ internal static class BrowserPersistenceSmokeTest
             try { Directory.Delete(target, recursive: true); return; }
             catch (Exception error) when (OperatingSystem.IsWindows() && attempt < 19 && error is IOException or UnauthorizedAccessException)
             {
-                // Chromium can retain its metrics file briefly after the awaited host process exits.
+                // Chromium can retain its metrics file briefly after controller shutdown.
                 // No file-unlock notification is exposed; this bounded I/O backoff only cleans fixture resources.
                 await Task.Delay(100);
             }

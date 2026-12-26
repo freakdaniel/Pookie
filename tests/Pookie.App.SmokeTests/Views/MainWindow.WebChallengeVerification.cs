@@ -14,9 +14,9 @@ internal sealed partial class MainWindow
             while (_startupView.Splash.IsVisible) await WaitForLoginFrameAsync().WaitAsync(timeout.Token);
             _options.Preferences = _options.Preferences with { ChatBackgroundRefresh = false };
             var account = new WebSession("fixture", "fixture-expired", "Test") { VerifiedUserId = 42 };
-            var connected = new NativeBrowserSession(account);
-            var worker = new EmbeddedWebWorker(Window, account, root + "/", profile);
-            connected.UseEmbedded(worker); _account.AttachBrowser(connected, useNativeHttp: false);
+            var connected = new NativeBrowserSession(Window, account, root + "/", profile);
+            var worker = connected.Embedded!;
+            _account.AttachBrowser(connected, useNativeHttp: false);
             _identity.User = await connected.GetMeAsync(timeout.Token); _identity.SignedIn.Value = true;
             if (_identity.User.Id != 42 || connected.Account.AccessToken != "fixture-token")
                 throw new InvalidOperationException("The saved account was not renewed from the existing website profile.");
@@ -113,6 +113,17 @@ internal sealed partial class MainWindow
             }
         }
         catch (Exception error) { VerificationFailure = error; Environment.ExitCode = 1; Console.Error.WriteLine(error); }
-        finally { Window.Close(); }
+        finally
+        {
+            try
+            {
+                if (OperatingSystem.IsMacOS())
+                {
+                    if (_identity.BrowserSession is { } session) await session.DisposeAsync();
+                    await MacEmbeddedBrowser.ClearProfileAsync(profile);
+                }
+            }
+            finally { Window.Close(); }
+        }
     });
 }

@@ -11,10 +11,9 @@ internal sealed unsafe partial class MacEmbeddedBrowser
     private const string ProfileMarker = ".pookie-webkit-data";
     internal static bool OwnsProfileData(string profile) => File.Exists(Path.Combine(profile, ProfileMarker));
     internal static string ProfileIdentifier(string profile) => new Guid(SHA256.HashData(
-        Encoding.UTF8.GetBytes(Path.TrimEndingDirectorySeparator(Path.GetFullPath(profile))))[..16]).ToString("D");
+        Encoding.UTF8.GetBytes(BrowserProfile.WebKitIdentityPath(profile)))[..16]).ToString("D");
 
-    private static bool IsDefaultProfile(string profile) => string.Equals(Path.GetFullPath(profile),
-        Path.GetFullPath(BrowserProfile.DefaultPath()), StringComparison.Ordinal);
+    private static bool IsDefaultProfile(string profile) => BrowserProfile.IsDefaultDesktopPath(profile);
 
     private static nint WebsiteDataStore(string profile, bool isolated)
     {

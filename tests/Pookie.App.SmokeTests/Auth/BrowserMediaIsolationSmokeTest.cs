@@ -13,7 +13,7 @@ namespace Pookie.App.Diagnostics;
 
 internal static class BrowserMediaIsolationSmokeTest
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(MainWindow host)
     {
 #if WINDOWS
         const string websiteTitle = "Pookie WebView competing-session fixture";
@@ -73,7 +73,7 @@ internal static class BrowserMediaIsolationSmokeTest
                 next.TrySetResult();
             };
             session.Update(snapshot);
-            await using var browser = new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium"), server.Urls.Single() + "/");
+            await using var browser = new NativeBrowserSession(host.Window, new("fixtureid", "fixture-token", "Chromium"), server.Urls.Single() + "/");
             await browser.GetMeAsync(timeout.Token);
             await Task.Delay(1200, timeout.Token);
             var user = await browser.GetMeAsync(timeout.Token);

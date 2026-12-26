@@ -184,7 +184,13 @@ internal sealed partial class MainWindow
                 Console.WriteLine("EMBEDDED_POPUP_OK: popup shares profile and opener, closes back into the same login panel; session returned");
             }
             catch (Exception error) { VerificationFailure = error; Environment.ExitCode = 1; Console.Error.WriteLine(error); }
-            finally { Window.FrameRendered -= SampleMotion; continueAuthorization(); continueForm(); navigateToProvider(); continueProvider(); Window.Close(); }
+            finally
+            {
+                Window.FrameRendered -= SampleMotion;
+                continueAuthorization(); continueForm(); navigateToProvider(); continueProvider();
+                try { await MacEmbeddedBrowser.ClearProfileAsync(profile); }
+                finally { Window.Close(); }
+            }
         });
 
     private void VerifyEmbeddedPerspectiveSampling()

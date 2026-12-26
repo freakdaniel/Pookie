@@ -12,7 +12,7 @@ function harness(origin = 'https://soundcloud.com', cookie = '', hydration = [])
   const window = {
     addEventListener: (name, handler) => events.set(name, handler),
     __sc_hydration: hydration,
-    infiniframe: { host: { postData: value => messages.push(value) } },
+    __pookiePost: value => messages.push(value),
     fetch: (...args) => { calls.push(args); return Promise.resolve('response'); }
   };
   window.top = window;

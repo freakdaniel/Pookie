@@ -12,7 +12,7 @@ namespace Pookie.App.Diagnostics;
 // distinguish AAC/MSE availability from Widevine key-system availability.
 internal static class BrowserDrmCapabilityProbe
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(MainWindow host)
     {
         var builder = WebApplication.CreateSlimBuilder(); builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
@@ -49,7 +49,7 @@ internal static class BrowserDrmCapabilityProbe
             """, "text/html"));
         await server.StartAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await using var browser = new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium"), server.Urls.Single() + "/");
+        await using var browser = new NativeBrowserSession(host.Window, new("fixtureid", "fixture-token", "Chromium"), server.Urls.Single() + "/");
         await browser.GetMeAsync(timeout.Token);
         var result = await completion.Task.WaitAsync(timeout.Token);
         Console.WriteLine($"NATIVE_BROWSER_DRM_CAPABILITY: eme_api={result.Api}; aac_mse={result.Aac}; widevine={result.Supported}; error={result.Error}; isolated profile; no license request");

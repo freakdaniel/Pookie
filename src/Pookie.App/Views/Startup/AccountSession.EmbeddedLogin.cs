@@ -82,8 +82,7 @@ internal sealed partial class AccountSession
         TimeSpan? preparationTimeout = null)
     {
         token.ThrowIfCancellationRequested();
-        var path = profilePath ?? BrowserProfile.DefaultPath();
-        var view = new EmbeddedLoginView(path, fixture) { PreparationTimeout = preparationTimeout ?? TimeSpan.FromSeconds(30) };
+        var view = new EmbeddedLoginView(profilePath, fixture) { PreparationTimeout = preparationTimeout ?? TimeSpan.FromSeconds(30) };
         var surface = new EmbeddedLoginSurface(view);
         EmbeddedLogin = view;
         EmbeddedLoginSurface = surface;

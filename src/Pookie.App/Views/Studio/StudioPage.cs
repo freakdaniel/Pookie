@@ -182,6 +182,7 @@ internal sealed partial class StudioPage(WindowRuntime runtime, WindowAccount id
         FinishChanges();
         Search.Reset();
         draftTransition.Stop();
+        if (Draft?.Uploaded == true) ClearDraft();
         editor.Opacity = dashboard.Opacity = 1;
         Draft?.Suspend();
         QuotaPopup.Close(immediate: true, restoreFocus: false);

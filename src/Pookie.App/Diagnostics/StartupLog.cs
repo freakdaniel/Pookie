@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using Pookie.App.Storage;
 using Pookie.Logging;
 using Pookie.SoundCloud;
@@ -7,19 +6,14 @@ using Serilog.Events;
 
 namespace Pookie.App.Diagnostics;
 
-// Startup timings are Debug events in the common logger. Workers forward only
-// whitelisted milestones; arbitrary browser stdout never becomes a log message.
 internal static class StartupLog
 {
     private sealed record Entry(string Stage, string State, long Elapsed, LogEventLevel Level = LogEventLevel.Debug,
-        long? Duration = null, int? ChildPid = null, long? ChildElapsed = null, string? ErrorType = null, int? HttpStatus = null,
+        long? Duration = null, string? ErrorType = null, int? HttpStatus = null,
         string? ChallengeType = null, bool? Interactive = null);
     private static readonly long started = Stopwatch.GetTimestamp();
     private static readonly Lock gate = new();
     private static readonly List<Entry> earlyEvents = [];
-    private static bool childOutput;
-    private static bool consoleUnavailable;
-
     /// <summary>Enables startup diagnostics under the supplied application paths.</summary>
     public static void Initialize(AppDataPaths paths)
     {
@@ -31,44 +25,14 @@ internal static class StartupLog
         }
     }
 
-    /// <summary>Initializes startup logging on first use.</summary>
-    public static void EnsureInitialized()
-    {
-        if (!AppLog.IsInitialized) Initialize(new AppDataPaths());
-    }
-
-    /// <summary>Selects the child process output channel for startup events.</summary>
-    public static void UseChildOutput()
-    {
-        childOutput = true;
-        AppLog.Initialize(AppDataPaths.DefaultRoot(), worker: true);
-    }
-
     /// <summary>Records a named startup milestone.</summary>
     public static void Event(string stage)
     {
-        if (childOutput)
-        {
-            WriteMarker($"POOKIE_STARTUP|{ElapsedMilliseconds(started)}|{stage}");
-            return;
-        }
         var level = stage is "session.restore-unavailable" or "browser.site.blocked" or "browser.site.challenge-error"
             ? LogEventLevel.Warning : LogEventLevel.Debug;
         Write(new(stage, "event", ElapsedMilliseconds(started), level));
         if (stage == "startup.screen-ready")
             AppLog.For("Pookie").Information("Приложение готово; запуск занял {StartupDurationMs} мс", ElapsedMilliseconds(started));
-    }
-
-    /// <summary>Forwards recognized child-process milestones with the originating process ID.</summary>
-    public static void ForwardChild(string line, int pid)
-    {
-        var parts = line.Split('|');
-        if (parts.Length != 3 || parts[0] != "POOKIE_STARTUP" ||
-            !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var elapsed) ||
-            parts[2] is not ("browser.child-start" or "browser.child-input-ready" or "browser.window-created" or
-                "browser.engine-ready" or "browser.initial-navigation-start" or "browser.initial-navigation-ready" or "browser.bridge-installed" or
-                "browser.content-filter-ready")) return;
-        Write(new(parts[2], "event", ElapsedMilliseconds(started), ChildPid: pid, ChildElapsed: elapsed));
     }
 
     /// <summary>Measures the synchronous operation under the supplied startup stage.</summary>
@@ -94,10 +58,6 @@ internal static class StartupLog
         try { await operation().ConfigureAwait(false); End(stage, at); }
         catch (Exception error) { Fail(stage, at, error); throw; }
     }
-
-    /// <summary>Records a numeric HTTP result for a startup stage.</summary>
-    public static void HttpStatus(string stage, int status) => Write(new(stage, "response", ElapsedMilliseconds(started),
-        status is >= 400 and not (401 or 404) ? LogEventLevel.Warning : LogEventLevel.Debug, HttpStatus: status));
 
     /// <summary>Reports the browser verification stage without including request data.</summary>
     public static void BrowserChallenge(BrowserRequestEvent message)
@@ -128,13 +88,6 @@ internal static class StartupLog
     }
 
     private static void Emit(Entry entry) => AppLog.For("Pookie.Startup").Write(entry.Level,
-        "stage={Stage} state={State} elapsed_ms={ElapsedMs} duration_ms={DurationMs} child_pid={ChildPid} child_elapsed_ms={ChildElapsedMs} error_type={ErrorType} http_status={HttpStatus} challenge_type={ChallengeType} interactive={Interactive}",
-        entry.Stage, entry.State, entry.Elapsed, entry.Duration, entry.ChildPid, entry.ChildElapsed, entry.ErrorType, entry.HttpStatus, entry.ChallengeType, entry.Interactive);
-
-    private static void WriteMarker(string line)
-    {
-        if (consoleUnavailable) return;
-        try { Console.WriteLine(line); }
-        catch (IOException) { consoleUnavailable = true; }
-    }
+        "stage={Stage} state={State} elapsed_ms={ElapsedMs} duration_ms={DurationMs} error_type={ErrorType} http_status={HttpStatus} challenge_type={ChallengeType} interactive={Interactive}",
+        entry.Stage, entry.State, entry.Elapsed, entry.Duration, entry.ErrorType, entry.HttpStatus, entry.ChallengeType, entry.Interactive);
 }

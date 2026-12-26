@@ -22,7 +22,7 @@ internal sealed partial class MainWindow
             // the website can renew an expired session through its own flow.
             var profilePath = Environment.GetEnvironmentVariable("POOKIE_LIVE_BROWSER_PROFILE") == "1"
                 ? BrowserProfile.DefaultPath() : Path.Combine(_runtime.DataPaths.Browser, "LiveProbe");
-            var connected = new NativeBrowserSession(account, profilePath: profilePath);
+            var connected = new NativeBrowserSession(Window, account, profilePath: profilePath);
             _account.AttachBrowser(connected);
             _identity.User = await _account.RestoreSoundCloudProfileAsync(connected, timeout.Token);
             _runtime.Api.Session = connected.Account; _identity.SignedIn.Value = true;

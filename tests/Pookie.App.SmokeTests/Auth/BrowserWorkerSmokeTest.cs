@@ -10,7 +10,7 @@ namespace Pookie.App.Browser;
 
 internal static class BrowserWorkerSmokeTest
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(MainWindow host)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -181,7 +181,7 @@ internal static class BrowserWorkerSmokeTest
         app.MapMethods("/me/playlist_reposts/11", ["PUT", "DELETE"], context =>
         { Interlocked.Increment(ref playlistWrites); context.Response.StatusCode = 204; return Task.CompletedTask; });
         await app.StartAsync();
-        await using var browser = new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium"), app.Urls.Single() + "/");
+        await using var browser = new NativeBrowserSession(host.Window, new("fixtureid", "fixture-token", "Chromium"), app.Urls.Single() + "/");
         var observed = new System.Collections.Concurrent.ConcurrentQueue<BrowserRequestEvent>();
         browser.Changed += observed.Enqueue;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -244,7 +244,7 @@ internal static class BrowserWorkerSmokeTest
             !observed.Any(x => x.Kind == "passed" && x.ChallengeType == "device_check") ||
             !observed.Any(x => x.Kind == "passed" && x.ChallengeType == "block"))
             throw new InvalidOperationException("Контекст не сохранился или проверка не повторила запрос.");
-        Console.WriteLine("BROWSER_WORKER_OK: real WebView fetch, persistent context, 403 checks, window reveal/hide, automatic retry, PUT and DELETE");
+        Console.WriteLine("BROWSER_WORKER_OK: real WebView fetch, persistent context, 403 checks, interactive and background events, automatic retry, PUT and DELETE");
         await browser.SetPlaylistLikedAsync(42, 11, true, timeout.Token);
         await browser.SetPlaylistLikedAsync(42, 11, false, timeout.Token);
         await browser.SetPlaylistRepostedAsync(11, true, timeout.Token);
@@ -265,7 +265,7 @@ internal static class BrowserWorkerSmokeTest
         await Task.Delay(800);
         if (cancelledRequests != 1) throw new InvalidOperationException("Отменённый лайк был повторён позже.");
         Console.WriteLine("BROWSER_WORKER_CANCEL_OK: pending check cancelled, worker exited, no delayed write");
-        await using var blocked = new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium"), app.Urls.Single() + "/");
+        await using var blocked = new NativeBrowserSession(host.Window, new("fixtureid", "fixture-token", "Chromium"), app.Urls.Single() + "/");
         await blocked.GetMeAsync(timeout.Token);
         for (var attempt = 0; attempt < 2; attempt++)
         {
@@ -273,11 +273,11 @@ internal static class BrowserWorkerSmokeTest
             catch (SoundCloudException error) when (error.StatusCode == 403 && error.ChallengeKind == SoundCloudChallengeKind.HardBlock) { }
         }
         if (hardBlockedRequests != 1) throw new InvalidOperationException("Hard block was retried");
-        Console.WriteLine("BROWSER_WORKER_BLOCK_OK: hard-block page revealed, action failed immediately, subsequent write suppressed");
-        await using var restricted = new NativeBrowserSession(new("fixtureid", "fixture-token", "Chromium"), app.Urls.Single() + "/restricted");
-        try { await restricted.GetMeAsync(timeout.Token); throw new InvalidOperationException("Initial restricted document was left hidden"); }
+        Console.WriteLine("BROWSER_WORKER_BLOCK_OK: hard block reported, action failed immediately, subsequent write suppressed");
+        await using var restricted = new NativeBrowserSession(host.Window, new("fixtureid", "fixture-token", "Chromium"), app.Urls.Single() + "/restricted");
+        try { await restricted.GetMeAsync(timeout.Token); throw new InvalidOperationException("Initial restricted document was accepted"); }
         catch (SoundCloudException error) when (error.StatusCode == 403) { }
-        Console.WriteLine("BROWSER_DOCUMENT_BLOCK_OK: restricted initial document revealed and request rejected before readiness");
+        Console.WriteLine("BROWSER_DOCUMENT_BLOCK_OK: restricted initial document detected and request rejected before readiness");
     }
     private sealed class RejectHttp : HttpMessageHandler
     {

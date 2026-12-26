@@ -39,7 +39,7 @@ internal static class EmbeddedBrowserFactory
 #if WINDOWS
         if (OperatingSystem.IsWindows()) return new WindowsEmbeddedBrowser(events);
 #endif
-        if (OperatingSystem.IsLinux()) return new WebKitLoginWindow.EmbeddedBrowser(events);
+        if (OperatingSystem.IsLinux()) return new GtkEmbeddedBrowser(events);
         if (OperatingSystem.IsMacOS()) return new MacEmbeddedBrowser(events);
         throw new PlatformNotSupportedException(UiText.Get("auth.platform.unsupported"));
     }

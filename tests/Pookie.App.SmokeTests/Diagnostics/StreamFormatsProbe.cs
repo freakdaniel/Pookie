@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using Pookie.App.Auth;
-using Pookie.App.Browser;
 using Pookie.App.Storage;
 using Pookie.Audio;
 using Pookie.SoundCloud;
@@ -10,7 +9,7 @@ namespace Pookie.App.Diagnostics;
 
 internal static class StreamFormatsProbe
 {
-    internal static async Task RunAsync(string url)
+    internal static async Task RunAsync(MainWindow host, string url)
     {
         if (!SoundCloudWebClient.IsSoundCloudUrl(url)) throw new ArgumentException("Expected a SoundCloud track URL.");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
@@ -18,7 +17,7 @@ internal static class StreamFormatsProbe
         using var vault = SessionVault.Open(new AppDataPaths());
         var account = vault.Load() ?? throw new InvalidOperationException("A saved Pookie session is required.");
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
-        await using var browser = new NativeBrowserSession(account,
+        await using var browser = host.CreateLiveProbeSession(account,
             profilePath: Path.GetFullPath("artifacts/stream-formats-" + Guid.NewGuid().ToString("N")));
         var api = new SoundCloudWebClient(http) { Session = account, BrowserTransport = browser, RequireBrowserTransport = true };
         var resolved = await api.ResolveAsync(url, token);

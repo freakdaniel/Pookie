@@ -59,7 +59,7 @@ internal sealed partial class StudioDraft
 
     private async Task PickArtworkAsync()
     {
-        if (choosing) return;
+        if (choosing || Uploading) return;
         choosing = true;
         try
         {
@@ -85,7 +85,7 @@ internal sealed partial class StudioDraft
 
     private void SetArtwork(ImageSource source, int version)
     {
-        if (disposed || runtime.IsDisposed || version != artworkVersion) { source.Dispose(); return; }
+        if (disposed || runtime.IsDisposed || Uploading || version != artworkVersion) { source.Dispose(); return; }
         artwork.Source = source;
         staged?.Dispose();
         staged = source;

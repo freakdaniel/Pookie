@@ -18,7 +18,6 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
     private readonly string origin;
     private readonly string start;
     private readonly BrowserProfile profile;
-    private readonly bool isolated;
     private IEmbeddedBrowser? browser;
     private bool initializing;
     private bool stopped;
@@ -45,13 +44,12 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
     internal bool Stopped => stopped;
     internal TimeSpan PreparationTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
-    internal EmbeddedLoginView(string profilePath, string? fixture = null, WebSession? account = null)
+    internal EmbeddedLoginView(string? profilePath, string? fixture = null, WebSession? account = null)
     {
         if (account != null && !account.IsValid()) throw new ArgumentException(UiText.Get("vault.session.invalid"), nameof(account));
         if (fixture != null && (!Uri.TryCreate(fixture, UriKind.Absolute, out var uri) || uri.Scheme != "http" || !uri.IsLoopback || uri.UserInfo != "" || uri.Fragment != ""))
             throw new ArgumentException(UiText.Get("auth.test.localUrlRequired"), nameof(fixture));
         workerAccount = account;
-        isolated = fixture != null;
         start = fixture ?? (account == null ? "https://soundcloud.com/you/likes" : "https://soundcloud.com/");
         origin = new Uri(start).GetLeftPart(UriPartial.Authority);
         profile = BrowserProfile.Open(fixture, profilePath);
@@ -79,7 +77,7 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
                 "window.__pookiePost=message=>{const raw=JSON.stringify({...message,pookie_pairing:pairing});" +
                 "if(window.chrome?.webview) window.chrome.webview.postMessage(raw);" +
                 "else window.webkit.messageHandlers.pookie.postMessage(raw);};\n" + body + "\n})(); }";
-            await host.InitializeAsync(window.Handle, profile.Path, script, isolated);
+            await host.InitializeAsync(window.Handle, profile.Path, script, profile.Temporary);
             if (stopped) return;
             UpdateBounds();
             host.Navigate(start);

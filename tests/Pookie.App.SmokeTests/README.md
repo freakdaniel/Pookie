@@ -45,8 +45,9 @@ SDK telemetry, mobile routes and isolated mobile challenge profiles were removed
 Windows uses CoreWebView2, Linux uses WebKitGTK 4.1 inside a GtkPlug (X11/XWayland),
 and macOS uses a WKWebView subview. No separate browser runtime is introduced by
 embedding: the Windows NuGet reference supplies the SDK for the existing WebView2
-Runtime. InfiniFrame 0.62.1 remains for standalone browser diagnostics and legacy
-helper commands; its window builder does not expose an embeddable MewUI control.
+Runtime. Browser probes use the same embedded views and MewUI dispatcher as the
+application. They need a graphical session (Xvfb works on Linux). Loopback tests
+use temporary browser profiles. Live probes may open the saved user profile.
 
 Browser challenge logs include whitelisted `ChallengeType` and `Interactive`
 fields and retain the challenge type on success/failure. This distinguishes
@@ -863,7 +864,7 @@ rendered pixels change while animating, centres remain transparent, and clocks s
 hidden, transparent, detached and inactive controls, then resume on reattachment.
 
 `--startup-log-smoke-test` checks default/explicit console and file thresholds,
-worker file output, console fallback when files are unavailable, stage timings,
+console fallback when files are unavailable, stage timings,
 exception propagation and filtering of private text, using isolated temporary data.
 
 `--system-media-smoke-test` exports the real MPRIS interfaces through a private
@@ -948,8 +949,7 @@ cancellation. The same embedded rules apply before navigation in the login and
 worker partitions. SoundCloud API/media/license, OAuth and challenge resources
 remain allowed.
 
-`--startup-network-probe` validates a saved account with the standalone InfiniFrame diagnostic
-worker. Close Pookie first to release the persistent profile. Diagnostics record
+`--startup-network-probe` validates a saved account with the embedded browser. Close Pookie first to release the persistent profile. Diagnostics record
 only whitelisted startup stages and status codes; no tokens or raw browser output.
 
 `--playback-history-network-probe <SoundCloud track URL> [context URN]` writes one
@@ -1686,7 +1686,7 @@ modal opening animation is unchanged. `POOKIE_UI_PREVIEW` saves native captures
 for this live probe, instead of rendering a separate preview surface.
 
 The retained `--native-session-recovery-smoke-test` exercises the optional library
-HTTP transport and its standalone browser verifier against loopback fixtures. The
+HTTP transport and its embedded browser verifier against loopback fixtures. The
 normal application sends authenticated actions through its embedded website.
 Cross-building Linux/macOS does not verify their native runtime behavior.
 
@@ -1774,8 +1774,16 @@ on macOS, including a separate reload process, token rotation and deletion. On
 Linux it emits `SESSION_VAULT_SKIPPED`; Secret Service requires a separately
 prepared unlocked desktop fixture.
 
+`--browser-persistence-smoke-test` signs in against a loopback server using the
+previous release's profile directory. It then verifies the rename to
+`Browser/Default` and restores the session from existing cookies and localStorage.
+The restore page issues no cookies. On Linux the test covers both the standard
+`Browser/WebKit` directory and the alternative desktop profile in separate
+temporary roots. Both migrate to `Browser/Default`.
+
 macOS persistent browser profiles use WebKit identifier stores on macOS 14 and
-later, with a deterministic identifier per profile directory. On older macOS,
+later. The renamed default profile keeps its original path-derived identifier
+so WebKit reopens the existing store after the upgrade. On older macOS,
 WebKit only offers one persistent store: the canonical app profile uses it, while
 custom/isolated roots use nonpersistent storage and cannot promise browser-cookie
 durability across process restarts. This limitation does not affect scoped

@@ -1,6 +1,5 @@
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
-using Aprillz.MewUI.Rendering;
 using Pookie.Localization;
 using Pookie.SoundCloud;
 
@@ -10,7 +9,7 @@ internal sealed partial class StudioPage
 {
     internal Button QuotaButton { get; private set; } = null!;
     internal InAppPopup QuotaPopup { get; } = new();
-    private readonly QuotaRing quotaRing = new();
+    private readonly StudioProgressRing quotaRing = new();
     private readonly TextBlock remaining = new TextBlock().FontSize(22).Bold();
     private readonly LoadingSpinner uploading = new LoadingSpinner().Foreground(Color.White).Width(18).Height(18);
     private Image uploadIcon = null!;
@@ -74,36 +73,5 @@ internal sealed partial class StudioPage
         if (previousTracks != null && previous?.UsedFraction is double start && fraction is double end && start != end)
             Animate(quotaRing, t => quotaRing.Update(start + (end - start) * t));
         else quotaRing.Update(fraction);
-    }
-
-    private sealed class QuotaRing : Control
-    {
-        private readonly PathGeometry arc = new();
-        private double? fraction;
-
-        internal void Update(double? next)
-        {
-            if (fraction == next) return;
-            fraction = next;
-            InvalidateVisual();
-        }
-
-        protected override void OnRender(IGraphicsContext context)
-        {
-            const double radius = 7.5, thickness = 3;
-            var center = Bounds.Center;
-            var circle = new Rect(center.X - radius, center.Y - radius, radius * 2, radius * 2);
-            context.DrawEllipse(circle, Color.FromArgb(78, 255, 255, 255), thickness);
-            if (fraction == 1) context.DrawEllipse(circle, Color.White, thickness);
-            else if (fraction is > 0)
-            {
-                const double start = -Math.PI / 2;
-                arc.Reset();
-                arc.Arc(center.X, center.Y, radius, radius, start, start + Math.Tau * fraction.Value, false);
-                context.DrawPath(arc, Color.White, thickness);
-            }
-            else if (fraction == null)
-                context.FillEllipse(new Rect(center.X - 1.5, center.Y - 1.5, 3, 3), Color.White);
-        }
     }
 }

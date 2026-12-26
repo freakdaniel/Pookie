@@ -1,5 +1,4 @@
 using Pookie.App.Auth;
-using Pookie.App.Browser;
 using Pookie.App.Storage;
 using Pookie.SoundCloud;
 
@@ -7,12 +6,12 @@ namespace Pookie.App.Diagnostics;
 
 internal static class UserProfileNetworkProbe
 {
-    internal static async Task RunAsync()
+    internal static async Task RunAsync(MainWindow host)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         using var vault = SessionVault.Open(new AppDataPaths());
-        var account = vault.Load() ?? await NativeWebLogin.TryRestoreAsync(timeout.Token) ?? throw new InvalidOperationException("No saved SoundCloud session for profile reads");
-        await using var browser = new NativeBrowserSession(account, profilePath: Environment.GetEnvironmentVariable("POOKIE_PROFILE_PROBE_PATH"));
+        var account = vault.Load() ?? await host.ProbeRestoreAsync(timeout.Token) ?? throw new InvalidOperationException("No saved SoundCloud session for profile reads");
+        await using var browser = host.CreateLiveProbeSession(account, profilePath: Environment.GetEnvironmentVariable("POOKIE_PROFILE_PROBE_PATH"));
         using var http = new HttpClient();
         var api = new SoundCloudWebClient(http) { Session = account, BrowserTransport = browser, RequireBrowserTransport = true };
         var me = await browser.GetMeAsync(timeout.Token);

@@ -53,6 +53,7 @@ public sealed class BrowserRequestPlan
                 UserId = c.UserId, ArtistId = c.ArtistId, Path = FollowPath(c.ArtistId),
                 Method = c.Following ? "POST" : "DELETE"
             },
+            "studio-upload" => request with { UserId = c.UserId, Studio = c.Studio },
             "artist-insights" => request with { Body = Text(ArtistInsightsBody()) },
             "track-read" => request with { Body = Text(TrackBody(c.Detail!, includeNullCursor: true)) },
             "comment-write" => request with { Body = Text(CommentBody(c.Comment!)) },
@@ -126,6 +127,7 @@ internal sealed record BrowserInstruction(string Id, string Operation, bool Writ
     /// <summary>Reports the operation without the URL, body or credentials.</summary>
     public override string ToString() => $"Browser instruction ({Operation})";
 
+    [JsonInclude] internal StudioUploadRequest? Studio { get; init; }
     [JsonInclude] internal string? Kind { get; init; }
     [JsonInclude] internal string? Path { get; init; }
     [JsonInclude] internal string? Url { get; init; }

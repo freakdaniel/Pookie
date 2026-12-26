@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Serilog;
 using Serilog.Events;
 using System.Globalization;
@@ -16,7 +15,7 @@ public sealed record LoggingOptions(LogEventLevel? ConsoleMinimum = LogEventLeve
 // Shared by the application and audio library. Network/account callers log fixed
 // actions and safe metadata, never sessions, query URLs, bodies or exception messages.
 // Local video diagnostics explicitly retain native loader/decoder failure details.
-/// <summary>Process-wide logging for the application and its workers.</summary>
+/// <summary>Process-wide logging for the application.</summary>
 public static class AppLog
 {
     private static readonly Lock gate = new();
@@ -27,8 +26,8 @@ public static class AppLog
     /// <summary>Returns a logger tagged with the supplied source category.</summary>
     public static ILogger For(string category) => Log.ForContext("SourceContext", category);
 
-    /// <summary>Configures the process logger once. Worker mode suppresses console output.</summary>
-    public static void Initialize(string dataRoot, LoggingOptions? options = null, bool worker = false)
+    /// <summary>Configures the process logger once.</summary>
+    public static void Initialize(string dataRoot, LoggingOptions? options = null)
     {
         lock (gate)
         {
@@ -36,7 +35,6 @@ public static class AppLog
             var invalid = new List<string>();
             options ??= new(ReadLevel("POOKIE_LOG_CONSOLE_LEVEL", LogEventLevel.Information, invalid),
                 ReadLevel("POOKIE_LOG_FILE_LEVEL", LogEventLevel.Debug, invalid));
-            if (worker) options = options with { ConsoleMinimum = null };
             var configuration = new LoggerConfiguration().MinimumLevel.Verbose()
                 .Enrich.WithProperty("ProcessId", Environment.ProcessId);
             if (options.ConsoleMinimum is { } console)
@@ -66,16 +64,9 @@ public static class AppLog
             foreach (var setting in invalid)
                 For("Pookie.Logging").Warning("Неизвестный уровень в {Setting}; используется значение по умолчанию", setting);
             if (fileError != null) Failure("Pookie.Logging", "Запись журнала в файл недоступна", fileError, LogEventLevel.Warning);
-            if (!worker) For("Pookie").Information("Логи: {LogDirectory}; уровень консоли: {ConsoleLevel}",
+            For("Pookie").Information("Логи: {LogDirectory}; уровень консоли: {ConsoleLevel}",
                 DirectoryPath, options.ConsoleMinimum?.ToString() ?? "None");
         }
-    }
-
-    /// <summary>Passes the log directory to the child process and disables console logging there.</summary>
-    public static void ConfigureChild(ProcessStartInfo start)
-    {
-        if (DirectoryPath != null) start.Environment["POOKIE_LOG_DIRECTORY"] = DirectoryPath;
-        start.Environment["POOKIE_LOG_CONSOLE_LEVEL"] = "None";
     }
 
     /// <summary>Records failure metadata with an optional HTTP status under the supplied action name.</summary>
