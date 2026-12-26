@@ -10,14 +10,14 @@ internal sealed partial class ShellLayout
 {
     internal ContentEdgeFade ContentTopFade { get; private set; } = null!;
 
-    internal StackPanel TopNavigation { get; private set; } = null!;
+    internal HeaderNavigation TopNavigation { get; private set; } = null!;
     private static string TopSearchPlaceholder => UiText.Get("search.input.placeholder");
 
     internal TextBox TopSearchInput { get; private set; } = null!;
 
     internal TransformDecorator TopNavigationMotion { get; private set; } = null!;
     internal readonly AnimationClock TopSearchMotion = new(TimeSpan.FromMilliseconds(320), Easing.Linear);
-    private readonly List<Action> navVisualRefreshers = [];
+    private readonly List<(Page Page, HeaderButton Button)> navigationButtons = [];
     private Grid Layout()
     {
         Ui.ShellControls.StartupBackdrop = new Border().Background(ShellAppearance.Surface).Height(96).Top();
@@ -135,11 +135,13 @@ internal sealed partial class ShellLayout
     {
         var searchTrigger = Nav("magnifying-glass", UiText.Get("header.search"), Page.Search, OpenTopSearch);
         Ui.SettingsView.ShortcutHint(searchTrigger, ShortcutAction.Search);
-        TopNavigation = new StackPanel().Horizontal().Spacing(8)
+        TopNavigation = new HeaderNavigation();
+        TopNavigation.Horizontal().Spacing(8)
             .Height(ShellHeader.NavigationButtonHeight).ClipToBounds().Children(
                 Nav("house-simple", UiText.Get("header.home"), Page.Home), Nav("broadcast", UiText.Get("header.feed"), Page.Feed),
                 Nav("books", UiText.Get("header.library"), Page.Library),
                 Nav("waveform", UiText.Get("header.studio"), Page.Studio), searchTrigger);
+        RefreshNavVisuals();
         TopNavigationMotion = new TransformDecorator { Child = TopNavigation };
         TopSearchInput = new TextBox().BindText(Ui.SearchState.Query).Placeholder(TopSearchPlaceholder)
             .Background(Color.Transparent).BorderThickness(0).FontSize(13).Focusable(false)
@@ -193,10 +195,9 @@ internal sealed partial class ShellLayout
 
     private HeaderButton Nav(string icon, string label, Page target, Action? action = null)
     {
-        bool Active(Page value) => value == target || target == Page.Library && LibraryItemRules.IsLibrary(value);
         var glyph = Icons.TintableView(icon, 18, out var ink);
         var text = new TextBlock().Text(label).FontSize(11).SemiBold().CenterVertical();
-        var button = new HeaderButton(new CornerRadius(ShellHeader.NavigationButtonHeight / 2)).Padding(11, 0).Height(ShellHeader.NavigationButtonHeight)
+        var button = new HeaderButton(new CornerRadius(ShellHeader.NavigationButtonHeight / 2), sharedSelection: true).Padding(11, 0).Height(ShellHeader.NavigationButtonHeight)
             .BindIsEnabled(Ui.Navigation.CurrentPage, value => action != null || value != target);
         Func<float, Matrix3x2>? activation = target switch
         {
@@ -216,16 +217,22 @@ internal sealed partial class ShellLayout
         FrameworkElement iconView = activation == null ? glyph : button.WithActivationMotion(glyph, activation,
             durationMs: damped ? 440 : 300, easing: damped ? Easing.Linear : null);
         button.Content(new StackPanel().Horizontal().Spacing(6).CenterVertical().Children(iconView.CenterVertical(), text));
-        button.UseAnimatedInk(ink, ShellAppearance.NavInk, ShellAppearance.NavHover, Color.White, (text, ShellAppearance.NavText, ShellAppearance.NavTextHover));
-        void Refresh() => button.SetSelected(Active(Ui.Navigation.CurrentPage.Value));
-        Refresh();
-        navVisualRefreshers.Add(Refresh);
+        button.UseAnimatedInk(ink, ShellAppearance.NavInk, Color.White, Color.White, (text, ShellAppearance.NavText, Color.White));
+        navigationButtons.Add((target, button));
         return button.OnClick(action ?? (() => { if (Ui.Navigation.CurrentPage.Value != target) Ui.Runtime.Run(() => Ui.Navigation.PageCoordinator.OpenAsync(target)); }));
     }
 
     internal void RefreshNavVisuals()
     {
-        foreach (var refresh in navVisualRefreshers) refresh();
+        var page = Ui.Navigation.CurrentPage.Value;
+        var section = LibraryItemRules.IsLibrary(page) ? Page.Library : page;
+        HeaderButton? selected = null;
+        foreach (var (target, button) in navigationButtons)
+        {
+            button.SetSelected(target == section);
+            if (target == section) selected = button;
+        }
+        TopNavigation.Select(selected);
     }
 
     internal void OpenTopSearch()

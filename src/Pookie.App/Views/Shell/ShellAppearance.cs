@@ -16,7 +16,6 @@ internal static class ShellAppearance
     internal static readonly Color NavInk = Color.FromRgb(200, 200, 204);
     internal static readonly Color NavHover = Color.FromRgb(230, 230, 234);
     internal static readonly Color NavText = Color.FromArgb(196, 255, 255, 255);
-    internal static readonly Color NavTextHover = Color.FromArgb(228, 255, 255, 255);
 
     // The title selector still supplies accessibility text. These rows have
     // an explicit viewport width, so measuring every title cannot change it.

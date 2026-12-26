@@ -7,7 +7,7 @@ namespace Pookie.App;
 
 internal class SegmentedSelector : Panel
 {
-    private readonly AnimationClock motion = new(TimeSpan.FromMilliseconds(220), Easing.CubicBezier(.2, 0, 0, 1));
+    private readonly AnimationClock motion = SelectionMotion.CreateClock();
     private double position;
     private double stretch;
     private bool selectedSecond;
@@ -26,10 +26,8 @@ internal class SegmentedSelector : Panel
         get
         {
             var width = ItemWidth(Bounds.Width);
-            var left = Bounds.X + inset + position * width - width * stretch / 2;
-            var right = left + width * (1 + stretch);
-            left = Math.Max(Bounds.X + inset, left); right = Math.Min(Bounds.Right - inset, right);
-            return new(left, Bounds.Y + inset + stretch * 6, Math.Max(0, right - left), itemHeight - stretch * 12);
+            var slot = new Rect(Bounds.X + inset + position * width, Bounds.Y + inset, width, itemHeight);
+            return SelectionMotion.Bounds(slot, stretch, Bounds.X + inset, Bounds.Right - inset);
         }
     }
     internal SegmentedSelector(string firstIcon, string firstLabel, string secondIcon, string secondLabel, Action<bool> select,
@@ -82,7 +80,7 @@ internal class SegmentedSelector : Panel
         if (!animate || FindVisualRoot() is not Window) { position = target; stretch = 0; InvalidateVisual(); return; }
         var from = position; var fromStretch = stretch;
         motion.TickCallback = t => { position = from + (target - from) * t;
-            stretch = liquidGlass ? fromStretch * (1 - t) + .16 * Math.Abs(target - from) * Math.Sin(Math.PI * t) : 0; InvalidateVisual(); };
+            stretch = liquidGlass ? SelectionMotion.Stretch(fromStretch, Math.Abs(target - from), t) : 0; InvalidateVisual(); };
         motion.CompletedCallback = () => { position = target; stretch = 0; InvalidateVisual(); };
         motion.Start();
     }

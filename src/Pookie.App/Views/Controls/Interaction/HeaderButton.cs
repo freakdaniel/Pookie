@@ -11,10 +11,10 @@ namespace Pookie.App;
 internal sealed class HeaderButton : Button
 {
     internal const double HoverOpacity = .08;
-    private const double SelectedOpacity = .12;
+    internal const double SelectedOpacity = .12;
     private readonly GlassGeometry geometry = new(), focusGeometry = new();
     private readonly CornerRadius corners, focusCorners;
-    private readonly bool dimDisabledContent;
+    private readonly bool dimDisabledContent, sharedSelection;
     private readonly AnimationClock motion = new(TimeSpan.FromMilliseconds(150), Easing.CubicBezier(.2, 0, 0, 1));
     private (double Layer, Color Ink, Color Text) current, from, target;
     private SimpleSvgSource? glyph;
@@ -24,10 +24,11 @@ internal sealed class HeaderButton : Button
     private Color normalInk, hoverInk, selectedInk;
     private bool selected;
 
-    internal HeaderButton(CornerRadius corners, bool dimDisabledContent = false)
+    internal HeaderButton(CornerRadius corners, bool dimDisabledContent = false, bool sharedSelection = false)
     {
         this.corners = corners;
         this.dimDisabledContent = dimDisabledContent;
+        this.sharedSelection = sharedSelection;
         focusCorners = new CornerRadius(corners.TopLeft - 2, corners.TopRight - 2, corners.BottomRight - 2, corners.BottomLeft - 2);
         Padding = new Thickness(0); BorderThickness = 0;
         Background = Color.Transparent; BorderBrush = Color.Transparent;
@@ -86,8 +87,9 @@ internal sealed class HeaderButton : Button
         if (dimDisabledContent && Content is UIElement ink) ink.Opacity = enabled ? 1 : .38;
         Cursor = enabled ? CursorType.Hand : CursorType.Arrow;
         var hovered = enabled && IsMouseOver;
-        var layer = selected ? SelectedOpacity : hovered ? HoverOpacity : 0;
+        var layer = selected ? SelectedOpacity : hovered && !sharedSelection ? HoverOpacity : 0;
         if (enabled && (IsPressed || KeyboardFocusFeedback.IsVisible(this))) layer = selected ? .16 : SelectedOpacity;
+        if (sharedSelection && selected) layer = 0;
         var text = labelInk is { } label ? selected ? selectedInk : hovered ? label.Hover : label.Normal : default;
         var next = (layer, selected ? selectedInk : hovered ? hoverInk : normalInk, text);
         if (target == next) return;

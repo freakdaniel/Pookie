@@ -35,6 +35,7 @@ internal sealed partial class MainWindow
 
             await VerifyHeaderSelectionAsync(home);
             CaptureUiPreview("header-home-selected");
+            await VerifyNavigationMotionAsync((HeaderButton)home, (HeaderButton)library);
             await OpenSearchFromHeaderAsync();
             await WaitForLikedLayoutAsync(() => _shell.TopSearchInput.ActualWidth > 100);
             _shell.TopSearchInput.Focus();
@@ -157,16 +158,44 @@ internal sealed partial class MainWindow
     {
         bool HasSelectionFill(Button button)
         {
-            var pixels = CaptureSectionButton(button);
+            var navigation = _shell.TopNavigation;
+            var shared = navigation.IsAncestorOf(button);
+            var pixels = CaptureSectionButton(button, shared ? navigation : null);
             var filled = 0;
             for (var i = 3; i < pixels.Length; i += 4)
-                if (pixels[i] == 31) filled++; // The 12% selection fill covers the whole button.
+                if (pixels[i] == 31) filled++; // Flat 12% selection fill.
             return filled > 500;
         }
 
         MoveActionPointer(new Point(2, 2));
-        await WaitForLikedLayoutAsync(() => _shell.TopNavigation.IsHitTestVisible && HasSelectionFill(currentButton) &&
+        await WaitForLikedLayoutAsync(() => _shell.TopNavigation.IsHitTestVisible && !_shell.TopNavigation.Animating && HasSelectionFill(currentButton) &&
             (previous == null || !HasSelectionFill(previous)));
+    }
+
+    private async Task VerifyNavigationMotionAsync(HeaderButton home, HeaderButton library)
+    {
+        var nav = _shell.TopNavigation;
+        var start = ShellHeader.StateLayerBounds(home, Window.DpiScale);
+        var end = ShellHeader.StateLayerBounds(library, Window.DpiScale);
+        if (nav.SelectionBounds != start) throw new InvalidOperationException("Initial navigation highlight missed Home.");
+        nav.Select(library);
+        if (!DesktopMotion.PrefersReducedMotion())
+        {
+            await WaitForLikedLayoutAsync(() => nav.SelectionBounds.X > start.X && nav.SelectionBounds.Height < start.Height);
+            var midway = nav.SelectionBounds;
+            CaptureUiPreview("header-selection-moving");
+            await WaitForLoginFrameAsync();
+            if (midway.X >= end.X)
+                throw new InvalidOperationException("Navigation skipped the transition.");
+            var reversal = nav.SelectionBounds;
+            nav.Select(home);
+            if (nav.SelectionBounds != reversal) throw new InvalidOperationException("Navigation jumped on reversal.");
+            await WaitForLikedLayoutAsync(() => !nav.Animating);
+            nav.Select(library);
+        }
+        await WaitForLikedLayoutAsync(() => !nav.Animating && nav.SelectionBounds == end);
+        nav.Select(home);
+        await WaitForLikedLayoutAsync(() => !nav.Animating && nav.SelectionBounds == start);
     }
 
     private async Task OpenSearchFromHeaderAsync()
@@ -187,7 +216,7 @@ internal sealed partial class MainWindow
         if (search.FindVisualChild<TransformDecorator>() != null)
             throw new InvalidOperationException("The search icon gained a section activation animation.");
         await VerifyHeaderInkTransitionAsync(_shell.SettingsButton, ShellAppearance.Surface.Lerp(ShellAppearance.NavInk, .85), ShellAppearance.NavInk);
-        await VerifyHeaderInkTransitionAsync(search, ShellAppearance.NavInk, ShellAppearance.NavHover);
+        await VerifyHeaderInkTransitionAsync(search, ShellAppearance.NavInk, Color.White);
 
         int Ink(Button button)
         {
@@ -205,11 +234,18 @@ internal sealed partial class MainWindow
         await Task.Delay(150, _runtime.Lifetime.Token);
         CaptureUiPreview("header-settings-hover");
 
-        var idle = Ink(search);
+        var idle = CaptureSectionButton(search);
+        var selection = _shell.TopNavigation.SelectionBounds;
         var point = new Point(search.Bounds.X + search.ActualWidth / 2, search.Bounds.Y + search.ActualHeight / 2);
         MoveActionPointer(point);
-        await WaitForLikedLayoutAsync(() => search.IsMouseOver && Ink(search) > idle + 15000);
-        await Task.Delay(150, _runtime.Lifetime.Token);
+        await WaitForLikedLayoutAsync(() => search.IsMouseOver && search.FindVisualChild<TextBlock>() is TextBlock label &&
+            label.Foreground == Color.White);
+        var hoverPixels = CaptureSectionButton(search);
+        var addedPixels = 0;
+        for (var i = 3; i < idle.Length; i += 4)
+            if (idle[i] == 0 && hoverPixels[i] != 0) addedPixels++;
+        if (addedPixels > 20 || _shell.TopNavigation.SelectionBounds != selection)
+            throw new InvalidOperationException("Hovering an inactive tab painted a background or moved the navigation highlight.");
         var hovered = Ink(search);
         CaptureUiPreview("header-navigation-hover");
         PressActionPointer(point, true);
@@ -253,7 +289,7 @@ internal sealed partial class MainWindow
             if (button.FindVisualChild<TextBlock>() is TextBlock label)
             {
                 var progress = (tint.R - idle.R) / (double)(hover.R - idle.R);
-                var alpha = ShellAppearance.NavText.A + (ShellAppearance.NavTextHover.A - ShellAppearance.NavText.A) * progress;
+                var alpha = ShellAppearance.NavText.A + (Color.White.A - ShellAppearance.NavText.A) * progress;
                 var foreground = label.Foreground;
                 if (foreground is not { R: 255, G: 255, B: 255 } || Math.Abs(foreground.A - alpha) > 2)
                     inSync = false;

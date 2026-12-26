@@ -133,7 +133,7 @@ internal sealed partial class MainWindow
         finally { Window.FrameRendered -= Sample; MoveActionPointer(new(2, 2)); }
     }
 
-    private byte[] CaptureSectionButton(FrameworkElement button)
+    private byte[] CaptureSectionButton(FrameworkElement button, FrameworkElement? renderRoot = null)
     {
         var scale = Window.DpiScale;
         using var rendering = Window.GraphicsFactory.AcquireBackgroundRenderScope();
@@ -143,7 +143,7 @@ internal sealed partial class MainWindow
         context.BeginFrame(surface);
         context.Clear(Color.Transparent);
         context.Translate(-button.Bounds.X, -button.Bounds.Y);
-        button.Render(context);
+        (renderRoot ?? button).Render(context);
         context.EndFrame();
         return ((ICpuPixelSurface)surface).GetReadOnlyPixelSpan().ToArray();
     }
