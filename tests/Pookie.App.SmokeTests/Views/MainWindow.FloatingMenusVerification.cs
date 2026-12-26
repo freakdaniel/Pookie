@@ -322,10 +322,10 @@ internal sealed partial class MainWindow
                             throw new InvalidOperationException($"Queue drawer detached from the player: card={card}, bar={_shellControls.PlayerChrome.Bounds}.");
                         return;
                     }
-                    var gap = ReferenceEquals(state, _queue.QueueOpen) ? button.Bounds.Y - card.Bottom : card.Y - button.Bounds.Bottom;
-                    if (Math.Abs(card.Right - button.Bounds.Right) > 1 || Math.Abs(gap - 8) > 1 ||
+                    var anchor = _shellControls.StartupHeader.AccountCard.Bounds;
+                    if (Math.Abs(card.Right - anchor.Right) > 1 || Math.Abs(card.Y - anchor.Bottom - 8) > 1 ||
                         card.X < 0 || card.Y < 0 || card.Right > Window.ClientSize.Width || card.Bottom > Window.ClientSize.Height)
-                        throw new InvalidOperationException($"{name} menu lost its anchor after layout: card={card}, button={button.Bounds}.");
+                        throw new InvalidOperationException($"{name} menu lost its anchor after layout: card={card}, anchor={anchor}.");
                 }
             }
             MoveActionPointer(new Point(2, 2));

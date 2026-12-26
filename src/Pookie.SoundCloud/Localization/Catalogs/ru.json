@@ -1,7 +1,7 @@
 {
   "account.retryAfterChange": "Аккаунт изменился; повтори действие",
   "account.signOut": "Выйти",
-  "account.signOut.action": "Выйти из SoundCloud",
+  "account.signOut.action": "Выйти с аккаунта",
   "account.signOut.confirmation": "Выйти из SoundCloud?",
   "account.signOut.description": "Музыка остановится, очередь будет очищена",
   "account.signOut.settingsDescription": "Выход завершит сессию и остановит воспроизведение; настройки и кэш сохранятся",

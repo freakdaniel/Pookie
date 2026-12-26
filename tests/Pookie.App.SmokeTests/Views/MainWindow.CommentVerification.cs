@@ -153,6 +153,19 @@ internal sealed partial class MainWindow
                 await WaitForLoginFrameAsync();
                 await WaitForLikedLayoutAsync(() => Window.IsActive && _shellControls.ShellPageScroll.IsReady && !_track.Details.Comments.Rows.IsArrangeDirty);
             }
+            var sortButton = VisualTree.Find(_track.Details.Scroll, e => e is Button button &&
+                button.IsAncestorOf(_track.Details.Comments.SortLabel)) as Button
+                ?? throw new InvalidOperationException("Comment sort button missing.");
+            var sortMenu = PopupAppearance.MenuFor(sortButton);
+            RouteWaveformClick(sortButton.TranslatePoint(new Point(sortButton.ActualWidth / 2, sortButton.ActualHeight / 2), Window));
+            await WaitForLikedLayoutAsync(() => sortMenu.IsOpen && sortMenu.Reveal == 1);
+            CaptureUiPreview("comments-sort-open");
+            var sortBounds = sortButton.TranslateRect(new Rect(Point.Zero, sortButton.Bounds.Size), Window);
+            var menuBounds = sortMenu.Card.Bounds;
+            var gap = Math.Max(menuBounds.Y - sortBounds.Bottom, sortBounds.Y - menuBounds.Bottom);
+            if (Math.Abs(gap - 8) > 1)
+                throw new InvalidOperationException($"Comment sort menu lost its gap: button={sortBounds}, menu={menuBounds}, gap={gap}.");
+            await VerifyMoreClosesMenuAsync(sortButton, sortMenu);
             // Scrolling can recycle the rows collected before it. Hover the
             // currently attached timestamp, never a detached previous binding.
             timeButtons.Clear();

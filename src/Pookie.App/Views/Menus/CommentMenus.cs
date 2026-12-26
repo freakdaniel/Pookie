@@ -25,14 +25,14 @@ internal static class CommentMenus
 
     internal static void AttachSort(Button button, Action<string> changeSort, Func<bool> enabled)
     {
-        var menu = PopupAppearance.CreateMenu();
+        var menu = PopupAppearance.CreateMenu(MenuPlacement.Below);
         foreach (var (sort, icon) in new[] { ("NEWEST", "clock-counter-clockwise"), ("OLDEST", "clock"), ("TIMESTAMP", "waveform") })
         {
             var command = PopupAppearance.MenuCommand("pookie.comments.sort." + sort, CommentSortLabel(sort), icon);
             button.Commands.Register(command, () => changeSort(sort), enabled);
             menu.Item(command);
         }
-        PopupAppearance.Attach(button, menu); button.OnClick(() => menu.Show(button));
+        PopupAppearance.Attach(button, menu); button.OnClick(() => menu.Toggle(button));
     }
 
     internal static string CommentSortLabel(string sort) => sort switch

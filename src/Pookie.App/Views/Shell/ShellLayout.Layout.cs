@@ -308,7 +308,7 @@ internal sealed partial class ShellLayout
             listBody);
     }
 
-    private FloatingMenuLayer ProfilePanel() => Ui.ShellControls.Menus.Create(ProfileButton,
+    private FloatingMenuLayer ProfilePanel() => Ui.ShellControls.Menus.Create(ProfileButton, Ui.ShellControls.StartupHeader.AccountCard,
         FloatingMenuLayer.CreateCard(new StackPanel().Vertical().Spacing(6).Children(
             new Grid().Columns("Auto,*").Rows("Auto").Spacing(12).Margin(12, 10, 12, 12).Children(
                 new Border().Width(44).Height(44).CornerRadius(22).ClipToBounds().CenterVertical().BindIsVisible(Ui.Identity.SignedIn)

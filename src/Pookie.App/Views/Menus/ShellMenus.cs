@@ -10,10 +10,10 @@ internal sealed class ShellMenus(Func<Window> window, ObservableValue<bool> queu
 
     internal IReadOnlyList<(ObservableValue<bool> State, MenuLayer Layer, Button Anchor)> Entries => shellMenus;
 
-    internal FloatingMenuLayer Create(Button anchor, GlassCard card, ObservableValue<bool> state, FloatingMenuPlacement placement)
+    internal FloatingMenuLayer Create(Button trigger, FrameworkElement anchor, GlassCard card, ObservableValue<bool> state, FloatingMenuPlacement placement)
     {
         var layer = new FloatingMenuLayer(anchor, card, placement).Initialize();
-        Register(anchor, layer, state);
+        Register(trigger, layer, state);
         return layer;
     }
 
