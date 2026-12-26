@@ -174,10 +174,13 @@ internal sealed partial class MainWindow
             await SetSettingsToggleAsync("klipy", false);
             await SelectSettingsTabAsync(SettingsSection.General);
             await SetSettingsChoiceAsync("startup", 1);
+            if (!_settingsView.SettingsToggles["remember_window_size"].IsChecked)
+                throw new InvalidOperationException("Window size restoration should be enabled by default.");
+            await SetSettingsToggleAsync("remember_window_size", false);
             _settings.SaveConfiguration();
             await _settings.Configuration.FlushAsync();
             var saved = _settings.Configuration.Load();
-            if (saved.AutoContinue || saved.LyricsEnabled || saved.SendPlaybackHistory ||
+            if (saved.AutoContinue || saved.LyricsEnabled || saved.SendPlaybackHistory || saved.RememberWindowSize ||
                 !saved.LikesAsList || saved.StartupPage != "library" || !saved.ChatSendOnEnter || saved.ChatAutoLoad || saved.ChatBackgroundRefresh || saved.KlipyEnabled)
                 throw new InvalidOperationException("The settings controls did not survive configuration save/reload.");
             CheckSettingsQueue();

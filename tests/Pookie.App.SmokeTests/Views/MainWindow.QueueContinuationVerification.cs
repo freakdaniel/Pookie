@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Aprillz.MewUI;
+using Aprillz.MewUI.Controls;
 using Pookie.App.Playback;
 using Pookie.SoundCloud;
 
@@ -9,6 +10,12 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyQueueContinuationAsync()
     {
+        static void VerifyPlayCount(CompactTrackRow row)
+        {
+            if (row.PlayCountLine.Children[0] is not Image icon || Math.Abs(icon.Opacity - row.Plays.Foreground.A / 255d) > .001)
+                throw new InvalidOperationException("Queue play count icon opacity differs from the count.");
+        }
+
         var originalPlayer = _playbackState.AudioPlayer;
         try
         {
@@ -38,6 +45,8 @@ internal sealed partial class MainWindow
             _queue.QueueOpen.Value = true;
             await WaitForLikedLayoutAsync(() => _queue.PopupQueueData.Any(block => block.Key == "recommendations" && block.Title == "Похожие дальше") &&
                 _shellControls.Menus.Entries.Single(menu => ReferenceEquals(menu.State, _queue.QueueOpen)).Layer.Reveal > .999);
+            VerifyPlayCount(_rowState.CompactTrackRows.First(row => row.EntryId == _queue.State.Current!.EntryId &&
+                _queue.QueueList.IsAncestorOf(row.Root)));
             CaptureUiPreview("queue-continuation");
             var selection = _queue.State.Snapshot.Upcoming.First();
             await _queue.PlayQueueEntryAsync(selection.EntryId);
@@ -52,6 +61,7 @@ internal sealed partial class MainWindow
                 throw new InvalidOperationException("Expanded queue did not distinguish continuation from the original playlist.");
             await WaitForExpandedQueueSettledAsync();
             VerifyNowPlayingAnchor();
+            VerifyPlayCount(_playerControls.Expanded.Queue.Rows.Values.First(row => row.EntryId == _queue.State.Current!.EntryId));
             for (var i = 0; i < 6; i++)
             {
                 var previousEntry = _queue.State.Current!.EntryId;
@@ -134,7 +144,7 @@ internal sealed partial class MainWindow
                 var id = long.Parse(uri.AbsolutePath.Split('/')[2]);
                 var ids = id == 101 ? [201] : Enumerable.Range(202, 14).Select(id => (long)id).ToArray();
                 return Task.FromResult(JsonDocument.Parse(JsonSerializer.Serialize(new { collection = ids.Select(id => new { id, title = "Fixture " + id,
-                    duration = 12000, user = new { id, username = "Artist " + id } }), next_href = (string?)null })));
+                    duration = 12000, playback_count = 1700000, user = new { id, username = "Artist " + id } }), next_href = (string?)null })));
             }
             if (uri.AbsolutePath.StartsWith("/tracks/"))
             {

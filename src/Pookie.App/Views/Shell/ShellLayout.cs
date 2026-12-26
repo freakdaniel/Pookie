@@ -1,5 +1,6 @@
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI;
+using Pookie.App.Storage;
 
 namespace Pookie.App;
 
@@ -52,11 +53,28 @@ internal sealed partial class ShellLayout
 
     internal void BuildWindow()
     {
+        var saved = Ui.Options.Preferences.LastWindowSize;
         Ui.Runtime.Window = new Window().Title("Pookie")
             .Icon(IconSource.FromResource(typeof(ShellLayout).Assembly, "Pookie.App.Assets.Branding.app-icon.ico"))
-            .Resizable(ShellAppearance.DefaultWindowWidth, 840, minWidth: 1000, minHeight: 680).StartCenterScreen()
+            .Resizable(saved?.Width ?? ShellAppearance.DefaultWindowWidth, saved?.Height ?? 840,
+                minWidth: SavedWindowSize.MinWidth, minHeight: SavedWindowSize.MinHeight).StartCenterScreen()
             .Padding(0).Background(ShellAppearance.Surface).StyleSheet(PopupAppearance.CreateStyles())
             .Content(Layout());
+        if (saved?.Maximized != true) return;
+
+        var window = Ui.Runtime.Window;
+        var initialSize = window.WindowSize;
+        window.Maximize();
+        // Some X11 window managers include the title bar in the initial restore bounds.
+        // Reapply the requested client size once, on the first return to windowed mode.
+        if (OperatingSystem.IsLinux()) window.WindowStateChanged += RestoreClientSize;
+
+        void RestoreClientSize(WindowState state)
+        {
+            if (state != WindowState.Normal) return;
+            window.WindowStateChanged -= RestoreClientSize;
+            window.WindowSize = initialSize;
+        }
     }
 
     internal void InitializeTooltips()

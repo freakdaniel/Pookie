@@ -53,7 +53,7 @@ internal sealed record CompactTrackRow(Grid Root, Image Cover, TrackArtworkOverl
 
     internal static StackPanel CreatePlayCountLine(TextBlock count, double iconSize, Color color) =>
         new StackPanel().Horizontal().Spacing(3).Right().CenterVertical().Children(
-            Icons.View("play-solid", iconSize, color).CenterVertical(), count.CenterVertical());
+            Icons.View("play-solid", iconSize, color).Opacity(color.A / 255d).CenterVertical(), count.CenterVertical());
 
     internal static CompactTrackRow Create(Func<Image, Grid> artworkLayer, Func<Image, Action, TrackArtworkOverlay> playback,
         Action<SoundCloudTrack> select, Color? secondary, bool collectionRow, bool dense, bool miniature)

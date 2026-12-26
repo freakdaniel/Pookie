@@ -23,6 +23,8 @@ public sealed class AppConfigurationTests
             Assert.Equal(TrackViewMode.List, saved.PlaylistView);
             Assert.True(saved.AutoContinue); Assert.True(saved.NormalizeVolume); Assert.True(saved.ChatSaveDrafts);
             Assert.True(saved.ChatSendOnEnter);
+            Assert.True(saved.RememberWindowSize);
+            Assert.Null(saved.LastWindowSize);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -39,11 +41,13 @@ public sealed class AppConfigurationTests
                 """);
             var store = new ConfigurationStore(paths);
             store.Save(store.Load() with { StartupPage = "library", AutoContinue = false, LyricsEnabled = false,
+                LastWindowSize = new(1135.5, 743, true),
                 ShowCommentMarkers = false, CommentSort = "TIMESTAMP", ChatSendOnEnter = true, ChatAutoLoad = false,
                 ChatAnimateGifs = false, ChatAutoPlayVideo = false,
                 RememberSearchSection = true, LastSearchSection = 4, SendPlaybackHistory = false, SystemMediaEnabled = false });
             var saved = new ConfigurationStore(paths).Load();
             Assert.Equal("library", saved.StartupPage); Assert.False(saved.AutoContinue); Assert.False(saved.LyricsEnabled);
+            Assert.Equal(new SavedWindowSize(1135.5, 743, true), saved.LastWindowSize);
             Assert.True(saved.ChatSendOnEnter); Assert.False(saved.ChatAutoLoad); Assert.False(saved.ChatAnimateGifs);
             Assert.False(saved.ChatAutoPlayVideo);
             Assert.Equal("TIMESTAMP", saved.CommentSort); Assert.False(saved.ShowCommentMarkers); Assert.Equal(4, saved.LastSearchSection);
@@ -73,6 +77,18 @@ public sealed class AppConfigurationTests
             Assert.False(saved.ChatSendOnEnter); // An explicitly chosen shortcut survives.
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData(false, 1150, 740)]
+    [InlineData(true, 999, 740)]
+    [InlineData(true, 1150, 679)]
+    [InlineData(true, double.NaN, 740)]
+    [InlineData(true, 1150, 100000)]
+    public void Disabled_or_invalid_window_size_is_discarded(bool remember, double width, double height)
+    {
+        var settings = new AppConfiguration { RememberWindowSize = remember, LastWindowSize = new(width, height, true) };
+        Assert.Null(settings.Normalize().LastWindowSize);
     }
 
     [Fact]

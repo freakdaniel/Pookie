@@ -944,6 +944,8 @@
   "settings.startup.heading": "Au démarrage",
   "settings.startup.page": "Page de démarrage",
   "settings.startup.pageDescription": "Ouverture après rétablissement de votre compte",
+  "settings.startup.rememberWindowSize": "Mémoriser la taille de la fenêtre",
+  "settings.startup.rememberWindowSizeDescription": "Rouvrir Pookie avec la même taille de fenêtre qu’à la fermeture",
   "settings.trackPage": "Page de trace",
   "settings.volume.maximum": "Volume maximal",
   "settings.volume.maximumDescription": "Volume maximum sur le slider de volume du joueur",

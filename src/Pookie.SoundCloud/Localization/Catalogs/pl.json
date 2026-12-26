@@ -944,6 +944,8 @@
   "settings.startup.heading": "Przy uruchomieniu",
   "settings.startup.page": "Strona startowa",
   "settings.startup.pageDescription": "Otwarcie po przywróceniu konta",
+  "settings.startup.rememberWindowSize": "Zapamiętaj rozmiar okna",
+  "settings.startup.rememberWindowSizeDescription": "Otwieraj Pookie w oknie o takim samym rozmiarze jak przy zamknięciu",
   "settings.trackPage": "Strona śledzenia",
   "settings.volume.maximum": "Maksymalna głośność",
   "settings.volume.maximumDescription": "Maksymalny objętość na objętości gracza",

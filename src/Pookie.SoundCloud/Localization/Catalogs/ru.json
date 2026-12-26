@@ -944,6 +944,8 @@
   "settings.startup.heading": "При запуске",
   "settings.startup.page": "Начальная страница",
   "settings.startup.pageDescription": "Открывается после восстановления аккаунта",
+  "settings.startup.rememberWindowSize": "Запоминать размер окна",
+  "settings.startup.rememberWindowSizeDescription": "Открывать Pookie с тем же размером окна, что и при закрытии",
   "settings.trackPage": "Страница трека",
   "settings.volume.maximum": "Максимальная громкость",
   "settings.volume.maximumDescription": "Верхняя граница ползунка громкости аудиоплеера",

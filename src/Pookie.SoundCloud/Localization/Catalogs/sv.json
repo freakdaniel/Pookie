@@ -944,6 +944,8 @@
   "settings.startup.heading": "Vid start",
   "settings.startup.page": "Startsida",
   "settings.startup.pageDescription": "Öppnas när ditt konto återställs",
+  "settings.startup.rememberWindowSize": "Kom ihåg fönsterstorlek",
+  "settings.startup.rememberWindowSizeDescription": "Öppna Pookie med samma fönsterstorlek som när du stängde appen",
   "settings.trackPage": "Track sida",
   "settings.volume.maximum": "Maximal volym",
   "settings.volume.maximumDescription": "Maximum volym på spelares volym slider",

@@ -1,4 +1,5 @@
 using Aprillz.MewUI;
+using Aprillz.MewUI.Controls;
 using Pookie.App.Storage;
 
 namespace Pookie.App;
@@ -46,6 +47,18 @@ internal sealed partial class ApplicationSettings
 
     internal void StopSaving()
     {
+        if (Ui.Options.Preferences.RememberWindowSize)
+        {
+            var window = Ui.Runtime.Window;
+            var size = window.WindowState == WindowState.Normal ? window.ClientSize : window.RestoreBounds.Size;
+            // Starting maximized can leave RestoreBounds at the framework's pre-layout size.
+            if (size.Width < SavedWindowSize.MinWidth || size.Height < SavedWindowSize.MinHeight)
+                size = new Size(window.WindowSize.Width, window.WindowSize.Height);
+            Ui.Options.Preferences = Ui.Options.Preferences with
+            {
+                LastWindowSize = new(size.Width, size.Height, window.WindowState == WindowState.Maximized)
+            };
+        }
         SaveConfiguration();
         Ui.Options.ConfigurationTimer.Dispose();
     }

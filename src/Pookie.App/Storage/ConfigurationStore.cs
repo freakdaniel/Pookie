@@ -42,6 +42,10 @@ internal sealed record AppConfiguration
     public string InterfaceLanguage { get; set; } = "";
     /// <summary>Initial destination, either home or library.</summary>
     public string StartupPage { get; set; } = "home";
+    /// <summary>Reopen the main window at its last size.</summary>
+    public bool RememberWindowSize { get; set; } = true;
+    /// <summary>Normal client dimensions in DIPs and whether the window was maximized.</summary>
+    public SavedWindowSize? LastWindowSize { get; set; }
     /// <summary>Enables animated scrolling.</summary>
     public bool SmoothScrolling { get; set; } = true;
     /// <summary>Whether to restore the previous search category.</summary>
@@ -100,9 +104,17 @@ internal sealed record AppConfiguration
         PreviousVolume = double.IsFinite(PreviousVolume) && PreviousVolume > 0 ? Math.Clamp(PreviousVolume, 1, MaximumVolume is 150 or 200 ? MaximumVolume : 100) : 70,
         InterfaceLanguage = Pookie.Localization.UiText.Choices.Any(choice => choice.Code == InterfaceLanguage) ? InterfaceLanguage : "",
         StartupPage = StartupPage is "home" or "library" ? StartupPage : "home",
+        LastWindowSize = RememberWindowSize && LastWindowSize is
+            { Width: >= SavedWindowSize.MinWidth and <= 16384, Height: >= SavedWindowSize.MinHeight and <= 16384 }
+            ? LastWindowSize : null,
         LastSearchSection = LastSearchSection is >= 0 and <= 4 ? LastSearchSection : 0,
         CommentSort = CommentSort is "NEWEST" or "OLDEST" or "TIMESTAMP" ? CommentSort : "NEWEST",
     };
+}
+
+internal sealed record SavedWindowSize(double Width, double Height, bool Maximized)
+{
+    internal const double MinWidth = 1000, MinHeight = 680;
 }
 
 // Only the metadata used to display the paused player belongs on disk.

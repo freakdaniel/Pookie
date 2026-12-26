@@ -944,6 +944,8 @@
   "settings.startup.heading": "Bij opstarten",
   "settings.startup.page": "Startpagina",
   "settings.startup.pageDescription": "Open nadat uw account is hersteld",
+  "settings.startup.rememberWindowSize": "Venstergrootte onthouden",
+  "settings.startup.rememberWindowSizeDescription": "Open Pookie met dezelfde venstergrootte als bij het sluiten",
   "settings.trackPage": "Track pagina",
   "settings.volume.maximum": "Maximaal volume",
   "settings.volume.maximumDescription": "Maximale volume op de volume slider van de speler",

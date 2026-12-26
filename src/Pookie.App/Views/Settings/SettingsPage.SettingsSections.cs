@@ -30,7 +30,9 @@ internal sealed partial class SettingsPage
         SettingsGroup(UiText.Get("settings.startup.heading"),
             SettingsChoice("startup", UiText.Get("settings.startup.page"), UiText.Get("settings.startup.pageDescription"),
                 () => Ui.Options.Preferences.StartupPage, value => Ui.UpdatePreferences(p => p with { StartupPage = value }),
-                (UiText.Get("header.home"), "home"), (UiText.Get("header.library"), "library"))));
+                (UiText.Get("header.home"), "home"), (UiText.Get("header.library"), "library")),
+            SettingsToggle("remember_window_size", UiText.Get("settings.startup.rememberWindowSize"), UiText.Get("settings.startup.rememberWindowSizeDescription"),
+                () => Ui.Options.Preferences.RememberWindowSize, value => Ui.UpdatePreferences(p => p with { RememberWindowSize = value }))));
 
     private static FrameworkElement LanguageOption(string title, string language)
     {
