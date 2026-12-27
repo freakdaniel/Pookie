@@ -79,7 +79,7 @@ internal sealed class ExpandedGlassButton(CoverGlassBackdrop? backdrop, bool pai
             }
             else backdrop?.Draw(context, Bounds, corners, shape, lens, GetDpi() / 96d);
             var neutral = GlassSheen.ControlTint(backdrop?.Brightness(Bounds) ?? 0);
-            if (playerBackdrop != null) neutral = GlassSheen.LightControlTint(neutral);
+            if (backdrop == null) neutral = GlassSheen.LightControlTint(neutral);
             var tint = neutral.Lerp(Color.FromArgb((byte)Math.Min(230, neutral.A + 28),
                 SelectionTint.R, SelectionTint.G, SelectionTint.B), selection);
             context.FillPath(shape!, tint);
