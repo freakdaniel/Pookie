@@ -85,7 +85,7 @@ internal sealed partial class PageNavigation
             Ui.LibraryView.State.CollectionMode.Value == TrackViewMode.Waveform && LibraryItemRules.IsSystemCollection(Ui.LibraryView.State.Displayed);
         Ui.Library.CollectionLoadingView.SetLoading(false, animateReveal: !directMixReveal);
         Ui.Navigation.HomeLoadingView.SetLoading(false);
-        if (target == Page.Studio) Studio.TrackLoading.SetLoading(false);
+        if (target == Page.Studio) Studio.FinishLoading();
         if (target == Page.Search) Ui.Search.SearchLoading.Value = false;
     }
 

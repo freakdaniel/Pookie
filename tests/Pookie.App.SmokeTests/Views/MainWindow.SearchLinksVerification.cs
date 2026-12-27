@@ -357,8 +357,6 @@ internal sealed partial class MainWindow
             if (target == Page.Studio)
             {
                 await VerifyStudioLoadingAsync(fixture);
-                fixture.InsightsReady.SetResult();
-                await WaitForLikedLayoutAsync(() => _pages.Studio.State?.Insights == new ArtistInsights(52, 0, 2, 2));
                 if (_pages.Studio.State is not { Owner.Quota.UploadSecondsLeft: 1200, Tracks.Items:
                     [{ Track: { Id: 92, Sharing: "private", PlaybackCount: 87 } }, { Track.Id: 93 }] })
                     throw new InvalidOperationException("Studio did not load the signed-in account and its tracks.");
@@ -383,22 +381,41 @@ internal sealed partial class MainWindow
     private async Task VerifyStudioLoadingAsync(SearchLinksFixture fixture)
     {
         var studio = _pages.Studio;
-        var skeleton = studio.TrackLoading.Skeleton;
-        await WaitForLikedLayoutAsync(() => skeleton.Running && skeleton.Opacity == 1);
+        var metrics = studio.MetricsLoading;
+        var header = studio.HeaderLoading;
+        var tracks = studio.TrackLoading;
+        static bool Loading(LibraryLoadingView view) => view.Loading && view.Skeleton.Running &&
+            view.Skeleton.Opacity == 1 && view.Root.Children[0] is FrameworkElement { Opacity: 0, IsHitTestVisible: false };
+        static bool Fading(LibraryLoadingView view) => !view.Loading && view.Skeleton.IsVisible &&
+            view.Skeleton.Opacity is > 0 and < 1 && view.Root.Children[0] is FrameworkElement { Opacity: > 0 and < 1 };
+        static bool Ready(LibraryLoadingView view) => !view.Skeleton.IsVisible && !view.Skeleton.Running &&
+            view.Root.Children[0] is FrameworkElement { Opacity: 1, IsHitTestVisible: true };
+        await WaitForLikedLayoutAsync(() => Loading(metrics) && Loading(header) && Loading(tracks));
         CaptureUiPreview("studio-loading");
-        var top = skeleton.Bounds.Y;
-        var faded = false;
-        void Sample() => faded |= !studio.TrackLoading.Loading && skeleton.IsVisible && skeleton.Opacity is > 0 and < 1;
+        var top = tracks.Skeleton.Bounds.Y;
+        var toolbar = header.Skeleton.Bounds;
+        var tableFaded = false;
+        var metricsFaded = false;
+        void Sample()
+        {
+            tableFaded |= Fading(header) && Fading(tracks) && Loading(metrics);
+            metricsFaded |= Fading(metrics) && Ready(header) && Ready(tracks);
+        }
         Window.FrameRendered += Sample;
         try
         {
             fixture.HoldStudio!.SetResult();
-            await WaitForLikedLayoutAsync(() => !_navigation.History.Current.Pending && studio.State?.Tracks.NextHref == null && !skeleton.IsVisible);
+            await WaitForLikedLayoutAsync(() => !_navigation.History.Current.Pending && studio.State is { Tracks.NextHref: null } &&
+                Ready(header) && Ready(tracks));
+            if (!Loading(metrics)) throw new InvalidOperationException("Studio revealed empty totals before analytics arrived.");
+            CaptureUiPreview("studio-loading-metrics");
+            fixture.InsightsReady.SetResult();
+            await WaitForLikedLayoutAsync(() => studio.State?.Insights == new ArtistInsights(52, 0, 2, 2) && Ready(metrics));
         }
         finally { Window.FrameRendered -= Sample; }
-        if (!faded || skeleton.Running || Math.Abs(top - studio.List.Bounds.Y) > 1)
-            throw new InvalidOperationException("Studio did not fade from placeholders to tracks at the same position.");
-        Console.WriteLine("STUDIO_LOADING_OK: tracks crossfade in place and the shimmer stops");
+        if (!tableFaded || !metricsFaded || Math.Abs(top - studio.List.Bounds.Y) > 1 || header.Root.Bounds != toolbar)
+            throw new InvalidOperationException("Studio did not crossfade its toolbar, tracks and delayed metrics in place.");
+        Console.WriteLine("STUDIO_LOADING_OK: toolbar and tracks crossfade together, delayed metrics reveal independently and all shimmer stops");
     }
 
     private async Task VerifyStudioSearchAsync()
@@ -515,7 +532,8 @@ internal sealed partial class MainWindow
         fixture.UpdatedStudio = true;
         await _navigation.PageCoordinator.MoveAsync(1);
         await WaitForLoginFrameAsync();
-        if (!studio.Refreshing || studio.TrackLoading.Skeleton.IsVisible || studio.List.Bounds.Y != top ||
+        if (!studio.Refreshing || studio.TrackLoading.Skeleton.IsVisible || studio.HeaderLoading.Skeleton.IsVisible ||
+            studio.MetricsLoading.Skeleton.IsVisible || studio.List.Bounds.Y != top ||
             !ReferenceEquals(cached, studio.State) || _navigation.History.Current.Pending)
             throw new InvalidOperationException("Returning to Studio displaced the existing track list.");
 
@@ -534,7 +552,8 @@ internal sealed partial class MainWindow
             faded |= FadingRow();
             moved |= MovingRow();
             counted |= Counting();
-            displaced |= studio.TrackLoading.Skeleton.IsVisible || studio.List.Bounds.Y != top || studio.State?.Tracks.Items.Length < 2;
+            displaced |= studio.TrackLoading.Skeleton.IsVisible || studio.HeaderLoading.Skeleton.IsVisible ||
+                studio.MetricsLoading.Skeleton.IsVisible || studio.List.Bounds.Y != top || studio.State?.Tracks.Items.Length < 2;
         }
         Window.FrameRendered += Sample;
         try

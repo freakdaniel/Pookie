@@ -32,6 +32,8 @@ internal sealed partial class StudioPage(WindowRuntime runtime, WindowAccount id
         Reset();
         ShowQuota(user.EffectiveUploadQuota, null);
         TrackLoading.Skeleton.MaxCompactRows = user.TrackCount is long count && count > 0 ? (int)Math.Min(count, 10) : 6;
+        MetricsLoading.SetLoading(true);
+        HeaderLoading.SetLoading(true);
         TrackLoading.SetLoading(true);
         return FetchAsync(generation, user.Id);
     });
@@ -97,9 +99,16 @@ internal sealed partial class StudioPage(WindowRuntime runtime, WindowAccount id
                 Apply(new(owner.Result, library, null));
                 runtime.Run(async () =>
                 {
-                    if (await totals is not { } insights || !IsCurrent(generation, userId) || State is not { Insights: null } current) return;
-                    State = current with { Insights = insights };
-                    ShowTotals(insights);
+                    try
+                    {
+                        if (await totals is not { } insights || !IsCurrent(generation, userId) || State is not { Insights: null } current) return;
+                        State = current with { Insights = insights };
+                        ShowTotals(insights);
+                    }
+                    finally
+                    {
+                        if (IsCurrent(generation, userId)) MetricsLoading.SetLoading(false);
+                    }
                 });
                 return;
             }
@@ -107,6 +116,7 @@ internal sealed partial class StudioPage(WindowRuntime runtime, WindowAccount id
             if (!IsCurrent(generation, userId)) return;
             loadedPages = pages;
             Apply(new(owner.Result, library, latest ?? State?.Insights));
+            MetricsLoading.SetLoading(false);
         }
         catch (Exception) when (!IsCurrent(generation, userId)) { }
         finally
@@ -186,7 +196,15 @@ internal sealed partial class StudioPage(WindowRuntime runtime, WindowAccount id
         editor.Opacity = dashboard.Opacity = 1;
         Draft?.Suspend();
         QuotaPopup.Close(immediate: true, restoreFocus: false);
-        TrackLoading.SetLoading(false, animateReveal: false);
+        FinishLoading(animate: false);
+    }
+
+    internal void FinishLoading(bool animate = true)
+    {
+        HeaderLoading.SetLoading(false, animate);
+        TrackLoading.SetLoading(false, animate);
+        // A successful first page may still be waiting for independent analytics.
+        if (!animate || State == null) MetricsLoading.SetLoading(false, animate);
     }
 
     internal void Reset()

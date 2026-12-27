@@ -116,7 +116,8 @@ internal sealed class LibrarySkeleton : Control
     public int CompactRowSpacing { get; set; }
     /// <summary>Restricts the placeholder to the artwork area.</summary>
     public bool ArtworkOnly { get; set; }
-    internal bool Translucent { get; init; }
+    internal bool Translucent { get; set; }
+    internal Action<IGraphicsContext, Rect, LinearGradientBrush>? DrawPlaceholder { get; set; }
     /// <summary>Uses circular profile placeholders in the leading strip.</summary>
     public bool AvatarStrip { get; set; }
     /// <summary>Draws text placeholders without cover images.</summary>
@@ -206,6 +207,7 @@ internal sealed class LibrarySkeleton : Control
         var x = bounds.X - band + phase * (bounds.Width + 2 * band);
         var brush = new LinearGradientBrush(new Point(x, bounds.Y), new Point(x + band, bounds.Y + 80),
             Translucent ? WhiteShimmer : GrayShimmer);
+        if (DrawPlaceholder != null) { DrawPlaceholder(context, bounds, brush); return; }
         if (ArtworkOnly) { context.FillRectangle(bounds, brush); return; }
         void Block(double left, double top, double width, double height, double radius = 4)
         {

@@ -22,12 +22,17 @@ internal sealed partial class StudioPage
             Metric("megaphone", "profile.reposts.title", "REPOSTS", out reposts).Column(1),
             Metric("heart", "library.likes", "LIKES", out likes).Column(2),
             Metric("chat-pencil", "track.comments.heading", "COMMENTS", out comments).Column(3));
+        MetricsLoading = library.CreateLibraryLoadingView(metrics);
+        MetricsLoading.Skeleton.DrawPlaceholder = DrawMetrics;
+        HeaderLoading = library.CreateLibraryLoadingView(TableHeader());
+        HeaderLoading.Skeleton.DrawPlaceholder = DrawHeader;
         List = CreateList();
         TrackLoading = library.CreateLibraryLoadingView(new DockPanel().LastChildFill().Children(status.DockTop(), List));
-        TrackLoading.FadeInSkeleton = true;
+        MetricsLoading.FadeInSkeleton = HeaderLoading.FadeInSkeleton = TrackLoading.FadeInSkeleton = true;
+        MetricsLoading.Skeleton.Translucent = HeaderLoading.Skeleton.Translucent = true;
         TrackLoading.Skeleton.StatColumns = StatColumns;
         dashboard = new DockPanel().LastChildFill().Spacing(8).Children(
-            new StackPanel().Vertical().Spacing(20).DockTop().Children(metrics, TableHeader()), TrackLoading.Root);
+            new StackPanel().Vertical().Spacing(20).DockTop().Children(MetricsLoading.Root, HeaderLoading.Root), TrackLoading.Root);
         editor = new ContentControl().Background(Color.Transparent).BorderThickness(0).Padding(0).IsVisible(false);
         return new Grid().Children(dashboard, editor);
     }
