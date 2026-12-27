@@ -602,7 +602,8 @@ test('hard block before readiness rejects queued commands without an API request
 });
 
 test('browser transport uses live fetch and fixed endpoints, serializes commands, returns minimal profile', async () => {
-  const h = harness(async()=>response(200,{id:42,username:'person',avatar_url:'avatar',private_secret:'hidden'}));
+  const h = harness(async()=>response(200,{id:42,username:'person',avatar_url:'avatar',private_secret:'hidden',
+    consumer_subscription:{product:{id:'consumer-high-tier',price:120},payment:'private'}}));
   const fetch = h.window.fetch;
   h.request(command(1)); h.request(command(2,'like',false)); h.request(command(3,'me'));
   await tick();
@@ -614,6 +615,7 @@ test('browser transport uses live fetch and fixed endpoints, serializes commands
   assert.equal(h.calls[0][1].redirect,'error');
   assert.equal('body' in h.calls[0][1],false);
   assert.equal(h.messages.at(-1).user.private_secret,undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.messages.at(-1).user.consumer_subscription)), {product:{id:'consumer-high-tier'}});
   assert.equal(JSON.stringify(h.messages).includes('secret-token'),false);
 });
 

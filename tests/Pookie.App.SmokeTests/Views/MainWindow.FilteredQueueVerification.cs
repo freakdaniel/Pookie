@@ -55,7 +55,8 @@ internal sealed partial class MainWindow
             var playlist = new SoundCloudPlaylist { Id = 11, Title = "Filtered playlist", TrackCount = 5, Tracks = data,
                 User = new() { Id = 7, Username = "Fixture" } };
             var item = LibraryData.FromPlaylist(playlist);
-            var duplicates = new[] { data[0], data[1], data[2], data[3], data[1] };
+            var restricted = Track(6, "Last Christmas", "Wham!") with { MonetizationModel = "SUB_HIGH_TIER", Policy = "SNIP" };
+            var duplicates = new[] { restricted, data[1], data[2], data[3], data[1] };
             _navigation.PageCoordinator.Begin(new(Page.LibraryCollection, Item: item));
             _libraryView.State.Details[item.Key] = new(item, new(duplicates, null));
             _libraryView.State.Collection = new(duplicates.Select(LibraryItem.FromTrack).ToArray(), null);
@@ -80,7 +81,23 @@ internal sealed partial class MainWindow
                 _collection.CollectionFilter.Text = ""; await WaitForLikedLayoutAsync(() => !_collection.CollectionFilterDebounce.Pending);
                 if (version != _queue.State.SourceVersion) throw new InvalidOperationException("Collection filter changed an existing queue.");
                 await _collection.PlayDisplayedCollectionAsync();
-                AssertSource([1, 2, 3, 4, 2], 0);
+                AssertSource([2, 3, 4, 2], 1);
+                await WaitForLikedLayoutAsync(() => mode switch
+                {
+                    TrackViewMode.Cards => _collection.CollectionTrackTiles.Values.Any(e => e.Tile.Track == restricted &&
+                        e.Tile.GoPlusBadge.ActualWidth > 0 && !e.Tile.PlaybackButton.IsEnabled),
+                    TrackViewMode.Waveform => _collection.CollectionWaveRows.Values.Any(e => e.Row.Track == restricted &&
+                        e.Row.GoPlusBadge.ActualWidth > 0 && !e.Row.PlayButton.IsEnabled),
+                    _ => _rowState.CompactTrackRows.Any(r => r.Track == restricted && _collection.CollectionTrackList.IsAncestorOf(r.Root) &&
+                        r.GoPlusBadge.ActualWidth > 0 && !r.PlaybackButton.IsEnabled)
+                });
+                CaptureUiPreview("go-plus-" + mode);
+                version = _queue.State.SourceVersion;
+                await _collection.PlayCollectionTrackAsync(restricted, 0);
+                _queue.EnqueueTrack(restricted, next: true);
+                if (version != _queue.State.SourceVersion || _playbackState.CurrentTrack?.Id != 2 || _playbackState.Loading.Value ||
+                    _queue.State.Snapshot.Upcoming.Any(entry => entry.Track.IsGoPlus))
+                    throw new InvalidOperationException("Go+ selection changed playback without a subscription.");
                 _collection.CollectionFilter.Text = "ничего не найдено"; await WaitForLikedLayoutAsync(() => !_collection.CollectionFilterDebounce.Pending);
                 await WaitForLoginFrameAsync();
                 version = _queue.State.SourceVersion;

@@ -35,7 +35,15 @@ internal sealed partial class QueuePresentation
             _ => UiText.Get("queue.source.collection")
         };
     }
-    internal readonly PlaybackQueue State = new();
+    internal readonly PlaybackQueue State;
+
+    internal bool CheckPlaybackAccess(SoundCloudTrack track)
+    {
+        if (State.CanPlay(track)) return true;
+        Ui.Navigation.Status.Value = UiText.Get("audio.stream.goPlusRequired");
+        return false;
+    }
+
     private readonly QueueContinuation queueContinuation = new();
     internal PlaybackQueueLoader QueueLoader = null!;
     private readonly PaginationItems popupQueueSource = new(LoadingRowStyle.Compact, item => ((QueueBlock)item).Key);
@@ -60,6 +68,7 @@ internal sealed partial class QueuePresentation
 
     internal void SetQueue(SoundCloudTrack first, int? selectedIndex = null, bool refreshPresentation = true)
     {
+        if (!State.CanPlay(first)) return;
         CaptureQueueOrigin();
         var route = Ui.Navigation.History.Current.Route;
         if (route.Page == Page.Track && route.Track?.Id == first.Id && route.OriginChart is { } origin)
@@ -110,6 +119,7 @@ internal sealed partial class QueuePresentation
     internal void StartQueueContext(PlaybackContext context, SoundCloudTrack[] data, SoundCloudTrack first, int? selectedIndex = null,
         bool preserveManual = false, bool refreshPresentation = true)
     {
+        if (!State.CanPlay(first)) return;
         var index = selectedIndex is { } position && position >= 0 && position < data.Length && data[position].Id == first.Id ? position :
             Array.FindIndex(data, track => ReferenceEquals(track, first));
         if (index < 0) index = Array.FindIndex(data, track => track.Id == first.Id);
@@ -261,6 +271,7 @@ internal sealed partial class QueuePresentation
 
     internal void EnqueueTrack(SoundCloudTrack track, bool next)
     {
+        if (!CheckPlaybackAccess(track)) return;
         State.Enqueue(track, next); RefreshQueue();
         Ui.Runtime.Run(() => QueueLoader.EnsureAheadAsync());
     }

@@ -48,6 +48,7 @@
   "audio.stream.empty": "Le flux audio est vide.",
   "audio.stream.fullUnavailable": "SoundCloud n'a pas fourni un flux audio complet.",
   "audio.stream.invalidUrl": "Téléchargement audio invalide URL.",
+  "audio.stream.goPlusRequired": "Il faut un abonnement SoundCloud Go+ pour écouter ce titre",
   "audio.stream.previewOnly": "Seul un aperçu est disponible sur toutes les connexions SoundCloud.",
   "auth.access.restricted": "SoundCloud restreint l'accès à Pookie 's. Essayez de se connecter à nouveau plus tard.",
   "auth.browser.accountChanged": "Le compte dans le navigateur Pookie 's a changé. confirmer votre SoundCloud sign-in.",

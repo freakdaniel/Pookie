@@ -42,6 +42,7 @@ internal sealed partial class TrackRows
     internal void BindLibraryTrackRow(LikedTrackRow row, SoundCloudTrack track)
     {
         row.Bind(track);
+        row.PlayButton.IsEnabled = Ui.Queue.State.CanPlay(track);
         var url = track.ArtworkUrl ?? track.User?.AvatarUrl;
         if (!Ui.Likes.LikedArtworkTracks.TryGetValue(row.Cover, out var binding) || binding != (track.Id, url) || row.Cover.Source is not ImageSource)
         {

@@ -17,7 +17,8 @@ internal sealed partial class LibraryPresentation
             else if (card.Item is { Track: { } track } item)
                 Ui.Runtime.Run(() => Ui.Navigation.CurrentPage.Value == Page.Home ? Ui.PlayHomeTrackAsync(track, card.Root) : OpenLibraryItemAsync(item, collectionCardPositions.GetValueOrDefault(card.Root)));
         });
-        var zoom = new ArtworkHoverZoom(Ui.Artwork.Covers.ArtworkLayer(image).Children(playback));
+        var badge = Icons.GoPlus().Top().Right().Margin(8);
+        var zoom = new ArtworkHoverZoom(Ui.Artwork.Covers.ArtworkLayer(image).Children(playback, badge));
         var frame = new Border().CornerRadius(6).ClipToBounds().Child(zoom);
         var title = new TextBlock().FontSize(13).SemiBold().Height(20).TextTrimming(TextTrimming.CharacterEllipsis);
         var author = new TextBlock().FontSize(12).SemiBold().Height(19).Foreground(ShellAppearance.Muted).TextTrimming(TextTrimming.CharacterEllipsis);
@@ -27,10 +28,10 @@ internal sealed partial class LibraryPresentation
         var root = new Button().Background(Color.Transparent).BorderThickness(0).Padding(0).Top();
         if (OperatingSystem.IsLinux()) root.CacheMode = new BitmapCache();
         zoom.Follow(root);
-        card = new CollectionCardView(root, image, frame, title, author, subtitle, followers, playback);
+        card = new CollectionCardView(root, image, frame, title, author, subtitle, followers, playback) { GoPlusBadge = badge };
         CollectionPlaybackViews.Add(root, card);
         Ui.AttachUserLink(author, () => card.Item?.Playlist?.User ?? card.Item?.Track?.User ?? card.Item?.User);
-        root.MouseEnter += _ => playback.SetHovered(card.Item is { Track: not null } or { Playlist: not null });
+        root.MouseEnter += _ => playback.SetHovered(card.Item?.Playlist != null || card.Item?.Track is { } track && Ui.Queue.State.CanPlay(track));
         root.MouseLeave += _ => playback.SetHovered(false);
         root.Content = responsive
             ? new TrackCollectionTile(frame, new StackPanel().Vertical().Spacing(1).Children(title, subtitle), resize: card.SetSize).Initialize()

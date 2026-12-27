@@ -49,6 +49,8 @@ internal sealed record CompactTrackRow(Grid Root, Image Cover, TrackArtworkOverl
     /// <summary>Version used to discard outdated artwork callbacks</summary>
     public long ArtworkGeneration { get; set; }
 
+    internal Image GoPlusBadge { get; init; } = null!;
+
     internal const int CoverSize = 44;
 
     internal static StackPanel CreatePlayCountLine(TextBlock count, double iconSize, Color color) =>
@@ -65,6 +67,7 @@ internal sealed record CompactTrackRow(Grid Root, Image Cover, TrackArtworkOverl
             .Width(coverSize).Height(coverSize);
         var frame = new Border().Width(coverSize).Height(coverSize).CornerRadius(5).ClipToBounds()
             .Child(artworkLayer(cover).Children(overlay));
+        var badge = Icons.GoPlus();
         var title = new TextBlock().FontSize(dense ? 12 : 14).SemiBold().Left().Height(dense ? 18 : 21).TextTrimming(TextTrimming.CharacterEllipsis);
         var author = new TextBlock().FontSize(dense ? 11 : 12).Foreground(secondary ?? TextAppearance.Secondary).Height(dense ? 16 : 19).TextTrimming(TextTrimming.CharacterEllipsis).IsVisible(!miniature);
         var duration = new TextBlock { TextAlignment = TextAlignment.Right }.Width(CompactTrackTail.StatisticsWidth).FontSize(12).Foreground(secondary ?? TextAppearance.Secondary).Right();
@@ -82,7 +85,7 @@ internal sealed record CompactTrackRow(Grid Root, Image Cover, TrackArtworkOverl
         actions.IsVisible = !miniature; like.IsVisible = !miniature;
         var action = new Button().Background(Color.Transparent).BorderThickness(0).Padding(0)
             .Content(new Grid().Columns($"{coverSize},*").Rows("*").Spacing(12).Children(frame.Column(0).CenterVertical(),
-                new StackPanel().Vertical().CenterVertical().Column(1).Children(title, author)));
+                new StackPanel().Vertical().CenterVertical().Column(1).Children(Icons.WithGoPlus(badge, title), author)));
         ((FrameworkElement)action.Content!).HorizontalAlignment = HorizontalAlignment.Stretch;
         var verticalPadding = miniature ? 0 : 6;
         const int highlightInset = 2;
@@ -97,7 +100,7 @@ internal sealed record CompactTrackRow(Grid Root, Image Cover, TrackArtworkOverl
         if (collectionRow && OperatingSystem.IsLinux()) root.CacheMode = new BitmapCache();
         row = new CompactTrackRow(root, cover, overlay, like, heart, title, author, duration, hoverFill, action)
         { CollectionRow = collectionRow, Summary = summary, Actions = actions, Trailing = trailing,
-            Plays = plays, PlayCountLine = playLine, Miniature = miniature };
+            Plays = plays, PlayCountLine = playLine, Miniature = miniature, GoPlusBadge = badge };
         row.ShowActions(false, animate: false);
         root.SizeChanged += e =>
         {
@@ -110,6 +113,7 @@ internal sealed record CompactTrackRow(Grid Root, Image Cover, TrackArtworkOverl
 
     internal void ShowMetadata(SoundCloudTrack track)
     {
+        GoPlusBadge.IsVisible = track.IsGoPlus;
         Title.Text = track.Title; Author.Text = track.Author; Duration.Text = TrackText.FormatTime(track.DurationSeconds);
         Plays.Text = track.PlaybackCount is { } count ? TrackText.ShortCount(count) : "—";
         PlayCountLine.IsVisible = !Miniature && track.Id > 0;

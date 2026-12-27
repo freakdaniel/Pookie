@@ -40,6 +40,7 @@ internal sealed partial class TrackDetailController : IDisposable
     internal Image Hd = null!;
     internal StackPanel HdGroup = null!;
     internal TrackMetadataLine MetadataLine = null!;
+    private readonly Image goPlusBadge = Icons.GoPlus();
     private Border Scrim = null!;
     internal TextBlock TitleLabel = null!, Author = null!, Meta = null!, trackDetailStats = null!;
     internal DescriptionTextBlock DescriptionText = null!;
@@ -248,6 +249,8 @@ internal sealed partial class TrackDetailController : IDisposable
         }
         audio.RefreshCanvas();
         Comments.RefreshComposer();
+        goPlusBadge.IsVisible = track.IsGoPlus;
+        PlayButton.IsEnabled = !track.IsGoPlus || app.User()?.HasGoPlus == true;
         TitleLabel.Text = track.Title; Author.Text = trackDetailAuthorName.Text = track.Author;
         Meta.Text = UiText.Compose($"· {UiText.Join(" · ", new[] { track.Genre, TrackText.DetailAge(track.CreatedAt) }.Where(value => !string.IsNullOrWhiteSpace(value)))}");
         RenderTrackDetailQuality();

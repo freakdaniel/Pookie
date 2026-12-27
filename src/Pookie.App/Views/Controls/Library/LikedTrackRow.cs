@@ -28,6 +28,7 @@ internal sealed class LikedTrackRow
     public CoverGlassBackdrop TrackArtGlass { get; }
     /// <summary>Button that starts or pauses the bound recording</summary>
     public Button PlayButton { get; }
+    internal Image GoPlusBadge { get; } = Icons.GoPlus();
     private readonly Image play = Icons.View("play-solid", 20, TrackButtons.OnSurface).CenterHorizontal().CenterVertical();
     private readonly Image pause = Icons.View("pause-solid", 20, TrackButtons.OnSurface).CenterHorizontal().CenterVertical().IsVisible(false);
     private readonly Image heart = Icons.View("heart", 17, TrackButtons.OnSurface);
@@ -127,7 +128,7 @@ internal sealed class LikedTrackRow
             .Content(artworkFrame).OnClick(() => { if (Track is { } track) open(track); });
         heading = new Grid().Columns("36,*,Auto").Rows("*").Spacing(10).Children(
             PlayButton.CenterVertical().Column(0),
-            new StackPanel().Vertical().Spacing(3).CenterVertical().Column(1).Children(byline?.Invoke(Author) ?? Author, Title), metadata.Column(2));
+            new StackPanel().Vertical().Spacing(3).CenterVertical().Column(1).Children(byline?.Invoke(Author) ?? Author, Icons.WithGoPlus(GoPlusBadge, Title)), metadata.Column(2));
         wave = new Grid().Columns("*").Rows("*")
             .Children(Waveform, positionLabel, durationLabel);
         if (publication) metadata.IsVisible = false;
@@ -266,6 +267,7 @@ internal sealed class LikedTrackRow
             TrackButtons.SnapNextChange(likeButton); TrackButtons.SnapNextChange(repostButton);
         }
         Track = track;
+        GoPlusBadge.IsVisible = track.IsGoPlus;
         Title.Text = track.Title; Author.Text = track.Author;
         posted.Text = PostedAt(track.CreatedAt);
         genre.Text = track.Genre ?? "";
@@ -359,7 +361,7 @@ internal sealed class LikedTrackRow
     }
 
     /// <summary>Clears track-specific state before the next binding</summary>
-    public void Reset() { ClearActionFocus(); Track = null; SetTrackArt(null); Waveform.SetSamples([]); Waveform.IsPlaying = false; Waveform.Progress = 0; positionLabel.IsVisible = false; }
+    public void Reset() { ClearActionFocus(); Track = null; GoPlusBadge.IsVisible = false; SetTrackArt(null); Waveform.SetSamples([]); Waveform.IsPlaying = false; Waveform.Progress = 0; positionLabel.IsVisible = false; }
 
     /// <summary>Releases cached rendering data when the row leaves use</summary>
     public void ReleaseRenderingResources()

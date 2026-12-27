@@ -392,8 +392,8 @@ internal sealed partial class CollectionPresentation
         CollectionPlayIcon.Source = Icons.Source(playing ? "pause-solid" : "play-solid", TrackButtons.OnSurface);
         var label = LibraryItemRules.IsSystemCollection(Ui.LibraryView.State.Displayed) ? UiText.Get("collection.kind.mix") : UiText.Get("collection.kind.playlist");
         CollectionPlay.Hint(UiText.Compose($"{(playing ? UiText.Get("playback.pausePrefix") : UiText.Get("playback.playPrefix"))}{label}"));
-        CollectionPlay.IsEnabled = Ui.LibraryView.State.Collection?.Items.Any(item => item.Track != null && TrackFilter.Matches(item.Track, Ui.LibraryView.State.CollectionFilter)) == true;
-        CollectionMixQueue.IsEnabled = Ui.LibraryView.State.Collection?.Items.Any(item => item.Track != null) == true;
+        CollectionPlay.IsEnabled = Ui.LibraryView.State.Collection?.Items.Any(item => item.Track != null && Ui.Queue.State.CanPlay(item.Track) && TrackFilter.Matches(item.Track, Ui.LibraryView.State.CollectionFilter)) == true;
+        CollectionMixQueue.IsEnabled = Ui.LibraryView.State.Collection?.Items.Any(item => item.Track != null && Ui.Queue.State.CanPlay(item.Track)) == true;
         foreach (var (tile, _) in CollectionTrackTiles.Values)
             RefreshCollectionTrackTile(tile);
     }
@@ -403,7 +403,7 @@ internal sealed partial class CollectionPresentation
         if (Ui.LibraryView.State.Displayed == null || Ui.Navigation.CurrentPage.Value != Page.LibraryCollection) return;
         if (Ui.Queue.State.Context?.Key == Ui.LibraryView.State.Displayed.Key && Ui.PlaybackState.CurrentTrack != null && Ui.Queue.QueueMatchesPageFilter) { await Ui.Playback.ToggleAsync(); return; }
         var first = Ui.LibraryView.State.Collection?.Items.Select((item, index) => (item.Track, index))
-            .FirstOrDefault(item => item.Track != null && TrackFilter.Matches(item.Track, Ui.LibraryView.State.CollectionFilter));
+            .FirstOrDefault(item => item.Track != null && Ui.Queue.State.CanPlay(item.Track) && TrackFilter.Matches(item.Track, Ui.LibraryView.State.CollectionFilter));
         if (first?.Track is not { } track) return;
         Ui.Queue.SetQueue(track, first.Value.index); await Ui.Playback.PlayAsync(track);
     }

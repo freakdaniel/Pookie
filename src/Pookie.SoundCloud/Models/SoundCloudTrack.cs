@@ -49,6 +49,10 @@ public sealed record SoundCloudTrack
     public string? Access { get; init; }
     /// <summary>Service playback policy used to distinguish full streams from previews</summary>
     public string? Policy { get; init; }
+    /// <summary>Catalogue tier supplied even on abbreviated playlist entries</summary>
+    public string? MonetizationModel { get; init; }
+    /// <summary>Whether full playback requires a Go+ listening plan</summary>
+    [JsonIgnore] public bool IsGoPlus => MonetizationModel == "SUB_HIGH_TIER";
     /// <summary>Full recording length in milliseconds, or zero when unknown</summary>
     public double FullDuration { get; init; }
     /// <summary>Optional track-specific authorization for playback requests</summary>

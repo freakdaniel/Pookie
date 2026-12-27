@@ -11,6 +11,21 @@ public sealed class FilteredQueueTests
     private static SoundCloudTrack[] Tracks() =>
         [Track(1), Track(2, author: "T-Fest"), Track(3), Track(4, "T-Fest — песня"), Track(2, author: "T-Fest")];
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GoPlusFilteringPreservesPositionsAcrossPagesAndRepeat(bool subscribed)
+    {
+        var queue = new PlaybackQueue(hasGoPlus: () => subscribed);
+        var premium = Track(2) with { MonetizationModel = "SUB_HIGH_TIER" };
+        queue.StartContext(new("playlist", "Mix", "Playlist", "more"), [Track(1), premium], 0);
+        queue.Append(queue.SourceVersion, "more", new([premium, Track(3)], null));
+        Assert.Equal(subscribed ? new[] { 0, 1, 2, 3 } : new[] { 0, 3 }, queue.Snapshot.Source.Select(e => e.SourceIndex));
+        queue.SetRepeat(RepeatMode.Context);
+        Assert.Equal(subscribed ? 2 : 3, queue.Next()!.Track.Id);
+        Assert.Equal(1, queue.Previous()!.Track.Id);
+    }
+
     [Fact]
     public void FilteredSourceKeepsVisibleOrderAndOriginalDuplicatePositions()
     {

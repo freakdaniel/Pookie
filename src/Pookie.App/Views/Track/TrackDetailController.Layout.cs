@@ -9,7 +9,7 @@ internal sealed partial class TrackDetailController
     internal static TextBlock DetailSubtitle() => new CommentTextBlock().FontSize(14).FontWeight(FontWeight.Normal)
         .Foreground(TextAppearance.Secondary).VerticalTextAlignment(TextAlignment.Center).TextTrimming(TextTrimming.CharacterEllipsis);
 
-    internal static Grid DetailPageHeading(Button play, TextBlock title, FrameworkElement subtitle) =>
+    internal static Grid DetailPageHeading(Button play, FrameworkElement title, FrameworkElement subtitle) =>
         new Grid().Columns("Auto,*").Rows("Auto").Spacing(18).Children(play.Column(0).CenterVertical(),
             new StackPanel().Vertical().Spacing(3).Column(1).CenterVertical().Children(title, subtitle));
 
@@ -37,7 +37,7 @@ internal sealed partial class TrackDetailController
         var waveformLayer = Comments.BuildWaveformLayer(Waveform);
         var waveform = new Grid().Columns("*,42").Rows("Auto").Spacing(8).Children(waveformLayer.Column(0),
             new StackPanel().Vertical().Spacing(12).Margin(0, 91, 0, 0).Column(1).Children(PositionLabel, DurationLabel));
-        var titleBlock = DetailPageHeading(PlayButton, TitleLabel, MetadataLine);
+        var titleBlock = DetailPageHeading(PlayButton, Icons.WithGoPlus(goPlusBadge, TitleLabel), MetadataLine);
         Heart = Icons.View("heart", 18, TrackButtons.OnSurface).CenterVertical();
         LikeCount = new TextBlock().FontSize(14).Bold().CenterVertical();
         LikeButton = TrackButtons.Action(new StackPanel().Horizontal().Spacing(8).Children(Heart, LikeCount),

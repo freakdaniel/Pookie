@@ -8,7 +8,16 @@ namespace Pookie.App;
 internal sealed class LikedTrackTile
 {
     /// <summary>Recording currently bound to this reusable control</summary>
-    public SoundCloudTrack? Track { get; set; }
+    public SoundCloudTrack? Track
+    {
+        get;
+        set
+        {
+            field = value;
+            GoPlusBadge.IsVisible = value?.IsGoPlus == true;
+        }
+    }
+    internal Image GoPlusBadge { get; } = Icons.GoPlus().Top().Right().Margin(8);
     /// <summary>Container presented by the parent items control</summary>
     public Button Root { get; }
     /// <summary>Image control displaying the recording's cover</summary>
@@ -33,7 +42,7 @@ internal sealed class LikedTrackTile
     {
         this.pauseHover = pauseHover;
         overlay = playback(Cover, () => { if (Track is { } track) select(track); });
-        zoom = new ArtworkHoverZoom(artworkLayer(Cover).Children(overlay));
+        zoom = new ArtworkHoverZoom(artworkLayer(Cover).Children(overlay, GoPlusBadge));
         artworkFrame = new Border().CornerRadius(TrackRowLayout.CornerRadius).ClipToBounds()
             .Child(zoom);
         Root = new Button().Background(Color.Transparent).BorderBrush(Color.Transparent).BorderThickness(0).Padding(0).Top()
@@ -70,7 +79,7 @@ internal sealed class LikedTrackTile
     {
         var scrolling = pauseHover?.Invoke() == true;
         var hovered = Track != null && Root.IsMouseOver && !scrolling;
-        overlay.SetHovered(hovered, animate: !scrolling);
+        overlay.SetHovered(hovered && PlaybackButton.IsEnabled, animate: !scrolling);
         zoom.SetHovered(hovered, animate: !scrolling);
     }
     internal double OverlayOpacity => overlay.Opacity;

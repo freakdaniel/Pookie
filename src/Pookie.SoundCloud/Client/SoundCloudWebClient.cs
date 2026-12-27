@@ -297,7 +297,14 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
             using var json = await GetJsonAsync(Api("tracks?ids=" + string.Join(',', batch)), cancellationToken).ConfigureAwait(false);
             foreach (var track in ParsePage(json.RootElement).Tracks) resolved[track.Id] = track;
         }
-        return new(item, new(complete.Select(t => resolved.GetValueOrDefault(t.Id) ?? t).Where(t => !string.IsNullOrEmpty(t.Title)).ToArray(), null));
+        SoundCloudTrack Expand(SoundCloudTrack entry)
+        {
+            if (!resolved.TryGetValue(entry.Id, out var track)) return entry;
+            // Some abbreviated playlist entries carry the only copy of the catalogue tier.
+            return track.MonetizationModel == null && entry.MonetizationModel != null
+                ? track with { MonetizationModel = entry.MonetizationModel } : track;
+        }
+        return new(item, new(complete.Select(Expand).Where(t => !string.IsNullOrEmpty(t.Title)).ToArray(), null));
     }
 
     /// <summary>Reads tracks from the signed-in user's stream</summary>

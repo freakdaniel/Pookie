@@ -49,6 +49,11 @@ public sealed record SoundCloudUser
     [JsonIgnore] public bool IsVerified => Verified || Badges?.Verified == true;
     /// <summary>True if a badge or subscription identifies the Artist Pro tier</summary>
     [JsonIgnore] public bool HasArtistPro => Badges?.ProUnlimited == true || IsArtistPro(CreatorSubscription) || CreatorSubscriptions?.Any(IsArtistPro) == true;
+    /// <summary>Listener plan returned for the signed-in account</summary>
+    public ConsumerSubscription? ConsumerSubscription { get; init; }
+    /// <summary>Whether the listener plan includes the SoundCloud Go+ catalogue</summary>
+    [JsonIgnore] public bool HasGoPlus => ConsumerSubscription?.Product?.Id is "consumer-high-tier" or "consumer-high-dj-tier";
+
     private static bool IsArtistPro(CreatorSubscription? subscription) => subscription?.Product?.Id == "creator-pro-unlimited";
     /// <summary>Optional collection of profile images</summary>
     public UserVisuals? Visuals { get; init; }
@@ -83,6 +88,13 @@ public sealed record UploadQuota(int? UploadSecondsLeft = null, bool? UnlimitedU
 /// <param name="Verified">Account verification badge</param>
 /// <param name="CreatorMidTier">Mid-tier creator plan indicator</param>
 public sealed record UserBadges(bool Pro = false, bool ProUnlimited = false, bool Verified = false, bool CreatorMidTier = false);
+/// <summary>Listener subscription reported by the account endpoint</summary>
+/// <param name="Product">Current listening tier</param>
+public sealed record ConsumerSubscription(ConsumerProduct? Product);
+/// <summary>Identifies a listening tier</summary>
+/// <param name="Id">Identifier assigned by SoundCloud</param>
+public sealed record ConsumerProduct(string? Id);
+
 /// <summary>Subscription information published by a creator profile</summary>
 /// <param name="Product">Associated subscription product</param>
 public sealed record CreatorSubscription(CreatorProduct? Product);

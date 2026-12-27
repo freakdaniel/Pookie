@@ -7,7 +7,7 @@ namespace Pookie.App;
 
 internal sealed partial class QueuePresentation
 {
-    internal bool CanStartTrackRadio(SoundCloudTrack track) => !Ui.Runtime.Demo && Ui.Identity.User != null && HomeRecommendations.Playable(track);
+    internal bool CanStartTrackRadio(SoundCloudTrack track) => !Ui.Runtime.Demo && Ui.Identity.User != null && State.CanPlay(track) && HomeRecommendations.Playable(track);
 
     internal async Task StartTrackRadioAsync(SoundCloudTrack track)
     {

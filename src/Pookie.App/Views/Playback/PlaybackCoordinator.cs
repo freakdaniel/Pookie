@@ -56,7 +56,7 @@ internal sealed partial class PlaybackCoordinator
         if (!Ui.Options.Preferences.RestoreLastTrack || Ui.Identity.User is not { Id: > 0 } account) return;
         var snapshot = new LastPlayerTrack(account.Id, track.Id, track.Title, track.Duration, track.FullDuration,
             track.ArtworkUrl, track.PermalinkUrl, track.User?.Id ?? 0, track.Author, track.User?.PermalinkUrl, track.User?.AvatarUrl,
-            track.Sharing, track.PublisherMetadata, track.PlaybackCount);
+            track.Sharing, track.PublisherMetadata, track.PlaybackCount, track.MonetizationModel);
         if (Ui.Options.Preferences.LastTrack == snapshot) return;
         Ui.Options.Preferences = Ui.Options.Preferences with { LastTrack = snapshot };
         Ui.SaveConfiguration();
@@ -69,9 +69,10 @@ internal sealed partial class PlaybackCoordinator
             string.IsNullOrWhiteSpace(saved.Title) || !ValidDuration(saved.Duration) || !ValidDuration(saved.FullDuration)) return;
         static bool ValidDuration(double milliseconds) => milliseconds >= 0 && milliseconds < TimeSpan.MaxValue.TotalMilliseconds;
         var track = new SoundCloudTrack { Id = saved.Id, Title = saved.Title, Duration = saved.Duration, FullDuration = saved.FullDuration,
-            Sharing = saved.Sharing, PublisherMetadata = saved.PublisherMetadata, PlaybackCount = saved.PlaybackCount,
+            Sharing = saved.Sharing, PublisherMetadata = saved.PublisherMetadata, PlaybackCount = saved.PlaybackCount, MonetizationModel = saved.MonetizationModel,
             ArtworkUrl = saved.ArtworkUrl, PermalinkUrl = saved.PermalinkUrl,
             User = new() { Id = saved.ArtistId, Username = saved.Artist, PermalinkUrl = saved.ArtistUrl, AvatarUrl = saved.AvatarUrl } };
+        if (!Ui.Queue.State.CanPlay(track)) return;
         var entry = Ui.Queue.SelectPlaybackTrack(track);
         Ui.Queue.State.SetPreparation(entry.EntryId, PlaybackPreparation.Stopped, track);
         var generation = Ui.PlaybackState.Controller.Stop();
@@ -132,7 +133,7 @@ internal sealed partial class PlaybackCoordinator
 
     internal async Task PlayAsync(SoundCloudTrack track, int unavailableSkips = 0)
     {
-        if (!Ui.Identity.CanUseWorkspace) return;
+        if (!Ui.Identity.CanUseWorkspace || !Ui.Queue.CheckPlaybackAccess(track)) return;
         if (Ui.PlaybackState.AudioPlayer == null) { Ui.Navigation.Status.Value = Ui.PlaybackState.AudioStatus.Value; return; }
         var selectionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         CancelSeek();
@@ -219,8 +220,9 @@ internal sealed partial class PlaybackCoordinator
         if (Ui.PlaybackState.CurrentTrack == null)
         {
             if (Ui.Queue.State.Snapshot.CanNext) return Ui.Queue.SkipAsync(1);
-            if (Ui.LikesState.Tracks.Count == 0) return Task.CompletedTask;
-            Ui.Queue.SetQueue(Ui.LikesState.Tracks[0]); return PlayAsync(Ui.LikesState.Tracks[0]);
+            var first = Ui.LikesState.Tracks.FirstOrDefault(Ui.Queue.State.CanPlay);
+            if (first == null) return Task.CompletedTask;
+            Ui.Queue.SetQueue(first); return PlayAsync(first);
         }
         if (!Ui.PlaybackState.AudioPreparing && !Ui.PlaybackState.AudioReady) return PlayAsync(Ui.PlaybackState.CurrentTrack);
         SetPlaybackPaused(!Ui.PlaybackState.Paused);
@@ -297,7 +299,11 @@ internal sealed partial class PlaybackCoordinator
 
     internal void Initialize()
     {
-        Ui.PlaybackState.Controller = new(Ui.Runtime.Api, new(Ui.Runtime.Api) { RegionalResolver = Ui.Runtime.RegionalPlayback }, Ui.Runtime.Http, Ui.Runtime.DataPaths, Ui.Runtime.Lifetime.Token);
+        Ui.PlaybackState.Controller = new(Ui.Runtime.Api, new(Ui.Runtime.Api)
+        {
+            RegionalResolver = Ui.Runtime.RegionalPlayback,
+            HasGoPlus = () => Ui.Identity.User?.HasGoPlus == true
+        }, Ui.Runtime.Http, Ui.Runtime.DataPaths, Ui.Runtime.Lifetime.Token);
     }
 
     internal void InitializeAudio(AppRunOptions options)

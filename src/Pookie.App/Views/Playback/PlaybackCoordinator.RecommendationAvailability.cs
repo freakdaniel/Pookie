@@ -7,7 +7,7 @@ internal sealed partial class PlaybackCoordinator
 {
 
     internal bool AllowsRecommendation(SoundCloudTrack track) =>
-        Ui.PlaybackState.UnavailableRecommendations.GetValueOrDefault(track.Id) <= DateTimeOffset.UtcNow;
+        Ui.Queue.State.CanPlay(track) && Ui.PlaybackState.UnavailableRecommendations.GetValueOrDefault(track.Id) <= DateTimeOffset.UtcNow;
 
     private bool RememberUnavailableRecommendation(SoundCloudTrack track, Exception error)
     {

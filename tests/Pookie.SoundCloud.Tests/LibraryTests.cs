@@ -59,6 +59,23 @@ public sealed class LibraryTests
     public void NewLibraryRoutesCannotEnableMutationEndpoints(string path) => Assert.False(BrowserRequestCommand.IsReadUrl("https://api-v2.soundcloud.com/" + path));
 
     [Fact]
+    public async Task PlaylistRetainsGoPlusWhenExpandingAbbreviatedEntries()
+    {
+        using var http = new HttpClient(new Handler(request => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(request.RequestUri!.AbsolutePath == "/playlists/1" ? """
+                {"id":1,"title":"Mix","tracks":[
+                  {"id":1,"title":"Snowman","monetization_model":"AD_SUPPORTED","policy":"MONETIZE"},
+                  {"id":252824138,"monetization_model":"SUB_HIGH_TIER","policy":"SNIP"},
+                  {"id":3,"title":"Regional","policy":"BLOCK"}]}
+                """ : """[{"id":252824138,"title":"Last Christmas","policy":"SNIP","streamable":true}]""")
+        }));
+        var api = new SoundCloudWebClient(http) { Session = new("publicid", "web-token", "Pookie test") };
+        var detail = await api.GetCollectionDetailAsync(LibraryData.FromPlaylist(new() { Id = 1, Title = "Mix" }));
+        Assert.Equal(new[] { false, true, false }, detail.Tracks.Tracks.Select(track => track.IsGoPlus));
+    }
+
+    [Fact]
     public async Task IdOnlyHistoryIsHydratedInOneBatchInOriginalOrder()
     {
         var calls = new List<string>();

@@ -26,6 +26,7 @@ internal sealed partial class CollectionPresentation
         {
             var tile = CollectionTrackTiles[context.Get<Button>("tile")].Tile;
             tile.Reset(); tile.Track = entry.Track;
+            tile.PlaybackButton.IsEnabled = Ui.Queue.State.CanPlay(entry.Track);
             CollectionTrackTiles[tile.Root] = (tile, entry.Position);
             tile.Title.Text = entry.Track.Title; tile.Author.Text = entry.Track.Author;
             tile.SetSize(collectionTrackArtworkSize);

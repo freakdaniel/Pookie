@@ -94,7 +94,16 @@ internal sealed class PlaybackQueue
     internal bool AutoContinue { get; private set; } = true;
     internal PlaybackPreparation Preparation { get; private set; } = PlaybackPreparation.Stopped;
 
-    internal PlaybackQueue(Random? random = null) => this.random = random ?? Random.Shared;
+    private readonly Func<bool>? hasGoPlus;
+
+    internal PlaybackQueue(Random? random = null, Func<bool>? hasGoPlus = null)
+    {
+        this.random = random ?? Random.Shared;
+        this.hasGoPlus = hasGoPlus;
+    }
+
+    internal bool CanPlay(SoundCloudTrack track) => !track.IsGoPlus || hasGoPlus?.Invoke() == true;
+
     internal PlaybackQueueSnapshot Snapshot => snapshot ??= new(SourceVersion, Context, Current,
         Copy(source), Copy(manual), Copy(upcoming), Copy(history), Copy(forward), Repeat, Shuffle, Preparation,
         Copy(recommendations), recommendationsExhausted, AutoContinue);
@@ -110,7 +119,7 @@ internal sealed class PlaybackQueue
         var matches = TrackFilter.CreateMatcher(Context.Filter);
         for (var index = 0; index < data.Length; index++)
         {
-            if (index != selectedIndex && !matches(data[index])) continue;
+            if (index != selectedIndex && (!CanPlay(data[index]) || !matches(data[index]))) continue;
             var entry = NewEntry(data[index], PlaybackEntryOrigin.Context, index);
             source.Add(entry);
             if (index == selectedIndex) Current = entry;
@@ -252,7 +261,7 @@ internal sealed class PlaybackQueue
         foreach (var track in data)
         {
             if (recommendations.Count >= RecommendationLimit) break;
-            if (track.Id > 0 && reserved.Add(track)) recommendations.Add(NewEntry(track, PlaybackEntryOrigin.Recommendation));
+            if (track.Id > 0 && CanPlay(track) && reserved.Add(track)) recommendations.Add(NewEntry(track, PlaybackEntryOrigin.Recommendation));
         }
         recommendationsExhausted = exhausted ?? data.Length == 0;
         Changed(); return true;
@@ -263,7 +272,7 @@ internal sealed class PlaybackQueue
         if (version != SourceVersion || Context?.NextHref != cursor) return false;
         var matches = TrackFilter.CreateMatcher(Context.Filter);
         var added = page.Tracks.Select((track, index) => (track, index))
-            .Where(item => matches(item.track))
+            .Where(item => CanPlay(item.track) && matches(item.track))
             .Select(item => NewEntry(item.track, PlaybackEntryOrigin.Context, nextSourceIndex + item.index)).ToList();
         nextSourceIndex += page.Tracks.Length;
         source.AddRange(added);

@@ -48,6 +48,7 @@
   "audio.stream.empty": "Ljudströmmen är tom.",
   "audio.stream.fullUnavailable": "SoundCloud tillhandahöll inte en fullständig ljudström.",
   "audio.stream.invalidUrl": "Invalid ljudström URL.",
+  "audio.stream.goPlusRequired": "Du behöver SoundCloud Go+ för att spela det här spåret",
   "audio.stream.previewOnly": "Endast en förhandsvisning finns tillgänglig på alla SoundCloud anslutningar.",
   "auth.access.restricted": "SoundCloud begränsad åtkomst till Pookie ’s. Försök att ansluta igen senare.",
   "auth.browser.accountChanged": "Konto i Pookie ’s webbläsare ändrats. bekräfta din SoundCloud inloggning.",

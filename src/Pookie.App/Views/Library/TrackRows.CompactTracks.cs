@@ -57,6 +57,7 @@ internal sealed partial class TrackRows
         }
         if (track == null)
         {
+            row.GoPlusBadge.IsVisible = false;
             row.EntryId = null; row.Hovered = false; row.HoverFill.Strength = 0;
             ++row.ArtworkGeneration; row.ArtworkRequest = null;
             Ui.Artwork.Covers.ClearCardArtwork(row.Cover);
@@ -120,7 +121,8 @@ internal sealed partial class TrackRows
         var highlight = selected || hovered ? 1 : 0;
         if (pauseHover) row.HoverFill.SetStrengthImmediately(highlight);
         else row.HoverFill.Strength = highlight;
-        row.Overlay.SetHovered(hovered, animate: !pauseHover);
+        row.PlaybackButton.IsEnabled = Ui.Queue.State.CanPlay(track);
+        row.Overlay.SetHovered(hovered && row.PlaybackButton.IsEnabled, animate: !pauseHover);
         row.Overlay.SetPlaying(selected, Ui.PlaybackState.IsPlaying.Value, animate: !pauseHover);
         var liked = Ui.Social.IsTrackLiked(track);
         TrackButtons.SetGlyph(row.Heart, liked ? "heart-filled" : "heart", liked ? PlayerAppearance.LikedHeart : hovered ? Color.White : ShellAppearance.MutedIcon, animate: !pauseHover);

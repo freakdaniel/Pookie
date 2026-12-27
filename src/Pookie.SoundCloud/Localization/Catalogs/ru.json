@@ -48,6 +48,7 @@
   "audio.stream.empty": "Аудиопоток пуст.",
   "audio.stream.fullUnavailable": "SoundCloud не предоставил доступный полный аудиопоток.",
   "audio.stream.invalidUrl": "Недопустимый адрес аудиопотока.",
+  "audio.stream.goPlusRequired": "Для прослушивания этого трека нужна подписка SoundCloud Go+",
   "audio.stream.previewOnly": "SoundCloud предоставил только отрывок во всех доступных подключениях.",
   "auth.access.restricted": "SoundCloud ограничил доступ Pookie. Попробуй подключиться позже.",
   "auth.browser.accountChanged": "Аккаунт в браузере Pookie изменился. Подтверди вход в SoundCloud.",

@@ -87,6 +87,7 @@ internal sealed partial class LikesPage
             var tile = tiles[context.Get<Button>("tile")];
             BindLikedItemMotion(context, track.Id);
             tile.Track = track;
+            tile.PlaybackButton.IsEnabled = Ui.Queue.State.CanPlay(track);
             tile.Title.Text = track.Title;
             tile.Author.Text = track.Author;
             tile.SetSize(Ui.LikesState.LikedArtworkSize);

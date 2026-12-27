@@ -453,6 +453,8 @@
     }
     identity.userId = account.verified_user_id = user.id;
     const profile = { id: user.id, username: user.username, avatar_url: user.avatar_url };
+    const plan = user.consumer_subscription?.product?.id;
+    if (typeof plan === 'string') profile.consumer_subscription = { product: { id: plan } };
     if (token !== account.access_token) {
       account.access_token = token;
       context.refreshed = { user: profile, session: { ...account, data_dome_client_id: null } };

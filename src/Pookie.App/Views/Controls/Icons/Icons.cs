@@ -1,4 +1,5 @@
 using Aprillz.MewUI;
+using Pookie.Localization;
 using Aprillz.MewUI.Controls;
 using Aprillz.MewUI.Resources;
 using Aprillz.MewUI.Rendering;
@@ -274,6 +275,15 @@ internal static class Icons
         }
         return new PathShape().Data(logoGeometry).Width(width).Height(height).Stretch(Stretch.Uniform).Fill(Color.White);
     }
+
+    private static ImageSource? goPlusSource;
+    internal static Image GoPlus() => new Image()
+        .Source(goPlusSource ??= ImageSource.FromResource(typeof(Icons).Assembly, "Pookie.App.Assets.Branding.soundcloud-go-plus.png"))
+        .Width(33).Height(16).StretchMode(Stretch.Uniform).CenterVertical().IsVisible(false)
+        .Hint(UiText.Get("audio.stream.goPlusRequired"));
+
+    internal static Grid WithGoPlus(Image badge, TextBlock title) =>
+        new Grid().Columns("Auto,*").Rows("Auto").Children(badge.Margin(0, 0, 6, 0).Column(0), title.Column(1));
 
     internal static Image SoundCloudMark(double size) => new Image()
         .Source(ImageSource.FromResource(typeof(Icons).Assembly, "Pookie.App.Assets.Branding.soundcloud-mark-white.png"))

@@ -48,6 +48,8 @@ public sealed class SoundCloudStreamResolver(ISoundCloudPlaybackSource primary, 
 {
     /// <summary>Additional resolver consulted after a regional restriction or preview-only result</summary>
     public ISoundCloudPlaybackResolver? RegionalResolver { get; init; }
+    /// <summary>Checks the active account before resolving Go+ recordings on the primary source</summary>
+    public Func<bool>? HasGoPlus { get; init; }
     /// <inheritdoc/>
     /// <exception cref="SoundCloudException">No playable source could be resolved for this track</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested</exception>
@@ -72,6 +74,14 @@ public sealed class SoundCloudStreamResolver(ISoundCloudPlaybackSource primary, 
                 catch (SoundCloudException error) when (!error.RequiresBrowserVerification && error.StatusCode is 404 or 410)
                 { throw new SoundCloudException(error.Message, error.StatusCode, trackUnavailable: true); }
                 if (track.Id != trackId) throw new SoundCloudException(UiText.Get("audio.resolver.trackMismatch"));
+                // A regional source cannot establish the signed-in listener's entitlement.
+                if (track.IsGoPlus)
+                {
+                    if (regional || HasGoPlus?.Invoke() != true)
+                        throw new SoundCloudException(UiText.Get("audio.stream.goPlusRequired"), trackUnavailable: true);
+                    if (track.Access is "blocked" or "preview" || track.Policy is "BLOCK" or "SNIP")
+                        throw new SoundCloudException(UiText.Get("audio.stream.fullUnavailable"), trackUnavailable: true);
+                }
                 if (track.Access == "blocked" || track.Policy == "BLOCK") { blocked = true; continue; }
                 if (track.Access == "preview" || track.Policy == "SNIP")
                 { preview = true; continue; }
@@ -93,6 +103,7 @@ public sealed class SoundCloudStreamResolver(ISoundCloudPlaybackSource primary, 
                     }
                     catch (SoundCloudException error) when (!error.RequiresBrowserVerification && error.StatusCode is 403 or 404) { continue; }
                 }
+                if (track.IsGoPlus) break;
             }
             catch (SoundCloudException) when (regional) { regionalFailed = true; }
             catch (HttpRequestException) when (regional) { regionalFailed = true; }
@@ -103,7 +114,7 @@ public sealed class SoundCloudStreamResolver(ISoundCloudPlaybackSource primary, 
             try
             {
                 var result = await RegionalResolver.ResolveAsync(trackId, cancellationToken, protocols).ConfigureAwait(false);
-                if (result.Track.Id != trackId || result.Track.Access is "blocked" or "preview" || result.Track.Policy is "BLOCK" or "SNIP" ||
+                if (result.Track.Id != trackId || result.Track.IsGoPlus || result.Track.Access is "blocked" or "preview" || result.Track.Policy is "BLOCK" or "SNIP" ||
                     !IsPlayable(result.Stream, protocols)) throw new SoundCloudException(UiText.Get("audio.region.unconfirmedStream"));
                 cancellationToken.ThrowIfCancellationRequested();
                 return result with { UsedRegionalSource = true };

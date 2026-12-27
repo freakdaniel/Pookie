@@ -48,6 +48,7 @@
   "audio.stream.empty": "De audio stroom is leeg.",
   "audio.stream.fullUnavailable": "SoundCloud gaf geen volledige audio-stromen.",
   "audio.stream.invalidUrl": "Invalid audio stream URL.",
+  "audio.stream.goPlusRequired": "Je hebt SoundCloud Go+ nodig om dit nummer af te spelen",
   "audio.stream.previewOnly": "Alleen een voorbeeld is beschikbaar op alle SoundCloud verbindingen.",
   "auth.access.restricted": "SoundCloud beperkt Pookie 's toegang. probeer later opnieuw te verbinden.",
   "auth.browser.accountChanged": "Het account in de Pookie 's browser veranderd. bevestigen uw SoundCloud sign-in.",

@@ -26,6 +26,7 @@ internal sealed partial class LibraryPresentation
         var selected = card.Item is { } item && (item.Playlist != null
             ? Ui.PlaybackState.CurrentTrack != null && Ui.Queue.State.Context?.Key == item.Key
             : item.Track != null && item.Track.Id == Ui.PlaybackState.CurrentTrack?.Id);
+        card.Playback.PlaybackButton!.IsEnabled = card.Item?.Track is not { } track || Ui.Queue.State.CanPlay(track);
         card.Playback.SetPlaying(selected, Ui.PlaybackState.IsPlaying.Value, animate);
     }
 
@@ -52,9 +53,15 @@ internal sealed partial class LibraryPresentation
     internal void EnqueueCollectionTracks(IEnumerable<SoundCloudTrack> tracks)
     {
         var added = false;
-        foreach (var track in tracks) { Ui.Queue.State.Enqueue(track, false); added = true; }
+        var restricted = false;
+        foreach (var track in tracks)
+        {
+            if (!Ui.Queue.State.CanPlay(track)) { restricted = true; continue; }
+            Ui.Queue.State.Enqueue(track, false); added = true;
+        }
         if (added) Ui.Queue.RefreshQueue();
-        Ui.Navigation.Status.Value = added ? UiText.Get("queue.status.tracksAdded") : UiText.Get("collection.tracks.empty");
+        Ui.Navigation.Status.Value = added ? UiText.Get("queue.status.tracksAdded") :
+            restricted ? UiText.Get("audio.stream.goPlusRequired") : UiText.Get("collection.tracks.empty");
     }
 
     internal async Task PlayLibraryCollectionAsync(LibraryItem item)
@@ -69,8 +76,10 @@ internal sealed partial class LibraryPresentation
         Ui.LibraryView.State.Details[item.Key] = detail;
         var tracks = detail.Tracks.Tracks;
         if (tracks.Length == 0) { Ui.Navigation.Status.Value = UiText.Get("playlist.tracks.empty"); return; }
-        Ui.Queue.StartQueueContext(PlaybackContexts.FromCollection(detail), tracks, tracks[0], 0);
-        await Ui.PlayAsync(tracks[0]);
+        var index = Array.FindIndex(tracks, Ui.Queue.State.CanPlay);
+        if (index < 0) { Ui.Navigation.Status.Value = UiText.Get("audio.stream.goPlusRequired"); return; }
+        Ui.Queue.StartQueueContext(PlaybackContexts.FromCollection(detail), tracks, tracks[index], index);
+        await Ui.PlayAsync(tracks[index]);
     }
 
     internal long BeginCollectionPlayback() => ++CollectionPlaybackRequest;

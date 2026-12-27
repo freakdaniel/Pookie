@@ -36,7 +36,11 @@ internal sealed partial class QueuePresentation
 
     private readonly Dependencies Ui;
 
-    internal QueuePresentation(Dependencies dependencies) => Ui = dependencies;
+    internal QueuePresentation(Dependencies dependencies)
+    {
+        Ui = dependencies;
+        State = new(hasGoPlus: () => Ui.Identity.User?.HasGoPlus == true);
+    }
 
     internal ItemsControl QueueList { get; private set; } = null!;
     internal readonly ObservableValue<bool> QueueOpen = new(false);

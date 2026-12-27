@@ -8,7 +8,16 @@ namespace Pookie.App;
 internal sealed record CollectionCardView(Button Root, Image Cover, Border Frame, TextBlock Title, TextBlock Author,
     StackPanel Subtitle, Image Followers, TrackArtworkOverlay Playback)
 {
-    internal LibraryItem? Item { get; set; }
+    internal Image GoPlusBadge { get; init; } = null!;
+    internal LibraryItem? Item
+    {
+        get;
+        set
+        {
+            field = value;
+            GoPlusBadge.IsVisible = value?.Track?.IsGoPlus == true;
+        }
+    }
     internal AnimatedContextMenu? TrackMenu { get; set; }
     internal AnimatedContextMenu? PlaylistMenu { get; set; }
     internal bool Artist { get; private set; }

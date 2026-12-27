@@ -142,6 +142,13 @@ SPDX-License-Identifier = "OFL-1.1"
 SPDX-FileComment = "Unmodified Bungee Regular 2.000 from https://github.com/google/fonts/tree/main/ofl/bungee; upstream commit eb03cf69adab5094f6b84e95357789cdf3bfeb99. Used only for the Pookie wordmark. Full terms: licenses/OFL-1.1.txt; upstream copyright also remains in font metadata."
 
 [[annotations]]
+path = "src/Pookie.App/Assets/Branding/soundcloud-go-plus.png"
+precedence = "closest"
+SPDX-FileCopyrightText = "SoundCloud"
+SPDX-License-Identifier = "LicenseRef-SoundCloud-Marks"
+SPDX-FileComment = "Original SoundCloud Go+ tier indicator from https://soundcloud.com/storemusic-974485696/sets/christmas-songs-popular, rasterized at 4x for display beside matching tracks."
+
+[[annotations]]
 path = "src/Pookie.App/Assets/Branding/soundcloud-mark-white.png"
 precedence = "closest"
 SPDX-FileCopyrightText = "SoundCloud"

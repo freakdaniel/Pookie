@@ -129,7 +129,7 @@ internal sealed record SavedWindowSize(double Width, double Height, bool Maximiz
 // Only the metadata used to display the paused player belongs on disk.
 internal sealed record LastPlayerTrack(long AccountId, long Id, string Title, double Duration, double FullDuration,
     string? ArtworkUrl, string? PermalinkUrl, long ArtistId, string Artist, string? ArtistUrl, string? AvatarUrl,
-    string? Sharing, PublisherMetadata? PublisherMetadata, long? PlaybackCount = null);
+    string? Sharing, PublisherMetadata? PublisherMetadata, long? PlaybackCount = null, string? MonetizationModel = null);
 
 internal sealed class ConfigurationStore(AppDataPaths paths)
 {

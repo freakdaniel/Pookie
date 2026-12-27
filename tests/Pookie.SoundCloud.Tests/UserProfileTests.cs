@@ -12,6 +12,24 @@ public sealed class UserProfileTests
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(read(request.RequestUri!)) });
     }
     private static SoundCloudWebClient Client(HttpClient http) => new(http) { Session = new("fixture", "fixture-token", "Test") };
+    [Theory]
+    [InlineData("consumer-high-tier", true)]
+    [InlineData("consumer-high-dj-tier", true)]
+    [InlineData("consumer-mid-tier", false)]
+    [InlineData("free", false)]
+    [InlineData(null, false)]
+    public async Task ListeningPlanIsIndependentOfArtistPro(string? plan, bool expected)
+    {
+        using var http = new HttpClient(new Handler(_ => JsonSerializer.Serialize(new
+        {
+            id = 42, badges = new { pro_unlimited = true },
+            consumer_subscription = plan == null ? null : new { product = new { id = plan } }
+        })));
+        var account = await Client(http).GetMeAsync();
+        Assert.True(account.HasArtistPro);
+        Assert.Equal(expected, account.HasGoPlus);
+    }
+
     [Fact]
     public async Task HydratesProfileAndFiltersWebLinks()
     {

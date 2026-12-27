@@ -203,6 +203,32 @@ public sealed class StreamResolverTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => resolver.ResolveAsync(42, cancel.Token));
     }
 
+    [Theory]
+    [InlineData(false, "SNIP")]
+    [InlineData(false, "MONETIZE")]
+    [InlineData(true, "SNIP")]
+    [InlineData(true, "BLOCK")]
+    public async Task RestrictedGoPlusNeverStartsRegionalOrStreamRequests(bool subscribed, string policy)
+    {
+        var local = new Source(Track("local") with { MonetizationModel = "SUB_HIGH_TIER", Policy = policy });
+        var region = new Source(Track("regional"));
+        var pool = new Pool();
+        var resolver = new SoundCloudStreamResolver(local, region) { HasGoPlus = () => subscribed, RegionalResolver = pool };
+        var error = await Assert.ThrowsAsync<SoundCloudException>(() => resolver.ResolveAsync(42));
+        Assert.True(error.TrackUnavailable);
+        Assert.Equal(0, local.StreamCalls + region.MetadataCalls + pool.Calls);
+    }
+
+    [Fact]
+    public async Task GoPlusWithFullAccessUsesTheAuthenticatedSource()
+    {
+        var local = new Source(Track("local") with { MonetizationModel = "SUB_HIGH_TIER", Policy = "MONETIZE" });
+        var result = await new SoundCloudStreamResolver(local) { HasGoPlus = () => true }.ResolveAsync(42);
+        Assert.True(result.Track.IsGoPlus);
+        Assert.False(result.UsedRegionalSource);
+        Assert.Equal("local", local.ReceivedAuthorization);
+    }
+
     private sealed class Pool : ISoundCloudPlaybackResolver
     {
         internal int Calls;
