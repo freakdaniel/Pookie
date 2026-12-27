@@ -5,9 +5,17 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-internal enum LoginButtonState { Idle, Waiting, Connecting }
+internal enum LoginButtonState
+{
+    /// <summary>Ready to start login</summary>
+    Idle,
+    /// <summary>Waiting for authorization</summary>
+    Waiting,
+    /// <summary>Establishing the session</summary>
+    Connecting
+}
 
-/// <summary>Sign-in form, busy indicator and the transition between connection states.</summary>
+/// <summary>Sign-in form, busy indicator and the transition between connection states</summary>
 internal sealed class LoginView
 {
     private static readonly Color LoginPaper = Color.FromRgb(239, 239, 239);

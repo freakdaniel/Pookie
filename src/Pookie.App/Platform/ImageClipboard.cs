@@ -98,7 +98,13 @@ internal static partial class ImageClipboard
         finally { if (!transferred) state.Free(); Marshal.FreeCoTaskMem(target.Name); }
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct ClipboardTarget { public nint Name; public uint Flags, Info; }
+    [StructLayout(LayoutKind.Sequential)] private struct ClipboardTarget
+    {
+        /// <summary>Address of the target format name</summary>
+        public nint Name;
+        /// <summary>Target restrictions and application identifier</summary>
+        public uint Flags, Info;
+    }
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ProvidePng(nint clipboard, nint selection, uint info, nint state);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ClearPng(nint clipboard, nint state);
     private static readonly ProvidePng providePng = (_, selection, _, state) =>

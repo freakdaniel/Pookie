@@ -18,10 +18,12 @@ internal sealed class InkBorder : ContentControl
         Transitions = transitions;
     }
 
+    /// <inheritdoc/>
     protected override void OnMewPropertyChanged(MewProperty property)
     {
         base.OnMewPropertyChanged(property);
         if (property == StrengthProperty) Opacity = Math.Clamp(Strength, 0, 1);
     }
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point) => Strength <= 0 ? null : base.OnHitTest(point);
 }

@@ -29,12 +29,14 @@ internal sealed class CardShadow : Panel
         Add(child);
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         child.Measure(availableSize.Deflate(shadowPadding));
         return child.DesiredSize.Inflate(shadowPadding);
     }
 
+    /// <inheritdoc/>
     protected override void ArrangeContent(Rect bounds) => child.Arrange(bounds.Deflate(shadowPadding));
 
     internal void PrepareShadow(double scale)
@@ -43,6 +45,7 @@ internal sealed class CardShadow : Panel
         shadow.Prepare(radius, scale);
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (shadowOpacity <= 0 || child.Bounds.Width <= 0 || child.Bounds.Height <= 0) return;
@@ -50,14 +53,17 @@ internal sealed class CardShadow : Panel
         shadow.Draw(context, child.Bounds, radius, shadowOpacity, rasterScale: GetDpi() / 96d, opaqueCenter: opaqueCenter);
     }
 
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point) =>
         IsVisible && IsHitTestVisible && IsEffectivelyEnabled ? child.HitTest(point) : null;
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) shadow.Dispose();
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { shadow.Dispose(); base.OnDispose(); }
 }

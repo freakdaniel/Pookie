@@ -37,6 +37,7 @@ internal sealed class ChatQuoteView : Panel
         image.Source = source; thumbnail.IsVisible = source != null;
         InvalidateMeasure();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : 360;
@@ -46,6 +47,7 @@ internal sealed class ChatQuoteView : Panel
         thumbnail.Measure(new Size(32,32));
         return new Size(Math.Min(width,Math.Max(80,Math.Max(title.DesiredSize.Width,preview.DesiredSize.Width)+inset+8)),composer ? 40 : 42);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var inset = HasThumbnail ? 46 : 10;
@@ -55,6 +57,7 @@ internal sealed class ChatQuoteView : Panel
         preview.Arrange(new Rect(Bounds.X+inset,y+18,Math.Max(0,finalSize.Width-inset-8),18));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var radius = composer ? 8 : 4;

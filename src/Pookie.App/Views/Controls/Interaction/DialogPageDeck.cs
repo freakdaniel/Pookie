@@ -74,6 +74,7 @@ internal class DialogPageDeck : Panel
         InvalidateMeasure();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         // Keep the outgoing page's viewport until the fade ends. The outer card
@@ -86,11 +87,13 @@ internal class DialogPageDeck : Panel
         }
         return new(double.IsFinite(availableSize.Width) ? availableSize.Width : 480, height);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         for (var i = 0; i < pages.Length; i++) pages[i].Arrange(new(Bounds.X, Bounds.Y, finalSize.Width, heights[i]));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
     private sealed class Page : ContentControl
     {
@@ -103,8 +106,10 @@ internal class DialogPageDeck : Panel
             child.CacheMode = new BitmapCache();
         }
         internal void Move(double value) { Offset = value; InvalidateVisual(); }
+        /// <inheritdoc/>
         protected override bool TryGetChildTransform(out Matrix3x2 transform)
         { transform = Matrix3x2.CreateTranslation((float)Offset, 0); return !transform.IsIdentity; }
+        /// <inheritdoc/>
         protected override UIElement? OnHitTest(Point point) => base.OnHitTest(new(point.X - Offset, point.Y));
     }
 }

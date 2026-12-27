@@ -98,6 +98,7 @@ internal sealed class MaterialSwitchVisual : Control
             pressed || focused ? .12 : hot ? .08 : 0);
     }
 
+    /// <inheritdoc/>
     protected override void OnMewPropertyChanged(MewProperty property)
     {
         base.OnMewPropertyChanged(property);
@@ -125,7 +126,9 @@ internal sealed class MaterialSwitchVisual : Control
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) => new(40, 40);
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var track = TrackBounds;
@@ -137,5 +140,6 @@ internal sealed class MaterialSwitchVisual : Control
         context.FillEllipse(handle, current.Handle);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { travel.Stop(); appearance.Stop(); base.OnDispose(); }
 }

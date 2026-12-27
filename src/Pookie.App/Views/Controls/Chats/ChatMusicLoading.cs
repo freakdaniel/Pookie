@@ -36,14 +36,17 @@ internal sealed class ChatMusicLoading : Panel
         Skeleton.SetActive(false); Skeleton.IsVisible = false;
     }
     internal void Stop() { fade.Stop(); Skeleton.SetActive(false); }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         content.Measure(availableSize); Skeleton.Measure(availableSize); return content.DesiredSize;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var area = new Rect(Bounds.X, Bounds.Y, finalSize.Width, finalSize.Height);
         content.Arrange(area); Skeleton.Arrange(area); return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { Stop(); base.OnDispose(); }
 }

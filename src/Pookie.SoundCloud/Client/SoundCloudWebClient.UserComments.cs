@@ -5,7 +5,13 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
-    /// <summary>Reads profile comments and their associated tracks when present.</summary>
+    /// <summary>Reads profile comments and their associated tracks when present</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="cursor">Continuation cursor, or null for the first page</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Page of comments authored by the account</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The user identifier is not positive</exception>
+    /// <exception cref="SoundCloudException">The profile comment page is invalid</exception>
     public async Task<UserCommentPage> GetUserCommentsAsync(long userId, string? cursor = null, CancellationToken token = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);

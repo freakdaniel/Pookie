@@ -39,6 +39,7 @@ internal sealed partial class GtkEmbeddedBrowser : IEmbeddedBrowser
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The required GTK or WebKit runtime is unavailable</exception>
     public Task InitializeAsync(nint parent, string profile, string script, bool isolated)
     {
         parentWindow = parent;

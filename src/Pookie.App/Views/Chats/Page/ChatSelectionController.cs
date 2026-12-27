@@ -6,7 +6,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Keeps multi-selection and clipboard ordering in sync with the current conversation.</summary>
+/// <summary>Keeps multi-selection and clipboard ordering in sync with the current conversation</summary>
 internal sealed class ChatSelectionController(ChatPageShell shell,
     ChatDataController Data, ChatMediaController Attachments, ChatMessageList Messages)
 {

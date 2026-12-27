@@ -129,7 +129,8 @@ internal static class AotSelfTest
     {
         internal bool Inspected;
 
-        /// <summary>Throws if a diagnostic sink attempts to inspect arbitrary object properties.</summary>
+        /// <summary>Throws if a diagnostic sink attempts to inspect arbitrary object properties</summary>
+        /// <exception cref="InvalidOperationException">Reading arbitrary properties from a log value is forbidden</exception>
         public string SensitiveData
         {
             get
@@ -138,7 +139,8 @@ internal static class AotSelfTest
                 throw new InvalidOperationException("Native logs must not invoke arbitrary property getters.");
             }
         }
-        /// <summary>Provides the safe log representation used by the AOT self-test.</summary>
+        /// <summary>Provides the safe log representation used by the AOT self-test</summary>
+        /// <returns>A diagnostic representation suitable for logging</returns>
         public override string ToString() => "opaque-native-value";
     }
 }

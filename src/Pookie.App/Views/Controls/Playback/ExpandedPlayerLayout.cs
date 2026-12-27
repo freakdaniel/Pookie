@@ -27,6 +27,7 @@ internal sealed class PlayerPageImage : Control
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (image == null || Source == null) return;
@@ -49,6 +50,7 @@ internal sealed class PlayerWorkspace(Border page) : Grid
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child)
     {
         if (PageImage.Source != null && (child == page || child is ShellHeader.BackdropLayer or ContentEdgeFade))
@@ -72,6 +74,7 @@ internal sealed class ExpandedPlayerViewport(ExpandedPlayerBackdrop backdrop) : 
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child)
     {
         if (reveal == 1) return base.GetChildClip(child);
@@ -153,6 +156,7 @@ internal sealed class ExpandedPlayerLayout(PlayerMotionLayer card, PlayerMotionL
 
     // FrameworkElement removes the outer margin before MeasureContent. Using
     // MeasureOverride here measured the panel 32 px taller than its arranged slot.
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : 1280;
@@ -166,6 +170,7 @@ internal sealed class ExpandedPlayerLayout(PlayerMotionLayer card, PlayerMotionL
         return new Size(width, height);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         center = (finalSize.Width - coverSize) / 2;

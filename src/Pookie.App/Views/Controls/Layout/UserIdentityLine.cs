@@ -13,6 +13,7 @@ internal sealed class UserIdentityLine(TextBlock name, params FrameworkElement[]
         foreach (var badge in badges) Add(badge);
         return this;
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var badgeWidth = 0d;
@@ -29,6 +30,7 @@ internal sealed class UserIdentityLine(TextBlock name, params FrameworkElement[]
         lineHeight = Math.Max(lineHeight, name.DesiredSize.Height);
         return new Size(nameWidth + badgeWidth, lineHeight);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         name.Arrange(new Rect(Bounds.X, Bounds.Y, nameWidth, lineHeight));

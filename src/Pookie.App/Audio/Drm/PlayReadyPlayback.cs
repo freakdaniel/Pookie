@@ -8,7 +8,15 @@ namespace Pookie.Audio;
 
 internal sealed class PlayReadyPlayback : IAsyncDisposable
 {
-    private enum ControlKind { Volume, Pause, Seek }
+    private enum ControlKind
+    {
+        /// <summary>Adjust output volume</summary>
+        Volume,
+        /// <summary>Pause or resume the stream</summary>
+        Pause,
+        /// <summary>Move to a playback position</summary>
+        Seek
+    }
     private readonly record struct Control(ControlKind Kind, double Value, int Revision = 0, CancellationToken Cancellation = default);
     private readonly Channel<Control> controls = Channel.CreateUnbounded<Control>(new() { SingleReader = true });
     private readonly CancellationTokenSource lifetime = new();
@@ -25,6 +33,13 @@ internal sealed class PlayReadyPlayback : IAsyncDisposable
     internal Task Ready => ready.Task;
     internal Task Completion { get; }
 
+    /// <summary>Creates a protected playback pipeline for the supplied audio source</summary>
+    /// <param name="http">Client used for network requests</param>
+    /// <param name="source">Audio source and playback metadata</param>
+    /// <param name="allowed">Tests whether a requested media address is permitted</param>
+    /// <param name="store">Path to persistent playback storage</param>
+    /// <param name="volume">Initial output level</param>
+    /// <param name="withEffect">Whether to install the volume effect</param>
     public PlayReadyPlayback(HttpClient http, AudioSource source, Func<Uri, bool> allowed, string store, double volume, bool withEffect)
     {
         state = new(0, source.Duration, false, true, false);
@@ -64,7 +79,8 @@ internal sealed class PlayReadyPlayback : IAsyncDisposable
         return current with { Ended = ended };
     }
 
-    /// <summary>Stops playback and waits for the decoder to release its resources.</summary>
+    /// <summary>Stops playback and waits for the decoder to release its resources</summary>
+    /// <returns>A task that completes after playback resources are released</returns>
     public ValueTask DisposeAsync()
     {
         lock (seekGate)

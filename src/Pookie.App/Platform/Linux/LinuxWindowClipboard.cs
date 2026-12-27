@@ -29,7 +29,9 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
     internal LinuxWindowClipboard ForSelection(GtkClipboardService? clipboardReader, string name) =>
         new(window, clipboardReader, name);
 
-    /// <summary>Attempts to publish text to the system clipboard.</summary>
+    /// <summary>Attempts to publish text to the system clipboard</summary>
+    /// <param name="value">Text to place on the clipboard</param>
+    /// <returns>True if the clipboard accepted the text</returns>
     public bool TrySetText(string value)
     {
         if (display == 0 || window.Handle == 0) return reader?.TrySetText(value) == true;
@@ -47,11 +49,14 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
         return OwnsSelection();
     }
 
-    /// <summary>Checks whether the clipboard advertises a text representation.</summary>
+    /// <summary>Checks whether the clipboard advertises a text representation</summary>
+    /// <returns>True if a text format is available</returns>
     public bool HasText() => OwnsSelection() ? image == null && text.Length > 0 : display != 0 &&
         XGetSelectionOwner(display, Atom(selectionName)) != 0;
 
-    /// <summary>Attempts to obtain the current clipboard text.</summary>
+    /// <summary>Attempts to obtain the current clipboard text</summary>
+    /// <param name="value">Receives the clipboard text</param>
+    /// <returns>True if the text was retrieved</returns>
     public bool TryGetText(out string value)
     {
         if (OwnsSelection()) { value = image == null ? text : ""; return image == null; }
@@ -227,11 +232,49 @@ internal sealed partial class LinuxWindowClipboard : IClipboardService, IDisposa
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct PropertyEvent { public int Type; public nuint Serial; public int SendEvent; public nint Display; public nuint Window, Atom, Time; public int State; }
+    private struct PropertyEvent
+    {
+        /// <summary>X11 event type code</summary>
+        public int Type;
+        /// <summary>Serial number of the last processed X request</summary>
+        public nuint Serial;
+        /// <summary>Whether the event was sent explicitly by a client</summary>
+        public int SendEvent;
+        /// <summary>Connection that delivered the event</summary>
+        public nint Display;
+        /// <summary>Affected window, property atom and server timestamp</summary>
+        public nuint Window, Atom, Time;
+        /// <summary>Whether the property changed or was deleted</summary>
+        public int State;
+    }
     [StructLayout(LayoutKind.Sequential)]
-    private struct SelectionRequest { public int Type; public nuint Serial; public int SendEvent; public nint Display; public nuint Owner, Requestor, Selection, Target, Property, Time; }
+    private struct SelectionRequest
+    {
+        /// <summary>X11 event type code</summary>
+        public int Type;
+        /// <summary>Serial number of the last processed X request</summary>
+        public nuint Serial;
+        /// <summary>Whether the event was sent explicitly by a client</summary>
+        public int SendEvent;
+        /// <summary>Connection that delivered the event</summary>
+        public nint Display;
+        /// <summary>Selection owner, requesting window, format atoms and timestamp</summary>
+        public nuint Owner, Requestor, Selection, Target, Property, Time;
+    }
     [StructLayout(LayoutKind.Sequential)]
-    private struct SelectionNotify { public int Type; public nuint Serial; public int SendEvent; public nint Display; public nuint Requestor, Selection, Target, Property, Time; }
+    private struct SelectionNotify
+    {
+        /// <summary>X11 event type code</summary>
+        public int Type;
+        /// <summary>Serial number of the last processed X request</summary>
+        public nuint Serial;
+        /// <summary>Whether the event was sent explicitly by a client</summary>
+        public int SendEvent;
+        /// <summary>Connection that delivered the event</summary>
+        public nint Display;
+        /// <summary>Destination window, selection, target and property atoms, and timestamp</summary>
+        public nuint Requestor, Selection, Target, Property, Time;
+    }
     [LibraryImport("libX11.so.6")] private static partial nuint XDefaultRootWindow(nint display);
     [LibraryImport("libX11.so.6")] private static partial nuint XCreateSimpleWindow(nint display, nuint parent, int x, int y, uint width, uint height, uint borderWidth, nuint border, nuint background);
     [LibraryImport("libX11.so.6")] private static partial int XDestroyWindow(nint display, nuint window);

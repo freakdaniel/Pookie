@@ -4,7 +4,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Builds playback contexts and validates their SoundCloud history identifiers.</summary>
+/// <summary>Builds playback contexts and validates their SoundCloud history identifiers</summary>
 internal static class PlaybackContexts
 {
     internal static string? HistoryUrn(LibraryItem? item)

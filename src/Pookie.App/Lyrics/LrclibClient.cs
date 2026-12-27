@@ -3,23 +3,30 @@ using System.Text.Json;
 
 namespace Pookie.Lyrics;
 
-/// <summary>Looks up recordings by metadata and supplies fallback search candidates.</summary>
+/// <summary>Looks up recordings by metadata and supplies fallback search candidates</summary>
 public interface ILyricsProvider
 {
-    /// <summary>Looks up a recording by metadata, returning null when no match is found.</summary>
+    /// <summary>Looks up a recording by metadata, returning null when no match is found</summary>
+    /// <param name="query">Recording metadata for the exact lookup</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Matching provider record, or null on a miss</returns>
     Task<LyricsCandidate?> GetAsync(LyricsQuery query, CancellationToken token);
-    /// <summary>Returns candidate recordings matching the supplied track and artist names.</summary>
+    /// <summary>Returns candidate recordings matching the supplied track and artist names</summary>
+    /// <param name="title">Recording title</param>
+    /// <param name="artist">Artist credit</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Matching provider records</returns>
     Task<LyricsCandidate[]> SearchAsync(string title, string artist, CancellationToken token);
 }
 
-/// <summary>Serializes LRCLIB requests and respects provider cooldowns.</summary>
-/// <param name="http">HTTP client used for service requests.</param>
-/// <param name="timeProvider">Optional clock for time-dependent behavior.</param>
+/// <summary>Serializes LRCLIB requests and respects provider cooldowns</summary>
+/// <param name="http">HTTP client used for service requests</param>
+/// <param name="timeProvider">Optional clock for time-dependent behavior</param>
 public sealed class LrclibClient(HttpClient http, TimeProvider? timeProvider = null) : ILyricsProvider, IDisposable
 {
     internal const string Name = "LRCLIB";
     internal const string Source = "https://lrclib.net/";
-    /// <summary>Upper bound on an individual lyrics response in bytes.</summary>
+    /// <summary>Upper bound on an individual lyrics response in bytes</summary>
     public const int MaxResponseBytes = 1024 * 1024;
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     private readonly SemaphoreSlim requests = new(1);
@@ -79,10 +86,10 @@ public sealed class LrclibClient(HttpClient http, TimeProvider? timeProvider = n
     public void Dispose() => requests.Dispose();
 }
 
-/// <summary>Indicates that provider requests are temporarily throttled.</summary>
-/// <param name="retryAfter">Provider cooldown interval.</param>
+/// <summary>Indicates that provider requests are temporarily throttled</summary>
+/// <param name="retryAfter">Provider cooldown interval</param>
 public sealed class LyricsRateLimitException(TimeSpan retryAfter) : HttpRequestException("Lyrics provider cooldown", null, HttpStatusCode.TooManyRequests)
 {
-    /// <summary>Suggested wait before sending another provider request.</summary>
+    /// <summary>Suggested wait before sending another provider request</summary>
     public TimeSpan RetryAfter { get; } = retryAfter;
 }

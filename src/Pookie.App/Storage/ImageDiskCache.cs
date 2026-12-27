@@ -9,7 +9,10 @@ internal sealed class ImageDiskCache(AppDataPaths paths)
     private const int MaxImageSize = 4 * 1024 * 1024;
     private string FileFor(string url) => Path.Combine(paths.Images, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url))) + ".image");
 
-    /// <summary>Looks up cached data for the source URL without contacting the remote service.</summary>
+    /// <summary>Looks up cached data for the source URL without contacting the remote service</summary>
+    /// <param name="url">Address of the resource to load</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Resource bytes, or null if unavailable</returns>
     public async Task<byte[]?> ReadAsync(string url, CancellationToken token)
     {
         using var lease = await CacheDirectoryGate.EnterAsync(paths.Images, token).ConfigureAwait(false);
@@ -22,7 +25,11 @@ internal sealed class ImageDiskCache(AppDataPaths paths)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Stores the supplied bytes under the source URL's cache key.</summary>
+    /// <summary>Stores the supplied bytes under the source URL's cache key</summary>
+    /// <param name="url">Address of the resource to load</param>
+    /// <param name="bytes">Encoded contents to cache</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task representing the cache write</returns>
     public async Task WriteAsync(string url, byte[] bytes, CancellationToken token)
     {
         if (bytes.Length is <= 0 or > MaxImageSize) return;
@@ -39,7 +46,7 @@ internal sealed class ImageDiskCache(AppDataPaths paths)
         finally { try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 
-    /// <summary>Removes cached images to enforce disk retention limits.</summary>
+    /// <summary>Removes cached images to enforce disk retention limits</summary>
     public void Prune()
     {
         using var lease = CacheDirectoryGate.Enter(paths.Images);

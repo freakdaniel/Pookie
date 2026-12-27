@@ -4,7 +4,7 @@ using Pookie.Logging;
 
 namespace Pookie.App;
 
-/// <summary>Restores the Win32 backing frame before drawing, outside the previous Direct2D draw.</summary>
+/// <summary>Restores the Win32 backing frame before drawing, outside the previous Direct2D draw</summary>
 internal sealed class WindowFrameRecovery : IDisposable
 {
     private const int Repaint = 1, StaleFrame = 2, DeviceLost = 4;

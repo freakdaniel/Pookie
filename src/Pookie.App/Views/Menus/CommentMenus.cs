@@ -3,7 +3,7 @@ using Pookie.Localization;
 
 namespace Pookie.App;
 
-/// <summary>Comment actions and ordering choices for the track detail page.</summary>
+/// <summary>Comment actions and ordering choices for the track detail page</summary>
 internal static class CommentMenus
 {
     internal static void Attach(Button more, Action copyText, Action openWeb, bool own, Action confirmDelete, Func<bool> canDelete)

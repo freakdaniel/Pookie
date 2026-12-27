@@ -42,11 +42,13 @@ internal sealed class TrackCanvasLayer : Control
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (amount > 0) backdrop.DrawFrame(context, Bounds, amount);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         reveal.Stop();

@@ -354,6 +354,7 @@ internal sealed class EmbeddedWidgetPreview : ContentControl
         shutdown = Task.WhenAll(shutdown, Finish());
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         base.OnRender(context);
@@ -362,11 +363,13 @@ internal sealed class EmbeddedWidgetPreview : ContentControl
         try { context.SetClipRoundedRect(Bounds, PreviewRadius, PreviewRadius); context.DrawImage(snapshot, Bounds); }
         finally { context.Restore(); }
     }
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         window?.FrameRendered -= Frame;
         base.OnVisualRootChanged(oldRoot, newRoot); window = newRoot as Window;
         if (window != null) window.FrameRendered += Frame; else Close();
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { Close(); disposed = true; reload.Dispose(); deadline.Dispose(); base.OnDispose(); }
 }

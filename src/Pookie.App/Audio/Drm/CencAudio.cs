@@ -9,7 +9,10 @@ namespace Pookie.Audio;
 internal sealed record CencAudioInitialization(uint TrackId, uint DefaultSampleSize, byte[] KeyId, int IvSize,
     int FrequencyIndex, int Channels)
 {
-    /// <summary>Reads and validates the audio container metadata.</summary>
+    /// <summary>Reads and validates the audio container metadata</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <returns>Validated audio track parameters</returns>
+    /// <exception cref="DrmPlaybackException">The audio fragment is malformed or uses unsupported track parameters</exception>
     public static CencAudioInitialization Parse(byte[] bytes)
     {
         var moov = Mp4.One(bytes, 0, bytes.Length, "moov");
@@ -99,7 +102,11 @@ internal sealed record CencAudioSample(byte[] Data, byte[] Iv, CencSubsample[] S
 
 internal static class CencAudioFragment
 {
-    /// <summary>Reads and validates the audio container metadata.</summary>
+    /// <summary>Reads and validates the audio container metadata</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="initialization">Track parameters from the initialization segment</param>
+    /// <returns>Sample descriptors in decoding order</returns>
+    /// <exception cref="DrmPlaybackException">The audio fragment is malformed or uses unsupported track parameters</exception>
     public static CencAudioSample[] Parse(byte[] bytes, CencAudioInitialization initialization)
     {
         var moof = Mp4.One(bytes, 0, bytes.Length, "moof");
@@ -180,7 +187,13 @@ internal static class CencAudioFragment
         return samples.ToArray();
     }
 
-    /// <summary>Produces decoder input for a fragment using the current licensed session.</summary>
+    /// <summary>Produces decoder input for a fragment using the current licensed session</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="initialization">Track parameters from the initialization segment</param>
+    /// <param name="session">Active playback session</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Audio frames with ADTS headers</returns>
+    /// <exception cref="OperationCanceledException">Cancellation was requested</exception>
     public static byte[] DecryptAdts(byte[] bytes, CencAudioInitialization initialization, WidevineSession session, CancellationToken token)
     {
         var samples = Parse(bytes, initialization);
@@ -219,7 +232,12 @@ internal static class CencAudioFragment
 internal readonly record struct Mp4Box(string Type, int Start, int Payload, int End);
 internal static class Mp4
 {
-    /// <summary>Enumerates complete MP4 boxes in the supplied byte range.</summary>
+    /// <summary>Enumerates complete MP4 boxes in the supplied byte range</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="start">Inclusive start offset in bytes</param>
+    /// <param name="end">Exclusive upper bound in bytes</param>
+    /// <returns>Child boxes within the supplied byte range</returns>
+    /// <exception cref="DrmPlaybackException">The MP4 box boundaries are invalid</exception>
     public static List<Mp4Box> Boxes(byte[] bytes, int start, int end)
     {
         if (start < 0 || end > bytes.Length || start > end) throw Invalid();
@@ -236,26 +254,56 @@ internal static class Mp4
         }
         return boxes;
     }
-    /// <summary>Locates a required box of the specified type within the range.</summary>
+    /// <summary>Locates a required box of the specified type within the range</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="start">Inclusive start offset in bytes</param>
+    /// <param name="end">Exclusive upper bound in bytes</param>
+    /// <param name="type">Four-character box type</param>
+    /// <returns>Matching box in the requested range</returns>
+    /// <exception cref="DrmPlaybackException">The required MP4 box is missing or invalid</exception>
     public static Mp4Box One(byte[] bytes, int start, int end, string type)
     {
         var matching = Boxes(bytes, start, end).Where(b => b.Type == type).ToArray();
         return matching.Length == 1 ? matching[0] : throw Invalid();
     }
-    /// <summary>Reads the flag bits of a full box.</summary>
+    /// <summary>Reads the flag bits of a full box</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="box">Box containing the flags</param>
+    /// <returns>Flag bits of the full box</returns>
     public static uint Flags(byte[] bytes, Mp4Box box) => U32(bytes, box.Payload, box.End) & 0xffffff;
     private static ReadOnlySpan<byte> Read(byte[] bytes, int position, int size, int end) =>
         position >= 0 && end <= bytes.Length && position <= end - size ? bytes.AsSpan(position, size) : throw Invalid();
-    /// <summary>Reads a bounded unsigned 16-bit big-endian value.</summary>
+    /// <summary>Reads a bounded unsigned 16-bit big-endian value</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="position">Byte offset within the source</param>
+    /// <param name="end">Exclusive upper bound in bytes</param>
+    /// <returns>Unsigned 16-bit value in big-endian order</returns>
     public static ushort U16(byte[] bytes, int position, int end) => BinaryPrimitives.ReadUInt16BigEndian(Read(bytes, position, 2, end));
-    /// <summary>Reads a bounded unsigned 32-bit big-endian value.</summary>
+    /// <summary>Reads a bounded unsigned 32-bit big-endian value</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="position">Byte offset within the source</param>
+    /// <param name="end">Exclusive upper bound in bytes</param>
+    /// <returns>Unsigned 32-bit value in big-endian order</returns>
     public static uint U32(byte[] bytes, int position, int end) => BinaryPrimitives.ReadUInt32BigEndian(Read(bytes, position, 4, end));
-    /// <summary>Reads a bounded signed 32-bit big-endian value.</summary>
+    /// <summary>Reads a bounded signed 32-bit big-endian value</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="position">Byte offset within the source</param>
+    /// <param name="end">Exclusive upper bound in bytes</param>
+    /// <returns>Signed 32-bit value in big-endian order</returns>
     public static int I32(byte[] bytes, int position, int end) => BinaryPrimitives.ReadInt32BigEndian(Read(bytes, position, 4, end));
-    /// <summary>Reads a bounded unsigned 64-bit big-endian value.</summary>
+    /// <summary>Reads a bounded unsigned 64-bit big-endian value</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="position">Byte offset within the source</param>
+    /// <param name="end">Exclusive upper bound in bytes</param>
+    /// <returns>Unsigned 64-bit value in big-endian order</returns>
     public static ulong U64(byte[] bytes, int position, int end) => BinaryPrimitives.ReadUInt64BigEndian(Read(bytes, position, 8, end));
-    /// <summary>Reads the four-character box identifier.</summary>
+    /// <summary>Reads the four-character box identifier</summary>
+    /// <param name="bytes">Encoded bytes to read</param>
+    /// <param name="position">Byte offset within the source</param>
+    /// <param name="end">Exclusive upper bound in bytes</param>
+    /// <returns>Four-character MP4 box identifier</returns>
     public static string Type(byte[] bytes, int position, int end) => System.Text.Encoding.ASCII.GetString(Read(bytes, position, 4, end));
-    /// <summary>Creates the error for malformed container data.</summary>
+    /// <summary>Creates the error for malformed container data</summary>
+    /// <returns>Exception describing malformed media data</returns>
     public static DrmPlaybackException Invalid() => new(UiText.Get("drm.mp4.invalidProtectedAudio"));
 }

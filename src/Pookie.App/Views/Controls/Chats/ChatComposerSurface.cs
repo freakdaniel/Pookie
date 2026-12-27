@@ -40,6 +40,7 @@ internal sealed class ChatComposerSurface : Panel
     {
         Dragging = value; hint.Opacity = value ? 1 : 0; content.Opacity = value ? 0 : 1;
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         // DockPanel's second measure offers the interpolated height. Measure the
@@ -64,10 +65,12 @@ internal sealed class ChatComposerSurface : Panel
         replyResize = false;
         return new(content.DesiredSize.Width, resize.IsRunning ? fromHeight + (targetHeight - fromHeight) * resizeAmount : targetHeight);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var bounds = new Rect(Bounds.X, Bounds.Y, finalSize.Width, finalSize.Height);
         content.Arrange(bounds); hint.Arrange(bounds); return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { resize.Stop(); base.OnDispose(); }
 }

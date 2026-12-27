@@ -27,6 +27,7 @@ internal sealed class UserPublicationByline : Panel
         InvalidateMeasure();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         author.Measure(new Size(double.PositiveInfinity, 18));
@@ -42,6 +43,7 @@ internal sealed class UserPublicationByline : Panel
         return new Size(width, 18);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         author.Arrange(new Rect(Bounds.X, Bounds.Y, authorWidth, 18));

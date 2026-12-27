@@ -55,6 +55,7 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
         profile = BrowserProfile.Open(fixture, profilePath);
     }
 
+    /// <inheritdoc/>
     protected override void ArrangeContent(Rect bounds)
     {
         base.ArrangeContent(bounds);
@@ -251,6 +252,7 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
         finally { window.FrameRendered -= Rendered; window.Closed -= Closed; }
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         base.OnRender(context);
@@ -260,12 +262,15 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
         finally { context.Restore(); }
     }
 
+    /// <inheritdoc/>
     protected override void OnVisibilityChanged() { base.OnVisibilityChanged(); UpdateBounds(); }
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) browser?.SetVisible(false);
     }
+    /// <inheritdoc/>
     protected override void OnDpiChanged(uint oldDpi, uint newDpi) { base.OnDpiChanged(oldDpi, newDpi); UpdateBounds(); }
 
     internal Task StopAsync()
@@ -289,6 +294,7 @@ internal sealed partial class EmbeddedLoginView : FrameworkElement
 
     internal void Stop() => _ = StopAsync();
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         Stop(); presentationLifetime.Dispose(); snapshot?.Dispose(); snapshot = null; SnapshotPng = default; base.OnDispose();

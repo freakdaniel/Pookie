@@ -69,6 +69,7 @@ internal sealed class HeaderNavigation : StackPanel
         }
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         base.OnRender(context);
@@ -79,5 +80,6 @@ internal sealed class HeaderNavigation : StackPanel
         context.FillRoundedRectangle(bounds, radius, radius, fill);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

@@ -6,7 +6,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Scrollable collection shelf with viewport-sized steps and card recycling.</summary>
+/// <summary>Scrollable collection shelf with viewport-sized steps and card recycling</summary>
 internal sealed class HomeShelf
 {
     internal const double CoverSize = 160;

@@ -42,6 +42,7 @@ internal sealed class ChatSearchPopup : Panel
         reveal.TickCallback = t => { height = from + (target - from) * t; results.Opacity = target > 0 ? Math.Clamp(height / target, 0, 1) : 1 - t; InvalidateMeasure(); };
         reveal.CompletedCallback = () => { height = target; results.IsHitTestVisible = expanded; InvalidateMeasure(); };
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         header.Measure(new Size(Math.Max(0, availableSize.Width - 20), 40));
@@ -54,12 +55,14 @@ internal sealed class ChatSearchPopup : Panel
         }
         return new Size(availableSize.Width, 40 + height);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         header.Arrange(new Rect(Bounds.X + 10, Bounds.Y, Math.Max(0, finalSize.Width - 20), 40));
         results.Arrange(new Rect(Bounds.X + 6, Bounds.Y + 48, Math.Max(0, finalSize.Width - 12), Math.Max(0, (reveal.IsRunning ? Math.Max(from,target) : target) - 9)));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         shadow.Draw(context, Bounds, 21);
@@ -67,8 +70,11 @@ internal sealed class ChatSearchPopup : Panel
         sheen.Draw(context, Bounds, new CornerRadius(21), .15, GetDpi()/96d);
         if (height > 1) context.FillRectangle(new Rect(Bounds.X + 10, Bounds.Y + 40, Math.Max(0, Bounds.Width - 20), .5), Color.FromArgb(26,255,255,255));
     }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => ChildClip.Rounded(Bounds, 21);
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     { base.OnVisualRootChanged(oldRoot, newRoot); if (newRoot == null) shadow.Dispose(); }
+    /// <inheritdoc/>
     protected override void OnDispose() { reveal.Stop(); visibility.Stop(); sheen.Dispose(); shadow.Dispose(); base.OnDispose(); }
 }

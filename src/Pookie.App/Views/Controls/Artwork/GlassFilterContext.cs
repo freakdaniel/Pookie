@@ -44,6 +44,7 @@ internal sealed class GlassFilterContext(DefaultFilterContext source, IImageFilt
     }
 
     /// <inheritdoc/>
+    /// <exception cref="NotSupportedException">The filter changed the surface dimensions</exception>
     public ScratchFilterResult AcquireScratch(int pixelWidth, int pixelHeight, Rect bounds)
     {
         if (next == targets.Count)

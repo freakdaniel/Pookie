@@ -5,7 +5,7 @@ using Aprillz.MewUI.Controls;
 namespace Pookie.App;
 
 internal sealed record ArtworkMenuImage(ImageSource Source, string Title, Uri? Link);
-/// <summary>Captures the artwork under the pointer until the chosen command has run.</summary>
+/// <summary>Captures the artwork under the pointer until the chosen command has run</summary>
 internal sealed class ArtworkContextMenu(Func<Window> window, Action<ArtworkMenuImage, UIElement> preview,
     Action<ImageSource> copyImage, Action<string> copyLink, Action<ArtworkMenuImage> saveImage)
 {

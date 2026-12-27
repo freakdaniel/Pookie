@@ -20,7 +20,9 @@ internal sealed partial class GtkClipboardService : IClipboardService
         this.selection = selection;
     }
 
-    /// <summary>Opens the GTK clipboard when a compatible display is available.</summary>
+    /// <summary>Opens the GTK clipboard when a compatible display is available</summary>
+    /// <param name="selectionName">X11 selection to access</param>
+    /// <returns>Clipboard service, or null if GTK cannot provide the selection</returns>
     public static GtkClipboardService? TryCreate(string selectionName = "CLIPBOARD")
     {
         if (!OperatingSystem.IsLinux()) return null;
@@ -37,17 +39,22 @@ internal sealed partial class GtkClipboardService : IClipboardService
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException) { return null; }
     }
 
-    /// <summary>Attempts to publish text to the system clipboard.</summary>
+    /// <summary>Attempts to publish text to the system clipboard</summary>
+    /// <param name="text">Text to place on the clipboard</param>
+    /// <returns>True if the clipboard accepted the text</returns>
     public bool TrySetText(string text)
     {
         gtk_clipboard_set_text(clipboard, text, Encoding.UTF8.GetByteCount(text));
         return true;
     }
 
-    /// <summary>Checks whether the clipboard advertises a text representation.</summary>
+    /// <summary>Checks whether the clipboard advertises a text representation</summary>
+    /// <returns>True if a text format is available</returns>
     public bool HasText() => gdk_selection_owner_get(selection) != 0;
 
-    /// <summary>Attempts to obtain the current clipboard text.</summary>
+    /// <summary>Attempts to obtain the current clipboard text</summary>
+    /// <param name="text">Receives the clipboard text</param>
+    /// <returns>True if the text was retrieved</returns>
     public bool TryGetText(out string text)
     {
         // Asynchronous requests let us bound an unresponsive clipboard owner.
@@ -86,7 +93,7 @@ internal sealed partial class GtkClipboardService : IClipboardService
         return request.Text;
     }
 
-    /// <summary>Processes pending GTK clipboard events.</summary>
+    /// <summary>Processes pending GTK clipboard events</summary>
     public static void Pump()
     {
         for (var count = 0; count < 32 && g_main_context_iteration(0, 0) != 0; count++) { }
@@ -108,7 +115,9 @@ internal sealed partial class GtkClipboardService : IClipboardService
     private sealed class ReadRequest
     {
         internal readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>Whether the clipboard callback has finished</summary>
         public bool Completed;
+        /// <summary>Received clipboard text, or null if unavailable</summary>
         public string? Text;
     }
 

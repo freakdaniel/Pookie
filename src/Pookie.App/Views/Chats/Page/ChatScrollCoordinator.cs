@@ -4,7 +4,7 @@ using Pookie.App.Messages;
 
 namespace Pookie.App;
 
-/// <summary>Coordinates viewport presentation, reading anchors, history paging and automatic read receipts.</summary>
+/// <summary>Coordinates viewport presentation, reading anchors, history paging and automatic read receipts</summary>
 internal sealed class ChatScrollCoordinator(ChatPageContext app, ChatPageShell shell, ChatDataController Data,
     ChatMessageList Messages, ChatInboxController Inbox, ChatComposerController Composer,
     ChatSearchController Search, ChatMediaController Attachments, Func<ChatColumns> columns,

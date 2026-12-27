@@ -17,8 +17,12 @@ internal sealed class MacMediaSession : IMediaSession
     private nint image, artwork;
     private ObjC.Block? artworkBlock;
     private bool disposed;
+    /// <inheritdoc/>
     public event Action<MediaCommand>? Command;
 
+    /// <summary>Registers handlers for macOS media commands</summary>
+    /// <param name="dispatch">Schedules work on the UI thread</param>
+    /// <exception cref="PlatformNotSupportedException">The system Now Playing service is unavailable</exception>
     public MacMediaSession(Action<Action> dispatch)
     {
         this.dispatch = dispatch;

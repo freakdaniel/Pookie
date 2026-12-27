@@ -9,7 +9,7 @@ namespace Pookie.App;
 
 internal sealed record ChatEmojiBindings(Func<Rect> Bounds, Action CloseMenus, Func<KlipyClient> Klipy);
 
-/// <summary>Manages the shared picker for emoji insertion, reactions and GIF attachments.</summary>
+/// <summary>Manages the shared picker for emoji insertion, reactions and GIF attachments</summary>
 internal sealed partial class ChatEmojiController(
     ChatPageContext app, ChatDataController Data, ChatComposerController Composer,
     ChatVoiceController Voice, ChatMediaController Attachments, ChatMediaPresenter MediaView,

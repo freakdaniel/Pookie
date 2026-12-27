@@ -80,11 +80,13 @@ internal sealed class EmbeddedLoginSurface : Panel
         await browser.FreezeAsync();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         browser.Measure(availableSize); logo.Measure(new(104, 100)); spinner.Measure(new(28, 28)); return default;
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         browser.Arrange(new(Bounds.X, Bounds.Y, finalSize.Width, finalSize.Height));
@@ -94,8 +96,10 @@ internal sealed class EmbeddedLoginSurface : Panel
         return finalSize;
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context) => context.FillRectangle(Bounds, SurfaceColor);
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         closing = true; expand.Stop(); reveal.Stop(); revealed.TrySetCanceled(); spinner.IsActive = false;

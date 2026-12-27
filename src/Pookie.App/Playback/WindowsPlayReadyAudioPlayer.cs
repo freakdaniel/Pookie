@@ -53,6 +53,9 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
 #endif
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">The audio source has invalid playback parameters</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed</exception>
     public async Task PlayAsync(AudioSource source, CancellationToken cancellationToken = default)
     {
         long selection;
@@ -155,6 +158,7 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">The requested position is not finite</exception>
     public Task SeekAsync(double seconds, CancellationToken cancellationToken = default)
     {
         if (!double.IsFinite(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
@@ -172,6 +176,7 @@ internal sealed class WindowsPlayReadyAudioPlayer(IAudioPlayer native, HttpClien
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">The supplied percentage is not finite</exception>
     public void Volume(double percent)
     {
         if (!double.IsFinite(percent)) throw new ArgumentOutOfRangeException(nameof(percent));

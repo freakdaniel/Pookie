@@ -15,7 +15,7 @@ internal sealed record LyricsPanelBindings(Func<Window> Window, Func<ExpandedPla
     Dictionary<ScrollViewer, SmoothScroll> Scrolls, ObservableValue<string> Status,
     Action<string, Action> OpenExternal, Action<Func<Task>> Run, CancellationToken Lifetime);
 
-/// <summary>Owns lyric lookup, row recycling, time synchronization and follow mode for the expanded player.</summary>
+/// <summary>Owns lyric lookup, row recycling, time synchronization and follow mode for the expanded player</summary>
 internal sealed class LyricsPanelController : IDisposable
 {
     private bool Visible => ui.Player() is { IsOpen: true, Mode: PlayerPanel.Lyrics };
@@ -509,7 +509,7 @@ internal sealed class LyricsPanelController : IDisposable
         }
     }
 
-    /// <summary>Cancels pending lookups and releases the timer, animation and provider resources.</summary>
+    /// <summary>Cancels pending lookups and releases the timer, animation and provider resources</summary>
     public void Dispose()
     {
         CancelRequest(); FollowTimer.Dispose();

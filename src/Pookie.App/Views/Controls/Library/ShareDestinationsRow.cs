@@ -9,6 +9,7 @@ internal sealed class ShareDestinationsRow : Panel
     private const double ButtonSize = 56;
     internal ShareDestinationsRow() { Height = 80; CacheMode = new BitmapCache(); }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = 0d;
@@ -20,6 +21,7 @@ internal sealed class ShareDestinationsRow : Panel
         return new(double.IsFinite(availableSize.Width) ? availableSize.Width : Math.Max(0, width - 8), Height);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var count = Children.Count;

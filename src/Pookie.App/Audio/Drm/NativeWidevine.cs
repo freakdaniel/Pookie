@@ -22,9 +22,11 @@ internal sealed unsafe class NativeWidevine : IDisposable
     private nint host, cdm;
     private int disposed;
     private readonly Action releaseModule;
-    /// <summary>Current media session identifier.</summary>
+    /// <summary>Current media session identifier</summary>
     public byte[] Session { get; set; } = [];
 
+    /// <summary>Loads the native module and creates a playback session</summary>
+    /// <param name="path">Path to the native module</param>
     public NativeWidevine(string path) : this(LoadModule(path), CdmModule.ReleaseInstance) { }
 
     // Injectable export for ABI tests; production loads only the installed CDM.
@@ -110,7 +112,9 @@ internal sealed unsafe class NativeWidevine : IDisposable
         return completed.Task.GetAwaiter().GetResult();
     }
 
-    /// <summary>Checks for a pending native session event without blocking.</summary>
+    /// <summary>Checks for a pending native session event without blocking</summary>
+    /// <param name="message">Receives the next pending event</param>
+    /// <returns>True if a pending event was retrieved</returns>
     public bool TryPoll(out CdmEvent message) => events.TryDequeue(out message!);
     internal void Emit(int kind, uint promise, int code, byte[]? payload = null)
     {
@@ -118,7 +122,10 @@ internal sealed unsafe class NativeWidevine : IDisposable
         else if (payload != null) CryptographicOperations.ZeroMemory(payload);
     }
 
-    /// <summary>Submits a server certificate to the media module.</summary>
+    /// <summary>Submits a server certificate to the media module</summary>
+    /// <param name="promise">Identifier used to correlate the asynchronous reply</param>
+    /// <param name="certificate">Encoded server certificate</param>
+    /// <exception cref="DrmPlaybackException">The certificate length is invalid</exception>
     public void SetServerCertificate(uint promise, byte[] certificate)
     {
         if (certificate.Length is < 1 or > 65536) throw new DrmPlaybackException(UiText.Get("drm.widevine.invalidCertificate"));
@@ -136,7 +143,10 @@ internal sealed unsafe class NativeWidevine : IDisposable
         });
     }
 
-    /// <summary>Starts the native session request.</summary>
+    /// <summary>Starts the native session request</summary>
+    /// <param name="promise">Identifier used to correlate the asynchronous reply</param>
+    /// <param name="initData">Initialization data from the media container</param>
+    /// <exception cref="DrmPlaybackException">The initialization data is invalid</exception>
     public void Begin(uint promise, byte[] initData)
     {
         if (initData.Length is < 1 or > 65536) throw new DrmPlaybackException(UiText.Get("drm.widevine.invalidInitData"));
@@ -150,7 +160,10 @@ internal sealed unsafe class NativeWidevine : IDisposable
         });
     }
 
-    /// <summary>Forwards a license response to the active session.</summary>
+    /// <summary>Forwards a license response to the active session</summary>
+    /// <param name="promise">Identifier used to correlate the asynchronous reply</param>
+    /// <param name="license">Session response bytes</param>
+    /// <exception cref="DrmPlaybackException">The license length is invalid</exception>
     public void Update(uint promise, byte[] license)
     {
         if (license.Length is < 1 or > 2 * 1024 * 1024) throw new DrmPlaybackException(UiText.Get("drm.widevine.invalidLicenseLength"));
@@ -169,7 +182,12 @@ internal sealed unsafe class NativeWidevine : IDisposable
         });
     }
 
-    /// <summary>Processes a protected sample through the media module.</summary>
+    /// <summary>Processes a protected sample through the media module</summary>
+    /// <param name="data">Sample bytes to process</param>
+    /// <param name="kid">Sample key identifier</param>
+    /// <param name="iv">Sample initialization vector</param>
+    /// <param name="subsamples">Clear and encrypted ranges within the sample</param>
+    /// <returns>Decoded sample payload</returns>
     public byte[] Decrypt(byte[] data, byte[] kid, byte[] iv, CencSubsample[] subsamples) => Invoke(() =>
     {
         if (cdm == 0 || data.Length is < 1 or > 32 * 1024 * 1024 || kid.Length != 16 || iv.Length is not (8 or 16) || subsamples.Length > 65536 ||
@@ -257,7 +275,10 @@ internal static unsafe class CdmModule
     private static string? loadedPath;
     private static int instances;
 
-    /// <summary>Loads the media module from the given application path.</summary>
+    /// <summary>Loads the media module from the given application path</summary>
+    /// <param name="path">Path to the native module</param>
+    /// <returns>Handle to the loaded native module</returns>
+    /// <exception cref="DrmPlaybackException">The loaded module version requires a restart</exception>
     public static nint Load(string path)
     {
         path = Path.GetFullPath(path);
@@ -280,7 +301,7 @@ internal static unsafe class CdmModule
             instances++; return create;
         }
     }
-    /// <summary>Releases the reference held by one module instance.</summary>
+    /// <summary>Releases the reference held by one module instance</summary>
     public static void ReleaseInstance() { lock (gate) instances--; }
     private static void UnloadAtExit()
     {

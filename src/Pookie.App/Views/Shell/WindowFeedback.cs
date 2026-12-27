@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Provides confirmation prompts and error messages shared by window views.</summary>
+/// <summary>Provides confirmation prompts and error messages shared by window views</summary>
 internal static class WindowFeedback
 {
     internal static async Task<bool> ConfirmAsync(string message, string detail, Window owner) =>

@@ -3,7 +3,7 @@ using Pookie.App.Messages;
 
 namespace Pookie.App;
 
-/// <summary>Tracks native startups and cleanup across viewer, recorder and account changes.</summary>
+/// <summary>Tracks native startups and cleanup across viewer, recorder and account changes</summary>
 internal sealed class ChatMediaLifetime(Func<bool> closing) : IDisposable
 {
     private readonly AsyncCleanup cleanup = new();
@@ -50,7 +50,7 @@ internal sealed class ChatMediaLifetime(Func<bool> closing) : IDisposable
         return startup;
     }
 
-    /// <summary>Releases the final account cancellation source after shutdown.</summary>
+    /// <summary>Releases the final account cancellation source after shutdown</summary>
     public void Dispose()
     {
         starts?.Dispose();

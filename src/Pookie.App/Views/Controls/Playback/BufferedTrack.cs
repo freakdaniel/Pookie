@@ -14,6 +14,7 @@ internal sealed class BufferedTrack : Control
     internal double EndFraction { get; private set; }
     internal bool Animating => animation.IsRunning;
 
+    /// <summary>Creates a display of the available playback interval</summary>
     public BufferedTrack()
     {
         IsHitTestVisible = false;
@@ -23,7 +24,10 @@ internal sealed class BufferedTrack : Control
         };
     }
 
-    /// <summary>Positions the visible buffer interval relative to the track duration.</summary>
+    /// <summary>Positions the visible buffer interval relative to the track duration</summary>
+    /// <param name="start">First buffered position in seconds</param>
+    /// <param name="end">Last buffered position in seconds</param>
+    /// <param name="duration">Total track duration in seconds</param>
     public void SetBuffer(double start, double end, double duration)
     {
         var valid = double.IsFinite(start) && double.IsFinite(end) && double.IsFinite(duration) &&
@@ -36,7 +40,7 @@ internal sealed class BufferedTrack : Control
         animation.Start();
     }
 
-    /// <summary>Clears the previous track's buffer display.</summary>
+    /// <summary>Clears the previous track's buffer display</summary>
     public void Reset()
     {
         animation.Stop();
@@ -44,8 +48,10 @@ internal sealed class BufferedTrack : Control
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) => new(0, 12);
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var rail = new Rect(Bounds.X + 7, Bounds.Y + (Bounds.Height - 4) / 2, Math.Max(0, Bounds.Width - 14), 4);
@@ -55,6 +61,7 @@ internal sealed class BufferedTrack : Control
             context.FillRoundedRectangle(new Rect(rail.X, rail.Y, rail.Width * EndFraction, rail.Height), 2, 2, BufferedColor);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         animation.Stop();

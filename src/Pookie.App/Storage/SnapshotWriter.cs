@@ -2,7 +2,7 @@
 namespace Pookie.App.Storage;
 
 /// <summary>Serial disk writer with one replaceable pending snapshot. Awaiting a
-/// write also awaits all older writes; a newer complete snapshot may subsume it.</summary>
+/// write also awaits all older writes; a newer complete snapshot may subsume it</summary>
 internal sealed class SnapshotWriter<T>(Action<T> write)
 {
     private readonly Lock sync = new();

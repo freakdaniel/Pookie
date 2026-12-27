@@ -2,10 +2,60 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Playback;
 
-internal enum RepeatMode { Off, Context, Track }
-internal enum PlaybackContextKind { Track, Likes, Playlist, Album, Artist, Feed, Recommendations, History, Recent, Radio, Search }
-internal enum PlaybackEntryOrigin { Context, Manual, Recommendation }
-internal enum PlaybackPreparation { Preparing, Ready, Failed, Stopped }
+internal enum RepeatMode
+{
+    /// <summary>Stop after the last item</summary>
+    Off,
+    /// <summary>Loop the playback context</summary>
+    Context,
+    /// <summary>Loop the current recording</summary>
+    Track
+}
+internal enum PlaybackContextKind
+{
+    /// <summary>Individual recording</summary>
+    Track,
+    /// <summary>Liked tracks</summary>
+    Likes,
+    /// <summary>Playlist order</summary>
+    Playlist,
+    /// <summary>Album order</summary>
+    Album,
+    /// <summary>Artist catalog</summary>
+    Artist,
+    /// <summary>Activity stream</summary>
+    Feed,
+    /// <summary>Suggested tracks</summary>
+    Recommendations,
+    /// <summary>Listening history</summary>
+    History,
+    /// <summary>Recently accessed items</summary>
+    Recent,
+    /// <summary>Track station</summary>
+    Radio,
+    /// <summary>Search results</summary>
+    Search
+}
+internal enum PlaybackEntryOrigin
+{
+    /// <summary>Part of the original selection</summary>
+    Context,
+    /// <summary>Queued explicitly by the listener</summary>
+    Manual,
+    /// <summary>Suggested after the selection</summary>
+    Recommendation
+}
+internal enum PlaybackPreparation
+{
+    /// <summary>Resolving the playback source</summary>
+    Preparing,
+    /// <summary>Source ready for playback</summary>
+    Ready,
+    /// <summary>Source preparation failed</summary>
+    Failed,
+    /// <summary>Playback stopped</summary>
+    Stopped
+}
 internal sealed record PlaybackContext(string Key, string Title, string Subtitle, string? NextHref = null, bool LibraryCursor = false, PlaybackContextKind Kind = PlaybackContextKind.Track, string? ResourceUrn = null, string? Filter = null);
 internal sealed record PlaybackEntry(long EntryId, SoundCloudTrack Track, PlaybackEntryOrigin Origin, int SourceIndex = -1);
 internal sealed record PlaybackQueueSnapshot(long SourceVersion, PlaybackContext? Context, PlaybackEntry? Current,

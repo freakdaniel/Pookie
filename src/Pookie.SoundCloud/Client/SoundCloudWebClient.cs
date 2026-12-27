@@ -6,52 +6,66 @@ using System.Text.RegularExpressions;
 
 namespace Pookie.SoundCloud;
 
-/// <summary>Provides SoundCloud library, playback and account operations for one session.</summary>
-/// <param name="http">HTTP client used for service requests.</param>
+/// <summary>Provides SoundCloud library, playback and account operations for one session</summary>
+/// <param name="http">HTTP client used for service requests</param>
 public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPlaybackSource
 {
-    /// <summary>Browser identification used when a session supplies no user agent.</summary>
+    /// <summary>Browser identification used when a session supplies no user agent</summary>
     public const string DefaultUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
     private readonly SemaphoreSlim discoveryGate = new(1, 1);
     private string? anonymousClientId;
-    /// <summary>Reuses a public web client ID so anonymous transports can skip homepage discovery.</summary>
+    /// <summary>Reuses a public web client ID so anonymous transports can skip homepage discovery</summary>
+    /// <param name="http">Client used for network requests</param>
+    /// <param name="publicClientId">Optional public API client identifier</param>
+    /// <exception cref="ArgumentException">The supplied public client identifier is invalid</exception>
     public SoundCloudWebClient(HttpClient http, string publicClientId) : this(http)
     {
         if (string.IsNullOrEmpty(publicClientId) || publicClientId.Length > 128 || !publicClientId.All(char.IsAsciiLetterOrDigit))
             throw new ArgumentException(UiText.Get("soundcloud.client.invalidId"), nameof(publicClientId));
         anonymousClientId = publicClientId;
     }
-    /// <summary>Account context for authenticated calls. Null permits anonymous access where supported.</summary>
+    /// <summary>Account context for authenticated calls. Null permits anonymous access where supported</summary>
     public WebSession? Session { get; set; }
-    /// <summary>Adapter used for session-specific web requests and mutations.</summary>
+    /// <summary>Adapter used for session-specific web requests and mutations</summary>
     public ISoundCloudTransport? Transport { get; set; }
-    /// <summary>Prevents authenticated requests from falling back to an unconfigured transport.</summary>
+    /// <summary>Prevents authenticated requests from falling back to an unconfigured transport</summary>
     public bool RequireSessionTransport { get; init; }
-    /// <summary>Compatibility alias for <see cref="Transport"/>.</summary>
+    /// <summary>Compatibility alias for <see cref="Transport"/></summary>
     public ISoundCloudTransport? BrowserTransport { get => Transport; set => Transport = value; }
-    /// <summary>Compatibility alias for <see cref="RequireSessionTransport"/>.</summary>
+    /// <summary>Compatibility alias for <see cref="RequireSessionTransport"/></summary>
     public bool RequireBrowserTransport { get => RequireSessionTransport; init => RequireSessionTransport = value; }
 
     [GeneratedRegex("\"hydratable\"\\s*:\\s*\"apiClient\"\\s*,\\s*\"data\"\\s*:\\s*\\{\\s*\"id\"\\s*:\\s*\"([A-Za-z0-9]+)\"")]
     private static partial Regex ClientIdPattern();
 
-    /// <summary>Reads the public client identifier from page markup, or returns null when absent.</summary>
+    /// <summary>Reads the public client identifier from page markup, or returns null when absent</summary>
+    /// <param name="html">SoundCloud page containing client metadata</param>
+    /// <returns>Public client identifier, or null if none was found</returns>
     public static string? ExtractClientId(string html)
     {
         var match = ClientIdPattern().Match(html);
         return match.Success ? match.Groups[1].Value : null;
     }
 
-    /// <summary>Tests for the HTTPS API host on its default port without embedded credentials.</summary>
+    /// <summary>Tests for the HTTPS API host on its default port without embedded credentials</summary>
+    /// <param name="uri">Resource address</param>
+    /// <returns>True for an allowed API endpoint</returns>
     public static bool IsApiUri(Uri uri) => uri.Scheme == "https" && uri.Host == "api-v2.soundcloud.com" && uri.Port == 443 && uri.UserInfo == "";
-    /// <summary>Tests whether the address belongs to an allowed HTTPS media host.</summary>
+    /// <summary>Tests whether the address belongs to an allowed HTTPS media host</summary>
+    /// <param name="uri">Resource address</param>
+    /// <returns>True for an allowed media address</returns>
     public static bool IsMediaUri(Uri uri) => uri.Scheme == "https" &&
         (uri.Host == "sndcdn.com" || uri.Host.EndsWith(".sndcdn.com", StringComparison.OrdinalIgnoreCase) ||
          uri.Host == "playback.media-streaming.soundcloud.cloud") && uri.Port == 443 && uri.UserInfo == "";
-    /// <summary>Accepts media URLs without a fragment for playback.</summary>
+    /// <summary>Accepts media URLs without a fragment for playback</summary>
+    /// <param name="uri">Resource address</param>
+    /// <returns>True for an address accepted for playback</returns>
     public static bool IsPlaybackUri(Uri uri) => uri.Fragment == "" && IsMediaUri(uri);
 
-    /// <summary>Gets the web client identifier, discovering it when no cached value is available.</summary>
+    /// <summary>Gets the web client identifier, discovering it when no cached value is available</summary>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Public client identifier for API requests</returns>
+    /// <exception cref="SoundCloudException">The website or its client metadata is unavailable</exception>
     public async Task<string> GetClientIdAsync(CancellationToken cancellationToken = default)
     {
         if (Session is { } session) return session.ClientId;
@@ -148,7 +162,10 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
 
     private static Uri Api(string path) => new("https://api-v2.soundcloud.com/" + path);
 
-    /// <summary>Fetches the profile associated with the current session.</summary>
+    /// <summary>Fetches the profile associated with the current session</summary>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Profile of the authenticated account</returns>
+    /// <exception cref="SoundCloudException">The account is signed out or its profile could not be read</exception>
     public async Task<SoundCloudUser> GetMeAsync(CancellationToken cancellationToken = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.signInFirst"));
@@ -156,14 +173,21 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return document.RootElement.Deserialize(SoundCloudJson.Default.SoundCloudUser) ?? throw new SoundCloudException(UiText.Get("profile.readFailed"));
     }
 
-    /// <summary>Returns the first page of tracks matching the query.</summary>
+    /// <summary>Returns the first page of tracks matching the query</summary>
+    /// <param name="query">Search terms entered by the listener</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>First page of matching tracks</returns>
     public async Task<TrackPage> SearchAsync(string query, CancellationToken cancellationToken = default)
     {
         using var document = await GetJsonAsync(Api("search/tracks?q=" + Uri.EscapeDataString(query.Trim()) + "&limit=30&linked_partitioning=1"), cancellationToken).ConfigureAwait(false);
         return ParsePage(document.RootElement);
     }
 
-    /// <summary>Returns the first page of tracks liked by the specified user.</summary>
+    /// <summary>Returns the first page of tracks liked by the specified user</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Page of tracks liked by the account</returns>
+    /// <exception cref="SoundCloudException">Viewing likes requires authentication</exception>
     public async Task<TrackPage> GetLikesAsync(long userId, CancellationToken cancellationToken = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.likes"));
@@ -172,7 +196,13 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return ParsePage(document.RootElement);
     }
 
-    /// <summary>Opens the requested library section for the specified account.</summary>
+    /// <summary>Opens the requested library section for the specified account</summary>
+    /// <param name="section">Requested result category</param>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>First page of entries in the selected library section</returns>
+    /// <exception cref="SoundCloudException">Viewing the library requires authentication</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The requested section is unsupported</exception>
     public async Task<LibraryPage> GetLibraryAsync(string section, long userId, CancellationToken cancellationToken = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.library"));
@@ -186,7 +216,11 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return await ParseLibraryAsync(document.RootElement, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Follows the continuation URL from a library page.</summary>
+    /// <summary>Follows the continuation URL from a library page</summary>
+    /// <param name="url">Address of the resource to load</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Next page of library entries</returns>
+    /// <exception cref="SoundCloudException">The library continuation URL is invalid</exception>
     public async Task<LibraryPage> GetLibraryNextAsync(string url, CancellationToken cancellationToken = default)
     {
         if (!BrowserRequestCommand.IsReadUrl(url)) throw new SoundCloudException(UiText.Get("library.page.invalidUrl"));
@@ -219,11 +253,18 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return await EnrichLibraryAsync(new(ordered.DistinctBy(item => item.Key).ToArray(), parsed.NextHref), cancellationToken);
     }
 
-    /// <summary>Returns the tracks from a resolved library collection.</summary>
+    /// <summary>Returns the tracks from a resolved library collection</summary>
+    /// <param name="item">Library entry to resolve</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Page of recordings in the collection</returns>
     public async Task<TrackPage> GetCollectionTracksAsync(LibraryItem item, CancellationToken cancellationToken = default) =>
         (await GetCollectionDetailAsync(item, cancellationToken)).Tracks;
 
-    /// <summary>Resolves collection metadata and its track page together.</summary>
+    /// <summary>Resolves collection metadata and its track page together</summary>
+    /// <param name="item">Library entry to resolve</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Collection metadata and track data</returns>
+    /// <exception cref="SoundCloudException">The collection is unavailable or contains no tracks</exception>
     public async Task<CollectionDetail> GetCollectionDetailAsync(LibraryItem item, CancellationToken cancellationToken = default)
     {
         string path;
@@ -259,7 +300,10 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return new(item, new(complete.Select(t => resolved.GetValueOrDefault(t.Id) ?? t).Where(t => !string.IsNullOrEmpty(t.Title)).ToArray(), null));
     }
 
-    /// <summary>Reads tracks from the signed-in user's stream.</summary>
+    /// <summary>Reads tracks from the signed-in user's stream</summary>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Page of recordings from the activity feed</returns>
+    /// <exception cref="SoundCloudException">Viewing the feed requires authentication</exception>
     public async Task<TrackPage> GetFeedAsync(CancellationToken cancellationToken = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.feed"));
@@ -267,7 +311,10 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return ParsePage(document.RootElement);
     }
 
-    /// <summary>Collects the signed-in user's liked track IDs for membership checks.</summary>
+    /// <summary>Collects the signed-in user's liked track IDs for membership checks</summary>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Identifiers of tracks liked by the current account</returns>
+    /// <exception cref="SoundCloudException">Viewing liked tracks requires authentication</exception>
     public async Task<HashSet<long>> GetLikedIdsAsync(CancellationToken cancellationToken = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.likes"));
@@ -290,7 +337,14 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return ids;
     }
 
-    /// <summary>Sets the requested track like state for the specified account.</summary>
+    /// <summary>Sets the requested track like state for the specified account</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="liked">Whether the item should be liked</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>A task representing the track like update</returns>
+    /// <exception cref="SoundCloudException">The session cannot update track likes</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is not positive</exception>
     public async Task SetLikedAsync(long userId, long trackId, bool liked, CancellationToken cancellationToken = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.like"));
@@ -305,7 +359,11 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         using var document = await GetJsonAsync(Api($"users/{userId}/track_likes/{trackId}"), cancellationToken, liked ? HttpMethod.Put : HttpMethod.Delete).ConfigureAwait(false);
     }
 
-    /// <summary>Follows a track page's continuation URL.</summary>
+    /// <summary>Follows a track page's continuation URL</summary>
+    /// <param name="nextHref">Continuation link returned by the previous page</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Next page of tracks</returns>
+    /// <exception cref="SoundCloudException">The continuation link is invalid</exception>
     public async Task<TrackPage> GetNextPageAsync(string nextHref, CancellationToken cancellationToken = default)
     {
 
@@ -314,7 +372,9 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return ParsePage(document.RootElement);
     }
 
-    /// <summary>Parses a track collection and its continuation link.</summary>
+    /// <summary>Parses a track collection and its continuation link</summary>
+    /// <param name="root">Root JSON element of the response</param>
+    /// <returns>Parsed tracks and continuation link</returns>
     public static TrackPage ParsePage(JsonElement root)
     {
         var collection = root.ValueKind == JsonValueKind.Array ? root : root.GetProperty("collection");
@@ -333,6 +393,7 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
     }
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The recording could not be loaded</exception>
     public async Task<SoundCloudTrack> GetTrackAsync(long id, CancellationToken cancellationToken = default)
     {
         using var document = await GetJsonAsync(Api($"tracks/{id}"), cancellationToken).ConfigureAwait(false);
@@ -340,7 +401,11 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return track;
     }
 
-    /// <summary>Resolves a SoundCloud link to track metadata.</summary>
+    /// <summary>Resolves a SoundCloud link to track metadata</summary>
+    /// <param name="url">Address of the resource to load</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Individual recording addressed by the link</returns>
+    /// <exception cref="SoundCloudException">The link does not resolve to a readable individual track</exception>
     public async Task<SoundCloudTrack> ResolveAsync(string url, CancellationToken cancellationToken = default)
     {
         var uri = await ExpandSoundCloudUrlAsync(url, cancellationToken);
@@ -349,7 +414,9 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return document.RootElement.Deserialize(SoundCloudJson.Default.SoundCloudTrack) ?? throw new SoundCloudException(UiText.Get("track.readFailed"));
     }
 
-    /// <summary>Enumerates candidate audio encodings for the supplied track.</summary>
+    /// <summary>Enumerates candidate audio encodings for the supplied track</summary>
+    /// <param name="track">Recording whose available transcodings should be filtered</param>
+    /// <returns>Audio formats supported by the player</returns>
     public static IEnumerable<Transcoding> PlayableTranscodings(SoundCloudTrack track) => (track.Media?.Transcodings ?? [])
         .Where(t => !t.Snipped && !t.Url.Contains("/preview", StringComparison.OrdinalIgnoreCase) &&
             t.Format?.Protocol is "progressive" or "hls")
@@ -378,7 +445,11 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         return new(media, protocol, track.DurationSeconds) { LicenseAuthToken = license };
     }
 
-    /// <summary>Resolves a stream for native-only consumers, optionally restricting the protocol.</summary>
+    /// <summary>Resolves a stream for native-only consumers, optionally restricting the protocol</summary>
+    /// <param name="track">Recording to open for playback</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <param name="protocol">Preferred streaming protocol</param>
+    /// <returns>Playback source for the selected audio format</returns>
     public async Task<SoundCloudStream> GetStreamAsync(SoundCloudTrack track, CancellationToken cancellationToken = default, string? protocol = null) =>
         (await new SoundCloudStreamResolver(this).ResolveAsync(track.Id, cancellationToken,
             protocol == null ? ["progressive", "hls"] : [protocol])).Stream;

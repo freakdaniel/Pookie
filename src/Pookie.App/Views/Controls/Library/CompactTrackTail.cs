@@ -64,6 +64,7 @@ internal sealed class CompactTrackTail : Grid
         actions.IsHitTestVisible = target > .5 && amount >= .98;
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 
     private sealed class Motion : ContentControl
@@ -73,8 +74,10 @@ internal sealed class CompactTrackTail : Grid
         { Content = child; Padding = new Thickness(0); BorderThickness = 0; CornerRadius = 0; Background = Color.Transparent; }
         internal void Move(double x, double y)
         { var next = new Point(x, y); if (offset == next) return; offset = next; InvalidateVisual(); }
+        /// <inheritdoc/>
         protected override bool TryGetChildTransform(out Matrix3x2 transform)
         { transform = Matrix3x2.CreateTranslation((float)offset.X, (float)offset.Y); return !transform.IsIdentity; }
+        /// <inheritdoc/>
         protected override UIElement? OnHitTest(Point point) => IsVisible && IsHitTestVisible && IsEffectivelyEnabled && Content is UIElement child
             ? child.HitTest(new Point(point.X - offset.X, point.Y - offset.Y)) : null;
     }

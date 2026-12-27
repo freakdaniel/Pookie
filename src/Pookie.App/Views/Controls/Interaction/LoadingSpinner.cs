@@ -7,6 +7,7 @@ namespace Pookie.App;
 
 internal sealed class LoadingSpinner : Control
 {
+    /// <summary>Identifies the spinner animation state in the property system</summary>
     public static readonly MewProperty<bool> IsActiveProperty = MewProperty<bool>.Register<LoadingSpinner>(
         nameof(IsActive), false, MewPropertyOptions.AffectsRender, static (self, _, _) => self.UpdateHost());
     private readonly AnimationClock motion = new(TimeSpan.FromMilliseconds(1600), Easing.Linear) { RepeatCount = -1 };
@@ -18,9 +19,10 @@ internal sealed class LoadingSpinner : Control
     internal bool Running => motion.IsRunning;
     internal Func<bool>? CanAnimate { get; init; }
 
-    /// <summary>Controls whether the spinner advances its animation.</summary>
+    /// <summary>Controls whether the spinner advances its animation</summary>
     public bool IsActive { get => GetValue(IsActiveProperty); set => SetValue(IsActiveProperty, value); }
 
+    /// <summary>Creates the animated loading indicator</summary>
     public LoadingSpinner()
     {
         IsHitTestVisible = false;
@@ -50,11 +52,14 @@ internal sealed class LoadingSpinner : Control
         else if (!visible) motion.Stop();
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     { base.OnVisualRootChanged(oldRoot, newRoot); UpdateHost(); }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) => new(24, 24);
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         base.OnRender(context);
@@ -91,6 +96,7 @@ internal sealed class LoadingSpinner : Control
         }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     { disposed = true; UpdateHost(); base.OnDispose(); }
 }

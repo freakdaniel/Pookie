@@ -19,6 +19,7 @@ internal sealed class ChatEmojiPanelLayout(FrameworkElement categories, Framewor
         motion.TickCallback = t => { amount = from + ((value ? 1 : 0) - from) * t; InvalidateArrange(); };
         if (immediate) { amount = value ? 1 : 0; InvalidateArrange(); } else motion.Start();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var size = new Size(Math.Min(382, availableSize.Width), Math.Min(420, availableSize.Height));
@@ -26,6 +27,7 @@ internal sealed class ChatEmojiPanelLayout(FrameworkElement categories, Framewor
         modes.Measure(new(size.Width, 48)); body.Measure(new(size.Width, Math.Max(0, size.Height - 142 + 44 * amount)));
         return size;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var searchTop = Bounds.Y + 8 + 44 * (1 - amount);
@@ -36,6 +38,8 @@ internal sealed class ChatEmojiPanelLayout(FrameworkElement categories, Framewor
         modes.Arrange(new(Bounds.X, Bounds.Bottom - 48, finalSize.Width, 48));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => ChildClip.Rounded(Bounds, 20);
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

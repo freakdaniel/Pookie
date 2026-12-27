@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Messages;
 
-/// <summary>One conversation's bounded reading window, delivery ordering and history cursors.</summary>
+/// <summary>One conversation's bounded reading window, delivery ordering and history cursors</summary>
 internal sealed class ChatThread
 {
     internal const int Limit = 200;

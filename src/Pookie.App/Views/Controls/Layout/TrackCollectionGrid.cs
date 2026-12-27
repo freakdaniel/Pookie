@@ -8,6 +8,7 @@ internal sealed class TrackCollectionGrid(int maximumColumns = 6, double minimum
     private int columns;
     private double cellWidth, cellHeight;
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : 1200;
@@ -23,6 +24,7 @@ internal sealed class TrackCollectionGrid(int maximumColumns = 6, double minimum
         return new Size(width, rows == 0 ? 0 : rows * cellHeight + (rows - 1) * gap);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         for (var i = 0; i < Children.Count; i++)
@@ -37,6 +39,7 @@ internal sealed class TrackCollectionTile(Border cover, StackPanel text, double 
     private double size;
     internal TrackCollectionTile Initialize() { Add(cover); Add(text); return this; }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         size = double.IsFinite(availableSize.Width) ? availableSize.Width : 170;
@@ -47,6 +50,7 @@ internal sealed class TrackCollectionTile(Border cover, StackPanel text, double 
         return new Size(size, size + captionGap + text.DesiredSize.Height);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         cover.Arrange(new Rect(Bounds.X, Bounds.Y, size, size));

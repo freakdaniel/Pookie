@@ -9,7 +9,7 @@ internal sealed record ShareChatBindings(Func<Task> EnsureAccountAsync, Func<Can
 
 internal readonly record struct ShareDelivery(bool Sent, Exception? Error = null, bool Uncertain = false, bool Pending = false);
 
-/// <summary>Stages outgoing shares before sending. Unconfirmed writes stay pending for chat reconciliation.</summary>
+/// <summary>Stages outgoing shares before sending. Unconfirmed writes stay pending for chat reconciliation</summary>
 internal sealed class ShareMessageSender(SoundCloudWebClient api, ChatController controller, ShareChatBindings chat)
 {
     internal IReadOnlyList<ChatConversation> Conversations => controller.Conversations;

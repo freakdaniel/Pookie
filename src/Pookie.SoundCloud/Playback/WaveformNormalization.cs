@@ -2,11 +2,13 @@ using System.Text.Json;
 
 namespace Pookie.SoundCloud;
 
-/// <summary>Estimates a track-wide volume correction from a waveform envelope.</summary>
+/// <summary>Estimates a track-wide volume correction from a waveform envelope</summary>
 public static class WaveformNormalization
 {
-    /// <summary>Estimates a fixed correction between -24 and +6 dB from gated waveform energy. Silence yields zero.</summary>
-    /// <exception cref="JsonException">The waveform has invalid samples or dimensions.</exception>
+    /// <summary>Estimates a fixed correction between -24 and +6 dB from gated waveform energy. Silence yields zero</summary>
+    /// <exception cref="JsonException">The waveform has invalid samples or dimensions</exception>
+    /// <param name="root">Root JSON element of the response</param>
+    /// <returns>Gain adjustment in decibels, or zero for silence</returns>
     public static double EstimateGainDb(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("height", out var height) || height.ValueKind != JsonValueKind.Number ||

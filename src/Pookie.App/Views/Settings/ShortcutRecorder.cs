@@ -5,7 +5,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Modal shortcut editor with focus, conflict preview and explicit commit.</summary>
+/// <summary>Modal shortcut editor with focus, conflict preview and explicit commit</summary>
 internal sealed class ShortcutRecorder
 {
     private readonly Func<ShortcutBinding, string> assigned;

@@ -7,7 +7,7 @@ namespace Pookie.App;
 
 internal readonly record struct OutgoingStatus(ChatDelivery State, bool HasMedia, string? Error);
 
-/// <summary>Commands shared by the bubble's keyboard bindings and its popup.</summary>
+/// <summary>Commands shared by the bubble's keyboard bindings and its popup</summary>
 internal sealed record ChatMessageActions(
     Func<ChatMessage?, OutgoingStatus?> Outgoing,
     Func<bool> Sending,
@@ -20,7 +20,7 @@ internal sealed record ChatMessageActions(
     Func<ChatMessage, bool> CanSave,
     Action<ChatMessage, string> React);
 
-/// <summary>Live conversation data for recycled rows. No sender, reply or selection is captured at creation.</summary>
+/// <summary>Live conversation data for recycled rows. No sender, reply or selection is captured at creation</summary>
 internal sealed record ChatBubbleData(
     Func<long> Account,
     Func<long?> Peer,
@@ -51,7 +51,7 @@ internal sealed record ChatBubbleData(
     }
 }
 
-/// <summary>Media and layout operations shared by a conversation's bubble rows.</summary>
+/// <summary>Media and layout operations shared by a conversation's bubble rows</summary>
 internal sealed record ChatBubbleBindings(
     ChatBubbleData Data,
     ChatMessageActions Actions,

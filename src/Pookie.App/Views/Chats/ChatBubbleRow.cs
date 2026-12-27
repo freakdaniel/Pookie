@@ -7,7 +7,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Renders and recycles one message, including delivery, replies, media and reactions.</summary>
+/// <summary>Renders and recycles one message, including delivery, replies, media and reactions</summary>
 internal sealed class ChatBubbleRow : IDisposable
 {
     internal static readonly Color ChatAccent = Color.FromRgb(128, 196, 249);

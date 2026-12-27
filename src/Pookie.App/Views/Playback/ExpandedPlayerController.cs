@@ -6,14 +6,22 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal enum PlayerPanel { None, Lyrics, Queue }
+internal enum PlayerPanel
+{
+    /// <summary>No auxiliary panel</summary>
+    None,
+    /// <summary>Lyrics for the current track</summary>
+    Lyrics,
+    /// <summary>Upcoming playback entries</summary>
+    Queue
+}
 
 internal sealed record ExpandedPlayerActions(Func<bool> HasTrack, Func<long> Generation, Func<bool> CanHoldPage,
     Action DismissTooltips, Action CloseMenus, Action ResetCommentPreview, Action RefreshOverview,
     Action<bool> ActivateLyrics, Action UpdateCanvas, Action RefreshCanvas, Action DetachCanvas, Action ResumeCanvas,
     Action ResetCanvas, Action CancelSeek, Action<Func<Task>> Run);
 
-/// <summary>Coordinates player and side panel transitions, artwork, seeking and focus restoration.</summary>
+/// <summary>Coordinates player and side panel transitions, artwork, seeking and focus restoration</summary>
 internal sealed class ExpandedPlayerController(Func<Window> window, PlayerWorkspace workspace,
     Border contentSurface, Button playerArtworkButton, Border playerArtworkOverlay, Border playerContentFrame,
     ObservableValue<bool> playerVisible, PlaybackTimeline timeline, List<HoverReveal> hoverReveals,

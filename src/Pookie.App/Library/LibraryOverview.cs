@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Loads each shelf in order and rejects stale completions after account and refresh changes.</summary>
+/// <summary>Loads each shelf in order and rejects stale completions after account and refresh changes</summary>
 internal sealed class LibraryOverview(LibraryController library, SoundCloudWebClient api, bool demo,
     Func<long?> account, Func<IEnumerable<LibraryItem>, Task> prepare, Action refresh,
     Action<string, string> setMessage, Func<Exception, string> friendlyError, CancellationToken token)

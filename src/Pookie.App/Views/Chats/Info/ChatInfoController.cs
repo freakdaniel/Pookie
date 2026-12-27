@@ -6,12 +6,24 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal enum ChatInfoTab { Music, Photos, Video, Files, Links }
+internal enum ChatInfoTab
+{
+    /// <summary>Shared music</summary>
+    Music,
+    /// <summary>Shared photos</summary>
+    Photos,
+    /// <summary>Shared videos</summary>
+    Video,
+    /// <summary>File attachments</summary>
+    Files,
+    /// <summary>Shared links</summary>
+    Links
+}
 
 internal sealed record ChatInfoBindings(
     Action CaptureAnchor, Action FocusComposer, Func<long, string, Task> Jump, ObservableValue<string> ThreadStatus);
 
-/// <summary>Owns the conversation profile, shared media tabs and their asynchronous previews.</summary>
+/// <summary>Owns the conversation profile, shared media tabs and their asynchronous previews</summary>
 internal sealed partial class ChatInfoController(
     ChatPageContext app, ChatPageShell shell, ChatPageLibrary catalog, ChatPageViews views,
     ChatDataController Data, ChatSearchController Search, ChatMusicController Music,

@@ -72,7 +72,9 @@ internal sealed class CacheUsageView : Panel
     internal static string FormatBytes(long bytes) => bytes >= 1024L * 1024 * 1024 ? UiText.Format("units.gibibytes", bytes / (1024d * 1024 * 1024)):
         bytes >= 1024 * 1024 ? UiText.Format("units.mebibytes", bytes / (1024d * 1024)): bytes >= 1024 ? UiText.Format("units.kibibytes", bytes / 1024d): UiText.Format("units.bytes", bytes);
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) { card.Measure(availableSize); return card.DesiredSize; }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     { card.Arrange(new Rect(Bounds.X, Bounds.Y, finalSize.Width, finalSize.Height)); return finalSize; }
 }
@@ -100,13 +102,16 @@ internal sealed class CacheUsageLegend : Panel
         MouseLeave += _ => hovered(false);
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         content.Measure(new Size(Math.Max(0, availableSize.Width - 14), availableSize.Height));
         return new Size(content.DesiredSize.Width + 14, content.DesiredSize.Height);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     { content.Arrange(new Rect(Bounds.X + 14, Bounds.Y, Math.Max(0, finalSize.Width - 14), finalSize.Height)); return finalSize; }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (highlight > 0)
@@ -161,6 +166,7 @@ internal sealed class CacheUsageChart : Control
         Hover(-1); motion.Start();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var cx = Bounds.X + Bounds.Width / 2; var cy = Bounds.Y + Bounds.Height / 2;
@@ -181,6 +187,7 @@ internal sealed class CacheUsageChart : Control
         }
     }
 
+    /// <inheritdoc/>
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -197,6 +204,7 @@ internal sealed class CacheUsageChart : Control
             }
         Hover(hovered);
     }
+    /// <inheritdoc/>
     protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); Hover(-1); }
     internal void Hover(int index)
     {
@@ -204,5 +212,6 @@ internal sealed class CacheUsageChart : Control
         hoverMotion.Stop(); Array.Copy(highlights, highlightFrom, 3);
         HoveredCategory = index; HoveredChanged?.Invoke(index); hoverMotion.Start(); InvalidateVisual();
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); hoverMotion.Stop(); base.OnDispose(); }
 }

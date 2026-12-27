@@ -2,7 +2,7 @@ using Pookie.App.Messages;
 
 namespace Pookie.App;
 
-/// <summary>Keeps the selected message stable while older history is indexed.</summary>
+/// <summary>Keeps the selected message stable while older history is indexed</summary>
 internal sealed class ChatSearchSelection
 {
     internal ChatSearchHit[] Hits { get; private set; } = [];

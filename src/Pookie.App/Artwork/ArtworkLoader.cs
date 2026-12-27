@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Pookie.App;
 
-/// <summary>Shares artwork requests, decoded images and failed URL backoff across pages.</summary>
+/// <summary>Shares artwork requests, decoded images and failed URL backoff across pages</summary>
 internal sealed partial class ArtworkLoader(HttpClient http, ImageDiskCache imageDiskCache,
     Func<double> dpiScale, Func<bool> isDisposed, CancellationToken lifetime)
 {

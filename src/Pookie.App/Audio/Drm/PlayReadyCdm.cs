@@ -151,7 +151,9 @@ internal static unsafe class PlayReadyCdm
     [StructLayout(LayoutKind.Sequential)]
     private struct PropertyKey
     {
+        /// <summary>Property set identifier</summary>
         public Guid Format;
+        /// <summary>Property index within the set</summary>
         public uint Id;
     }
 

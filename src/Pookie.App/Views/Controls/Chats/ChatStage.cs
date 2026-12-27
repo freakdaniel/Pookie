@@ -7,6 +7,7 @@ namespace Pookie.App;
 internal sealed class ChatStage(FrameworkElement content, bool centerReadingColumn = true, Func<double>? rightInset = null) : Panel
 {
     internal ChatStage Initialize() { Add(content); return this; }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var room = Math.Max(0,availableSize.Width-(rightInset?.Invoke() ?? 0));
@@ -14,6 +15,7 @@ internal sealed class ChatStage(FrameworkElement content, bool centerReadingColu
         content.Measure(new Size(width, availableSize.Height));
         return availableSize;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var room = Math.Max(0,finalSize.Width-(rightInset?.Invoke() ?? 0));
@@ -25,5 +27,6 @@ internal sealed class ChatStage(FrameworkElement content, bool centerReadingColu
         content.Arrange(new Rect(x, Bounds.Y, width, finalSize.Height));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point) => content.HitTest(point);
 }

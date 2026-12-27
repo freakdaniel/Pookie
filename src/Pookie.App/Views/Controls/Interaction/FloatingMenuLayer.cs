@@ -3,7 +3,15 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-internal enum FloatingMenuPlacement { AboveLeft, AboveRight, BelowRight }
+internal enum FloatingMenuPlacement
+{
+    /// <summary>Above the anchor, aligned left</summary>
+    AboveLeft,
+    /// <summary>Above the anchor, aligned right</summary>
+    AboveRight,
+    /// <summary>Below the anchor, aligned right</summary>
+    BelowRight
+}
 
 internal abstract class MenuLayer : Panel
 {
@@ -39,7 +47,10 @@ internal sealed class FloatingMenuLayer : MenuLayer
     internal FloatingMenuLayer Initialize() { Add(view); IsVisible = false; return this; }
     internal override void Show() { IsVisible = true; view.Show(); }
     internal override void Close(bool immediate = false) => view.Close(immediate);
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) { view.Measure(availableSize); return default; }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize) { view.Arrange(Bounds); return finalSize; }
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point) => view.HitTest(point);
 }

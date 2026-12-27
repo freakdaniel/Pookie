@@ -8,13 +8,23 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal enum ShareAccessAction { None, ResetSecret, PublishMix, HideMix }
+internal enum ShareAccessAction
+{
+    /// <summary>Keep existing access</summary>
+    None,
+    /// <summary>Replace the private link token</summary>
+    ResetSecret,
+    /// <summary>Make the mix public</summary>
+    PublishMix,
+    /// <summary>Make the mix private</summary>
+    HideMix
+}
 
 internal sealed record ShareDialogBindings(Action UpdatePageCache, Action<StackPanel> ResetDismissal,
     ConditionalWeakTable<ImageSource, Task<PlayerPalette>> Palettes, Action<string, Action> OpenExternal,
     Func<LibraryItem?, bool> IsSystemCollection);
 
-/// <summary>Owns the share overlay and invalidates outstanding lookups when it closes or changes target.</summary>
+/// <summary>Owns the share overlay and invalidates outstanding lookups when it closes or changes target</summary>
 internal sealed partial class ShareDialog(LibraryDialogContext context, ShareMessageSender delivery,
     ShareDialogBindings ui) : IDisposable
 {
@@ -376,7 +386,7 @@ internal sealed partial class ShareDialog(LibraryDialogContext context, ShareMes
 
     internal Task Shutdown => WidgetPreview?.Shutdown ?? Task.CompletedTask;
 
-    /// <summary>Cancels dialog reads and releases popups, animations and search timer.</summary>
+    /// <summary>Cancels dialog reads and releases popups, animations and search timer</summary>
     public void Dispose()
     {
         Close(true);

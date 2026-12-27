@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Coalesces lookups from the inbox, message rows and profile on the UI thread.</summary>
+/// <summary>Coalesces lookups from the inbox, message rows and profile on the UI thread</summary>
 internal sealed class ChatMusicRequests
 {
     private readonly Dictionary<string, Task<LibraryItem>> pending = [];

@@ -45,12 +45,13 @@ internal sealed class TrackWaveform : Control
     // Virtualized rows reuse a bounded number of controls. Keep their pixel
     // storage across detach/rebind; SetSamples invalidates all previous ink.
     internal bool RetainRasterOnDetach { get; set; }
+    /// <summary>Raised with the requested fraction of the track, from zero to one</summary>
     public event Action<double>? SeekRequested;
-    /// <summary>Whether waveform data is currently bound.</summary>
+    /// <summary>Whether waveform data is currently bound</summary>
     public bool HasSamples => samples.Length > 0;
     internal bool IsAnimating => colorMotion.IsRunning || revealMotion.IsRunning;
     internal double RevealProgress => reveal;
-    /// <summary>Played fraction of the track between zero and one.</summary>
+    /// <summary>Played fraction of the track between zero and one</summary>
     public double Progress
     {
         get => progress;
@@ -65,13 +66,14 @@ internal sealed class TrackWaveform : Control
         AnimateColors(seek);
     }
 
-    /// <summary>Whether the bound track is actively playing.</summary>
+    /// <summary>Whether the bound track is actively playing</summary>
     public bool IsPlaying
     {
         get => playing;
         set { if (playing == value) return; playing = value; AnimateColors(); }
     }
 
+    /// <summary>Creates an interactive waveform for the playback timeline</summary>
     public TrackWaveform()
     {
         Background = Color.Transparent;
@@ -85,7 +87,9 @@ internal sealed class TrackWaveform : Control
         revealMotion.CompletedCallback = () => { reveal = 1; InvalidateVisual(); };
     }
 
-    /// <summary>Binds waveform amplitudes and optionally requests a one-time entrance animation.</summary>
+    /// <summary>Binds waveform amplitudes and optionally requests a one-time entrance animation</summary>
+    /// <param name="values">Waveform amplitudes in playback order</param>
+    /// <param name="revealOnce">Optional predicate allowing the initial reveal animation</param>
     public void SetSamples(float[] values, Func<bool>? revealOnce = null)
     {
         if (ReferenceEquals(samples, values)) return;
@@ -194,7 +198,9 @@ internal sealed class TrackWaveform : Control
         if (changed) InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) => new(0, 68);
+    /// <inheritdoc/>
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -203,6 +209,7 @@ internal sealed class TrackWaveform : Control
         hoverPosition = next;
         if (!hoverPaused) AnimateColors();
     }
+    /// <inheritdoc/>
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
@@ -210,6 +217,7 @@ internal sealed class TrackWaveform : Control
         hoverPosition = null;
         if (!hoverPaused) AnimateColors();
     }
+    /// <inheritdoc/>
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -219,6 +227,7 @@ internal sealed class TrackWaveform : Control
         SeekRequested?.Invoke(fraction);
         e.Handled = true;
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var bounds = Bounds;
@@ -422,6 +431,7 @@ internal sealed class TrackWaveform : Control
         factory = null; rasterDirty = true;
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
@@ -432,5 +442,6 @@ internal sealed class TrackWaveform : Control
             if (!RetainRasterOnDetach) ReleaseRaster();
         }
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { colorMotion.Stop(); revealMotion.Stop(); revealOnce = null; ReleaseRaster(); base.OnDispose(); }
 }

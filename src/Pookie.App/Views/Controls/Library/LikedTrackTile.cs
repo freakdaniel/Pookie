@@ -4,19 +4,19 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Reusable grid tile with independent track navigation and cover playback.</summary>
+/// <summary>Reusable grid tile with independent track navigation and cover playback</summary>
 internal sealed class LikedTrackTile
 {
-    /// <summary>Recording currently bound to this reusable control.</summary>
+    /// <summary>Recording currently bound to this reusable control</summary>
     public SoundCloudTrack? Track { get; set; }
-    /// <summary>Container presented by the parent items control.</summary>
+    /// <summary>Container presented by the parent items control</summary>
     public Button Root { get; }
-    /// <summary>Image control displaying the recording's cover.</summary>
+    /// <summary>Image control displaying the recording's cover</summary>
     public Image Cover { get; } = new Image().StretchMode(Stretch.UniformToFill);
-    /// <summary>Label for the recording title.</summary>
+    /// <summary>Label for the recording title</summary>
     public TextBlock Title { get; } = new TextBlock().FontSize(13).SemiBold().Height(20)
         .TextTrimming(TextTrimming.CharacterEllipsis);
-    /// <summary>Label for the uploader or artist.</summary>
+    /// <summary>Label for the uploader or artist</summary>
     public TextBlock Author { get; } = new TextBlock().FontSize(12).SemiBold().Foreground(TextAppearance.Secondary).Height(19)
         .TextTrimming(TextTrimming.CharacterEllipsis);
     private readonly Border artworkFrame;
@@ -47,7 +47,8 @@ internal sealed class LikedTrackTile
             .OnClick(() => { if (Track is { } track) open(track); });
     }
 
-    /// <summary>Updates tile geometry for the current grid.</summary>
+    /// <summary>Updates tile geometry for the current grid</summary>
+    /// <param name="size">Tile size in logical units</param>
     public void SetSize(double size)
     {
         Root.Width = size;
@@ -56,7 +57,10 @@ internal sealed class LikedTrackTile
         Author.Width = size;
     }
 
-    /// <summary>Updates the selected track's playback affordance, optionally animating the change.</summary>
+    /// <summary>Updates the selected track's playback affordance, optionally animating the change</summary>
+    /// <param name="selected">Whether this row represents the current recording</param>
+    /// <param name="playing">Whether playback is active</param>
+    /// <param name="animate">Whether to animate the state change</param>
     public void SetPlaying(bool selected, bool playing, bool animate = true)
     {
         RefreshHover();
@@ -70,6 +74,6 @@ internal sealed class LikedTrackTile
         zoom.SetHovered(hovered, animate: !scrolling);
     }
     internal double OverlayOpacity => overlay.Opacity;
-    /// <summary>Clears track-specific state before the next binding.</summary>
+    /// <summary>Clears track-specific state before the next binding</summary>
     public void Reset() => overlay.Reset();
 }

@@ -30,5 +30,6 @@ internal sealed class ChatEmojiResultsFade(FrameworkElement content) : ContentCo
         motion.Start();
     }
     internal void Stop() { motion.Stop(); pending = null; content.Opacity = 1; IsHitTestVisible = true; }
+    /// <inheritdoc/>
     protected override void OnDispose() { Stop(); base.OnDispose(); }
 }

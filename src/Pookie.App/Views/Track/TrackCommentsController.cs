@@ -17,7 +17,7 @@ internal sealed record TrackCommentBindings(
     Action<UIElement, Func<SoundCloudUser?>> UserLink,
     Action<long, SoundCloudTrack, SoundCloudComment, bool> UpdateProfile);
 
-/// <summary>Owns comment pagination, drafts, writes, replies and waveform previews for the current track.</summary>
+/// <summary>Owns comment pagination, drafts, writes, replies and waveform previews for the current track</summary>
 internal sealed partial class TrackCommentsController(TrackPageContext app, TrackPagePlayback audio,
     TrackPageShell shell, TrackCommentBindings ui) : IDisposable
 {

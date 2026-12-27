@@ -37,14 +37,17 @@ internal sealed class UserProfileHeader(FrameworkElement content, Image banner) 
     internal void Reset() { reveal.Stop(); bannerLayer.Opacity = 0; banner.Source = null; Backdrop.Reset(); }
 
     private void OnBackgroundChanged() => BackgroundChanged?.Invoke();
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         content.Measure(availableSize);
         BackgroundLayer.Measure(content.DesiredSize);
         return content.DesiredSize;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     { foreach (var child in Children) child.Arrange(Bounds); return finalSize; }
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         reveal.Stop(); Backdrop.PaletteChanged -= OnBackgroundChanged;

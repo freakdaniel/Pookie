@@ -9,7 +9,12 @@ internal sealed record ProtectedHlsPlaylist(Uri Initialization, byte[] InitData,
 {
     private const string Widevine = "urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed";
     private const string PlayReady = "urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95";
-    /// <summary>Parses a media playlist and validates segment locations relative to its origin.</summary>
+    /// <summary>Parses a media playlist and validates segment locations relative to its origin</summary>
+    /// <param name="text">Media playlist contents</param>
+    /// <param name="origin">Base address for relative segment links</param>
+    /// <param name="allowed">Tests whether a requested media address is permitted</param>
+    /// <param name="playReady">Whether to expect PlayReady metadata</param>
+    /// <returns>Validated playlist with protection metadata</returns>
     public static ProtectedHlsPlaylist Parse(string text, Uri origin, Func<Uri, bool> allowed, bool playReady = false) =>
         ParseCore(text, origin, allowed, playReady, browser: false);
 

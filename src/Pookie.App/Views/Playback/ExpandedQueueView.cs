@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Retains queue rows by occurrence and preserves the viewport across edits and pagination.</summary>
+/// <summary>Retains queue rows by occurrence and preserves the viewport across edits and pagination</summary>
 internal sealed class ExpandedQueueView(Func<Window> window, ArtworkPresenter covers,
     Dictionary<ScrollViewer, SmoothScroll> smoothScrolls, Func<CompactTrackRow> createRow,
     Action<CompactTrackRow, SoundCloudTrack?> bindRow, Func<bool> artworkPaused,

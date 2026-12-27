@@ -18,6 +18,7 @@ internal sealed class MaterialTrackButton : Button
     {
         passive = value; IsHitTestVisible = !value; RefreshSurface(true);
     }
+    /// <inheritdoc/>
     protected override void OnClick() { if (!passive) base.OnClick(); }
 
     private (Color Surface, Color Foreground)? palette;
@@ -190,6 +191,7 @@ internal sealed class MaterialTrackButton : Button
         else surfaceClock.Start();
     }
 
+    /// <inheritdoc/>
     protected override void OnMewPropertyChanged(MewProperty property)
     {
         base.OnMewPropertyChanged(property);
@@ -198,6 +200,7 @@ internal sealed class MaterialTrackButton : Button
         { RefreshSurface(); RefreshShape(); }
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         RefreshSurface();
@@ -272,6 +275,7 @@ internal sealed class MaterialTrackButton : Button
         }
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
@@ -286,6 +290,7 @@ internal sealed class MaterialTrackButton : Button
         }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         surfaceClock.Stop(); shapeClock.Stop();

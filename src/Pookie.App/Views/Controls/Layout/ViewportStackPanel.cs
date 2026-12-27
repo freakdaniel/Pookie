@@ -13,6 +13,7 @@ internal sealed class ViewportStackPanel : StackPanel, IVisualTreeHost
     private readonly Dictionary<UIElement, List<(UIElement Element, bool TabStop)>> parked = [];
     private bool arranged;
 
+    /// <inheritdoc/>
     protected override void ArrangeContent(Rect bounds)
     {
         if (Viewport == null || !ArrangeVisibleOnly) { base.ArrangeContent(bounds); return; }
@@ -50,6 +51,7 @@ internal sealed class ViewportStackPanel : StackPanel, IVisualTreeHost
         }
     }
 
+    /// <inheritdoc/>
     protected override void OnChildRemoved(Element child)
     {
         if (child is UIElement removed) visible.Remove(removed);
@@ -79,6 +81,7 @@ internal sealed class ViewportStackPanel : StackPanel, IVisualTreeHost
         bounds = default; return false;
     }
 
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) =>
         Viewport != null ? new ChildClip(Viewport()) : base.GetChildClip(child);
 
@@ -94,12 +97,14 @@ internal sealed class ViewportStackPanel : StackPanel, IVisualTreeHost
         return true;
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         arranged = false;
         base.OnVisualRootChanged(oldRoot, newRoot);
     }
 
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point)
     {
         if (Viewport == null || !ArrangeVisibleOnly) return base.OnHitTest(point);

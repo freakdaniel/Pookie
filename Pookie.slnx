@@ -11,6 +11,7 @@
     <Project Path="tests/Pookie.SoundCloud.Tests/Pookie.SoundCloud.Tests.csproj" />
     <Project Path="tests/Pookie.Audio.Tests/Pookie.Audio.Tests.csproj" />
     <Project Path="tests/Pookie.Discord.Tests/Pookie.Discord.Tests.csproj" />
+    <Project Path="tests/Pookie.Documentation.Tests/Pookie.Documentation.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/" />
   <Folder Name="/tools/libvlc-linux/">

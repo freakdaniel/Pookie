@@ -225,6 +225,7 @@ internal sealed class AnimatedContextMenu : InAppPopup
         child = new AnimatedContextMenu(MenuPlacement.Right, default, item.SubMenu) { parent = this };
         child.Show(owner);
     }
+    /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (!e.Handled && e.Key == Key.Escape)
@@ -245,5 +246,6 @@ internal sealed class AnimatedContextMenu : InAppPopup
         }
         base.OnKeyDown(e);
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { pageMotion?.Stop(); child?.Dispose(); Model.Dispose(); base.OnDispose(); }
 }

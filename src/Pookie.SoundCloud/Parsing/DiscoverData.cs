@@ -2,16 +2,22 @@ using System.Text.Json;
 
 namespace Pookie.SoundCloud;
 
-/// <summary>Selects discovery collections for the current account.</summary>
+/// <summary>Selects discovery collections for the current account</summary>
 public static class DiscoverData
 {
 
 
-    /// <summary>Selects the user's personalized mixes from discovery data.</summary>
+    /// <summary>Selects the user's personalized mixes from discovery data</summary>
+    /// <param name="root">Root JSON element of the response</param>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <returns>Mix entries for this account</returns>
     public static LibraryItem[] PersonalMixes(JsonElement root, long userId) =>
         SelectionPlaylists(root, userId).Where(item => Kind(item) is Shelf.Mixes or Shelf.MadeForYou).ToArray();
 
-    /// <summary>Groups discovery items into the shelves displayed on the home page.</summary>
+    /// <summary>Groups discovery items into the shelves displayed on the home page</summary>
+    /// <param name="root">Root JSON element of the response</param>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <returns>Discovery sections extracted from the response</returns>
     public static SoundCloudDiscoverShelves Shelves(JsonElement root, long userId) =>
         GroupShelves(SelectionPlaylists(root, userId));
 
@@ -21,7 +27,17 @@ public static class DiscoverData
         return new(groups[Shelf.Mixes].ToArray(), groups[Shelf.MadeForYou].ToArray(), groups[Shelf.Trending].ToArray());
     }
 
-    private enum Shelf { Other, Mixes, MadeForYou, Trending }
+    private enum Shelf
+    {
+        /// <summary>Unclassified discovery shelf</summary>
+        Other,
+        /// <summary>Mix collection</summary>
+        Mixes,
+        /// <summary>Personalized recommendations</summary>
+        MadeForYou,
+        /// <summary>Trending recordings</summary>
+        Trending
+    }
 
     private static Shelf Kind(LibraryItem item)
     {

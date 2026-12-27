@@ -11,7 +11,7 @@ internal sealed record ChatHistoryRange(string? Cursor, bool Complete, long Coun
 internal sealed record ChatSearchHit(long PeerId, ChatMessage Message);
 internal sealed record ChatHistoryWindow(ChatMessage[] Messages, string? Cursor, bool Complete);
 
-/// <summary>One connection and one sequential worker. No SQLite work executes on a UI/audio callback.</summary>
+/// <summary>One connection and one sequential worker. No SQLite work executes on a UI/audio callback</summary>
 internal sealed class ChatHistoryStore : IAsyncDisposable
 {
     internal const long DefaultBudget = 256L * 1024 * 1024;

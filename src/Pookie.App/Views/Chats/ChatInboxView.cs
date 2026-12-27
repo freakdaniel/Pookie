@@ -7,12 +7,20 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal enum ChatDelivery { Sending, Sent, Failed }
+internal enum ChatDelivery
+{
+    /// <summary>Awaiting confirmation</summary>
+    Sending,
+    /// <summary>Delivery confirmed</summary>
+    Sent,
+    /// <summary>Delivery failed</summary>
+    Failed
+}
 internal readonly record struct InboxContent(string Text, bool Accent = false, IImageSource? Thumbnail = null, string? Glyph = null);
 internal readonly record struct InboxPreview(bool Pinned, bool Selected, string Unread, DateTimeOffset? Time,
     bool OwnMessage, ChatDelivery? Delivery, InboxContent Content);
 
-/// <summary>Recyclable conversation rows shared by the inbox and people search.</summary>
+/// <summary>Recyclable conversation rows shared by the inbox and people search</summary>
 internal sealed class ChatInboxView(Color accent, Color mutedIcon, Func<ChatConversation, InboxPreview> describe,
     Action<SoundCloudUser> select, Action<long> pinPeer, Action<string?, Action<ImageSource>> loadAvatar)
 {

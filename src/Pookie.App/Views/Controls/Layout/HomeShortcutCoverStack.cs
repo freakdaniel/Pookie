@@ -14,9 +14,12 @@ internal sealed class HomeShortcutCoverStack : Panel
     {
         internal bool Masked;
         internal CoverSlot Initialize() { Add(frame); return this; }
+        /// <inheritdoc/>
         protected override Size MeasureContent(Size availableSize) { frame.Measure(availableSize); return frame.DesiredSize; }
+        /// <inheritdoc/>
         protected override Size ArrangeOverride(Size finalSize) { frame.Arrange(Bounds); return finalSize; }
         bool IVisualTreeHost.VisitChildren(Func<Element, bool> visitor) => Masked || visitor(frame);
+        /// <inheritdoc/>
         protected override void OnRender(IGraphicsContext context)
         {
             if (!Masked) return;
@@ -91,12 +94,14 @@ internal sealed class HomeShortcutCoverStack : Panel
         incoming.Frame.Opacity = 0;
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         foreach (var layer in Children) layer.Measure(new Size(48, 48));
         return new Size(48, 48);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var eased = amount;
@@ -147,6 +152,7 @@ internal sealed class HomeShortcutCoverStack : Panel
         foreach (var layer in layers) { if (!ReferenceEquals(layer.Slot.Parent, this)) Add(layer.Slot); else children.Add(layer.Slot); }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         motion.Stop(); incomingRaster.Dispose();

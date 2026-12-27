@@ -45,7 +45,15 @@ internal static partial class ObjC
     internal sealed partial class Block : IDisposable
     {
         [StructLayout(LayoutKind.Sequential)] private struct Literal
-        { public nint Isa; public int Flags, Reserved; public nint Invoke, Descriptor, Context; }
+
+        {
+            /// <summary>Objective-C class pointer for the block</summary>
+            public nint Isa;
+            /// <summary>Block ABI flags and reserved padding</summary>
+            public int Flags, Reserved;
+            /// <summary>Invocation entry point, block descriptor and captured context</summary>
+            public nint Invoke, Descriptor, Context;
+        }
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void CopyHelper(nint destination, nint source);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void DisposeHelper(nint block);
         private sealed class State(Delegate callback, Action? release)

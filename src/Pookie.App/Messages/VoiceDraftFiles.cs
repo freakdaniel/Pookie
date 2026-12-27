@@ -3,7 +3,7 @@ using Pookie.App.Storage;
 
 namespace Pookie.App.Messages;
 
-/// <summary>Keeps recordings in a private account directory and removes incomplete writes.</summary>
+/// <summary>Keeps recordings in a private account directory and removes incomplete writes</summary>
 internal sealed class VoiceDraftFiles(string root)
 {
     private string Folder(long account) => Path.Combine(root, "Chats",

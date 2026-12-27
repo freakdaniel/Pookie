@@ -1,6 +1,6 @@
 namespace Pookie.App;
 
-/// <summary>Maintains bounded back/forward history and cancels superseded page loads.</summary>
+/// <summary>Maintains bounded back/forward history and cancels superseded page loads</summary>
 internal sealed class NavigationController<TRoute, TSnapshot>(
     TRoute initial, Func<TRoute, TRoute, bool> matches, CancellationToken lifetime) : IDisposable
     where TSnapshot : class
@@ -92,6 +92,6 @@ internal sealed class NavigationController<TRoute, TSnapshot>(
         Index = 0;
     }
 
-    /// <summary>Ends pending navigation when the window closes.</summary>
+    /// <summary>Ends pending navigation when the window closes</summary>
     public void Dispose() => CancelLoad();
 }

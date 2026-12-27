@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Resolves the active contact when a conversation command runs.</summary>
+/// <summary>Resolves the active contact when a conversation command runs</summary>
 internal static class ChatOptionsMenu
 {
     internal static AnimatedContextMenu Attach(Button chatOptions, Func<SoundCloudUser?> current,

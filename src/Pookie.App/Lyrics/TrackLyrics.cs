@@ -3,7 +3,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Derives provider metadata and determines whether timestamps match the available recording.</summary>
+/// <summary>Derives provider metadata and determines whether timestamps match the available recording</summary>
 internal static class TrackLyrics
 {
     internal static LyricsIdentity Identify(SoundCloudTrack track)

@@ -7,7 +7,17 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal enum LoadingRowStyle { Card, CardRow, Waveform, Compact }
+internal enum LoadingRowStyle
+{
+    /// <summary>Individual card</summary>
+    Card,
+    /// <summary>Row of cards</summary>
+    CardRow,
+    /// <summary>Track with waveform</summary>
+    Waveform,
+    /// <summary>Compact track list</summary>
+    Compact
+}
 internal sealed record LoadingSlot(int Index);
 
 // Keep one notifying source for the lifetime of a page. Replacing ItemsSource on every
@@ -19,15 +29,19 @@ internal sealed class PaginationItems
     private int loadingCount;
     private readonly Func<object, object, bool> equal;
     private readonly Func<object, object> key;
-    /// <summary>Items exposed to the control, including any loading rows.</summary>
+    /// <summary>Items exposed to the control, including any loading rows</summary>
     public ISelectableItemsView View { get; }
-    /// <summary>Layout used for loading rows.</summary>
+    /// <summary>Layout used for loading rows</summary>
     public LoadingRowStyle Style { get; set; }
-    /// <summary>Number of placeholder rows appended to loaded data.</summary>
+    /// <summary>Number of placeholder rows appended to loaded data</summary>
     public int LoadingCount => loadingCount;
-    /// <summary>Number of loaded items excluding placeholders.</summary>
+    /// <summary>Number of loaded items excluding placeholders</summary>
     public int DataCount => data.Length;
 
+    /// <summary>Creates a paged item list with stable identity matching</summary>
+    /// <param name="style">Layout used for loading rows</param>
+    /// <param name="key">Extracts a stable item identifier</param>
+    /// <param name="equal">Optional comparison for items with matching identifiers</param>
     public PaginationItems(LoadingRowStyle style, Func<object, object> key, Func<object, object, bool>? equal = null)
     {
         Style = style; this.equal = equal ?? Equals; this.key = key;
@@ -36,9 +50,11 @@ internal sealed class PaginationItems
             item => item is LoadingSlot ? item : this.key(item));
     }
 
-    /// <summary>Replaces the backing collection for the page.</summary>
+    /// <summary>Replaces the backing collection for the page</summary>
+    /// <param name="value">Items replacing the current page contents</param>
     public void SetData(IEnumerable<object> value) { data = value.ToArray(); Refresh(); }
-    /// <summary>Updates the number of trailing placeholders.</summary>
+    /// <summary>Updates the number of trailing placeholders</summary>
+    /// <param name="count">Number of items</param>
     public void SetLoading(int count) { if (loadingCount == count) return; loadingCount = count; Refresh(); }
     private void Refresh()
     {
@@ -73,7 +89,8 @@ internal sealed class PaginationItems
     // incremental notifications so the presenter retains its scroll anchor.
     private sealed class PageCollection : ObservableCollection<object>
     {
-        /// <summary>Appends a group of new page items.</summary>
+        /// <summary>Appends a group of new page items</summary>
+        /// <param name="added">Items to append in order</param>
         public void AddRange(object[] added)
         {
             CheckReentrancy();
@@ -84,7 +101,8 @@ internal sealed class PaginationItems
             OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, added, start));
         }
 
-        /// <summary>Removes items from the specified index to the end of the page.</summary>
+        /// <summary>Removes items from the specified index to the end of the page</summary>
+        /// <param name="start">Index of the first item to remove</param>
         public void RemoveTail(int start)
         {
             CheckReentrancy();

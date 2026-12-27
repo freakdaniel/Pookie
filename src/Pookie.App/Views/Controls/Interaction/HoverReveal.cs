@@ -11,6 +11,10 @@ internal sealed class HoverReveal : IDisposable
     private readonly Action<bool> reveal;
     private readonly DispatcherTimer timer = new(TimeSpan.FromMilliseconds(280));
 
+    /// <summary>Tracks pointer presence and requests visibility changes</summary>
+    /// <param name="owner">Element whose pointer state is observed</param>
+    /// <param name="reveal">Applies the requested visibility</param>
+    /// <param name="hold">Optional predicate that keeps the content visible</param>
     public HoverReveal(FrameworkElement owner, Action<bool> reveal, Func<bool>? hold = null)
     {
         this.owner = owner; this.reveal = reveal; this.hold = hold ?? (() => owner.IsMouseCaptured);

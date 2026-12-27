@@ -110,6 +110,7 @@ internal sealed class ChatColumns(FrameworkElement inbox, FrameworkElement threa
             CloseDetails?.Invoke();
         });
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : 1000;
@@ -130,6 +131,7 @@ internal sealed class ChatColumns(FrameworkElement inbox, FrameworkElement threa
             details?.Measure(new Size(SnapPixel(Math.Min(SidebarWidth, center), GetDpi() / 96d), availableSize.Height));
         return new Size(width, double.IsFinite(availableSize.Height) ? availableSize.Height : 600);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var start = compact ? Bounds.X : Bounds.X + SidebarWidth + ColumnGap;
@@ -144,7 +146,9 @@ internal sealed class ChatColumns(FrameworkElement inbox, FrameworkElement threa
         if (panelVisible && details != null) details.Arrange(new Rect(detailsX, Bounds.Y, detailsWidth, finalSize.Height));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => new(Bounds);
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point)
     {
         // The transparent outside-click layer dismisses from the history, but
@@ -157,5 +161,6 @@ internal sealed class ChatColumns(FrameworkElement inbox, FrameworkElement threa
         }
         return base.OnHitTest(point);
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { panelAnimation.Stop(); GeometryChanged = null; base.OnDispose(); }
 }

@@ -6,7 +6,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Controls media visibility and saves attachments still bound to the active chat.</summary>
+/// <summary>Controls media visibility and saves attachments still bound to the active chat</summary>
 internal sealed class ChatTransferController(ChatPageContext app, ChatPageShell shell, ChatDataController Data,
     ChatMessageList Messages, ChatInboxController Inbox, ChatEmojiController Emoji, ChatMediaController Attachments,
     Func<ChatColumns> columns, ObservableValue<string> ThreadStatus)

@@ -10,15 +10,19 @@ internal sealed class MprisMediaSession : IMediaSession, IPathMethodHandler
     private readonly DBusConnection connection;
     private MediaSnapshot? snapshot;
     private bool disposed;
-    /// <summary>Object path exported for MPRIS calls.</summary>
+    /// <summary>Object path exported for MPRIS calls</summary>
     public string Path => ObjectPath;
-    /// <summary>Indicates whether this handler accepts descendant object paths.</summary>
+    /// <summary>Indicates whether this handler accepts descendant object paths</summary>
     public bool HandlesChildPaths => false;
+    /// <inheritdoc/>
     public event Action<MediaCommand>? Command;
     internal MprisMediaSession(DBusConnection connection)
     { this.connection = connection; connection.AddMethodHandler(this); }
     internal static string ServiceName => "org.mpris.MediaPlayer2.Pookie.instance" + Environment.ProcessId;
-    /// <summary>Connects to the session bus and registers the media player.</summary>
+    /// <summary>Connects to the session bus and registers the media player</summary>
+    /// <param name="address">Optional D-Bus session address</param>
+    /// <returns>Registered system media session</returns>
+    /// <exception cref="PlatformNotSupportedException">No D-Bus session is available</exception>
     public static async Task<MprisMediaSession> CreateAsync(string? address = null)
     {
         var connection = new DBusConnection(address ?? DBusAddress.Session ?? throw new PlatformNotSupportedException("No D-Bus session."));
@@ -98,7 +102,9 @@ internal sealed class MprisMediaSession : IMediaSession, IPathMethodHandler
     /// <inheritdoc/>
     public void Dispose()
     { if (disposed) return; Clear(); disposed = true; connection.RemoveMethodHandler(Path); connection.Dispose(); }
-    /// <summary>Dispatches an incoming D-Bus media control request.</summary>
+    /// <summary>Dispatches an incoming D-Bus media control request</summary>
+    /// <param name="context">Incoming D-Bus method call</param>
+    /// <returns>A task representing processing of the incoming call</returns>
     public ValueTask HandleMethodAsync(MethodContext context)
     {
         try { Handle(context); }

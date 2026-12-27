@@ -65,11 +65,13 @@ internal sealed class PlayerQueueDrawer : MenuLayer
     }
 
     private static double Smooth(double value) => value * value * (3 - 2 * value);
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         Card.Measure(new Size(Math.Min(460, availableSize.Width), Math.Min(420, Math.Max(0, availableSize.Height - 164))));
         return default;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var right = Math.Min(Bounds.Right, frame.Bounds.Right);
@@ -80,6 +82,7 @@ internal sealed class PlayerQueueDrawer : MenuLayer
         return finalSize;
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var surface = SurfaceBounds;
@@ -105,18 +108,21 @@ internal sealed class PlayerQueueDrawer : MenuLayer
         finally { context.Restore(); }
     }
 
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child)
     {
         var surface = SurfaceBounds;
         var radius = Math.Min(24, surface.Height / 2);
         return ChildClip.Rounded(new Rect(surface.X, surface.Y - ContentOffset, surface.Width, surface.Height + radius), radius);
     }
+    /// <inheritdoc/>
     protected override bool TryGetChildTransform(out Matrix3x2 transform)
     {
         transform = Matrix3x2.CreateTranslation(0, (float)ContentOffset);
         return !transform.IsIdentity;
     }
 
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point)
     {
         if (!target || !IsVisible || !SurfaceBounds.Contains(point)) return null;
@@ -124,6 +130,7 @@ internal sealed class PlayerQueueDrawer : MenuLayer
         if (amount < .99) return this;
         return Card.HitTest(new Point(point.X, point.Y - ContentOffset));
     }
+    /// <inheritdoc/>
     protected override void OnDispose()
     { motion.Stop(); backdrop.PaletteChanged -= InvalidateVisual; base.OnDispose(); }
 }

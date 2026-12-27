@@ -9,7 +9,7 @@ namespace Pookie.App;
 
 internal sealed record LinkPreviewData(string Url, string Label, ImageSource? Cover, bool Loading = false, bool Failed = false)
 {
-    /// <summary>Display label refreshed for the current interface language.</summary>
+    /// <summary>Display label refreshed for the current interface language</summary>
     public string Label { get => UiText.Refresh(field); init; } = Label;
     internal static LinkPreviewData Pending(string url) => new(url, UiText.Get("search.lyrics.loading"), null, Loading: true);
     internal static LinkPreviewData Missing(string url) => new(url, url, null, Failed: true);
@@ -174,7 +174,10 @@ internal sealed class LinkPreviewControl : Control
         else visual.Update(data);
     }
     internal void Clear() { visual?.Dispose(); visual = null; InvalidateMeasure(); InvalidateVisual(); }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) => new(visual?.Measure(double.IsFinite(availableSize.Width) ? availableSize.Width : 400) ?? 0, 20);
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context) => visual?.Draw(context, Bounds);
+    /// <inheritdoc/>
     protected override void OnDispose() { Clear(); base.OnDispose(); }
 }

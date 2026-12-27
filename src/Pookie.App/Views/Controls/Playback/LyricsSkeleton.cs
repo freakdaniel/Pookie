@@ -9,13 +9,16 @@ internal sealed class LyricsSkeleton : Control
 {
     private readonly AnimationClock pulse = new(TimeSpan.FromMilliseconds(1500), Easing.Linear) { RepeatCount = -1 };
     private double amount;
+    /// <summary>Creates the placeholder shown while lyrics are prepared</summary>
     public LyricsSkeleton()
     {
         IsHitTestVisible = false;
         pulse.TickCallback = value => { amount = value; InvalidateVisual(); };
     }
-    /// <summary>Starts or suspends the lyrics loading animation.</summary>
+    /// <summary>Starts or suspends the lyrics loading animation</summary>
+    /// <param name="active">Whether the animation should run</param>
     public void SetActive(bool active) { if (active) pulse.Start(); else pulse.Stop(); }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var alpha = (byte)(18 + 12 * (.5 - .5 * Math.Cos(amount * Math.PI * 2)));
@@ -27,5 +30,6 @@ internal sealed class LyricsSkeleton : Control
                 10, 10, Color.FromArgb(alpha, 255, 255, 255));
         }
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { pulse.Stop(); base.OnDispose(); }
 }

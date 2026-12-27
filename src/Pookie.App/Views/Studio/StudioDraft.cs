@@ -253,6 +253,7 @@ internal sealed partial class StudioDraft : IDisposable
         FinishRowChange();
     }
 
+    /// <summary>Releases resources held by the draft</summary>
     public void Dispose()
     {
         disposed = true;

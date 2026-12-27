@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 
 namespace Pookie.App;
 
-/// <summary>Updates inbox and message collections without resetting their scroll position or recycled rows.</summary>
+/// <summary>Updates inbox and message collections without resetting their scroll position or recycled rows</summary>
 internal static class ChatPageItems
 {
     internal static void Apply<T>(ObservableCollection<T> current, IEnumerable<T> desired, Func<T, string> key)

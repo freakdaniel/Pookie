@@ -132,6 +132,7 @@ internal sealed class ShellPageScroll : Panel
         return result;
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var height = owner.ActualHeight > 0 ? owner.ActualHeight : 840;
@@ -142,6 +143,7 @@ internal sealed class ShellPageScroll : Panel
         return new Size(availableSize.Width, Math.Max(height, extent));
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         // Use the actual arranged position. The observable offset isn't
@@ -177,6 +179,7 @@ internal sealed class ShellPageScroll : Panel
         return finalSize;
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         owner.SizeChanged -= OnViewportChanged;

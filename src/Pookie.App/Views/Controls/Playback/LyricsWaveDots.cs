@@ -15,6 +15,7 @@ internal sealed class LyricsWaveDots : Control
     internal const double Diameter = 14;
     internal double WaveAmount => amount;
     internal double VerticalOffset(int index) => Math.Sin(phase * Math.PI * 2 - index * .8) * 7 * amount;
+    /// <summary>Creates the animated indicator for gaps between lyric lines</summary>
     public LyricsWaveDots()
     {
         IsHitTestVisible = false;
@@ -36,6 +37,7 @@ internal sealed class LyricsWaveDots : Control
         phase = phaseFrom = amount = amountFrom = amountTo = 0;
         InvalidateVisual();
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var center = Bounds.X + Bounds.Width / 2;
@@ -45,5 +47,6 @@ internal sealed class LyricsWaveDots : Control
             context.FillEllipse(new Rect(center + (i - 1) * 24 - Diameter / 2, y - Diameter / 2, Diameter, Diameter), Foreground);
         }
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { Reset(); base.OnDispose(); }
 }

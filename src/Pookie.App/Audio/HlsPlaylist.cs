@@ -9,7 +9,12 @@ internal sealed record HlsSegment(Uri Uri, double Start, double Duration, long? 
 
 internal sealed record HlsPlaylist(HlsSegment[] Segments, double Duration)
 {
-    /// <summary>Parses a media playlist and validates segment locations relative to its origin.</summary>
+    /// <summary>Parses a media playlist and validates segment locations relative to its origin</summary>
+    /// <param name="text">Media playlist contents</param>
+    /// <param name="origin">Base address for relative segment links</param>
+    /// <param name="allowed">Tests whether a requested media address is permitted</param>
+    /// <returns>Ordered media segments with resolved addresses</returns>
+    /// <exception cref="InvalidOperationException">The playlist is malformed or uses unsupported encryption</exception>
     public static HlsPlaylist Parse(string text, Uri origin, Func<Uri, bool> allowed)
     {
         if (!text.TrimStart('\uFEFF').StartsWith("#EXTM3U", StringComparison.Ordinal))

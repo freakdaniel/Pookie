@@ -20,6 +20,7 @@ internal sealed class DescriptionTextBlock : SelectableTextBlock
     internal double ExtentHeight => GetTextLayout(ActualWidth).MeasuredSize.Height;
 
     internal DescriptionTextBlock() { TextWrapping = TextWrapping.Wrap; Cursor = CursorType.IBeam; }
+    /// <inheritdoc/>
     protected override void OnGotFocus()
     {
         base.OnGotFocus();
@@ -56,11 +57,15 @@ internal sealed class DescriptionTextBlock : SelectableTextBlock
         foreach (var item in focusViewports) item.Viewer.ScrollChanged -= RestoreFocusViewports;
         focusViewports = [];
     }
+    /// <inheritdoc/>
     protected override void OnLostFocus() { ReleaseFocusViewports(); base.OnLostFocus(); }
+    /// <inheritdoc/>
     protected override void OnDispose() { ReleaseFocusViewports(); base.OnDispose(); }
     internal void RefreshLayout() { layout = null; InvalidateMeasure(); InvalidateVisual(); }
+    /// <inheritdoc/>
     protected override void OnTextChanged()
     { layout = null; base.OnTextChanged(); TextChanged?.Invoke(); }
+    /// <inheritdoc/>
     protected override ITextLayout SelectionLayout(double width) => GetTextLayout(width);
     internal ITextLayout GetTextLayout(double width)
     {
@@ -76,11 +81,13 @@ internal sealed class DescriptionTextBlock : SelectableTextBlock
                 Alignment = TextAlignment, LineBoxTrim = LineBoxTrim, Culture = UiText.Language }
         });
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var measured = GetTextLayout(availableSize.Width).MeasuredSize;
         return new(Math.Min(availableSize.Width, measured.Width + 1), measured.Height);
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         DrawSelection(context);

@@ -83,6 +83,7 @@ internal sealed class TrackCoverFlip : Control
         pixels = null;
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         turn.Stop();
@@ -91,6 +92,7 @@ internal sealed class TrackCoverFlip : Control
         base.OnDispose();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (Progress == 0 || Bounds.IsEmpty) return;

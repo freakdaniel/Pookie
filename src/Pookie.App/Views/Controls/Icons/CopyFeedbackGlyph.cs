@@ -42,12 +42,14 @@ internal sealed class CopyFeedbackGlyph : Panel
         else { progress = target; InvalidateArrange(); }
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         copy.Measure(new(GlyphSize, GlyphSize)); check.Measure(new(GlyphSize, GlyphSize));
         return new(GlyphSize, GlyphSize);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         void Place(Image image, double opacity)
@@ -60,11 +62,13 @@ internal sealed class CopyFeedbackGlyph : Panel
         return finalSize;
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) Reset();
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { hold.Dispose(); motion.Stop(); base.OnDispose(); }
 }

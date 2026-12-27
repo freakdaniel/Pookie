@@ -17,6 +17,7 @@ internal sealed class LoadingTrack : Control
     internal double Phase { get; private set; }
     internal bool Running => clock.IsRunning;
 
+    /// <summary>Creates a placeholder for a track row</summary>
     public LoadingTrack()
     {
         IsHitTestVisible = false;
@@ -27,7 +28,8 @@ internal sealed class LoadingTrack : Control
         };
     }
 
-    /// <summary>Toggles the track placeholder while content is pending.</summary>
+    /// <summary>Toggles the track placeholder while content is pending</summary>
+    /// <param name="loading">Whether to show placeholders</param>
     public void SetLoading(bool loading)
     {
         if (loading && !clock.IsRunning) { Phase = 0; clock.Start(); }
@@ -35,8 +37,10 @@ internal sealed class LoadingTrack : Control
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) => new(0, 12);
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var rail = new Rect(Bounds.X + 7, Bounds.Y + (Bounds.Height - 4) / 2, Math.Max(0, Bounds.Width - 14), 4);
@@ -47,6 +51,7 @@ internal sealed class LoadingTrack : Control
             new LinearGradientBrush(new Point(start, rail.Y), new Point(start + band, rail.Y), Stops));
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         clock.Stop();

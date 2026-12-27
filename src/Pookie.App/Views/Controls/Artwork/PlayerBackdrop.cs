@@ -58,6 +58,7 @@ internal sealed class PlayerBackdrop : Control
         PaletteChanged?.Invoke();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context) => RenderRegion(context, Bounds);
 
     // Reuse the exact player brush and coordinates for surfaces joined to the bar.
@@ -164,12 +165,14 @@ internal sealed class PlayerBackdrop : Control
         rasterFactory = null;
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) ClearRaster();
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         clock.Stop();
@@ -199,6 +202,7 @@ internal sealed class ExpandedPlayerBackdrop : Control
         Canvas.Changed += InvalidateVisual;
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (Canvas.Amount == 0)
@@ -207,6 +211,7 @@ internal sealed class ExpandedPlayerBackdrop : Control
             Canvas.DrawBackground(context, Bounds, brushOpacity, Source.CurrentGradient);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         Source.PaletteChanged -= InvalidateVisual;

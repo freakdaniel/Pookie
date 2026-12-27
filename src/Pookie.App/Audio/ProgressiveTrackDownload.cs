@@ -101,10 +101,12 @@ internal sealed class ProgressiveTrackDownload
         /// <inheritdoc/>
         public override bool CanWrite => false;
         /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
         public override long Length => CanSeek ? Volatile.Read(ref owner.total) : throw new NotSupportedException();
         /// <inheritdoc/>
         public override long Position { get => input.Position; set => Seek(value, SeekOrigin.Begin); }
         /// <inheritdoc/>
+        /// <exception cref="OperationCanceledException">Cancellation was requested</exception>
         public override int Read(Span<byte> buffer)
         {
             if (buffer.IsEmpty) return 0;
@@ -133,17 +135,21 @@ internal sealed class ProgressiveTrackDownload
         /// <inheritdoc/>
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
         /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
         public override long Seek(long offset, SeekOrigin origin)
         {
             if (!CanSeek) throw new NotSupportedException();
             return origin == SeekOrigin.End ? input.Seek(checked(Length + offset), SeekOrigin.Begin) : input.Seek(offset, origin);
         }
+        /// <inheritdoc/>
         protected override void Dispose(bool disposing) { if (disposing) input.Dispose(); base.Dispose(disposing); }
         /// <inheritdoc/>
         public override void Flush() { }
         /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
         public override void SetLength(long value) => throw new NotSupportedException();
         /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

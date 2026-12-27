@@ -6,7 +6,7 @@ internal sealed record UserProfileState(SoundCloudUser User, Dictionary<UserSect
     Dictionary<UserSection, string> Errors, HashSet<UserSection> Loading, UserWebProfile[] Links,
     bool MetadataLoading = true, string MetadataError = "", bool LinksLoaded = false)
 {
-    /// <summary>Loaded profile comments, or null until the first page arrives.</summary>
+    /// <summary>Loaded profile comments, or null until the first page arrives</summary>
     public UserCommentPage? Comments { get; init; }
 }
 
@@ -34,24 +34,24 @@ internal sealed record TrackDetailState(SoundCloudTrack Track, TrackCommentPage 
         SectionLoading = false
     };
 
-    /// <summary>Loaded fan and collection previews, if available.</summary>
+    /// <summary>Loaded fan and collection previews, if available</summary>
     public TrackSidebar? Sidebar { get; init; }
-    /// <summary>Whether sidebar data is still pending.</summary>
+    /// <summary>Whether sidebar data is still pending</summary>
     public bool SidebarLoading { get; init; } = true;
-    /// <summary>Whether supplementary track metadata is still pending.</summary>
+    /// <summary>Whether supplementary track metadata is still pending</summary>
     public bool MetadataLoading { get; init; } = true;
-    /// <summary>Properties of the original upload when available.</summary>
+    /// <summary>Properties of the original upload when available</summary>
     public TrackUpload? Upload { get; init; }
-    /// <summary>Loaded result pages keyed by detail section.</summary>
+    /// <summary>Loaded result pages keyed by detail section</summary>
     public IReadOnlyDictionary<TrackSection, LibraryPage> Sections { get; init; } = new Dictionary<TrackSection, LibraryPage>();
-    /// <summary>Whether the active section is fetching results.</summary>
+    /// <summary>Whether the active section is fetching results</summary>
     public bool SectionLoading { get; init; }
-    /// <summary>Error text for the current section, or an empty string.</summary>
+    /// <summary>Error text for the current section, or an empty string</summary>
     public string SectionError { get; init; } = "";
-    /// <summary>Selected server order for top-level comments.</summary>
+    /// <summary>Selected server order for top-level comments</summary>
     public string CommentSort { get; init; } = "NEWEST";
-    /// <summary>Unsent text retained while viewing this track.</summary>
+    /// <summary>Unsent text retained while viewing this track</summary>
     public string CommentDraft { get; init; } = "";
-    /// <summary>Optional track offset in milliseconds captured for the current draft.</summary>
+    /// <summary>Optional track offset in milliseconds captured for the current draft</summary>
     public double? CommentTimestamp { get; init; }
 }

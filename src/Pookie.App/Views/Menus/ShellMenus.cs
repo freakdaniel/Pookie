@@ -3,7 +3,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Coordinates header popups, focus restoration and the queue drawer.</summary>
+/// <summary>Coordinates header popups, focus restoration and the queue drawer</summary>
 internal sealed class ShellMenus(Func<Window> window, ObservableValue<bool> queueOpen, Action closeAttachments)
 {
     private readonly List<(ObservableValue<bool> State, MenuLayer Layer, Button Anchor)> shellMenus = [];

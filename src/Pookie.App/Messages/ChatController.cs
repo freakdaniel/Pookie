@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Messages;
 
-/// <summary>Maintains one account's inbox, pagination, unread counts and read receipts.</summary>
+/// <summary>Maintains one account's inbox, pagination, unread counts and read receipts</summary>
 internal sealed class ChatController(TimeProvider clock)
 {
     internal sealed record Update(bool UnreadChanged, ChatMessagePage? SelectedPage, Exception? SelectedError);

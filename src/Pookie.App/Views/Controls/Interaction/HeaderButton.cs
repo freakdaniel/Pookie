@@ -68,6 +68,7 @@ internal sealed class HeaderButton : Button
         RefreshState();
     }
 
+    /// <inheritdoc/>
     protected override void OnClick()
     {
         var wasSelected = selected;
@@ -106,6 +107,7 @@ internal sealed class HeaderButton : Button
         if (layerChanged) InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override void OnMewPropertyChanged(MewProperty property)
     {
         base.OnMewPropertyChanged(property);
@@ -114,6 +116,7 @@ internal sealed class HeaderButton : Button
         if (property == KeyboardFocusFeedback.VisibleProperty) InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var focused = IsEffectivelyEnabled && KeyboardFocusFeedback.IsVisible(this);
@@ -130,11 +133,13 @@ internal sealed class HeaderButton : Button
     private static CornerRadius AdjustCorners(CornerRadius radius, double delta) =>
         new(radius.TopLeft + delta, radius.TopRight + delta, radius.BottomRight + delta, radius.BottomLeft + delta);
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) StopActivationMotion();
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); StopActivationMotion(); base.OnDispose(); }
 }

@@ -85,6 +85,7 @@ internal sealed class QueueRowMotion : ContentControl
 
     internal void FinishMotion() { offset = from = 0; previousY = null; entering = false; Opacity = 1; }
 
+    /// <inheritdoc/>
     protected override bool TryGetChildTransform(out Matrix3x2 transform)
     {
         if (previousY is { } oldY)
@@ -103,11 +104,13 @@ internal sealed class QueueRowMotion : ContentControl
         return !transform.IsIdentity;
     }
 
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point)
     {
         if (!IsVisible || !IsHitTestVisible || !IsEffectivelyEnabled || Opacity < .05) return null;
         return Content is UIElement child ? child.HitTest(new Point(point.X, point.Y - offset)) : null;
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { animation.Remove(this); base.OnDispose(); }
 }

@@ -14,7 +14,7 @@ internal sealed class ChatMessageItem(ChatMessage message)
     internal DateTimeOffset SentAt => Message.SentAt;
 }
 
-/// <summary>Owns the virtualized message rows and preserves their identities between page updates.</summary>
+/// <summary>Owns the virtualized message rows and preserves their identities between page updates</summary>
 internal sealed class ChatMessageList : IDisposable
 {
     internal readonly ObservableCollection<ChatMessageItem> Items = [];

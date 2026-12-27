@@ -115,6 +115,7 @@ internal sealed class StudioPreview : IDisposable
         Progress?.Invoke();
     }
 
+    /// <summary>Releases resources used for upload previews</summary>
     public void Dispose()
     {
         Progress = Failed = null;

@@ -13,6 +13,7 @@ internal sealed class PlayerMotionLayer : Panel
     internal double OffsetY { get; private set; }
     private Matrix3x2 childTransform = Matrix3x2.Identity;
     private readonly bool fadeChildren;
+    /// <inheritdoc/>
     protected override double ChildAlpha => fadeChildren ? inkStrength : 1;
     private double inkStrength = 1;
     internal double InkStrength
@@ -57,18 +58,21 @@ internal sealed class PlayerMotionLayer : Panel
         Arrange(motionBounds);
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureOverride(Size availableSize)
     {
         Children[0].Measure(availableSize);
         return Children[0].DesiredSize;
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         Children[0].Arrange(contentBounds);
         return finalSize;
     }
 
+    /// <inheritdoc/>
     protected override bool TryGetChildTransform(out Matrix3x2 transform)
     {
         transform = childTransform;

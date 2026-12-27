@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Resolves the current track and queue occurrence at command time for recycled rows.</summary>
+/// <summary>Resolves the current track and queue occurrence at command time for recycled rows</summary>
 internal sealed class TrackContextMenu(PlaybackQueue playbackQueue, Action refreshQueue,
     Action<SoundCloudTrack, FrameworkElement> open, Action<SoundCloudTrack> radio, Func<SoundCloudTrack, bool> canStartRadio,
     Action<SoundCloudTrack, bool> enqueue, Action<SoundCloudTrack> playlist, Func<bool> canEdit,

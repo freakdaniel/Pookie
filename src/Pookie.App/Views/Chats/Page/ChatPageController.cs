@@ -6,7 +6,7 @@ using System.Collections.ObjectModel;
 
 namespace Pookie.App;
 
-/// <summary>Composes the chat workspace and owns its window-scoped controllers.</summary>
+/// <summary>Composes the chat workspace and owns its window-scoped controllers</summary>
 internal sealed partial class ChatPageController : IDisposable
 {
     private readonly ChatPageContext app;

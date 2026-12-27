@@ -7,6 +7,7 @@ namespace Pookie.App;
 internal sealed class ChatMessageColumn(FrameworkElement content, Func<double>? rightInset = null) : Panel
 {
     internal ChatMessageColumn Initialize() { Add(content); return this; }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : ChatColumns.ReadingWidth;
@@ -14,6 +15,7 @@ internal sealed class ChatMessageColumn(FrameworkElement content, Func<double>? 
         content.Measure(new Size(reading,availableSize.Height));
         return new Size(width,content.DesiredSize.Height);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var room = Math.Max(0,finalSize.Width-(rightInset?.Invoke() ?? 0));

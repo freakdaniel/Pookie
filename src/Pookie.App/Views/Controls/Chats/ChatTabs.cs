@@ -90,12 +90,14 @@ internal sealed class ChatTabs : Panel
         { pillX = targetX; pillWidth = targetWidth; offset = targetOffset; initialized = true; InvalidateArrange(); InvalidateVisual(); return; }
         fromX = pillX; fromWidth = pillWidth; fromOffset = offset; motion.Start();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         total = 8;
         foreach (var tab in tabs.Where(t => t.IsVisible)) { tab.Measure(new Size(double.PositiveInfinity, 40)); total += tab.DesiredSize.Width; }
         return new Size(double.IsFinite(availableSize.Width) ? availableSize.Width : total, 48);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         if (!initialized || Math.Abs(arrangedWidth - finalSize.Width) > .1 || Math.Abs(targetWidth - (tabs.ElementAtOrDefault(selected)?.DesiredSize.Width ?? 0)) > .1) Retarget(false);
@@ -104,8 +106,10 @@ internal sealed class ChatTabs : Panel
         foreach (var tab in tabs.Where(t => t.IsVisible)) { tab.Arrange(new Rect(x, Bounds.Y + 4, tab.DesiredSize.Width, 40)); x += tab.DesiredSize.Width; }
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => ChildClip.Rounded(Bounds, 24);
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (!glass) context.FillRoundedRectangle(Bounds, 24, 24, Color.FromRgb(36, 36, 40));
@@ -117,6 +121,7 @@ internal sealed class ChatTabs : Panel
         }
     }
 
+    /// <inheritdoc/>
     protected override void OnRenderOverlay(IGraphicsContext context)
     {
         context.Save();
@@ -129,5 +134,6 @@ internal sealed class ChatTabs : Panel
         }
         finally { context.Restore(); }
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

@@ -2,22 +2,24 @@ namespace Pookie.App.Storage;
 
 internal sealed class AppDataPaths
 {
-    /// <summary>Absolute base directory for application data.</summary>
+    /// <summary>Absolute base directory for application data</summary>
     public string Root { get; }
-    /// <summary>Directory containing persistent settings.</summary>
+    /// <summary>Directory containing persistent settings</summary>
     public string Config => Path.Combine(Root, "Config");
-    /// <summary>Root of disposable application caches.</summary>
+    /// <summary>Root of disposable application caches</summary>
     public string Cache => Path.Combine(Root, "Cache");
-    /// <summary>Directory reserved for downloaded files.</summary>
+    /// <summary>Directory reserved for downloaded files</summary>
     public string Downloads => Path.Combine(Root, "Downloads");
     internal const string BrowserDirectory = "Browser";
-    /// <summary>Durable website profile directory kept outside the disposable cache.</summary>
+    /// <summary>Durable website profile directory kept outside the disposable cache</summary>
     public string Browser => Path.Combine(Root, BrowserDirectory);
-    /// <summary>Cached waveform envelopes under the application cache.</summary>
+    /// <summary>Cached waveform envelopes under the application cache</summary>
     public string Waveforms => Path.Combine(Cache, "Waveforms");
-    /// <summary>Cached artwork under the application cache.</summary>
+    /// <summary>Cached artwork under the application cache</summary>
     public string Images => Path.Combine(Cache, "Images");
 
+    /// <summary>Resolves persistent storage locations for this installation</summary>
+    /// <param name="root">Optional override for the application data directory</param>
     public AppDataPaths(string? root = null)
     {
         Root = Path.GetFullPath(root ?? DefaultRoot());

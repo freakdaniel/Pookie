@@ -6,7 +6,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Owns the mixes carousel, animated caption and section loading states.</summary>
+/// <summary>Owns the mixes carousel, animated caption and section loading states</summary>
 internal sealed class HomeMixView
 {
     internal StackPanel Root { get; }

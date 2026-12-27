@@ -6,7 +6,7 @@ using Pookie.Audio;
 
 namespace Pookie.App.Browser;
 
-/// <summary>Pairs a page's pre-write snapshot with the validated command that requested it.</summary>
+/// <summary>Pairs a page's pre-write snapshot with the validated command that requested it</summary>
 internal sealed class BrowserRequestBridge
 {
     // Separate from the event pairing value. Page scripts cannot submit a prepared

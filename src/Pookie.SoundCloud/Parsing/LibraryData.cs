@@ -3,10 +3,12 @@ using System.Text.Json;
 
 namespace Pookie.SoundCloud;
 
-/// <summary>Parses mixed API collections into library entries.</summary>
+/// <summary>Parses mixed API collections into library entries</summary>
 public static class LibraryData
 {
-    /// <summary>Reads a mixed library page and its continuation link.</summary>
+    /// <summary>Reads a mixed library page and its continuation link</summary>
+    /// <param name="root">Root JSON element of the response</param>
+    /// <returns>Library entries and continuation link</returns>
     public static LibraryPage Parse(JsonElement root)
     {
         var collection = root.ValueKind == JsonValueKind.Array ? root : root.GetProperty("collection");
@@ -16,7 +18,9 @@ public static class LibraryData
         var next = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("next_href", out var href) && href.ValueKind == JsonValueKind.String ? href.GetString() : null;
         return new(items.DistinctBy(item => item.Key).ToArray(), next);
     }
-    /// <summary>Converts one recognized library entry, returning null for unsupported data.</summary>
+    /// <summary>Converts one recognized library entry, returning null for unsupported data</summary>
+    /// <param name="entry">JSON object representing one library entry</param>
+    /// <returns>Recognized library entry, or null for unsupported data</returns>
     public static LibraryItem? ParseItem(JsonElement entry)
     {
         if (entry.ValueKind != JsonValueKind.Object) return null;
@@ -55,7 +59,12 @@ public static class LibraryData
         return null;
     }
 
-    /// <summary>Parses ordinary or system playlist metadata with optional owner and context hints.</summary>
+    /// <summary>Parses ordinary or system playlist metadata with optional owner and context hints</summary>
+    /// <param name="item">Playlist JSON to decode</param>
+    /// <param name="contextUrn">Optional context associated with this playlist</param>
+    /// <param name="knownOwner">Owner metadata available outside the response</param>
+    /// <returns>Playlist with any available owner and context metadata</returns>
+    /// <exception cref="JsonException">The payload is malformed or contains unsupported values</exception>
     public static SoundCloudPlaylist ParsePlaylist(JsonElement item, string? contextUrn = null, SoundCloudUser? knownOwner = null)
     {
         // System playlists put a URN in `id`, unlike numeric ordinary playlists.
@@ -86,7 +95,9 @@ public static class LibraryData
                 tracks.Length == playlist.TrackCount && tracks.All(track => track.Id > 0) };
     }
 
-    /// <summary>Builds a library entry with the playlist's identity and display metadata.</summary>
+    /// <summary>Builds a library entry with the playlist's identity and display metadata</summary>
+    /// <param name="playlist">Playlist to wrap as a library entry</param>
+    /// <returns>Library entry representing the playlist</returns>
     public static LibraryItem FromPlaylist(SoundCloudPlaylist playlist) => new(
         "playlist:" + (!string.IsNullOrEmpty(playlist.Urn) ? playlist.Urn : playlist.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), playlist.Title,
         playlist.ShortDescription ?? playlist.User?.Username ?? (playlist.MadeFor != null ? UiText.Compose($"{UiText.Get("mixes.madeForPrefix")}{playlist.MadeFor.Username}") :

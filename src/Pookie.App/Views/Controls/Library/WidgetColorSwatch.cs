@@ -14,6 +14,7 @@ internal sealed class WidgetColorSwatch : Control
         if (Color == color && Selected == selected) return;
         Color = color; Selected = selected; InvalidateVisual();
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var disk = Bounds.Deflate(new Thickness(4));

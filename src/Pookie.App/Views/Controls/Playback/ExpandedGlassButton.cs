@@ -59,6 +59,7 @@ internal sealed class ExpandedGlassButton(CoverGlassBackdrop? backdrop, bool pai
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override void OnMewPropertyChanged(MewProperty property)
     {
         base.OnMewPropertyChanged(property);
@@ -66,6 +67,7 @@ internal sealed class ExpandedGlassButton(CoverGlassBackdrop? backdrop, bool pai
             property == KeyboardFocusFeedback.VisibleProperty) Refresh();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var corners = GlassCorners;
@@ -90,12 +92,14 @@ internal sealed class ExpandedGlassButton(CoverGlassBackdrop? backdrop, bool pai
             context.DrawPath(focusGeometry.Get(new Rect(Bounds.X + 2, Bounds.Y + 2, Bounds.Width - 4, Bounds.Height - 4), corners), TrackButtons.OnSurface, 2);
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) { lens.Dispose(); sheen.Dispose(); }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         backdrop?.Changed -= InvalidateVisual;
@@ -119,6 +123,7 @@ internal sealed class ExpandedGlassSurface : ContentControl
         backdrop = value; backdrop.Changed += InvalidateVisual; InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var corners = new CornerRadius(CornerRadius);
@@ -130,13 +135,16 @@ internal sealed class ExpandedGlassSurface : ContentControl
         sheen.Draw(context, Bounds, corners, .35, GetDpi() / 96d);
     }
 
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => ChildClip.Rounded(Bounds, CornerRadius);
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) { lens.Dispose(); sheen.Dispose(); }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { lens.Dispose(); sheen.Dispose(); backdrop?.Changed -= InvalidateVisual; base.OnDispose(); }
 }

@@ -19,6 +19,8 @@ internal sealed partial class MacSessionVault : ISessionVault
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The stored session could not be read or is invalid</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed</exception>
     public WebSession? Load()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -48,6 +50,8 @@ internal sealed partial class MacSessionVault : ISessionVault
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentException">The session is invalid</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed</exception>
     public void Save(WebSession session)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -76,6 +80,7 @@ internal sealed partial class MacSessionVault : ISessionVault
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed</exception>
     public void Delete()
     {
         ObjectDisposedException.ThrowIf(disposed, this);

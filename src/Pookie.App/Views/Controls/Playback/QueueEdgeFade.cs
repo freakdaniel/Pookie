@@ -44,6 +44,7 @@ internal sealed class QueueEdgeFade : Control
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
@@ -125,6 +126,7 @@ internal sealed class QueueEdgeFade : Control
     }
 
     private void ClearRaster() { image?.Dispose(); image = null; source?.Dispose(); source = null; }
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         backdrop.Source.PaletteChanged -= InvalidateVisual;

@@ -96,6 +96,7 @@ internal sealed class ChatVoiceWave : Control
         if (position.Moving && !scroll.IsRunning && FindVisualRoot() is Window) scroll.Start();
         InvalidateVisual();
     }
+    /// <inheritdoc/>
     protected override void OnMouseDown(MouseEventArgs e)
     { base.OnMouseDown(e); if (!IsLive && e.Button == MouseButton.Left && Seek != null) { e.Handled = true; Progress = Math.Clamp(e.GetPosition(this).X/Math.Max(1,ActualWidth),0,1); Seek(Progress); } }
     private LinearGradientBrush FadeBrush(Color color)
@@ -107,6 +108,7 @@ internal sealed class ChatVoiceWave : Control
             [new(0,Alpha(0)),new(portion*.25,Alpha(.15625)),new(portion*.5,Alpha(.5)),new(portion*.75,Alpha(.84375)),new(portion,color),
              new(1-portion,color),new(1-portion*.75,Alpha(.84375)),new(1-portion*.5,Alpha(.5)),new(1-portion*.25,Alpha(.15625)),new(1,Alpha(0))]);
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var active = FadeBrush(Color.FromArgb(225,255,255,255));
@@ -137,6 +139,8 @@ internal sealed class ChatVoiceWave : Control
             context.FillRoundedRectangle(new Rect(Bounds.X+i*4,Bounds.Y+(Bounds.Height-height)/2,2,height),1,1,brush);
         }
     }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => new(Bounds);
+    /// <inheritdoc/>
     protected override void OnDispose() { scroll.Stop(); playback.Stop(); base.OnDispose(); }
 }

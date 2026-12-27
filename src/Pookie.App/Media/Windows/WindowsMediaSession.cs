@@ -14,8 +14,10 @@ internal sealed partial class WindowsMediaSession : IMediaSession
     private MediaPlayback? playback;
     private (double Position, double Duration)? timeline;
     private bool disposed;
+    /// <inheritdoc/>
     public event Action<MediaCommand>? Command;
 
+    /// <summary>Registers Windows transport controls for the player</summary>
     public WindowsMediaSession()
     {
         Marshal.ThrowExceptionForHR(SetCurrentProcessExplicitAppUserModelID("Pookie"));

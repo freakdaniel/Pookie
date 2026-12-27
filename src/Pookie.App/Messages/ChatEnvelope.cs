@@ -14,13 +14,14 @@ internal sealed record ChatVoiceMetadata(double Duration, byte[] Peaks)
 internal sealed record ChatEnvelope(int Version, string Type, string EventId, long PeerId,
     string TargetId, string? Text = null, string? Preview = null, string? Emoji = null, long ParticipantId = 0)
 {
-    /// <summary>Identifies an envelope without including its payload.</summary>
+    /// <summary>Identifies an envelope without including its payload</summary>
+    /// <returns>A diagnostic representation suitable for logging</returns>
     public override string ToString() => "Pookie message envelope (content redacted)";
 }
 internal sealed record ChatMessageProjection(ChatMessage Source, string Text, ChatReplyReference? Reply,
     bool IsReaction, string? Reaction, string? EventId, string? TargetId = null);
 
-/// <summary>Only the transport's sender is authoritative. Invalid extensions remain readable text.</summary>
+/// <summary>Only the transport's sender is authoritative. Invalid extensions remain readable text</summary>
 internal static class ChatProtocol
 {
     private sealed record CachedProjection(long Account,long Peer,ChatMessageProjection Result);

@@ -19,6 +19,7 @@ internal sealed class CommentTextBlock : TextBlock
     private ParagraphKey key, naturalKey;
     private long revision;
     private bool clipInk;
+    /// <inheritdoc/>
     protected override void OnTextChanged()
     {
         // A single accent should retain TextBlock's normal ink overhang.
@@ -74,6 +75,7 @@ internal sealed class CommentTextBlock : TextBlock
             }
         }, TextLayoutCachePolicy.Owner, this);
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         if (TextTrimming != TextTrimming.None && Wrapping != TextWrapping.NoWrap) return base.MeasureContent(availableSize);
@@ -83,6 +85,7 @@ internal sealed class CommentTextBlock : TextBlock
         return new Size(Math.Ceiling(size.Width * scale) / scale + (Wrapping == TextWrapping.NoWrap ? 0 : 1 / scale), size.Height);
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         // Ellipsis is width-dependent too. Cache its render paragraph by width,
@@ -107,6 +110,7 @@ internal sealed class CommentTextBlock : TextBlock
         finally { context.Restore(); }
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);

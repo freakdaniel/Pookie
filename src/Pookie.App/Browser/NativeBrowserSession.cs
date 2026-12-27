@@ -28,11 +28,16 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
         embedded.Changed += BrowserChanged;
     }
 
+    /// <inheritdoc/>
     public event Action<BrowserRequestEvent>? Changed;
-    /// <summary>Returns the current session snapshot under the session lock.</summary>
+    /// <summary>Returns the current session snapshot under the session lock</summary>
     public WebSession Account { get { lock (sync) return account; } }
 
-    /// <summary>Propagates an updated snapshot to the active worker.</summary>
+    /// <summary>Propagates an updated snapshot to the active worker</summary>
+    /// <param name="updated">New account snapshot</param>
+    /// <exception cref="ArgumentException">The supplied session is invalid</exception>
+    /// <exception cref="OperationCanceledException">The browser session has shut down</exception>
+    /// <exception cref="InvalidOperationException">The supplied session belongs to a different account</exception>
     public void UpdateAccount(WebSession updated)
     {
         if (!updated.IsValid()) throw new ArgumentException(UiText.Get("auth.session.invalid"));
@@ -60,7 +65,11 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
         Changed?.Invoke(message);
     }
 
-    /// <summary>Requests the website profile and rejects an unexpected account change.</summary>
+    /// <summary>Requests the website profile and rejects an unexpected account change</summary>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Profile of the authenticated account</returns>
+    /// <exception cref="InvalidOperationException">The response contains no account profile</exception>
+    /// <exception cref="SoundCloudException">The browser switched to a different account</exception>
     public async Task<SoundCloudUser> GetMeAsync(CancellationToken token = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "me"), token);
@@ -103,6 +112,7 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
         _ = await GetMeAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The follow request requires a signature from the browser</exception>
     public async Task<string> GetFollowSignatureAsync(long userId, long artistId, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "follow-signature", UserId: userId, ArtistId: artistId), cancellationToken);
@@ -142,6 +152,7 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
     public async Task AddToPlaylistAsync(long userId, long playlistId, long trackId, CancellationToken token = default) =>
         _ = await RequestAsync(new(Guid.NewGuid().ToString("N"), "playlist-add", UserId: userId, PlaylistId: playlistId, TrackId: trackId), token);
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The response contains no created playlist</exception>
     public async Task<JsonDocument> CreatePlaylistAsync(PlaylistCreateRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "playlist-create", Playlist: request), cancellationToken);
@@ -155,7 +166,9 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
         return JsonDocument.Parse(result.Json ?? "{}");
     }
 
-    /// <summary>Collects the ordered ID batches from the browser into a set of liked tracks.</summary>
+    /// <summary>Collects the ordered ID batches from the browser into a set of liked tracks</summary>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Identifiers of tracks liked by the current account</returns>
     public async Task<HashSet<long>> GetLikedIdsAsync(CancellationToken token = default) =>
         (await RequestAsync(new(Guid.NewGuid().ToString("N"), "liked-ids"), token)).Ids?.ToHashSet() ?? [];
 
@@ -164,6 +177,7 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
         RequestAsync(new(Guid.NewGuid().ToString("N"), "audio", Audio: command), token);
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The browser response is missing or malformed</exception>
     public async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "api-get", Url: uri.AbsoluteUri), cancellationToken).ConfigureAwait(false);
@@ -172,6 +186,7 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidDataException">The upload response is invalid</exception>
     public async Task<JsonDocument> UploadStepAsync(long owner, StudioUploadRequest step, CancellationToken token)
     {
         var result = await RequestAsync(new BrowserRequestCommand(Guid.NewGuid().ToString("N"), "studio-upload", UserId: owner)
@@ -180,6 +195,7 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
     }
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The browser response is missing or malformed</exception>
     public async Task<JsonDocument> ReadArtistInsightsAsync(CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "artist-insights"), cancellationToken).ConfigureAwait(false);
@@ -188,6 +204,7 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
     }
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The track response is missing or malformed</exception>
     public async Task<JsonDocument> ReadTrackAsync(TrackReadRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "track-read", Detail: request), cancellationToken).ConfigureAwait(false);
@@ -196,6 +213,7 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
     }
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The browser response is missing or malformed</exception>
     public async Task<JsonDocument> WriteCommentAsync(CommentWriteRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "comment-write", Comment: request), cancellationToken);
@@ -204,6 +222,7 @@ internal sealed class NativeBrowserSession(WebSession account) : IDisposable, IA
     }
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The conversation is missing or invalid</exception>
     public async Task<JsonDocument> RequestChatAsync(ChatRequest request, CancellationToken cancellationToken = default)
     {
         var result = await RequestAsync(new(Guid.NewGuid().ToString("N"), "chat", Chat: request), cancellationToken);

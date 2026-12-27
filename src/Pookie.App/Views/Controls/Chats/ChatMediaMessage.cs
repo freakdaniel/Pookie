@@ -8,7 +8,8 @@ namespace Pookie.App;
 
 internal interface IChatMusicFooter
 {
-    /// <summary>Reserves horizontal space for the message footer beside the track.</summary>
+    /// <summary>Reserves horizontal space for the message footer beside the track</summary>
+    /// <param name="width">Horizontal space to reserve for the footer</param>
     void ReserveFooter(double width);
 }
 
@@ -49,6 +50,7 @@ internal sealed class ChatBubbleContent(FrameworkElement attachments, TextBlock 
         return new(resizeFrom.Width + (resizeTo.Width - resizeFrom.Width) * resizeAmount,
             resizeFrom.Height + (resizeTo.Height - resizeFrom.Height) * resizeAmount);
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { StopResize(); base.OnDispose(); }
     private Size photoSize = new(240, 180);
     private bool inlineFooter, lastLineFooter, videoMode;
@@ -64,6 +66,7 @@ internal sealed class ChatBubbleContent(FrameworkElement attachments, TextBlock 
     internal void SetMusic() { musicMode = true; InvalidateMeasure(); }
     internal void Reset() { musicMode = videoMode = false; PhotoMode = false; CaptionBackground = Color.Transparent; InvalidateMeasure(); }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var available = double.IsFinite(availableSize.Width) ? availableSize.Width : 496;
@@ -145,6 +148,7 @@ internal sealed class ChatBubbleContent(FrameworkElement attachments, TextBlock 
         return AnimateSize(new(width, height));
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var x = Bounds.X; var y = Bounds.Y; var width = finalSize.Width;
@@ -171,12 +175,14 @@ internal sealed class ChatBubbleContent(FrameworkElement attachments, TextBlock 
         return finalSize;
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if ((!PhotoMode && !musicMode) || CaptionBackground.A == 0) return;
         var top = attachments.IsVisible ? attachments.Bounds.Bottom : Bounds.Y;
         context.FillRectangle(new Rect(Bounds.X, top, Bounds.Width, Math.Max(0, Bounds.Bottom - top)), CaptionBackground);
     }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) =>
         PhotoOnly && reactions.HasContent && ReferenceEquals(child, attachments)
             ? ChildClip.Rounded(attachments.Bounds, 18) : base.GetChildClip(child);
@@ -228,6 +234,7 @@ internal sealed class ChatPhotoFrame : Panel
         fade.Stop(); Skeleton.SetActive(false);
         if (Picture.Source != null) { Picture.Opacity = Backdrop.Opacity = 1; Skeleton.IsVisible = false; }
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : ChatImagePreview.Fit(intrinsic).Width;
@@ -237,6 +244,7 @@ internal sealed class ChatPhotoFrame : Panel
         Backdrop.Measure(area); Skeleton.Measure(area);
         return area;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         fitted = ChatImagePreview.Fit(intrinsic, finalSize.Width);
@@ -250,6 +258,7 @@ internal sealed class ChatPhotoFrame : Panel
             fitted.Width, fitted.Height));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { Stop(); base.OnDispose(); }
 }
 
@@ -264,11 +273,13 @@ internal sealed class ChatMediaSkeleton(Func<bool> active) : Control
         pulse.TickCallback = amount => { if (active()) { phase = amount; InvalidateVisual(); } };
         if (value) pulse.Start(); else pulse.Stop();
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var color = Color.FromArgb((byte)(18 + 10 * (.5 - .5 * Math.Cos(phase * Math.PI * 2))), 255, 255, 255);
         context.FillRoundedRectangle(Bounds, 12, 12, color);
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { pulse.Stop(); base.OnDispose(); }
 }
 

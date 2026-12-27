@@ -13,7 +13,7 @@ internal sealed record ChatMediaViewBindings(Func<Window> Window, Func<IEnumerab
     Action InvalidateMessages, Action<string> SetStatus, Func<string, int, Task> ActivateAsync,
     Func<string, int, ChatVoiceMetadata, FrameworkElement> VoiceCard, Action<Grid> ReleaseMusic, Action<Task> TrackCleanup);
 
-/// <summary>Renders attachment rows and discards late decodes after recycling or conversation changes.</summary>
+/// <summary>Renders attachment rows and discards late decodes after recycling or conversation changes</summary>
 internal sealed class ChatMediaPresenter(ChatMediaSession session, ChatMediaController downloads,
     ChatMediaViewBindings ui, ArtworkPresenter covers) : IDisposable
 {

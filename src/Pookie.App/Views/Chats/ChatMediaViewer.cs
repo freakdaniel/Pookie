@@ -11,7 +11,7 @@ internal delegate Button ViewerButton(FrameworkElement content, Action action, O
 internal sealed record ChatViewerBindings(Func<Window> Window, Func<bool> InChats, Func<IEnumerable<ChatMessage>> Timeline,
     Func<string, int, Task> SaveAsync, ViewerButton Button, Func<Slider> Slider, List<HoverReveal> Hovers);
 
-/// <summary>Displays chat videos, images and artwork on a shared surface and retires replaced decoders.</summary>
+/// <summary>Displays chat videos, images and artwork on a shared surface and retires replaced decoders</summary>
 internal sealed class ChatMediaViewer(ChatPlaybackContext media, ChatVoiceController voice,
     ArtworkContextMenu artworkMenu, ChatViewerBindings ui) : IDisposable
 {
@@ -476,7 +476,7 @@ internal sealed class ChatMediaViewer(ChatPlaybackContext media, ChatVoiceContro
         }
     }
 
-    /// <summary>Stops frame updates and control animations.</summary>
+    /// <summary>Stops frame updates and control animations</summary>
     public void Dispose()
     {
         Timer.Dispose();

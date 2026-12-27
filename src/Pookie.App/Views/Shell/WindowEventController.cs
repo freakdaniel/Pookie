@@ -17,7 +17,7 @@ internal sealed record WindowEventBindings(
     Action RefreshDpi, Action UpdateInsets, Action<double> UpdateCardSize, Action WarmPlayer,
     Action ObserveScrolling, Action ScheduleGlass, Func<DisplayMetrics, bool> PresentDirectly);
 
-/// <summary>Connects one native window to its pages and owns subscriptions until window teardown.</summary>
+/// <summary>Connects one native window to its pages and owns subscriptions until window teardown</summary>
 internal sealed partial class WindowEventController : IDisposable
 {
     private readonly Window Window;

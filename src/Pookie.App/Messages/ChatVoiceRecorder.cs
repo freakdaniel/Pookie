@@ -13,28 +13,35 @@ internal sealed record ChatVoiceRecording(byte[] Data, string Extension, string 
 internal sealed record ChatVoiceMeter(long FirstFrame, float[] Peaks);
 internal interface IChatVoiceRecorder : IAsyncDisposable
 {
-    /// <summary>Whether the recorder is currently capturing microphone samples.</summary>
+    /// <summary>Whether the recorder is currently capturing microphone samples</summary>
     bool Recording { get; }
-    /// <summary>Whether capture is suspended with recorded audio retained.</summary>
+    /// <summary>Whether capture is suspended with recorded audio retained</summary>
     bool Paused { get; }
-    /// <summary>Accumulated audio length in seconds.</summary>
+    /// <summary>Accumulated audio length in seconds</summary>
     double Duration { get; }
-    /// <summary>Compact amplitude envelope for the voice message preview.</summary>
+    /// <summary>Compact amplitude envelope for the voice message preview</summary>
     byte[] Peaks { get; }
-    /// <summary>Recent capture peaks with their starting frame.</summary>
+    /// <summary>Recent capture peaks with their starting frame</summary>
     ChatVoiceMeter Meter { get; }
-    /// <summary>Starts microphone capture for a voice draft.</summary>
+    /// <summary>Starts microphone capture for a voice draft</summary>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task representing the start of recording</returns>
     Task StartAsync(CancellationToken token = default);
-    /// <summary>Suspends capture while retaining the recorded draft.</summary>
+    /// <summary>Suspends capture while retaining the recorded draft</summary>
     void Pause();
-    /// <summary>Opens or resumes capture for the current draft.</summary>
+    /// <summary>Opens or resumes capture for the current draft</summary>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task representing resumption of audio capture</returns>
     Task ResumeAsync(CancellationToken token = default);
-    /// <summary>Stops capture and encodes the retained audio for sending.</summary>
+    /// <summary>Stops capture and encodes the retained audio for sending</summary>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Completed voice recording</returns>
     Task<ChatVoiceRecording> FinishAsync(CancellationToken token = default);
-    /// <summary>Stops capture and discards the current draft.</summary>
+    /// <summary>Stops capture and discards the current draft</summary>
+    /// <returns>A task that completes after discarding the recording</returns>
     Task CancelAsync();
 }
-/// <summary>Capture callback only copies into bounded PCM memory. Encoding and file IO run on workers.</summary>
+/// <summary>Capture callback only copies into bounded PCM memory. Encoding and file IO run on workers</summary>
 internal sealed class ChatVoiceRecorder : IChatVoiceRecorder
 {
     private readonly ChatVoicePcm pcm = new();
@@ -58,6 +65,7 @@ internal sealed class ChatVoiceRecorder : IChatVoiceRecorder
     /// <inheritdoc/>
     public Task StartAsync(CancellationToken token = default) => ResumeAsync(token);
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The recording has reached the duration limit</exception>
     public async Task ResumeAsync(CancellationToken token = default)
     {
         await operations.WaitAsync(token).ConfigureAwait(false);
@@ -83,6 +91,7 @@ internal sealed class ChatVoiceRecorder : IChatVoiceRecorder
         finally { operations.Release(); }
     }
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The recorder could not pause audio capture</exception>
     public void Pause() { if (recorder != null && !recorder.PauseRecording().IsSuccess) throw new InvalidOperationException(UiText.Get("chats.voice.pauseFailed")); paused = true; }
     /// <inheritdoc/>
     public async Task<ChatVoiceRecording> FinishAsync(CancellationToken token = default)

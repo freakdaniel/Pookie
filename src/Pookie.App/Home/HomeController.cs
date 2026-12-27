@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Home;
 
-/// <summary>Loads independent Home sections and publishes partial results for the current visit only.</summary>
+/// <summary>Loads independent Home sections and publishes partial results for the current visit only</summary>
 internal sealed class HomeController(SoundCloudWebClient api, LibraryController library, TimeProvider clock)
 {
     private readonly HashSet<string> pending = [], errors = [];

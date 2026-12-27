@@ -6,7 +6,7 @@ using Pookie.App.Storage;
 namespace Pookie.Lyrics;
 
 // Automatic resolution is independent of the audio player and UI dispatcher.
-/// <summary>Coordinates provider searches, matching and persistent caching.</summary>
+/// <summary>Coordinates provider searches, matching and persistent caching</summary>
 public sealed partial class LyricsService : IDisposable
 {
     // Only recheck cached misses and plain results affected by guest credits.
@@ -19,7 +19,10 @@ public sealed partial class LyricsService : IDisposable
     private readonly TimeProvider time;
     private readonly CancellationTokenSource lifetime = new();
     private readonly ConcurrentDictionary<string, (CancellationToken Token, Lazy<Task<LyricsResult>> Request)> pending = new();
-    /// <summary>Opens the lyrics cache and configures the provider and optional clock.</summary>
+    /// <summary>Opens the lyrics cache and configures the provider and optional clock</summary>
+    /// <param name="provider">Source of lyrics and recording metadata</param>
+    /// <param name="cacheDirectory">Directory for persisted lookup results</param>
+    /// <param name="timeProvider">Optional clock for cache expiration</param>
     public LyricsService(ILyricsProvider provider, string cacheDirectory, TimeProvider? timeProvider = null)
         : this(provider, cacheDirectory, null, timeProvider) { }
 
@@ -32,7 +35,11 @@ public sealed partial class LyricsService : IDisposable
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(cache, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
-    /// <summary>Resolves lyrics for a recording, sharing matching in-flight requests and allowing a forced refresh.</summary>
+    /// <summary>Resolves lyrics for a recording, sharing matching in-flight requests and allowing a forced refresh</summary>
+    /// <param name="identity">Metadata of the requested recording</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <param name="force">Whether to bypass the cached result</param>
+    /// <returns>Lookup outcome and any matching lyrics</returns>
     public async Task<LyricsResult> ResolveAsync(LyricsIdentity identity, CancellationToken token, bool force = false)
     {
         var key = identity.TrackId + ":" + identity.Fingerprint + ":" + identity.Isrc + (force ? ":force" : "");

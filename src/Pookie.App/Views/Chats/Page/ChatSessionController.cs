@@ -4,7 +4,7 @@ using Pookie.Localization;
 
 namespace Pookie.App;
 
-/// <summary>Coordinates transitions between conversations, account resets and shutdown of chat activity.</summary>
+/// <summary>Coordinates transitions between conversations, account resets and shutdown of chat activity</summary>
 internal sealed class ChatSessionController(ChatPageContext app, ChatPageShell shell, ChatDataController Data,
     ChatMessageList Messages, ChatInboxController Inbox, ChatThreadController Thread, ChatScrollCoordinator Scroll,
     ChatIdentityController Identity, ChatQuoteController Quotes, ChatComposerController Composer,

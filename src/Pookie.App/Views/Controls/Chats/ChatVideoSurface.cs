@@ -39,12 +39,17 @@ internal sealed class ChatVideoSurface(FrameworkElement content) : Panel
     {
         fade.Stop(); reveal = target ? 1 : 0; content.Opacity = reveal; IsVisible = target; InvalidateVisual(); completion?.TrySetResult();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) { content.Measure(availableSize); return content.DesiredSize; }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize) { content.Arrange(Bounds); return finalSize; }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => new(Bounds);
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         OverlayScrim.Draw(context, Bounds, reveal, Expansion);
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { fade.Stop(); completion?.TrySetResult(); base.OnDispose(); }
 }

@@ -8,54 +8,88 @@ namespace Pookie.Audio;
 // cover the 64-bit System V, Windows and AArch64 instance-call conventions here.
 internal static unsafe class CdmAbi
 {
+    /// <summary>Supported Chromium CDM interface revision</summary>
     public const int Version = 10;
+    /// <summary>Zero-based slots in the CDM virtual method table</summary>
     public const int Initialize = 0, SetServerCertificate = 2, CreateSession = 3, UpdateSession = 5, TimerExpired = 8, Decrypt = 9,
         PlatformChallengeResponse = 16, OutputProtectionStatus = 17, StorageId = 18, Destroy = 19;
 
     [StructLayout(LayoutKind.Explicit, Size = 80)]
     internal struct InputBuffer
     {
+        /// <summary>Pointer to the sample bytes</summary>
         [FieldOffset(0)] public byte* Data;
+        /// <summary>Sample length in bytes</summary>
         [FieldOffset(8)] public uint DataSize;
+        /// <summary>Scheme identifier supplied with the sample</summary>
         [FieldOffset(12)] public uint EncryptionScheme;
+        /// <summary>Address of the key identifier</summary>
         [FieldOffset(16)] public byte* KeyId;
+        /// <summary>Length of the key identifier in bytes</summary>
         [FieldOffset(24)] public uint KeyIdSize;
+        /// <summary>Address of the initialization vector</summary>
         [FieldOffset(32)] public byte* Iv;
+        /// <summary>Initialization vector length in bytes</summary>
         [FieldOffset(40)] public uint IvSize;
+        /// <summary>Address of the clear and encrypted byte ranges</summary>
         [FieldOffset(48)] public CencSubsample* Subsamples;
+        /// <summary>Number of entries in the subsample array</summary>
         [FieldOffset(56)] public uint SubsampleCount;
+        /// <summary>Encrypted blocks per pattern cycle</summary>
         [FieldOffset(64)] public uint CryptBlocks;
+        /// <summary>Clear blocks per pattern cycle</summary>
         [FieldOffset(68)] public uint SkipBlocks;
+        /// <summary>Presentation time in microseconds</summary>
         [FieldOffset(72)] public long Timestamp;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct KeyInformation
     {
+        /// <summary>Address of the key identifier</summary>
         public nint KeyId;
+        /// <summary>Identifier length, key status and platform diagnostic code</summary>
         public uint KeyIdSize, Status, SystemCode;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal struct HostObject { public nint Vtable, Managed; }
+    internal struct HostObject
+    {
+        /// <summary>Native host dispatch table and managed owner handle</summary>
+        public nint Vtable, Managed;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct BufferObject
     {
+        /// <summary>Buffer dispatch table and owner handle</summary>
         public nint Vtable, Owner;
+        /// <summary>Pointer to the sample bytes</summary>
         public byte* Data;
+        /// <summary>Allocated and occupied byte counts</summary>
         public uint Capacity, Size;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal struct BlockObject { public nint Vtable, Buffer; public long Timestamp; }
+    internal struct BlockObject
+    {
+        /// <summary>Block dispatch table and associated buffer</summary>
+        public nint Vtable, Buffer;
+        /// <summary>Presentation time in microseconds</summary>
+        public long Timestamp;
+    }
 
-    /// <summary>Returns the native method at the indicated interface slot.</summary>
+    /// <summary>Returns the native method at the indicated interface slot</summary>
+    /// <param name="instance">Native object containing the dispatch table</param>
+    /// <param name="slot">Zero-based method index</param>
+    /// <returns>Function pointer at the selected slot</returns>
     public static nint Method(nint instance, int slot) => (*(nint**)instance)[slot];
 
     // The two zero prefix words reserve Itanium's offset-to-top/RTTI locations.
     // MSVC uses the address point directly. No RTTI casts cross this boundary.
-    /// <summary>Allocates a table for the requested number of native entries.</summary>
+    /// <summary>Allocates a table for the requested number of native entries</summary>
+    /// <param name="entries">Function pointers in ABI order</param>
+    /// <returns>Address of the allocated method table</returns>
     public static nint Vtable(ReadOnlySpan<nint> entries)
     {
         var memory = (nint*)NativeMemory.AllocZeroed((nuint)(entries.Length + 2), (nuint)sizeof(nint));
@@ -63,6 +97,7 @@ internal static unsafe class CdmAbi
         return (nint)(memory + 2);
     }
 
+    /// <summary>Dispatch table for native host callbacks</summary>
     public static readonly nint HostTable = Vtable([
         (nint)(delegate* unmanaged<nint, uint, nint>)&HostAllocate,
         (nint)(delegate* unmanaged<nint, long, nint, void>)&HostTimer,
@@ -85,6 +120,7 @@ internal static unsafe class CdmAbi
         (nint)(delegate* unmanaged<nint, void>)&UnusedDestructor,
         (nint)(delegate* unmanaged<nint, void>)&UnusedDestructor]);
 
+    /// <summary>Dispatch table for native buffer operations</summary>
     public static readonly nint BufferTable = Vtable([
         (nint)(delegate* unmanaged<nint, void>)&BufferDestroy,
         (nint)(delegate* unmanaged<nint, uint>)&BufferCapacity,
@@ -94,6 +130,7 @@ internal static unsafe class CdmAbi
         (nint)(delegate* unmanaged<nint, void>)&UnusedDestructor,
         (nint)(delegate* unmanaged<nint, void>)&UnusedDestructor]);
 
+    /// <summary>Dispatch table for decrypted block access</summary>
     public static readonly nint BlockTable = Vtable([
         (nint)(delegate* unmanaged<nint, nint, void>)&BlockSetBuffer,
         (nint)(delegate* unmanaged<nint, nint>)&BlockGetBuffer,
@@ -148,7 +185,10 @@ internal static unsafe class CdmAbi
     [UnmanagedCallersOnly] private static void BlockSetTimestamp(nint self, long timestamp) => ((BlockObject*)self)->Timestamp = timestamp;
     [UnmanagedCallersOnly] private static long BlockGetTimestamp(nint self) => ((BlockObject*)self)->Timestamp;
 
-    /// <summary>Supplies a compatible native host for the requested interface version.</summary>
+    /// <summary>Supplies a compatible native host for the requested interface version</summary>
+    /// <param name="version">Requested host interface revision</param>
+    /// <param name="data">Host pointer supplied at creation</param>
+    /// <returns>Host pointer, or zero for an unsupported interface revision</returns>
     [UnmanagedCallersOnly]
     public static nint GetHost(int version, nint data) => version == Version ? data : 0;
 }

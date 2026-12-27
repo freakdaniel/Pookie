@@ -11,7 +11,7 @@ internal sealed record ChatMediaSession(Func<long?> Account, Func<long?> Peer, F
     Func<CancellationToken> ReadToken, Func<ChatMediaHosting> Hosting, Func<KlipyClient> Klipy,
     Func<ChatHistoryStore?> History, Action<Func<Task>> Run);
 
-/// <summary>Coalesces attachment requests, scopes reads to the active account and commits outgoing previews.</summary>
+/// <summary>Coalesces attachment requests, scopes reads to the active account and commits outgoing previews</summary>
 internal sealed class ChatMediaController(ChatMediaSession session, Func<ChatMessage, long, bool> visible,
     Func<ChatMessage, long, bool> visibleInThread, Func<long, CancellationToken, bool> writeCurrent) : IDisposable
 {

@@ -39,6 +39,7 @@ internal sealed class ViewportItemsHost(ItemsControl items, Func<Rect> viewport,
         correctOffset(correction);
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : 1000;
@@ -51,6 +52,7 @@ internal sealed class ViewportItemsHost(ItemsControl items, Func<Rect> viewport,
         return new Size(width, extent);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var area = viewport();
@@ -105,6 +107,7 @@ internal sealed class ViewportItemsHost(ItemsControl items, Func<Rect> viewport,
         return maximum > 0 ? height : Math.Min(height, items.DesiredSize.Height);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         items.ScrollChanged -= OnScrollChanged;

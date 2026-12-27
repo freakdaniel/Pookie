@@ -3,7 +3,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Shared layout measurements and effects for cards in the library and on other pages.</summary>
+/// <summary>Shared layout measurements and effects for cards in the library and on other pages</summary>
 internal static class LibraryCards
 {
     internal const int CompactCardFooter = 48, CompactCardRowGap = 16;

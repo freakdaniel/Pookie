@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Formats playlist details for collections, profile posts and the feed.</summary>
+/// <summary>Formats playlist details for collections, profile posts and the feed</summary>
 internal static partial class PlaylistMetadata
 {
     internal static string MixArtists(SoundCloudPlaylist playlist, SoundCloudTrack[] tracks)

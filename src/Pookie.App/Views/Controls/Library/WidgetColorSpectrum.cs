@@ -16,7 +16,9 @@ internal sealed class WidgetColorSpectrum : Control
     internal Rect HueBounds => new(Bounds.X + 6, Bounds.Bottom - 26, Math.Max(0, Bounds.Width - 12), 16);
     internal WidgetColorSpectrum() { Height = 208; Focusable = true; IsTabStop = true; Cursor = CursorType.Cross; }
     internal void Set(HsvColor value) { hsv = value; InvalidateVisual(); }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) => new(260, 208);
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var square = SpectrumBounds; var rail = HueBounds;
@@ -48,6 +50,7 @@ internal sealed class WidgetColorSpectrum : Control
         var y = (float)Math.Clamp((point.Y - area.Y) / Math.Max(1, area.Height), 0, 1);
         Set(hueDrag ? new(Math.Min(359.99f, x * 360), hsv.S, hsv.V) : new(hsv.H, x, 1 - y)); Changed?.Invoke(hsv);
     }
+    /// <inheritdoc/>
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -58,13 +61,16 @@ internal sealed class WidgetColorSpectrum : Control
         dragging = true; Focus(); KeyboardFocusFeedback.Set(this, false);
         (FindVisualRoot() as Window)?.CaptureMouse(this); Update(point); e.Handled = true;
     }
+    /// <inheritdoc/>
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (dragging) { Update(e.GetPosition((Window)FindVisualRoot()!)); e.Handled = true; } }
+    /// <inheritdoc/>
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
         if (!dragging || e.Button != MouseButton.Left) return;
         dragging = false; (FindVisualRoot() as Window)?.ReleaseMouseCapture(); e.Handled = true;
     }
+    /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -75,6 +81,7 @@ internal sealed class WidgetColorSpectrum : Control
         else Set(new(hsv.H, hsv.S, Math.Clamp(hsv.V + direction * .01f, 0, 1)));
         Changed?.Invoke(hsv); e.Handled = true;
     }
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     { if (dragging && oldRoot is Window window) { dragging = false; window.ReleaseMouseCapture(); } base.OnVisualRootChanged(oldRoot, newRoot); }
 }

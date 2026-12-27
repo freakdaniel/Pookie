@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Owns the active track, its independent section loads and the page controls.</summary>
+/// <summary>Owns the active track, its independent section loads and the page controls</summary>
 internal sealed partial class TrackDetailController : IDisposable
 {
     private readonly TrackPageContext app;
@@ -349,7 +349,7 @@ internal sealed partial class TrackDetailController : IDisposable
         _ => ""
     };
 
-    /// <summary>Releases the page's pooled rows, artwork and UI timers on the window thread.</summary>
+    /// <summary>Releases the page's pooled rows, artwork and UI timers on the window thread</summary>
     public void Dispose()
     {
         DisposeTrackSectionViews();

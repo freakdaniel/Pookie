@@ -8,7 +8,9 @@ internal static class BrowserContentBlocker
     private sealed record Rule(string Host, string PathPrefix);
     private static readonly Rule[] rules = ReadRules();
 
-    /// <summary>Tests a resource address against the configured blocking rules.</summary>
+    /// <summary>Tests a resource address against the configured blocking rules</summary>
+    /// <param name="url">Address of the resource to load</param>
+    /// <returns>True if the request matches a blocking rule</returns>
     public static bool ShouldBlock(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")) return false;
@@ -19,7 +21,8 @@ internal static class BrowserContentBlocker
     }
 
     // One reviewed rule set drives both platform transports; it never downloads at startup.
-    /// <summary>Builds the content filter rules consumed by WebKit.</summary>
+    /// <summary>Builds the content filter rules consumed by WebKit</summary>
+    /// <returns>UTF-8 JSON rule list for WebKit</returns>
     public static byte[] CreateWebKitRules()
     {
         using var output = new MemoryStream();

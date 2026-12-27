@@ -6,7 +6,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Binds the active contact and its actions to the conversation header.</summary>
+/// <summary>Binds the active contact and its actions to the conversation header</summary>
 internal sealed class ChatIdentityController(ChatPageContext app, ChatPageShell shell,
     ChatPageLibrary catalog, ChatDataController Data)
 {

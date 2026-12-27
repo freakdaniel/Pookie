@@ -23,7 +23,14 @@ internal sealed class WidevineSession : IDisposable
         this.reportVerification = reportVerification;
     }
 
-    /// <summary>Initializes a temporary licensed playback session.</summary>
+    /// <summary>Initializes a temporary licensed playback session</summary>
+    /// <param name="http">Client used for network requests</param>
+    /// <param name="authorization">License authorization token</param>
+    /// <param name="initData">Initialization data from the media container</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <param name="serverCertificate">Optional server certificate</param>
+    /// <returns>Initialized playback session</returns>
+    /// <exception cref="DrmPlaybackException">License authorization is missing</exception>
     public static Task<WidevineSession> OpenAsync(HttpClient http, string authorization, byte[] initData, CancellationToken token, byte[]? serverCertificate = null)
     {
         if (authorization is not { Length: > 0 and <= 16384 } || authorization.Any(c => c < 32 || c == 127))
@@ -111,7 +118,10 @@ internal sealed class WidevineSession : IDisposable
         finally { CryptographicOperations.ZeroMemory(challenge); }
     }
 
-    /// <summary>Requests renewal of the current licensed playback session.</summary>
+    /// <summary>Requests renewal of the current licensed playback session</summary>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task that completes after the session is renewed</returns>
+    /// <exception cref="DrmPlaybackException">Renewal is unsupported or the playback rights have expired or are restricted</exception>
     public async Task RenewAsync(CancellationToken token)
     {
         while (TryNext(out var message))
@@ -128,7 +138,13 @@ internal sealed class WidevineSession : IDisposable
         }
     }
 
-    /// <summary>Processes the current media sample through the licensed session.</summary>
+    /// <summary>Processes the current media sample through the licensed session</summary>
+    /// <param name="data">Sample bytes to process</param>
+    /// <param name="kid">Sample key identifier</param>
+    /// <param name="iv">Sample initialization vector</param>
+    /// <param name="subsamples">Clear and encrypted ranges within the sample</param>
+    /// <returns>Decoded sample payload</returns>
+    /// <exception cref="DrmPlaybackException">The session has no usable license</exception>
     public byte[] Decrypt(byte[] data, byte[] kid, byte[] iv, CencSubsample[] subsamples)
     {
         if (!licensed) throw new DrmPlaybackException(UiText.Get("drm.widevine.licenseMissing"));

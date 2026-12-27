@@ -2,8 +2,30 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal enum StudioReleaseType { Album, Ep, Separate }
-internal enum StudioField { Artist, Genre, Tags, Description, Label, PurchaseUrl }
+internal enum StudioReleaseType
+{
+    /// <summary>Full-length release</summary>
+    Album,
+    /// <summary>Extended play release</summary>
+    Ep,
+    /// <summary>Independent track uploads</summary>
+    Separate
+}
+internal enum StudioField
+{
+    /// <summary>Artist credit</summary>
+    Artist,
+    /// <summary>Musical genre</summary>
+    Genre,
+    /// <summary>Discovery tags</summary>
+    Tags,
+    /// <summary>Public description</summary>
+    Description,
+    /// <summary>Record label</summary>
+    Label,
+    /// <summary>External purchase link</summary>
+    PurchaseUrl
+}
 
 internal sealed class StudioTrack(StudioAudioFile file)
 {

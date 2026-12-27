@@ -17,7 +17,7 @@ internal sealed record ChatComposerBindings(
     Func<ChatMessage, long, string> ReplyPreview, Action<ChatQuoteView, ChatReplyReference> BindReply,
     Func<long, string, Task> JumpToReply);
 
-/// <summary>Owns message editing, attachments and delivery for the selected conversation.</summary>
+/// <summary>Owns message editing, attachments and delivery for the selected conversation</summary>
 internal sealed partial class ChatComposerController : IDisposable
 {
     private readonly ChatPageContext app;

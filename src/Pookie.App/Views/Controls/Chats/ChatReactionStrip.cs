@@ -87,12 +87,14 @@ internal sealed class ChatReactionStrip : Panel
     { motion.Stop(); messageId = null; signature = ""; amount = 0; showing = false; ClearSlots(); InvalidateMeasure(); }
     private void ClearSlots()
     { foreach (var slot in slots) { slot.Value = ""; slot.Button.IsVisible = false; slot.Fallback.Text = ""; slot.Fallback.IsVisible = false; slot.Emoji.Source = slot.First.Source = slot.Second.Source = null; } }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = 0d;
         foreach (var slot in slots.Where(s => s.Button.IsVisible)) { slot.Button.Measure(new(double.PositiveInfinity, 30)); width += slot.Button.DesiredSize.Width + 4; }
         return new(Math.Min(availableSize.Width, Math.Max(0, width - 4) * amount), 34 * amount);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var x = Bounds.X;
@@ -100,6 +102,8 @@ internal sealed class ChatReactionStrip : Panel
         { slot.Button.Opacity = amount; slot.Button.Arrange(new(x, Bounds.Y + 4, slot.Button.DesiredSize.Width, 30)); x += slot.Button.DesiredSize.Width + 4; }
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => new(Bounds);
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); Changing = null; base.OnDispose(); }
 }

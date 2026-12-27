@@ -3,10 +3,18 @@ using System.Text.RegularExpressions;
 
 namespace Pookie.Lyrics;
 
-/// <summary>Converts LRC timestamps and untimed text into displayable lyrics.</summary>
+/// <summary>Converts LRC timestamps and untimed text into displayable lyrics</summary>
 public static partial class LrcParser
 {
-    /// <summary>Builds a lyrics document from timed LRC, plain text and instrumental metadata.</summary>
+    /// <summary>Builds a lyrics document from timed LRC, plain text and instrumental metadata</summary>
+    /// <param name="lrc">Timestamped lyrics, if available</param>
+    /// <param name="plain">Untimed fallback lyrics</param>
+    /// <param name="source">Name of the lyrics provider</param>
+    /// <param name="id">Provider record identifier</param>
+    /// <param name="title">Recording title</param>
+    /// <param name="artist">Artist credit</param>
+    /// <param name="instrumental">Whether the provider marks the track as instrumental</param>
+    /// <returns>Display document with any usable line timestamps</returns>
     public static LyricsDocument Parse(string? lrc, string? plain, string source, long? id,
         string title, string artist, bool instrumental = false)
     {

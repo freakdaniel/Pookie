@@ -28,11 +28,13 @@ internal sealed class ChatPanelTransition : Panel
         if (previous != null) motion.Start();
         InvalidateMeasure();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         current?.Measure(availableSize); previous?.Measure(availableSize);
         return current?.DesiredSize ?? Size.Empty;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var scale = GetDpi()/96d;
@@ -41,6 +43,8 @@ internal sealed class ChatPanelTransition : Panel
         previous?.Arrange(new Rect(ChatColumns.SnapPixel(Bounds.X - direction * 24 * amount,scale), Bounds.Y, width, Math.Max(finalSize.Height, previous.DesiredSize.Height)));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => new(Bounds);
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

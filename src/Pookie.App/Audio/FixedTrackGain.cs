@@ -9,9 +9,14 @@ internal sealed class FixedTrackGain
     private readonly double gain;
     private readonly double release;
     private double limiter = 1;
-    /// <summary>Track correction in decibels before the user's volume adjustment.</summary>
+    /// <summary>Track correction in decibels before the user's volume adjustment</summary>
     public double GainDb { get; }
 
+    /// <summary>Configures a fixed gain for interleaved audio frames</summary>
+    /// <param name="sampleRate">Audio frames per second</param>
+    /// <param name="channels">Interleaved channels per frame</param>
+    /// <param name="gainDb">Gain adjustment in decibels</param>
+    /// <exception cref="ArgumentOutOfRangeException">The sample rate or channel count is not positive, or the gain is nonfinite or outside -24 to +6 dB</exception>
     public FixedTrackGain(int sampleRate, int channels, double gainDb)
     {
         if (!double.IsFinite(gainDb) || gainDb is < -24 or > 6) throw new ArgumentOutOfRangeException(nameof(gainDb));
@@ -21,7 +26,9 @@ internal sealed class FixedTrackGain
         GainDb = gainDb; gain = Math.Pow(10, gainDb / 20);
         release = 1 - Math.Exp(-128d / (sampleRate * .5));
     }
-    /// <summary>Applies fixed gain and peak limiting to the PCM buffer in place.</summary>
+    /// <summary>Applies fixed gain and peak limiting to the PCM buffer in place</summary>
+    /// <param name="pcm">Interleaved samples to modify in place</param>
+    /// <exception cref="ArgumentException">The buffer ends with an incomplete audio frame</exception>
     public void Apply(Span<float> pcm)
     {
         if (pcm.Length % channels != 0) throw new ArgumentException("Incomplete PCM frame.", nameof(pcm));

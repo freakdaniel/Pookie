@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Messages;
 
-/// <summary>Shares a single polling schedule across timer ticks, activation and manual inbox loads.</summary>
+/// <summary>Shares a single polling schedule across timer ticks, activation and manual inbox loads</summary>
 internal sealed class ChatPollingService(TimeProvider clock) : IDisposable
 {
     private CancellationTokenSource? reads;
@@ -27,6 +27,6 @@ internal sealed class ChatPollingService(TimeProvider clock) : IDisposable
         finally { previous.Dispose(); }
     }
 
-    /// <summary>Cancels pending inbox and thread reads.</summary>
+    /// <summary>Cancels pending inbox and thread reads</summary>
     public void Dispose() => Cancel();
 }

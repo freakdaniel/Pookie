@@ -3,7 +3,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Browser;
 
-/// <summary>Local HTTP diagnostics. Only fixed route names may enter the log.</summary>
+/// <summary>Local HTTP diagnostics. Only fixed route names may enter the log</summary>
 internal static class NativeRequestLog
 {
     internal static void Attempt(SoundCloudHttpObservation message)

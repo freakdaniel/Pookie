@@ -84,6 +84,7 @@ internal class SegmentedSelector : Panel
         motion.CompletedCallback = () => { position = target; stretch = 0; InvalidateVisual(); };
         motion.Start();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : 320;
@@ -92,6 +93,7 @@ internal class SegmentedSelector : Panel
         Second.Measure(size);
         return new(width, itemHeight + 2 * inset);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var width = ItemWidth(finalSize.Width);
@@ -99,6 +101,7 @@ internal class SegmentedSelector : Panel
         Second.Arrange(new(Bounds.X + inset + width, Bounds.Y + inset, width, itemHeight));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         context.FillRoundedRectangle(Bounds, Radius + inset, Radius + inset, Color.FromRgb(37, 37, 41));
@@ -112,5 +115,6 @@ internal class SegmentedSelector : Panel
         sheen.Draw(context, local, new CornerRadius(Radius), .4, GetDpi() / 96d);
         context.Restore();
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); sheen.Dispose(); base.OnDispose(); }
 }

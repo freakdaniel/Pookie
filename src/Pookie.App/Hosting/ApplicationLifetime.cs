@@ -5,7 +5,7 @@ using Serilog.Events;
 
 namespace Pookie.App.Hosting;
 
-/// <summary>Coordinates window teardown, worker cancellation and the final drain of persistent and native resources.</summary>
+/// <summary>Coordinates window teardown, worker cancellation and the final drain of persistent and native resources</summary>
 internal sealed class ApplicationLifetime
 {
     private readonly bool isolated;

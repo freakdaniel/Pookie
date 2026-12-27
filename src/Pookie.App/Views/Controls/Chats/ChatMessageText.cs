@@ -40,7 +40,9 @@ internal sealed class ChatMessageText : SelectableTextBlock
         MouseMove += args => Cursor = Hit(args) != null ? CursorType.Hand : CursorType.Arrow;
         MouseLeave += _ => Cursor = CursorType.Arrow;
     }
+    /// <inheritdoc/>
     protected override ITextLayout SelectionLayout(double width) => Layout(width);
+    /// <inheritdoc/>
     protected override bool SelectionPressed(MouseEventArgs args)
     {
         if (SelectionClick?.Invoke() == true) return true;
@@ -69,6 +71,7 @@ internal sealed class ChatMessageText : SelectableTextBlock
         links.Clear(); layout = null; layoutWidth = -1; Cursor = CursorType.Arrow;
         InvalidateMeasure(); InvalidateVisual();
     }
+    /// <inheritdoc/>
     protected override void OnTextChanged() { clipInk = CombiningText.ContainsMark(Text.AsSpan()); ClearMusic(); base.OnTextChanged(); }
     private ITextLayout Layout(double width)
     {
@@ -102,6 +105,7 @@ internal sealed class ChatMessageText : SelectableTextBlock
             ? graphics.TextEngine.GetOrCreateLayout(request, TextLayoutCachePolicy.Content)
             : graphics.TextEngine.CreateLayout(request);
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         if (Text.Length == 0) return Size.Empty;
@@ -113,6 +117,7 @@ internal sealed class ChatMessageText : SelectableTextBlock
         }
         return new(Math.Min(availableSize.Width, measured.Width + 1), measured.Height);
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         DrawSelection(context);
@@ -135,6 +140,7 @@ internal sealed class ChatMessageText : SelectableTextBlock
         }
         finally { context.Restore(); }
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { ClearMusic(); base.OnDispose(); }
     private void EnsureEmoji()
     {

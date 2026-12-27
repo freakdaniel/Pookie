@@ -52,7 +52,15 @@ internal sealed partial class CanvasClient
         }
     }
 
-    private enum Catalog { Spotify, Yandex, Apple }
+    private enum Catalog
+    {
+        /// <summary>Spotify catalog link</summary>
+        Spotify,
+        /// <summary>Yandex Music catalog link</summary>
+        Yandex,
+        /// <summary>Apple Music catalog link</summary>
+        Apple
+    }
 
     // Each provider has its own cursor. Once we have the recording, avoid
     // sending more spellings of it. An explicit speed edit can still fall back

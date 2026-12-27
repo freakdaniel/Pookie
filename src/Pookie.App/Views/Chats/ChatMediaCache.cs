@@ -8,13 +8,13 @@ namespace Pookie.App;
 internal sealed record ChatMediaPhoto(Size Size, ImageSource Source, ImageSource Blurred);
 internal sealed record ChatMediaSummary(string Label, IImageSource? Thumbnail, Size? ImageSize, string Caption, ChatMediaPhoto?[]? Photos = null, MediaFile[]? Files = null, ChatReplyReference? Reply = null)
 {
-    /// <summary>Display label refreshed for the current interface language.</summary>
+    /// <summary>Display label refreshed for the current interface language</summary>
     public string Label { get => UiText.Refresh(field); init; } = Label;
 }
 internal sealed record ChatDecodedPhoto(ImageSource Source, ImageSource? Backdrop, byte[]? Gif = null)
 { internal long Bytes => (Gif?.Length ?? 0) + ((long)Source.PixelWidth * Source.PixelHeight + (long)(Backdrop?.PixelWidth ?? 0) * (Backdrop?.PixelHeight ?? 0)) * 4; }
 
-/// <summary>Bounds originals, decoded images and previews separately for one chat account.</summary>
+/// <summary>Bounds originals, decoded images and previews separately for one chat account</summary>
 internal sealed class ChatMediaCache(Func<long?> currentPeer)
 {
     private readonly Dictionary<string, ChatMediaPackage> chatMediaCache = [];

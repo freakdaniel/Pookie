@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Page entry points. History reloads preserve the original section, query and chart.</summary>
+/// <summary>Page entry points. History reloads preserve the original section, query and chart</summary>
 internal sealed record PageDestinations(
     Func<Task> Home, Func<Task> Feed, Func<Task> Chats, Func<SettingsSection> ActiveSettings,
     Func<SettingsSection, Task> Settings, Func<bool, Task> Likes, Action ShowTracks,
@@ -37,7 +37,7 @@ internal sealed record PageDestinations(
     }
 }
 
-/// <summary>Sequences page activation, load completion, history restoration and stale response handling.</summary>
+/// <summary>Sequences page activation, load completion, history restoration and stale response handling</summary>
 internal sealed class PageCoordinator(
     NavigationController<NavigationRoute, NavigationSnapshot> history, PageDestinations destinations,
     Func<bool> canNavigate, Func<bool> disposed, Func<NavigationSnapshot> capture, Action<Page, bool> activate,

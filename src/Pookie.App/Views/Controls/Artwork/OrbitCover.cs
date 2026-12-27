@@ -4,7 +4,7 @@ using Aprillz.MewUI.Rendering;
 
 namespace Pookie.App;
 
-/// <summary>Draws a projected cover and releases its texture on detachment.</summary>
+/// <summary>Draws a projected cover and releases its texture on detachment</summary>
 internal sealed class OrbitCover : ContentControl
 {
     private readonly Image artwork;
@@ -38,6 +38,7 @@ internal sealed class OrbitCover : ContentControl
         InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
@@ -69,6 +70,7 @@ internal sealed class OrbitCover : ContentControl
         texture = null;
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
@@ -77,6 +79,7 @@ internal sealed class OrbitCover : ContentControl
         ReleaseTexture();
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         Glass.Dispose();

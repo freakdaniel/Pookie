@@ -3,7 +3,7 @@ using Pookie.App.Messages;
 
 namespace Pookie.App;
 
-/// <summary>Routes popup focus, keyboard dismissal and activation changes in the chat workspace.</summary>
+/// <summary>Routes popup focus, keyboard dismissal and activation changes in the chat workspace</summary>
 internal sealed class ChatOverlayController(ChatPageContext app, ChatPageShell shell, ChatPagePlayback audio,
     ChatDataController Data, ChatMessageList Messages, ChatBubbleBindings BubbleBindings,
     ChatComposerController Composer, ChatEmojiController Emoji, ChatMusicController Music, ChatSearchController Search,

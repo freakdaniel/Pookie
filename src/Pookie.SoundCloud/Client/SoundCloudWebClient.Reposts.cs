@@ -3,7 +3,10 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
-    /// <summary>Collects the signed-in user's reposted track IDs.</summary>
+    /// <summary>Collects the signed-in user's reposted track IDs</summary>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Identifiers of tracks reposted by the account</returns>
+    /// <exception cref="SoundCloudException">Authorization is missing or the repost data is invalid</exception>
     public async Task<HashSet<long>> GetRepostedIdsAsync(CancellationToken token = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.reposts"));
@@ -30,7 +33,13 @@ public sealed partial class SoundCloudWebClient
         return ids;
     }
 
-    /// <summary>Adds or removes the signed-in user's track repost.</summary>
+    /// <summary>Adds or removes the signed-in user's track repost</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="reposted">Whether the item should be reposted</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task representing the track repost update</returns>
+    /// <exception cref="SoundCloudException">The session cannot update track reposts</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task SetRepostedAsync(long trackId, bool reposted, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);

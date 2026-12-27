@@ -84,8 +84,11 @@ internal sealed partial class WindowCadence : IDisposable
     [StructLayout(LayoutKind.Explicit, Size = 292)]
     private struct Timing
     {
+        /// <summary>Native timing structure size in bytes</summary>
         [FieldOffset(0)] public int Size;
+        /// <summary>Display refresh period in performance counter ticks</summary>
         [FieldOffset(12)] public long Period;
+        /// <summary>Vertical blank timestamp in performance counter ticks</summary>
         [FieldOffset(28)] public long VBlank;
     }
 

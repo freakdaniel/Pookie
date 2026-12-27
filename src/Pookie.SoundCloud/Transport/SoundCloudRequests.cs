@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Pookie.SoundCloud;
 
-/// <summary>Builds the same service paths and payloads for HttpClient and the page's fetch adapter.</summary>
+/// <summary>Builds the same service paths and payloads for HttpClient and the page's fetch adapter</summary>
 internal static class SoundCloudRequests
 {
     internal static string LikePath(long userId, long id, bool playlist) =>

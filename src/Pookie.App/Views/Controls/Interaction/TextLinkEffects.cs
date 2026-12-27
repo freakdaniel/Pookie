@@ -4,7 +4,7 @@ using Aprillz.MewUI.Animation;
 
 namespace Pookie.App;
 
-/// <summary>Applies the shared hover transition to inline profile and track links.</summary>
+/// <summary>Applies the shared hover transition to inline profile and track links</summary>
 internal static class TextLinkEffects
 {
     internal static void AttachHover(TextBlock text, Func<Color, Color> hoverColour, Func<bool>? available = null)

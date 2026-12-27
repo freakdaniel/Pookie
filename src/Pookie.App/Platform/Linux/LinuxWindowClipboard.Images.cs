@@ -129,9 +129,13 @@ internal sealed partial class LinuxWindowClipboard
     [StructLayout(LayoutKind.Sequential)]
     private struct ClipboardXError
     {
+        /// <summary>X11 event type code</summary>
         public int Type;
+        /// <summary>Connection that delivered the event</summary>
         public nint Display;
+        /// <summary>Resource identifier and serial number of the failed request</summary>
         public nuint Resource, Serial;
+        /// <summary>X error, major request and minor request codes</summary>
         public byte ErrorCode, RequestCode, MinorCode;
     }
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

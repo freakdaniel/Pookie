@@ -15,6 +15,9 @@ internal sealed partial class WebKitContentFilter : IDisposable
     private const string Gio = "libgio-2.0.so.0";
     private nint filter;
 
+    /// <summary>Opens or compiles the browser content filter for this profile</summary>
+    /// <param name="profilePath">Browser profile directory</param>
+    /// <exception cref="InvalidOperationException">The filter cache cannot be opened or the rules cannot be compiled</exception>
     public WebKitContentFilter(string profilePath)
     {
         var rules = BrowserContentBlocker.CreateWebKitRules();
@@ -33,7 +36,8 @@ internal sealed partial class WebKitContentFilter : IDisposable
         finally { g_object_unref(store); }
     }
 
-    /// <summary>Installs the compiled website content filter on the target view.</summary>
+    /// <summary>Installs the compiled website content filter on the target view</summary>
+    /// <param name="manager">WebKit content manager for the view</param>
     public void Attach(nint manager) => webkit_user_content_manager_add_filter(manager, filter);
     /// <inheritdoc/>
     public void Dispose()

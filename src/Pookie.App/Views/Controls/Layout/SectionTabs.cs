@@ -3,7 +3,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Builds section tabs and animates selection only while the group remains visible.</summary>
+/// <summary>Builds section tabs and animates selection only while the group remains visible</summary>
 internal static class SectionTabs
 {
     private static readonly StyleSheet sectionButtonStyles = CreateSectionButtonStyles();

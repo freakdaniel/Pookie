@@ -94,9 +94,13 @@ internal sealed partial class WindowEventController
     [StructLayout(LayoutKind.Sequential)]
     private unsafe struct AdapterDescription
     {
+        /// <summary>Null-terminated graphics adapter description</summary>
         public fixed char Name[128];
+        /// <summary>PCI vendor, device, subsystem and revision identifiers</summary>
         public uint Vendor, Device, Subsystem, Revision;
+        /// <summary>Dedicated video, dedicated system and shared memory sizes in bytes</summary>
         public nuint VideoMemory, SystemMemory, SharedMemory;
+        /// <summary>Low and high words of the local adapter identifier</summary>
         public uint LuidLow, LuidHigh;
     }
 

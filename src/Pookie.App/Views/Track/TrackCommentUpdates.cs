@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Applies confirmed writes to the visible track and its navigation snapshots.</summary>
+/// <summary>Applies confirmed writes to the visible track and its navigation snapshots</summary>
 internal static class TrackCommentUpdates
 {
     internal static TrackDetailState Post(TrackDetailState state, SoundCloudComment comment, string submittedDraft)

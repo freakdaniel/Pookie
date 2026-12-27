@@ -38,17 +38,20 @@ internal sealed class ChatDateLayer : Panel
     }
     internal void ResetOverlay()
     { idle.Stop(); fade.Stop(); active = pinned = false; from = target = 0; badge.Opacity = 0; badge.IsVisible = false; }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         badge.Measure(new Size(availableSize.Width, double.PositiveInfinity));
         return new(double.IsFinite(availableSize.Width) ? availableSize.Width : 0,
             double.IsFinite(availableSize.Height) ? availableSize.Height : 0);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         badge.Arrange(new Rect(Bounds.X + center - badge.DesiredSize.Width / 2, Bounds.Y + top,
             badge.DesiredSize.Width, badge.DesiredSize.Height));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { ResetOverlay(); idle.Dispose(); base.OnDispose(); }
 }

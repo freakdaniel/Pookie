@@ -5,7 +5,11 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
-    /// <summary>Returns original upload metadata when available, independently of playback formats.</summary>
+    /// <summary>Returns original upload metadata when available, independently of playback formats</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Upload metadata, or null if unavailable</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task<TrackUpload?> GetTrackUploadAsync(long trackId, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);
@@ -23,7 +27,14 @@ public sealed partial class SoundCloudWebClient
         return null;
     }
 
-    /// <summary>Loads the first page of track comments in server sort order.</summary>
+    /// <summary>Loads the first page of track comments in server sort order</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <param name="sort">Comment ordering</param>
+    /// <returns>First page of comments in the requested order</returns>
+    /// <exception cref="ArgumentException">The requested comment order is invalid</exception>
+    /// <exception cref="NotSupportedException">The requested ordering requires a browser session</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task<TrackCommentPage> GetTrackCommentsAsync(long trackId, CancellationToken token = default, string sort = "NEWEST")
     {
         ValidateDetailTrackId(trackId);
@@ -39,7 +50,16 @@ public sealed partial class SoundCloudWebClient
         return ParseComments(document.RootElement);
     }
 
-    /// <summary>Continues a comment query using its cursor and original sort order.</summary>
+    /// <summary>Continues a comment query using its cursor and original sort order</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="cursor">Cursor returned by the previous comment page</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <param name="sort">Comment ordering</param>
+    /// <returns>Next page of comments in the requested order</returns>
+    /// <exception cref="ArgumentException">The requested comment order is invalid</exception>
+    /// <exception cref="SoundCloudException">The comment cursor is invalid</exception>
+    /// <exception cref="NotSupportedException">The requested ordering requires a browser session</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task<TrackCommentPage> GetTrackCommentsNextAsync(long trackId, string cursor, CancellationToken token = default, string sort = "NEWEST")
     {
         ValidateDetailTrackId(trackId);
@@ -64,7 +84,13 @@ public sealed partial class SoundCloudWebClient
         return ParseComments(document.RootElement);
     }
 
-    /// <summary>Reads replies for a single parent comment on the specified track.</summary>
+    /// <summary>Reads replies for a single parent comment on the specified track</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="commentId">Identifier of the parent comment</param>
+    /// <param name="cursor">Continuation cursor, or null for the first page</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Replies to the specified comment and a continuation cursor</returns>
+    /// <exception cref="ArgumentException">The track, parent comment or continuation cursor is invalid</exception>
     public async Task<TrackReplyPage> GetTrackRepliesAsync(long trackId, long commentId, string? cursor, CancellationToken token = default)
     {
         var request = new TrackReadRequest("replies", trackId, commentId, cursor);
@@ -74,7 +100,11 @@ public sealed partial class SoundCloudWebClient
         return new(ParseGraphCommentArray(root.GetProperty("comments")), (int)GraphNumber(root, "total"), GraphCursor(root, replies: true));
     }
 
-    /// <summary>Loads fan and collection previews, including visibility and pagination hints.</summary>
+    /// <summary>Loads fan and collection previews, including visibility and pagination hints</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Supplemental track page information</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task<TrackSidebar> GetTrackSidebarAsync(long trackId, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);
@@ -200,7 +230,11 @@ public sealed partial class SoundCloudWebClient
     private static string? GraphCursor(JsonElement row, bool replies = false) => row.TryGetProperty("pageInfo", out var page) && page.ValueKind == JsonValueKind.Object &&
         (!replies || page.TryGetProperty("hasNextPage", out var more) && more.ValueKind == JsonValueKind.True) ? GraphText(page, "endCursor") : null;
 
-    /// <summary>Returns recommended tracks related to the specified track.</summary>
+    /// <summary>Returns recommended tracks related to the specified track</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Page of related recordings</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task<TrackPage> GetRelatedTracksAsync(long trackId, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);
@@ -208,7 +242,14 @@ public sealed partial class SoundCloudWebClient
         return ParsePage(document.RootElement);
     }
 
-    /// <summary>Reads a paged collection associated with the track.</summary>
+    /// <summary>Reads a paged collection associated with the track</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="section">Requested result category</param>
+    /// <param name="cursor">Continuation cursor, or null for the first page</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Library entries for the selected track section</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is outside the range 1 to 9,007,199,254,740,991 or the requested section is unsupported</exception>
+    /// <exception cref="SoundCloudException">The section URL is invalid</exception>
     public async Task<LibraryPage> GetTrackSectionAsync(long trackId, string section, string? cursor = null, CancellationToken token = default)
     {
         ValidateDetailTrackId(trackId);

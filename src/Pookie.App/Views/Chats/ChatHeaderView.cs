@@ -6,7 +6,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Chat navigation button with its unread badge and accessible hint.</summary>
+/// <summary>Chat navigation button with its unread badge and accessible hint</summary>
 internal sealed class ChatHeaderView
 {
     internal HeaderButton Button { get; }

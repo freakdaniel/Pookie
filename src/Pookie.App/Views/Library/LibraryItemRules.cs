@@ -3,7 +3,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Identifies library content and updates membership in a collection.</summary>
+/// <summary>Identifies library content and updates membership in a collection</summary>
 internal static class LibraryItemRules
 {
     internal static bool IsLibrary(Page value) => value is Page.Library or Page.LibraryTracks || NavigationRoute.IsCollectionPage(value);

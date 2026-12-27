@@ -60,6 +60,7 @@ internal sealed class LibraryItemMotion : ContentControl
         Opacity = 1; IsHitTestVisible = true; clock.Duration = TimeSpan.FromMilliseconds(320);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         if (waitForArrange)
@@ -82,6 +83,7 @@ internal sealed class LibraryItemMotion : ContentControl
         }
     }
 
+    /// <inheritdoc/>
     protected override bool TryGetChildTransform(out Matrix3x2 transform)
     {
         if (!waitForArrange) StartMove();
@@ -89,11 +91,13 @@ internal sealed class LibraryItemMotion : ContentControl
         return !transform.IsIdentity;
     }
 
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point)
     {
         if (!IsVisible || !IsHitTestVisible || !IsEffectivelyEnabled || Opacity < .05) return null;
         return Content is UIElement child ? child.HitTest(new Point(point.X - offset.X, point.Y - offset.Y)) : null;
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { ResetMotion(); base.OnDispose(); }
 }

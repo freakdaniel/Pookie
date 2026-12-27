@@ -12,6 +12,7 @@ internal sealed class ChatMessageFrame(FrameworkElement quote, Border bubble) : 
     private CornerRadius corners = new(18);
     internal void SetAppearance(Color color,CornerRadius radius) { surface = color; corners = radius; InvalidateVisual(); }
     internal ChatMessageFrame Initialize() { Add(quote); Add(bubble); return this; }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         bubble.Measure(availableSize);
@@ -26,6 +27,7 @@ internal sealed class ChatMessageFrame(FrameworkElement quote, Border bubble) : 
         }
         return new Size(width, bubble.DesiredSize.Height + (quote.IsVisible ? 58 : 0));
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var top = Bounds.Y;
@@ -37,8 +39,10 @@ internal sealed class ChatMessageFrame(FrameworkElement quote, Border bubble) : 
         bubble.Arrange(new Rect(Bounds.X, top, finalSize.Width, Math.Max(0, Bounds.Bottom - top)));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     { if (quote.IsVisible) context.FillPath(geometry.Get(Bounds,corners),surface); }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => quote.IsVisible && ReferenceEquals(child, quote)
         ? ChildClip.Rounded(Bounds, Math.Max(Math.Max(corners.TopLeft, corners.TopRight), Math.Max(corners.BottomLeft, corners.BottomRight)))
         : base.GetChildClip(child);

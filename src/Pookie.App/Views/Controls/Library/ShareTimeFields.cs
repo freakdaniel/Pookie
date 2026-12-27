@@ -27,6 +27,7 @@ internal sealed class ShareTimeFields : ContentControl
         shake.CompletedCallback = () => { Offset = 0; InvalidateVisual(); };
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         // TextBox has no text alignment option. Center the measured digits while
@@ -58,8 +59,11 @@ internal sealed class ShareTimeFields : ContentControl
         if (invalid && animate && FindVisualRoot() is Window) shake.Start();
     }
 
+    /// <inheritdoc/>
     protected override bool TryGetChildTransform(out Matrix3x2 transform)
     { transform = Matrix3x2.CreateTranslation((float)Offset, 0); return !transform.IsIdentity; }
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point) => base.OnHitTest(new Point(point.X - Offset, point.Y));
+    /// <inheritdoc/>
     protected override void OnDispose() { color.Stop(); shake.Stop(); base.OnDispose(); }
 }

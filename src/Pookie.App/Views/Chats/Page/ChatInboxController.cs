@@ -7,7 +7,7 @@ using System.Collections.ObjectModel;
 
 namespace Pookie.App;
 
-/// <summary>Presents the conversation list, unread badge and sharing updates for one account.</summary>
+/// <summary>Presents the conversation list, unread badge and sharing updates for one account</summary>
 internal sealed class ChatInboxController(ChatPageContext app, ChatPageShell shell, ChatPageLibrary catalog,
     ChatDataController Data, ChatMusicController Music, ChatComposerController Composer,
     ChatSearchController search, ChatMediaController media, ObservableCollection<ChatConversation> items) : IDisposable

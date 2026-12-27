@@ -12,7 +12,7 @@ internal sealed record WindowInputBindings(
     Func<bool> PickerClosing, ObservableValue<bool> PickerOpen, Action ClosePicker,
     ObservableValue<bool> Searching, Action CloseSearch);
 
-/// <summary>Routes keys through dialogs, overlays, focused controls and configured shortcuts in that order.</summary>
+/// <summary>Routes keys through dialogs, overlays, focused controls and configured shortcuts in that order</summary>
 internal sealed class WindowInputController : IDisposable
 {
     private readonly Window window;

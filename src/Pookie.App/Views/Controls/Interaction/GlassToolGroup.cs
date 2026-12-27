@@ -21,12 +21,14 @@ internal sealed class GlassToolGroup : GlassCard
     internal void CaptureLiveGlass(IGraphicsContext context) => backdrop.CaptureLive(context);
     internal void SetTranslationInProgress(bool moving) => backdrop.SetTranslationInProgress(moving);
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         backdrop.Attach(newRoot as Window);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         backdrop.Dispose();

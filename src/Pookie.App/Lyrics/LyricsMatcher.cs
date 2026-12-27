@@ -4,12 +4,14 @@ using System.Text.RegularExpressions;
 
 namespace Pookie.Lyrics;
 
-/// <summary>Compares recording metadata while preserving version-specific differences.</summary>
+/// <summary>Compares recording metadata while preserving version-specific differences</summary>
 public static partial class LyricsMatcher
 {
     // Fold styled Unicode letters before parsing tags or building provider queries.
     private static string CompatibleText(string? text) => (text ?? "").Normalize(NormalizationForm.FormKC);
-    /// <summary>Converts text to the comparison form used for recording matching.</summary>
+    /// <summary>Converts text to the comparison form used for recording matching</summary>
+    /// <param name="text">Recording metadata to normalize</param>
+    /// <returns>Comparison key for the supplied text</returns>
     public static string Normalize(string? text)
     {
         var value = CompatibleText(text).ToLowerInvariant().Replace('ё', 'е');
@@ -48,9 +50,13 @@ public static partial class LyricsMatcher
         return common >= 8 && 2d * common / (left.Count + right.Count) >= .85;
     }
 
-    /// <summary>Removes production credits and normalizes speed tags for provider queries.</summary>
+    /// <summary>Removes production credits and normalizes speed tags for provider queries</summary>
+    /// <param name="text">Title as supplied by the uploader</param>
+    /// <returns>Title suitable for a provider search</returns>
     public static string SearchTitle(string text) => FoldSpeedTags(Production().Replace(CompatibleText(text), "")).Trim();
-    /// <summary>Removes parenthetical text and collapses whitespace for fallback searches.</summary>
+    /// <summary>Removes parenthetical text and collapses whitespace for fallback searches</summary>
+    /// <param name="text">Title containing optional version details</param>
+    /// <returns>Text without parenthetical qualifiers</returns>
     public static string WithoutParentheses(string text)
     {
         text = CompatibleText(text);
@@ -188,7 +194,9 @@ public static partial class LyricsMatcher
         return folded.ToString();
     }
 
-    /// <summary>Returns a candidate original recording identity when a speed tag can be removed.</summary>
+    /// <summary>Returns a candidate original recording identity when a speed tag can be removed</summary>
+    /// <param name="identity">Metadata of the requested recording</param>
+    /// <returns>Inferred original identity, or null without a recognized speed tag</returns>
     public static LyricsIdentity? SpedUpOriginal(LyricsIdentity identity)
     {
         // In "Artist - Speed", Speed is the entire song name, not a suffix.
@@ -202,7 +210,10 @@ public static partial class LyricsMatcher
         return Normalize(WithoutParentheses(title)).Length > 0 ? identity with { Title = title } : null;
     }
 
-    /// <summary>Selects a compatible original recording for a sped-up version, or null.</summary>
+    /// <summary>Selects a compatible original recording for a sped-up version, or null</summary>
+    /// <param name="identity">Metadata of the requested recording</param>
+    /// <param name="candidates">Available provider matches</param>
+    /// <returns>Best matching original recording, or null if none qualifies</returns>
     public static LyricsCandidate? ChooseSpedUpOriginal(LyricsIdentity identity, IEnumerable<LyricsCandidate> candidates)
     {
         var original = SpedUpOriginal(identity);
@@ -234,7 +245,10 @@ public static partial class LyricsMatcher
         double.IsFinite(candidate.Duration) && document.Status == LyricsStatus.Synced &&
         document.Lines[^1].Start <= candidate.Duration + 2;
 
-    /// <summary>Scales synchronized lines when timing is reliable and falls back to untimed text otherwise.</summary>
+    /// <summary>Scales synchronized lines when timing is reliable and falls back to untimed text otherwise</summary>
+    /// <param name="identity">Metadata of the requested recording</param>
+    /// <param name="candidate">Provider result to evaluate</param>
+    /// <returns>Lyrics adjusted for the requested playback speed</returns>
     public static LyricsDocument SpedUpDocument(LyricsIdentity identity, LyricsCandidate candidate)
     {
         var document = candidate.ToDocument();
@@ -343,9 +357,15 @@ public static partial class LyricsMatcher
         return Choose(identity, matches);
     }
 
-    /// <summary>Tests whether a provider result meets the minimum recording match requirements.</summary>
+    /// <summary>Tests whether a provider result meets the minimum recording match requirements</summary>
+    /// <param name="identity">Metadata of the requested recording</param>
+    /// <param name="candidate">Provider result to evaluate</param>
+    /// <returns>True if the candidate is compatible with the recording</returns>
     public static bool Matches(LyricsIdentity identity, LyricsCandidate candidate) => Score(identity, candidate) >= 0;
-    /// <summary>Checks the stricter metadata match used to prefer direct results.</summary>
+    /// <summary>Checks the stricter metadata match used to prefer direct results</summary>
+    /// <param name="identity">Metadata of the requested recording</param>
+    /// <param name="candidate">Provider result to evaluate</param>
+    /// <returns>True if the candidate meets the exact match criteria</returns>
     public static bool IsExact(LyricsIdentity identity, LyricsCandidate candidate)
     {
         candidate = AlignMetadata(identity, candidate);
@@ -372,7 +392,10 @@ public static partial class LyricsMatcher
             !LyricsTiming.Overruns(document, identity.Duration);
     }
 
-    /// <summary>Returns the highest-ranked acceptable candidate, or null when none match.</summary>
+    /// <summary>Returns the highest-ranked acceptable candidate, or null when none match</summary>
+    /// <param name="identity">Metadata of the requested recording</param>
+    /// <param name="candidates">Available provider matches</param>
+    /// <returns>Preferred compatible result, or null if no result qualifies</returns>
     public static LyricsCandidate? Choose(LyricsIdentity identity, IEnumerable<LyricsCandidate> candidates) => candidates
         .Select(candidate => AlignMetadata(identity, candidate))
         .DistinctBy(candidate => candidate.Id)

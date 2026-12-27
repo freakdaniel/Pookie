@@ -4,10 +4,22 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal enum QueueBlockKind { Track, Source, Upcoming, Context, Spacer }
+internal enum QueueBlockKind
+{
+    /// <summary>Playable entry</summary>
+    Track,
+    /// <summary>Playback source heading</summary>
+    Source,
+    /// <summary>Manually queued items heading</summary>
+    Upcoming,
+    /// <summary>Context entries heading</summary>
+    Context,
+    /// <summary>Vertical separation between groups</summary>
+    Spacer
+}
 internal sealed record QueueBlock(string Key, QueueBlockKind Kind, SoundCloudTrack? Track = null, string Title = "", string Subtitle = "", long? EntryId = null);
 
-/// <summary>Maps a queue snapshot to headings and rows without losing repeated track occurrences.</summary>
+/// <summary>Maps a queue snapshot to headings and rows without losing repeated track occurrences</summary>
 internal readonly record struct ExpandedQueueItems(QueueBlock[] Blocks, string? CurrentKey, SoundCloudTrack[] Upcoming)
 {
     internal static ExpandedQueueItems From(PlaybackQueueSnapshot state, string queueOriginTitle, string queueOriginKind)

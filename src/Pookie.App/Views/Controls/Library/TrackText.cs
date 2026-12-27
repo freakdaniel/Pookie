@@ -3,7 +3,7 @@ using Pookie.Localization;
 
 namespace Pookie.App;
 
-/// <summary>Shared time and counter formatting for track lists, playback and sharing.</summary>
+/// <summary>Shared time and counter formatting for track lists, playback and sharing</summary>
 internal static class TrackText
 {
     internal static string DetailAge(string? value)

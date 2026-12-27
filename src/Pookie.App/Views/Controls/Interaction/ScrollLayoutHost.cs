@@ -7,6 +7,7 @@ namespace Pookie.App;
 // anchor in that same layout pass, before the window paints the new collection.
 internal sealed class ScrollLayoutHost(Func<bool> restoreAnchor) : ContentControl
 {
+    /// <inheritdoc/>
     protected override void ArrangeContent(Rect bounds)
     {
         for (var pass = 0; pass < 6; pass++)

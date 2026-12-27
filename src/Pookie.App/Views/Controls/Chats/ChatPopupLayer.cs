@@ -85,6 +85,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         presentation.Transform = Matrix3x2.CreateScale((float)(.94 + .06 * amount));
         InvalidateVisual();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var area = viewport();
@@ -93,6 +94,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
     }
     private void MeasurePopup(Size constraint)
     { presentation.Measure(constraint); measuredConstraint = constraint; }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         ArrangePopup(viewport(), anchor());
@@ -147,6 +149,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         if (!frame.IsEmpty)
             presentation.TransformOrigin = new((origin.X - frame.X) / frame.Width, (origin.Y - frame.Y) / frame.Height);
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (excludedFromCapture != null) return;
@@ -187,6 +190,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         finally { excludedFromCapture = previous; }
     }
 
+    /// <inheritdoc/>
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -194,6 +198,7 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         { content.Focus(); e.Handled = true; }
     }
 
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point)
     {
         if (!IsOpen || amount < .1) return null;
@@ -201,7 +206,9 @@ internal sealed class ChatPopupLayer(FrameworkElement content, Func<Rect> anchor
         var hit = content.HitTest(new(origin.X + (point.X - origin.X) / scale, origin.Y + (point.Y - origin.Y) / scale));
         return ReferenceEquals(hit, content) ? content.Focusable ? content : null : hit;
     }
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     { base.OnVisualRootChanged(oldRoot, newRoot); if (newRoot == null) glass?.Attach(null); }
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); glass?.Dispose(); Closed = null; base.OnDispose(); }
 }

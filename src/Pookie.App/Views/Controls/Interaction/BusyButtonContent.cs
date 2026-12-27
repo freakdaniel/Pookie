@@ -37,11 +37,13 @@ internal sealed class BusyButtonContent(TextBlock label) : Panel
         if (animate && from != target && FindVisualRoot() is Window) motion.Start();
         else { amount = target; spinner.IsActive = value; InvalidateMeasure(); }
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         label.Measure(new(double.PositiveInfinity, 24)); spinner.Measure(new(18, 18));
         return new(label.DesiredSize.Width + 26 * amount, Math.Max(20, label.DesiredSize.Height));
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         label.Opacity = 1 - .18 * amount;
@@ -52,5 +54,6 @@ internal sealed class BusyButtonContent(TextBlock label) : Panel
             Bounds.Y + (finalSize.Height - size) / 2, size, size));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

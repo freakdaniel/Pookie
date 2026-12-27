@@ -70,6 +70,7 @@ internal sealed class TrackCommentActionRow : Panel
         leading.IsVisible = trailing.IsVisible = opacity > 0;
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var availableWidth = double.IsFinite(availableSize.Width) ? availableSize.Width : 640;
@@ -79,6 +80,7 @@ internal sealed class TrackCommentActionRow : Panel
         return new Size(availableWidth, 44);
     }
     private double EditorWidth(double total) => Math.Max(0, total - (leadingWidth + trailingWidth + 2 * TrackButtons.ActionSpacing) * (1 - amount));
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         // Buttons never translate or shrink. The editor changes width locally,
@@ -90,5 +92,6 @@ internal sealed class TrackCommentActionRow : Panel
         composer.Arrange(new Rect(Bounds.X + (leadingWidth + TrackButtons.ActionSpacing) * (1 - amount), Bounds.Y, editorWidth, 44));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { width.Stop(); fade.Stop(); base.OnDispose(); }
 }

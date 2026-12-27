@@ -23,9 +23,29 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
     internal bool AppliedBoost => Volatile.Read(ref appliedBoost);
     private static readonly Guid Major = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f"), Subtype = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
     private static readonly Guid Audio = new("73647561-0000-0010-8000-00aa00389b71"), Float = new("00000003-0000-0010-8000-00aa00389b71"), Pcm = new("00000001-0000-0010-8000-00aa00389b71");
-    [StructLayout(LayoutKind.Sequential)] private struct InputInfo { public long Latency; public uint Flags, Size, Lookahead, Alignment; }
-    [StructLayout(LayoutKind.Sequential)] private struct OutputInfo { public uint Flags, Size, Alignment; }
-    [StructLayout(LayoutKind.Sequential)] private struct OutputBuffer { public uint Stream; public nint Sample; public uint Status; public nint Events; }
+    [StructLayout(LayoutKind.Sequential)] private struct InputInfo
+    {
+        /// <summary>Maximum processing latency in 100-nanosecond units</summary>
+        public long Latency;
+        /// <summary>Input requirements, buffer size, lookahead and alignment</summary>
+        public uint Flags, Size, Lookahead, Alignment;
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct OutputInfo
+    {
+        /// <summary>Output requirements, buffer size and alignment</summary>
+        public uint Flags, Size, Alignment;
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct OutputBuffer
+    {
+        /// <summary>Output stream identifier</summary>
+        public uint Stream;
+        /// <summary>Pointer to the output media sample</summary>
+        public nint Sample;
+        /// <summary>Processing status for this output buffer</summary>
+        public uint Status;
+        /// <summary>Collection of events associated with the sample</summary>
+        public nint Events;
+    }
     /// <inheritdoc/>
     public int GetStreamLimits(out uint a, out uint b, out uint c, out uint d) { a = b = c = d = 1; return 0; }
     /// <inheritdoc/>
@@ -175,51 +195,128 @@ internal sealed unsafe partial class PlayReadyVolumeTransform : IVolumeTransform
 [GeneratedComInterface, Guid("bf94c121-5b05-4e6f-8000-ba598961414d")]
 internal partial interface IVolumeTransform
 {
-    /// <summary>Reports the supported range of input and output stream counts.</summary>
+    /// <summary>Reports the supported range of input and output stream counts</summary>
+    /// <param name="a">Receives the minimum number of inputs</param>
+    /// <param name="b">Receives the maximum number of inputs</param>
+    /// <param name="c">Receives the minimum number of outputs</param>
+    /// <param name="d">Receives the maximum number of outputs</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetStreamLimits(out uint a, out uint b, out uint c, out uint d);
-    /// <summary>Returns the number of active inputs and outputs.</summary>
+    /// <summary>Returns the number of active inputs and outputs</summary>
+    /// <param name="inputs">Receives the current input count</param>
+    /// <param name="outputs">Receives the current output count</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetStreamCount(out uint inputs, out uint outputs);
-    /// <summary>Requests explicit stream identifiers for the transform.</summary>
+    /// <summary>Requests explicit stream identifiers for the transform</summary>
+    /// <param name="a">Capacity of the input identifier array</param>
+    /// <param name="b">Destination for input identifiers</param>
+    /// <param name="c">Capacity of the output identifier array</param>
+    /// <param name="d">Destination for output identifiers</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetStreamIDs(uint a, nint b, uint c, nint d);
-    /// <summary>Reports sample requirements for the input stream.</summary>
+    /// <summary>Reports sample requirements for the input stream</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="info">Receives the stream buffer requirements</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetInputStreamInfo(uint id, nint info);
-    /// <summary>Reports allocation requirements for the output stream.</summary>
+    /// <summary>Reports allocation requirements for the output stream</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="info">Receives the stream buffer requirements</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetOutputStreamInfo(uint id, nint info);
-    /// <summary>Requests transform-wide attributes.</summary>
+    /// <summary>Requests transform-wide attributes</summary>
+    /// <param name="attributes">Receives the attribute store</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetAttributes(out nint attributes);
-    /// <summary>Requests attributes for one input stream.</summary>
+    /// <summary>Requests attributes for one input stream</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="attributes">Receives the attribute store</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetInputStreamAttributes(uint id, out nint attributes);
-    /// <summary>Requests attributes for one output stream.</summary>
+    /// <summary>Requests attributes for one output stream</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="attributes">Receives the attribute store</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetOutputStreamAttributes(uint id, out nint attributes);
-    /// <summary>Requests removal of a dynamic input stream.</summary>
+    /// <summary>Requests removal of a dynamic input stream</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int DeleteInputStream(uint id);
-    /// <summary>Requests additional input streams.</summary>
+    /// <summary>Requests additional input streams</summary>
+    /// <param name="count">Number of streams to add</param>
+    /// <param name="ids">Array of new stream identifiers</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int AddInputStreams(uint count, nint ids);
-    /// <summary>Enumerates candidate input formats by index.</summary>
+    /// <summary>Enumerates candidate input formats by index</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="index">Zero-based media type index</param>
+    /// <param name="type">Media type or event identifier</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetInputAvailableType(uint id, uint index, out nint type);
-    /// <summary>Enumerates candidate output formats by index.</summary>
+    /// <summary>Enumerates candidate output formats by index</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="index">Zero-based media type index</param>
+    /// <param name="type">Media type or event identifier</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetOutputAvailableType(uint id, uint index, out nint type);
-    /// <summary>Tests or selects the input media format according to the flags.</summary>
+    /// <summary>Tests or selects the input media format according to the flags</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="type">Media type or event identifier</param>
+    /// <param name="flags">Native operation flags</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int SetInputType(uint id, nint type, uint flags);
-    /// <summary>Tests or selects the output media format according to the flags.</summary>
+    /// <summary>Tests or selects the output media format according to the flags</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="type">Media type or event identifier</param>
+    /// <param name="flags">Native operation flags</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int SetOutputType(uint id, nint type, uint flags);
-    /// <summary>Returns the negotiated input format.</summary>
+    /// <summary>Returns the negotiated input format</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="type">Media type or event identifier</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetInputCurrentType(uint id, out nint type);
-    /// <summary>Returns the negotiated output format.</summary>
+    /// <summary>Returns the negotiated output format</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="type">Media type or event identifier</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetOutputCurrentType(uint id, out nint type);
-    /// <summary>Reports whether another sample can be accepted.</summary>
+    /// <summary>Reports whether another sample can be accepted</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="flags">Native operation flags</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetInputStatus(uint id, out uint flags);
-    /// <summary>Reports whether a processed sample is available.</summary>
+    /// <summary>Reports whether a processed sample is available</summary>
+    /// <param name="flags">Native operation flags</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int GetOutputStatus(out uint flags);
-    /// <summary>Requests a time interval for output samples.</summary>
+    /// <summary>Requests a time interval for output samples</summary>
+    /// <param name="lower">Earliest permitted output timestamp</param>
+    /// <param name="upper">Latest permitted output timestamp</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int SetOutputBounds(long lower, long upper);
-    /// <summary>Forwards a media event to an input stream.</summary>
+    /// <summary>Forwards a media event to an input stream</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="value">Incoming media event</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int ProcessEvent(uint id, nint value);
-    /// <summary>Delivers pipeline control messages, including flush requests.</summary>
+    /// <summary>Delivers pipeline control messages, including flush requests</summary>
+    /// <param name="message">Transform control message identifier</param>
+    /// <param name="parameter">Message-specific argument</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int ProcessMessage(uint message, nuint parameter);
-    /// <summary>Submits a sample for gain processing.</summary>
+    /// <summary>Submits a sample for gain processing</summary>
+    /// <param name="id">Stream identifier</param>
+    /// <param name="value">Incoming media sample</param>
+    /// <param name="flags">Native operation flags</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int ProcessInput(uint id, nint value, uint flags);
-    /// <summary>Retrieves the processed sample and output status.</summary>
+    /// <summary>Retrieves the processed sample and output status</summary>
+    /// <param name="flags">Native operation flags</param>
+    /// <param name="count">Number of output buffers</param>
+    /// <param name="buffers">Array of output buffer descriptors</param>
+    /// <param name="status">Operation status code</param>
+    /// <returns>HRESULT indicating success or the reason for failure</returns>
     [PreserveSig] int ProcessOutput(uint flags, uint count, nint buffers, out uint status);
 }
 #endif

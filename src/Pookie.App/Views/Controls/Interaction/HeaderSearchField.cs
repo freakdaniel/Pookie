@@ -125,6 +125,7 @@ internal sealed class HeaderSearchField : ContentControl
         else if (Content is GlassSurface surface) { emphasis = next; surface.Emphasis = next; surface.InvalidateVisual(); }
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (Content is GlassSurface { Bounds.Width: > 0 } surface)
@@ -144,9 +145,11 @@ internal sealed class HeaderSearchField : ContentControl
         }
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     { base.OnVisualRootChanged(oldRoot, newRoot); if (newRoot == null) shadow?.Dispose(); }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         input.KeyDown -= PrepareLinkKey; input.TextInput -= PrepareLinkText;
@@ -158,8 +161,10 @@ internal sealed class HeaderSearchField : ContentControl
         private readonly GlassSheenRaster sheen = new();
         internal double Emphasis { get; set; }
 
+        /// <inheritdoc/>
         protected override ChildClip? GetChildClip(UIElement child) => ChildClip.Rounded(Bounds, 20);
 
+        /// <inheritdoc/>
         protected override void OnRender(IGraphicsContext context)
         {
             if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
@@ -167,6 +172,7 @@ internal sealed class HeaderSearchField : ContentControl
             sheen.Draw(context, Bounds, new CornerRadius(20), Emphasis, GetDpi() / 96d);
         }
 
+        /// <inheritdoc/>
         protected override void OnDispose() { sheen.Dispose(); base.OnDispose(); }
     }
 }

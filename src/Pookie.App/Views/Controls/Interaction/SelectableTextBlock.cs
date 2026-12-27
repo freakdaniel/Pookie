@@ -16,9 +16,16 @@ internal abstract class SelectableTextBlock : TextBlock
     internal string? SelectedText => SelectionLength == 0 ? null : Text[Math.Min(anchor, end)..Math.Max(anchor, end)];
     internal IClipboardService? ClipboardService { get; set; }
     internal Action<string>? CopyText;
+    /// <summary>Gets the text layout used for selection hit testing</summary>
+    /// <param name="width">Available width in logical units</param>
+    /// <returns>Text layout used to map coordinates to character positions</returns>
     protected abstract ITextLayout SelectionLayout(double width);
+    /// <summary>Processes a pointer press before starting text selection</summary>
+    /// <param name="args">Pointer event at the start of the gesture</param>
+    /// <returns>True if the press was consumed before selection began</returns>
     protected virtual bool SelectionPressed(MouseEventArgs args) => false;
 
+    /// <summary>Enables pointer selection for the text block</summary>
     protected SelectableTextBlock()
     {
         Focusable = true;
@@ -76,12 +83,15 @@ internal abstract class SelectableTextBlock : TextBlock
         if (CopyText != null) CopyText(text);
         else (ClipboardService ?? Application.Current.PlatformServices.Clipboard)?.TrySetText(text);
     }
+    /// <summary>Removes the current range selection</summary>
     protected void ClearSelection() { StopSelection(); anchor = end = 0; InvalidateVisual(); }
     private void StopSelection()
     {
         selecting = false;
         if (IsMouseCaptured && FindVisualRoot() is Window window) window.ReleaseMouseCapture();
     }
+    /// <summary>Paints the highlight for the selected text</summary>
+    /// <param name="context">Drawing surface for the selection</param>
     protected void DrawSelection(IGraphicsContext context)
     {
         if (SelectionLength == 0) return;
@@ -96,6 +106,8 @@ internal abstract class SelectableTextBlock : TextBlock
         }
         finally { context.Restore(); }
     }
+    /// <inheritdoc/>
     protected override void OnTextChanged() { ClearSelection(); base.OnTextChanged(); }
+    /// <inheritdoc/>
     protected override void OnDispose() { StopSelection(); base.OnDispose(); }
 }

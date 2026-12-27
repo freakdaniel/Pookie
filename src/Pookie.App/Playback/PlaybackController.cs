@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Playback;
 
-/// <summary>Owns audio preparation and cancels older selections independently of page navigation.</summary>
+/// <summary>Owns audio preparation and cancels older selections independently of page navigation</summary>
 internal sealed class PlaybackController(SoundCloudWebClient api, SoundCloudStreamResolver playbackResolver,
     HttpClient http, AppDataPaths dataPaths, CancellationToken lifetime) : IDisposable
 {
@@ -138,6 +138,6 @@ internal sealed class PlaybackController(SoundCloudWebClient api, SoundCloudStre
         }, changed, lifetime, recommend);
     }
 
-    /// <summary>Cancels pending audio preparation and releases its linked token.</summary>
+    /// <summary>Cancels pending audio preparation and releases its linked token</summary>
     public void Dispose() => Stop();
 }

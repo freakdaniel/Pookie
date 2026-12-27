@@ -44,7 +44,13 @@ internal static partial class DesktopMotion
     private static partial bool SendBool(nint receiver, nint selector);
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct GValue { public nuint Type; public ulong Data0, Data1; }
+    private struct GValue
+    {
+        /// <summary>Registered GLib value type</summary>
+        public nuint Type;
+        /// <summary>Inline storage for the native value</summary>
+        public ulong Data0, Data1;
+    }
 
     [LibraryImport("libgtk-3.so.0", EntryPoint = "gtk_settings_get_default")]
     private static partial nint GetGtkSettings();

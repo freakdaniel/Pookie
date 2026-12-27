@@ -13,6 +13,7 @@ internal sealed class PaletteGlassCard : GlassCard
     }
     internal void SetPalette(PlayerPalette palette) => gradient.SetPalette(palette);
     internal void ResetPalette() => gradient.Reset();
+    /// <inheritdoc/>
     protected override void RenderGlassBackground(IGraphicsContext context)
     {
         if (gradient.Bounds != Bounds) gradient.Arrange(Bounds);
@@ -24,6 +25,7 @@ internal sealed class PaletteGlassCard : GlassCard
         }
         finally { context.Restore(); }
     }
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         gradient.PaletteChanged -= InvalidateVisual; gradient.Dispose(); base.OnDispose();

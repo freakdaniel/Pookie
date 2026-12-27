@@ -5,7 +5,10 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
-    /// <summary>Reads the same all-time totals as the Artist Studio toolbar for the current session.</summary>
+    /// <summary>Reads the same all-time totals as the Artist Studio toolbar for the current session</summary>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Listening and engagement statistics for the artist</returns>
+    /// <exception cref="SoundCloudException">The account or its artist statistics are unavailable</exception>
     public async Task<ArtistInsights> GetArtistInsightsAsync(CancellationToken token = default)
     {
         if (Session?.IsValid() != true) throw new SoundCloudException(UiText.Get("auth.required.signInFirst"));
@@ -32,7 +35,12 @@ public sealed partial class SoundCloudWebClient
         }
     }
 
-    /// <summary>Retrieves the profile for a numeric SoundCloud user ID.</summary>
+    /// <summary>Retrieves the profile for a numeric SoundCloud user ID</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Profile matching the supplied identifier</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The user identifier is not positive</exception>
+    /// <exception cref="SoundCloudException">The profile is unavailable</exception>
     public async Task<SoundCloudUser> GetUserAsync(long userId, CancellationToken token = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
@@ -41,7 +49,11 @@ public sealed partial class SoundCloudWebClient
             is { Id: > 0 } user && user.Id == userId ? user : throw new SoundCloudException(UiText.Get("profile.unavailable"));
     }
 
-    /// <summary>Retrieves external profiles linked by the user.</summary>
+    /// <summary>Retrieves external profiles linked by the user</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>External profiles linked to the account</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The user identifier is not positive</exception>
     public async Task<UserWebProfile[]> GetUserLinksAsync(long userId, CancellationToken token = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
@@ -54,7 +66,14 @@ public sealed partial class SoundCloudWebClient
                 row.TryGetProperty("service", out var service) && service.ValueKind == JsonValueKind.String ? service.GetString() : null)).DistinctBy(link => link.Url).ToArray();
     }
 
-    /// <summary>Reads a page from the selected profile section.</summary>
+    /// <summary>Reads a page from the selected profile section</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="section">Requested result category</param>
+    /// <param name="cursor">Continuation cursor, or null for the first page</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Entries and continuation cursor for the selected profile section</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The user identifier is not positive or the section is unsupported</exception>
+    /// <exception cref="SoundCloudException">The profile page is invalid</exception>
     public async Task<LibraryPage> GetUserSectionAsync(long userId, string section, string? cursor = null, CancellationToken token = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);

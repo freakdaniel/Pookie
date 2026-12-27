@@ -19,8 +19,16 @@ public sealed partial class SoundCloudWebClient
         }
     }
 
-    /// <summary>Creates a playlist and verifies its owner, title, visibility and initial track.</summary>
-    /// <exception cref="PlaylistCreationUnconfirmedException">Creation succeeded but confirmation failed.</exception>
+    /// <summary>Creates a playlist and verifies its owner, title, visibility and initial track</summary>
+    /// <exception cref="PlaylistCreationUnconfirmedException">Creation succeeded but confirmation failed</exception>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="title">Display name of the new playlist</param>
+    /// <param name="sharing">Visibility of the new playlist</param>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Newly created playlist</returns>
+    /// <exception cref="ArgumentException">The owner, track, title or sharing mode is invalid</exception>
+    /// <exception cref="SoundCloudException">Authorization is missing or playlist creation could not be confirmed</exception>
     public async Task<SoundCloudPlaylist> CreatePlaylistAsync(long userId, string title, string sharing, long trackId, CancellationToken token = default)
     {
         var request = new PlaylistCreateRequest(userId, trackId, title.Trim(), sharing);
@@ -31,7 +39,13 @@ public sealed partial class SoundCloudWebClient
         return document.RootElement.Deserialize(SoundCloudJson.Default.SoundCloudPlaylist)!;
     }
 
-    /// <summary>Enumerates the user's playlists across pages, excluding albums and duplicate IDs.</summary>
+    /// <summary>Enumerates the user's playlists across pages, excluding albums and duplicate IDs</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <param name="includeTracks">Whether to load track membership</param>
+    /// <returns>Playlists owned by the account</returns>
+    /// <exception cref="SoundCloudException">Authorization is missing or a playlist page is invalid</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The account identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task<LibraryItem[]> GetOwnedPlaylistsAsync(long userId, CancellationToken token = default, bool includeTracks = false)
     {
         ValidateDetailTrackId(userId);
@@ -61,7 +75,13 @@ public sealed partial class SoundCloudWebClient
         return items.DistinctBy(item => item.Playlist!.Id).ToArray();
     }
 
-    /// <summary>Resolves owned playlists, fetching missing track IDs when a preview cannot establish membership.</summary>
+    /// <summary>Resolves owned playlists, fetching missing track IDs when a preview cannot establish membership</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Owned playlists with membership information for the track</returns>
+    /// <exception cref="OperationCanceledException">Cancellation was requested</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task<LibraryItem[]> GetPlaylistChoicesForTrackAsync(long userId, long trackId, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
@@ -86,7 +106,12 @@ public sealed partial class SoundCloudWebClient
         return items;
     }
 
-    /// <summary>Enumerates the IDs of accounts followed by the user.</summary>
+    /// <summary>Enumerates the IDs of accounts followed by the user</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Identifiers of followed profiles</returns>
+    /// <exception cref="SoundCloudException">Authorization is missing or a following page is invalid</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The account identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task<HashSet<long>> GetFollowingIdsAsync(long userId, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId);
@@ -108,7 +133,15 @@ public sealed partial class SoundCloudWebClient
         return ids;
     }
 
-    /// <summary>Follows or unfollows the artist on behalf of the specified user.</summary>
+    /// <summary>Follows or unfollows the artist on behalf of the specified user</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="artistId">Profile to follow or unfollow</param>
+    /// <param name="following">Whether to follow the artist</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task representing the change in follow state</returns>
+    /// <exception cref="ArgumentException">The target is the current account</exception>
+    /// <exception cref="SoundCloudException">The session cannot perform the follow action</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task SetFollowingAsync(long userId, long artistId, bool following, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId); ValidateDetailTrackId(artistId);
@@ -118,7 +151,14 @@ public sealed partial class SoundCloudWebClient
         await browser.SetFollowingAsync(userId, artistId, following, token);
     }
 
-    /// <summary>Appends the track to an owned playlist while preserving its existing order.</summary>
+    /// <summary>Appends the track to an owned playlist while preserving its existing order</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="playlistId">Identifier of the target playlist</param>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task representing the playlist update</returns>
+    /// <exception cref="SoundCloudException">An authenticated browser session is unavailable</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task AddToPlaylistAsync(long userId, long playlistId, long trackId, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId); ValidateDetailTrackId(playlistId); ValidateDetailTrackId(trackId);
@@ -127,7 +167,11 @@ public sealed partial class SoundCloudWebClient
         await browser.AddToPlaylistAsync(userId, playlistId, trackId, token);
         lock (libraryMetadataGate) libraryMetadata.Remove($"playlists/{playlistId}?representation=full");
     }
-    /// <summary>Collects playlist repost IDs when <paramref name="reposts"/> is true, otherwise playlist like IDs.</summary>
+    /// <summary>Collects identifiers of playlists the current account has liked or reposted</summary>
+    /// <param name="reposts">True for reposts, false for likes</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Playlist identifiers for the selected action</returns>
+    /// <exception cref="SoundCloudException">The account is unavailable or a playlist page is invalid</exception>
     public async Task<HashSet<long>> GetPlaylistActionIdsAsync(bool reposts, CancellationToken token = default)
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.action"));
@@ -149,7 +193,14 @@ public sealed partial class SoundCloudWebClient
         return ids;
     }
 
-    /// <summary>Sets the requested playlist like state for the specified account.</summary>
+    /// <summary>Sets the requested playlist like state for the specified account</summary>
+    /// <param name="userId">Account identifier for the request</param>
+    /// <param name="playlistId">Identifier of the target playlist</param>
+    /// <param name="liked">Whether the item should be liked</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task representing the playlist like update</returns>
+    /// <exception cref="SoundCloudException">The session cannot update playlist likes</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task SetPlaylistLikedAsync(long userId, long playlistId, bool liked, CancellationToken token = default)
     {
         ValidateDetailTrackId(userId); ValidateDetailTrackId(playlistId);
@@ -158,7 +209,13 @@ public sealed partial class SoundCloudWebClient
         await browser.SetPlaylistLikedAsync(userId, playlistId, liked, token);
     }
 
-    /// <summary>Adds or removes the signed-in user's playlist repost.</summary>
+    /// <summary>Adds or removes the signed-in user's playlist repost</summary>
+    /// <param name="playlistId">Identifier of the target playlist</param>
+    /// <param name="reposted">Whether the item should be reposted</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task representing the playlist repost update</returns>
+    /// <exception cref="SoundCloudException">The session cannot update playlist reposts</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The playlist identifier is outside the range 1 to 9,007,199,254,740,991</exception>
     public async Task SetPlaylistRepostedAsync(long playlistId, bool reposted, CancellationToken token = default)
     {
         ValidateDetailTrackId(playlistId);

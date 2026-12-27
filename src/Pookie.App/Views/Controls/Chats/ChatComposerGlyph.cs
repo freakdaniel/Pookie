@@ -23,8 +23,10 @@ internal sealed class ChatComposerGlyph : Panel
         if (amount < 1) motion.Start(); else motion.CompletedCallback?.Invoke();
         InvalidateMeasure();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     { current?.Measure(new Size(21,21)); previous?.Measure(new Size(21,21)); return new Size(21,21); }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         void Place(Image? image, double scale, double opacity)
@@ -36,5 +38,6 @@ internal sealed class ChatComposerGlyph : Panel
         Place(previous, 1 - .25*amount, 1 - amount); Place(current, .75 + .25*amount, amount);
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

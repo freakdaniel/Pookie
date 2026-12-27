@@ -55,6 +55,7 @@ internal sealed class ChatProfileBackdrop : GlassCard
         ScrollOffset = 0;
         dirty = true; InvalidateVisual();
     }
+    /// <inheritdoc/>
     protected override void RenderGlassBackground(IGraphicsContext context)
     {
         if (Bounds.Width <= 0 || Bounds.Height <= 0 || scrollOffset >= 270) return;
@@ -122,11 +123,13 @@ internal sealed class ChatProfileBackdrop : GlassCard
         finally { context.Restore(); }
     }
     private void ClearRaster() { image?.Dispose(); image = null; raster?.Dispose(); raster = null; }
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) ClearRaster();
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { reveal.Stop(); ClearRaster(); base.OnDispose(); }
 }

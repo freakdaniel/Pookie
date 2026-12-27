@@ -1,6 +1,6 @@
 namespace Pookie.App;
 
-/// <summary>Tracks pagination progress and retry eligibility for the current page.</summary>
+/// <summary>Tracks pagination progress and retry eligibility for the current page</summary>
 internal sealed class PageLoadHistory
 {
     private const int EmptyPageLimit = 3;

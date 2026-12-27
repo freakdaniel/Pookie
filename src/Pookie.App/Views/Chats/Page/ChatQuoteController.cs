@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Resolves quoted messages and ignores late replies for recycled rows.</summary>
+/// <summary>Resolves quoted messages and ignores late replies for recycled rows</summary>
 internal sealed class ChatQuoteController(ChatPageContext app, ChatDataController Data, ChatMediaController media)
 {
     private readonly Dictionary<(long Peer, string Id), Task<ChatMessage?>> lookups = [];

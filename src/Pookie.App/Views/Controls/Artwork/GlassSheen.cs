@@ -61,13 +61,16 @@ internal sealed class ArtworkGlassSheen : Control
         this.radius = radius;
         IsHitTestVisible = false;
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context) => sheen.Draw(context, Bounds, new CornerRadius(radius),
         minimumScale: GetDpi() / 96d);
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) sheen.Dispose();
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { sheen.Dispose(); base.OnDispose(); }
 }

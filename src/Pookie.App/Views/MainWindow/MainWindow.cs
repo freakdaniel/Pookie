@@ -8,7 +8,7 @@ namespace Pookie.App;
 internal sealed record WindowHooks(Action OnWindowReady, Action OnInitialized,
     Action OnStartupTransitionCompleted, Action OnDisposed);
 
-/// <summary>Composes the controllers and native window for one application instance.</summary>
+/// <summary>Composes the controllers and native window for one application instance</summary>
 internal sealed partial class MainWindow : IDisposable
 {
     private readonly WindowAccount _identity;
@@ -52,10 +52,12 @@ internal sealed partial class MainWindow : IDisposable
     private readonly ChatPageHost _chat;
     private readonly WindowLifecycle _lifecycle;
 
-    /// <summary>Native application window that owns the player UI.</summary>
+    /// <summary>Native application window that owns the player UI</summary>
     public Window Window => _runtime.Window;
 
-    /// <summary>Builds and connects the application views before the host shows the window.</summary>
+    /// <summary>Builds and connects the application views before the host shows the window</summary>
+    /// <param name="options">Startup preferences</param>
+    /// <param name="brandFontFamily">Font family used for the application wordmark</param>
     public MainWindow(AppRunOptions options, string brandFontFamily)
     {
         _identity = new(options.Preview && !options.RequireSignIn);

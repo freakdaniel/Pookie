@@ -59,6 +59,7 @@ internal sealed class ShellHeader : Grid
             Add(search);
         }
 
+        /// <inheritdoc/>
         protected override Size MeasureContent(Size availableSize)
         {
             navigation.Measure(availableSize);
@@ -67,6 +68,7 @@ internal sealed class ShellHeader : Grid
             return size;
         }
 
+        /// <inheritdoc/>
         protected override Size ArrangeOverride(Size finalSize)
         {
             navigation.Arrange(Bounds);
@@ -125,12 +127,14 @@ internal sealed class ShellHeader : Grid
         internal void CaptureLiveGlass(IGraphicsContext context) => header.glass.CaptureLive(context);
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         glass.Attach(newRoot as Window);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         glass.Dispose();

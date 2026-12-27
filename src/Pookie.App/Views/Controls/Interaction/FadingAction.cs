@@ -31,5 +31,6 @@ internal sealed class FadingAction : ContentControl
         motion.CompletedCallback = () => { Opacity = target; action.IsVisible = shown; };
         motion.Start();
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

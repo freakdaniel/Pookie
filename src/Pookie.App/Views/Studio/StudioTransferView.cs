@@ -153,7 +153,17 @@ internal sealed class StudioTransferView
         foreach (var child in list.Children.ToArray()) { list.Remove(child); (child as IDisposable)?.Dispose(); }
     }
 
-    private enum Phase { Waiting, Active, Transferred, Saving }
+    private enum Phase
+    {
+        /// <summary>Queued for transfer</summary>
+        Waiting,
+        /// <summary>Uploading audio</summary>
+        Active,
+        /// <summary>Audio transfer complete</summary>
+        Transferred,
+        /// <summary>Saving release metadata</summary>
+        Saving
+    }
 
     private sealed class TransferRow
     {
@@ -231,6 +241,7 @@ internal sealed class StudioTransferView
             motion.TickCallback = t => { fraction = from + (target - from) * t; InvalidateVisual(); };
             motion.Start();
         }
+        /// <inheritdoc/>
         protected override void OnRender(IGraphicsContext context)
         {
             var r = Bounds;
@@ -239,11 +250,13 @@ internal sealed class StudioTransferView
             var fill = new Rect(r.X, r.Y, Math.Min(r.Width, Math.Max(7, r.Width * fraction)), r.Height);
             context.FillRoundedRectangle(fill, 3.5, 3.5, Color.White);
         }
+        /// <inheritdoc/>
         protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
     }
 
     private sealed class CoverBackground : Control
     {
+        /// <inheritdoc/>
         protected override void OnRender(IGraphicsContext context) =>
             context.FillRoundedRectangle(Bounds, 18, 18, new LinearGradientBrush(new Point(Bounds.X, Bounds.Y), new Point(Bounds.Right, Bounds.Bottom),
                 [new(0, Color.FromRgb(99, 164, 255)), new(.56, Color.FromRgb(55, 96, 188)), new(1, Color.FromRgb(57, 48, 122))]));

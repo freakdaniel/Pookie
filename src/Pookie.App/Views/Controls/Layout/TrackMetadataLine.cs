@@ -57,6 +57,7 @@ internal sealed class TrackMetadataLine : Panel
     private double AuthorWidth(double width) => Math.Min(naturalAuthorWidth,
         Math.Max(0, width - Math.Min(naturalMetadataWidth, width / 2) - Gap));
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         author.Measure(new Size(double.PositiveInfinity, 21));
@@ -72,6 +73,7 @@ internal sealed class TrackMetadataLine : Panel
         return new Size(width, 21);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var textWidth = Math.Max(0, finalSize.Width - BadgeReserve);
@@ -87,11 +89,13 @@ internal sealed class TrackMetadataLine : Panel
 
     private double BadgeReserve => badgeWidth > 0 ? badgeWidth + Gap : 0;
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) { reveal.Stop(); SetMetadataOpacity(metadataReady ? 1 : 0); }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { reveal.Stop(); base.OnDispose(); }
 }

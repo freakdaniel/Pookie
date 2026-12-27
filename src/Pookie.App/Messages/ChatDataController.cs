@@ -20,7 +20,7 @@ internal sealed record ChatDataBindings(ObservableValue<string> InboxStatus, Obs
     Action RequestBottom, Func<bool, bool, long, Func<ChatMessagePage, bool>> PreparePage,
     Func<Task> ReconcileAsync, Func<bool> AtBottom, Action FinishPage);
 
-/// <summary>Scopes inbox polling, conversation selection, message history and pending reads to one account.</summary>
+/// <summary>Scopes inbox polling, conversation selection, message history and pending reads to one account</summary>
 internal sealed partial class ChatDataController(SoundCloudWebClient api, AppDataPaths dataPaths,
     ChatMediaLifetime resources, ChatDataSession app, ChatDataBindings ui, ChatDeliveryBindings delivery) : IDisposable
 {

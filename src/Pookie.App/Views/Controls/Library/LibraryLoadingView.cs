@@ -7,18 +7,21 @@ namespace Pookie.App;
 
 internal sealed class LibraryLoadingView : IDisposable
 {
-    /// <summary>Container that switches between the library and its loading preview.</summary>
+    /// <summary>Container that switches between the library and its loading preview</summary>
     public Grid Root { get; }
-    /// <summary>Placeholder renderer used while items are loading.</summary>
+    /// <summary>Placeholder renderer used while items are loading</summary>
     public LibrarySkeleton Skeleton { get; } = new();
     internal bool FadeInSkeleton { get; set; }
-    /// <summary>Whether the placeholder view is currently active.</summary>
+    /// <summary>Whether the placeholder view is currently active</summary>
     public bool Loading { get; private set; }
     internal event Action? ContentRevealed;
     private readonly FrameworkElement content;
     private readonly AnimationClock fade;
     private double previewHeight, skeletonFrom;
 
+    /// <summary>Wraps library content in a loading transition</summary>
+    /// <param name="content">Library view to reveal after loading</param>
+    /// <param name="preview">Whether to use the preview layout</param>
     public LibraryLoadingView(FrameworkElement content, bool preview = false)
     {
         this.content = content;
@@ -61,7 +64,9 @@ internal sealed class LibraryLoadingView : IDisposable
         ContentRevealed?.Invoke();
     }
 
-    /// <summary>Switches between placeholders and loaded content.</summary>
+    /// <summary>Switches between placeholders and loaded content</summary>
+    /// <param name="loading">Whether to show placeholders</param>
+    /// <param name="animateReveal">Whether to animate the transition to loaded content</param>
     public void SetLoading(bool loading, bool animateReveal = true)
     {
         if (Loading == loading)
@@ -96,33 +101,33 @@ internal sealed class LibrarySkeleton : Control
     private static readonly GradientStop[] WhiteShimmer = [
         new(0, Color.FromArgb(18, 255, 255, 255)), new(.5, Color.FromArgb(40, 255, 255, 255)), new(1, Color.FromArgb(18, 255, 255, 255))];
     internal bool Running => shimmer.IsRunning;
-    /// <summary>Uses the condensed preview layout.</summary>
+    /// <summary>Uses the condensed preview layout</summary>
     public bool Preview { get; set; }
-    /// <summary>Number of preview items represented by the skeleton.</summary>
+    /// <summary>Number of preview items represented by the skeleton</summary>
     public int PreviewItems { get; set; } = 6;
-    /// <summary>Reserved space below preview artwork.</summary>
+    /// <summary>Reserved space below preview artwork</summary>
     public int PreviewCardFooter { get; set; } = 90;
-    /// <summary>Vertical gap between preview card rows.</summary>
+    /// <summary>Vertical gap between preview card rows</summary>
     public int PreviewCardRowGap { get; set; }
-    /// <summary>Uses list rows instead of a card grid.</summary>
+    /// <summary>Uses list rows instead of a card grid</summary>
     public bool ListView { get; set; }
-    /// <summary>Uses the reduced-height list layout.</summary>
+    /// <summary>Uses the reduced-height list layout</summary>
     public bool CompactList { get; set; }
     internal IReadOnlyList<int>? StatColumns { get; set; }
     internal int MaxCompactRows { get; set; } = int.MaxValue;
-    /// <summary>Enables playlist-specific row placeholders.</summary>
+    /// <summary>Enables playlist-specific row placeholders</summary>
     public bool PlaylistRows { get; set; }
-    /// <summary>Gap between compact placeholder rows.</summary>
+    /// <summary>Gap between compact placeholder rows</summary>
     public int CompactRowSpacing { get; set; }
-    /// <summary>Restricts the placeholder to the artwork area.</summary>
+    /// <summary>Restricts the placeholder to the artwork area</summary>
     public bool ArtworkOnly { get; set; }
     internal bool Translucent { get; set; }
     internal Action<IGraphicsContext, Rect, LinearGradientBrush>? DrawPlaceholder { get; set; }
-    /// <summary>Uses circular profile placeholders in the leading strip.</summary>
+    /// <summary>Uses circular profile placeholders in the leading strip</summary>
     public bool AvatarStrip { get; set; }
-    /// <summary>Draws text placeholders without cover images.</summary>
+    /// <summary>Draws text placeholders without cover images</summary>
     public bool TextOnly { get; set; }
-    /// <summary>Uses the layout for comment placeholders.</summary>
+    /// <summary>Uses the layout for comment placeholders</summary>
     public bool CommentRows { get; set; }
     private LoadingRowStyle? loadingRowStyle;
     private double artworkSize = 176;
@@ -131,6 +136,7 @@ internal sealed class LibrarySkeleton : Control
     private bool active;
     private readonly AnimationClock shimmer;
 
+    /// <summary>Creates a placeholder matching the library layout</summary>
     public LibrarySkeleton()
     {
         IsHitTestVisible = false;
@@ -141,7 +147,10 @@ internal sealed class LibrarySkeleton : Control
         };
     }
 
-    /// <summary>Updates placeholder dimensions and count for the selected layout.</summary>
+    /// <summary>Updates placeholder dimensions and count for the selected layout</summary>
+    /// <param name="size">Size of the placeholder in logical units</param>
+    /// <param name="count">Number of items</param>
+    /// <param name="listView">Whether to use the compact list layout</param>
     public void SetGeometry(double size, int count, bool listView)
     {
         if (artworkSize == size && columns == count && ListView == listView) return;
@@ -149,7 +158,10 @@ internal sealed class LibrarySkeleton : Control
         InvalidateMeasure(); InvalidateVisual();
     }
 
-    /// <summary>Applies the placeholder size, count and row style for a paged result.</summary>
+    /// <summary>Applies the placeholder size, count and row style for a paged result</summary>
+    /// <param name="size">Size of the placeholder in logical units</param>
+    /// <param name="count">Number of items</param>
+    /// <param name="style">Layout used for loading rows</param>
     public void ConfigureLoadingRow(double size, int count, LoadingRowStyle style)
     {
         var rowColumns = style == LoadingRowStyle.Card ? 1 : count;
@@ -159,13 +171,15 @@ internal sealed class LibrarySkeleton : Control
         Height = style switch { LoadingRowStyle.Compact => 64, LoadingRowStyle.Waveform => TrackRowLayout.Stride, _ => size + 90 };
     }
 
-    /// <summary>Controls animation while the skeleton is visible.</summary>
+    /// <summary>Controls animation while the skeleton is visible</summary>
+    /// <param name="active">Whether the animation should run</param>
     public void SetActive(bool active)
     {
         this.active = active;
         RefreshAnimation();
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
@@ -181,11 +195,13 @@ internal sealed class LibrarySkeleton : Control
     private double PreviewCardStride => artworkSize + PreviewCardFooter + PreviewCardRowGap;
     private bool CompactRows => StatColumns != null || loadingRowStyle == LoadingRowStyle.Compact || CompactList && ListView;
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) => new(0,
         !Preview ? 0 : CompactRows
             ? Math.Max(0, PreviewItems * (64 + CompactRowSpacing) - CompactRowSpacing)
             : Math.Max(0, Math.Ceiling(PreviewItems / (double)columns) * PreviewCardStride - PreviewCardRowGap));
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var bounds = Bounds;
@@ -305,5 +321,6 @@ internal sealed class LibrarySkeleton : Control
         }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { shimmer.Stop(); base.OnDispose(); }
 }

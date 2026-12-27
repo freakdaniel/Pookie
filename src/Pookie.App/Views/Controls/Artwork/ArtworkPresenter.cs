@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 
 namespace Pookie.App;
 
-/// <summary>Owns cover placeholders, loading animations and the playback overlays of live cards.</summary>
+/// <summary>Owns cover placeholders, loading animations and the playback overlays of live cards</summary>
 internal sealed class ArtworkPresenter(ArtworkLoader images, Func<bool> deferGlass)
 {
     // A cover owns its loading layer. Registering it must not keep removed sidebar cards alive.

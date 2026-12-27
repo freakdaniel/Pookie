@@ -5,7 +5,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Renders playback state over artwork and owns the optional glass preparation subscription.</summary>
+/// <summary>Renders playback state over artwork and owns the optional glass preparation subscription</summary>
 internal sealed class TrackArtworkOverlay : ContentControl
 {
     private const double DefaultButtonSize = 46;
@@ -48,14 +48,19 @@ internal sealed class TrackArtworkOverlay : ContentControl
         Transitions = [Transition.Create(UIElement.OpacityProperty, 180, Easing.CubicBezier(.2, 0, 0, 1))];
     }
 
-    /// <summary>Changes hover feedback with optional animation.</summary>
+    /// <summary>Changes hover feedback with optional animation</summary>
+    /// <param name="value">Whether the pointer is over the control</param>
+    /// <param name="animate">Whether to animate the state change</param>
     public void SetHovered(bool value, bool animate = true)
     {
         hovered = value;
         if (animate) Refresh();
         else { SetImmediately(TargetOpacity); QueueGlass(); }
     }
-    /// <summary>Updates the selected track's playback affordance, optionally animating the change.</summary>
+    /// <summary>Updates the selected track's playback affordance, optionally animating the change</summary>
+    /// <param name="selected">Whether this row represents the current recording</param>
+    /// <param name="playing">Whether playback is active</param>
+    /// <param name="animate">Whether to animate the state change</param>
     public void SetPlaying(bool selected, bool playing, bool animate = true)
     {
         active = selected;
@@ -66,7 +71,7 @@ internal sealed class TrackArtworkOverlay : ContentControl
         else { SetImmediately(TargetOpacity); QueueGlass(); }
     }
 
-    /// <summary>Restores the overlay to its unbound visual state.</summary>
+    /// <summary>Restores the overlay to its unbound visual state</summary>
     public void Reset()
     {
         hovered = active = false;
@@ -133,8 +138,10 @@ internal sealed class TrackArtworkOverlay : ContentControl
         Transitions = transitions;
     }
 
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point) => Opacity > 0 ? base.OnHitTest(point) : null;
 
+    /// <inheritdoc/>
     protected override void OnMewPropertyChanged(MewProperty property)
     {
         base.OnMewPropertyChanged(property);
@@ -142,6 +149,7 @@ internal sealed class TrackArtworkOverlay : ContentControl
             button.IsHitTestVisible = Opacity > 0 && !WaitingForGlass;
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
@@ -150,6 +158,7 @@ internal sealed class TrackArtworkOverlay : ContentControl
         else QueueGlass();
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         StopPreparing();

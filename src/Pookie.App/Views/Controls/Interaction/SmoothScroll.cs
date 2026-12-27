@@ -28,6 +28,9 @@ internal sealed class SmoothScroll : IDisposable
         set { if (enabled == value) return; enabled = value; if (!value) Stop(); }
     }
 
+    /// <summary>Attaches animated scrolling to the viewer</summary>
+    /// <param name="viewer">Scroll container to control</param>
+    /// <param name="responsiveWheel">Optional predicate for responsive wheel scrolling</param>
     public SmoothScroll(ScrollViewer viewer, Func<bool>? responsiveWheel = null)
     {
         this.viewer = viewer;
@@ -122,8 +125,7 @@ internal sealed class SmoothScroll : IDisposable
     private void AdvancePosition(double dt)
     {
         target = Math.Clamp(target, 0, Maximum(viewer));
-        // Exact critically damped spring. Retargeting preserves velocity; repeated wheel
-        // events no longer restart a steep easing curve and jerk the first few frames.
+        // A critically damped spring preserves velocity across successive wheel events.
         var distance = viewer.VerticalOffset - target;
         var tangent = velocity + frequency * distance;
         var decay = Math.Exp(-frequency * dt);

@@ -6,7 +6,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Presents the active thread, reconciles outgoing rows and locates messages across history pages.</summary>
+/// <summary>Presents the active thread, reconciles outgoing rows and locates messages across history pages</summary>
 internal sealed class ChatThreadController(ChatPageContext app, ChatDataController Data, ChatInboxController Inbox,
     ChatMessageList Messages, ChatScrollCoordinator Scroll, ChatComposerController Composer, ChatInfoController Info,
     ChatSearchController Search, ChatMediaController Attachments, ObservableValue<string> ThreadStatus)

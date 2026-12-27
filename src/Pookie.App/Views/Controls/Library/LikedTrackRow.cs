@@ -6,27 +6,27 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Reusable waveform row for tracks, publications and music shared in messages.</summary>
+/// <summary>Reusable waveform row for tracks, publications and music shared in messages</summary>
 internal sealed class LikedTrackRow
 {
-    /// <summary>Recording currently bound to this reusable control.</summary>
+    /// <summary>Recording currently bound to this reusable control</summary>
     public SoundCloudTrack? Track { get; private set; }
-    /// <summary>Container presented by the parent items control.</summary>
+    /// <summary>Container presented by the parent items control</summary>
     public Grid Root { get; }
-    /// <summary>Image control displaying the recording's cover.</summary>
+    /// <summary>Image control displaying the recording's cover</summary>
     public Image Cover { get; } = new Image().Width(TrackRowLayout.CoverSize).Height(TrackRowLayout.CoverSize).StretchMode(Stretch.UniformToFill);
-    /// <summary>Label for the recording title.</summary>
+    /// <summary>Label for the recording title</summary>
     public TextBlock Title { get; } = new TextBlock().FontSize(TrackRowLayout.TitleFontSize).SemiBold().TextTrimming(TextTrimming.CharacterEllipsis);
-    /// <summary>Label for the uploader or artist.</summary>
+    /// <summary>Label for the uploader or artist</summary>
     public TextBlock Author { get; } = new TextBlock().FontSize(TrackRowLayout.AuthorFontSize).SemiBold().Foreground(TextAppearance.Secondary).TextTrimming(TextTrimming.CharacterEllipsis);
-    /// <summary>Interactive track timeline shown in this row.</summary>
+    /// <summary>Interactive track timeline shown in this row</summary>
     public TrackWaveform Waveform { get; } = new TrackWaveform().Height(TrackRowLayout.WaveformHeight);
-    /// <summary>Optional track visual behind the row content.</summary>
+    /// <summary>Optional track visual behind the row content</summary>
     public Image TrackArt { get; } = new Image().StretchMode(Stretch.UniformToFill).IsHitTestVisible(false);
     private readonly Border trackArtFrame;
-    /// <summary>Backdrop sampled from the track visual.</summary>
+    /// <summary>Backdrop sampled from the track visual</summary>
     public CoverGlassBackdrop TrackArtGlass { get; }
-    /// <summary>Button that starts or pauses the bound recording.</summary>
+    /// <summary>Button that starts or pauses the bound recording</summary>
     public Button PlayButton { get; }
     private readonly Image play = Icons.View("play-solid", 20, TrackButtons.OnSurface).CenterHorizontal().CenterVertical();
     private readonly Image pause = Icons.View("pause-solid", 20, TrackButtons.OnSurface).CenterHorizontal().CenterVertical().IsVisible(false);
@@ -60,11 +60,24 @@ internal sealed class LikedTrackRow
     private readonly Image repostIcon = Icons.View("repeat", 18, TrackButtons.OnSurface);
     private readonly TextBlock repostCount = new TextBlock().FontSize(13).Bold().CenterVertical();
     private bool snapActionColors = true, embedded;
-    /// <summary>Whether scrolling should suspend pointer feedback.</summary>
+    /// <summary>Whether scrolling should suspend pointer feedback</summary>
     public bool PauseHoverOnScroll { get; set; }
-    /// <summary>True when the pause glyph is displayed instead of the play glyph.</summary>
+    /// <summary>True when the pause glyph is displayed instead of the play glyph</summary>
     public bool ShowsPause => pause.IsVisible && !play.IsVisible;
 
+    /// <summary>Creates a reusable track row with playback and library actions</summary>
+    /// <param name="select">Handles track selection</param>
+    /// <param name="open">Opens the track page</param>
+    /// <param name="like">Toggles the track like</param>
+    /// <param name="repost">Toggles the track repost</param>
+    /// <param name="playlist">Opens the playlist picker</param>
+    /// <param name="seek">Requests playback at a waveform position</param>
+    /// <param name="artworkLayer">Builds the cover container</param>
+    /// <param name="glass">Whether to use glass action buttons</param>
+    /// <param name="publication">Whether to use the publication layout</param>
+    /// <param name="byline">Optional builder for the artist line</param>
+    /// <param name="share">Optional handler for the share action</param>
+    /// <param name="recycleBuffers">Whether to retain waveform buffers between bindings</param>
     public LikedTrackRow(Action<SoundCloudTrack> select, Action<SoundCloudTrack> open, Action<SoundCloudTrack> like,
         Action<SoundCloudTrack> repost, Action<SoundCloudTrack> playlist, Action<SoundCloudTrack, double> seek, Func<Image, Grid> artworkLayer, bool glass = false, bool publication = false, Func<TextBlock, FrameworkElement>? byline = null, Action<SoundCloudTrack>? share = null, bool recycleBuffers = false)
     {
@@ -137,14 +150,16 @@ internal sealed class LikedTrackRow
         ReserveFooter(0);
     }
 
-    /// <summary>Suspends or resumes hover effects during scrolling.</summary>
+    /// <summary>Suspends or resumes hover effects during scrolling</summary>
+    /// <param name="paused">Whether to suspend hover effects</param>
     public void SetHoverPaused(bool paused)
     {
         artworkZoom.SetHoverPaused(paused);
         Waveform.SetHoverPaused(paused);
     }
 
-    /// <summary>Reuses the supplied highlight raster for row buttons.</summary>
+    /// <summary>Reuses the supplied highlight raster for row buttons</summary>
+    /// <param name="sheen">Shared highlight texture for glass buttons</param>
     public void ShareButtonSheen(SharedGlassSheenRaster sheen)
     {
         ((MaterialTrackButton)PlayButton).SharedSheen = sheen;
@@ -156,7 +171,8 @@ internal sealed class LikedTrackRow
 
     // Embedded rows keep the library's waveform and controls, while allowing
     // their artwork and secondary metadata to fit a narrower conversation.
-    /// <summary>Adapts the row to the available embedded width.</summary>
+    /// <summary>Adapts the row to the available embedded width</summary>
+    /// <param name="width">Available width in logical units</param>
     public void FitEmbedded(double width)
     {
         embedded = true; positionLabel.Background = durationLabel.Background = Color.Transparent;
@@ -207,7 +223,8 @@ internal sealed class LikedTrackRow
         commentsStat.IsVisible = width >= 480 && Track?.CommentCount != null;
     }
 
-    /// <summary>Attaches a command for adding the bound track to the queue.</summary>
+    /// <summary>Attaches a command for adding the bound track to the queue</summary>
+    /// <param name="enqueue">Adds the bound recording to the queue</param>
     public void AddQueueAction(Action<SoundCloudTrack> enqueue)
     {
         var button = TrackButtons.Icon(Icons.View("queue", 18, TrackButtons.OnSurface),
@@ -218,18 +235,21 @@ internal sealed class LikedTrackRow
         actionButtons.Add(button);
     }
 
-    /// <summary>Reserves horizontal space for the message footer beside the track.</summary>
+    /// <summary>Reserves horizontal space for the message footer beside the track</summary>
+    /// <param name="width">Horizontal space to reserve for the footer</param>
     public void ReserveFooter(double width)
     {
         footerReserve = width;
         actions.Margin = collectionTrack.Margin = new Thickness(0, 0, width, 0);
     }
 
-    /// <summary>Updates the optional collection label accompanying the track.</summary>
+    /// <summary>Updates the optional collection label accompanying the track</summary>
+    /// <param name="text">Optional collection label</param>
     public void SetCollectionContext(string? text)
     { actions.IsVisible = text == null; collectionTrack.IsVisible = text != null; collectionTrack.Text = text ?? ""; }
 
-    /// <summary>Assigns track metadata to this reusable row.</summary>
+    /// <summary>Assigns track metadata to this reusable row</summary>
+    /// <param name="track">Recording to display in the recycled row</param>
     public void Bind(SoundCloudTrack track)
     {
         var sameTrack = Track != null && Track.Id == track.Id;
@@ -260,7 +280,13 @@ internal sealed class LikedTrackRow
         FitPublicationActions();
     }
 
-    /// <summary>Updates selection, playback and pending like controls together.</summary>
+    /// <summary>Updates selection, playback and pending like controls together</summary>
+    /// <param name="selected">Whether this row represents the current recording</param>
+    /// <param name="playing">Whether playback is active</param>
+    /// <param name="liked">Whether the current account likes this track</param>
+    /// <param name="canLike">Whether the like action is available</param>
+    /// <param name="seconds">Playback position in seconds</param>
+    /// <param name="pending">Whether the action is awaiting confirmation</param>
     public void Refresh(bool selected, bool playing, bool liked, bool canLike, double seconds, bool pending = false)
     {
         play.IsVisible = !selected || !playing;
@@ -276,7 +302,9 @@ internal sealed class LikedTrackRow
         RefreshPosition(selected, seconds);
     }
 
-    /// <summary>Updates the selected row's position in seconds.</summary>
+    /// <summary>Updates the selected row's position in seconds</summary>
+    /// <param name="selected">Whether this row represents the current recording</param>
+    /// <param name="seconds">Playback position in seconds</param>
     public void RefreshPosition(bool selected, double seconds)
     {
         positionLabel.IsVisible = selected;
@@ -289,7 +317,10 @@ internal sealed class LikedTrackRow
         if (Root.IsFocusWithin && Root.FindVisualRoot() is Window window) window.FocusManager.ClearFocus();
     }
 
-    /// <summary>Updates availability, selection and pending state of the repost action.</summary>
+    /// <summary>Updates availability, selection and pending state of the repost action</summary>
+    /// <param name="reposted">Whether the current account reposted this track</param>
+    /// <param name="available">Whether reposting is available</param>
+    /// <param name="pending">Whether the action is awaiting confirmation</param>
     public void RefreshRepost(bool reposted, bool available, bool pending = false)
     {
         TrackButtons.SetReposted(repostButton, reposted, actionVariant);
@@ -299,7 +330,8 @@ internal sealed class LikedTrackRow
         repostButton.Hint(reposted ? UiText.Get("reposts.actions.undo") : UiText.Get("reposts.action.repost"));
     }
 
-    /// <summary>Replaces or clears the background track visual.</summary>
+    /// <summary>Replaces or clears the background track visual</summary>
+    /// <param name="source">Artwork image, or null to clear it</param>
     public void SetTrackArt(ImageSource? source)
     {
         if (ReferenceEquals(TrackArt.Source, source)) return;
@@ -314,7 +346,9 @@ internal sealed class LikedTrackRow
         });
     }
 
-    /// <summary>Prepares the visual backdrop for the visible viewport.</summary>
+    /// <summary>Prepares the visual backdrop for the visible viewport</summary>
+    /// <param name="viewport">Visible area in which to prepare the effect</param>
+    /// <returns>True if the visible artwork backdrop was prepared</returns>
     public bool PrepareTrackArtGlass(Rect viewport)
     {
         if (TrackArt.Source == null || !Root.Bounds.IntersectsWith(viewport) || Root.FindVisualRoot() is not Aprillz.MewUI.Window) return false;
@@ -324,10 +358,10 @@ internal sealed class LikedTrackRow
         return TrackArtGlass.Prepare();
     }
 
-    /// <summary>Clears track-specific state before the next binding.</summary>
+    /// <summary>Clears track-specific state before the next binding</summary>
     public void Reset() { ClearActionFocus(); Track = null; SetTrackArt(null); Waveform.SetSamples([]); Waveform.IsPlaying = false; Waveform.Progress = 0; positionLabel.IsVisible = false; }
 
-    /// <summary>Releases cached rendering data when the row leaves use.</summary>
+    /// <summary>Releases cached rendering data when the row leaves use</summary>
     public void ReleaseRenderingResources()
     {
         TrackArtGlass.Dispose();

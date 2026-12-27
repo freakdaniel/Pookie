@@ -12,7 +12,7 @@ internal sealed record ChatVoiceBindings(Func<long> Account, Func<bool> Ready, s
     Func<ChatWorkspaceState> Workspace, Action<long, ChatVoiceDraft?> StoreDraft, Action SaveWorkspace,
     Action SaveDraft, Action UpdateAttachments, Action ClearAttachments, Func<Task> CloseViewerAsync);
 
-/// <summary>Owns microphone capture, draft recovery and voice playback for the active thread.</summary>
+/// <summary>Owns microphone capture, draft recovery and voice playback for the active thread</summary>
 internal sealed class ChatVoiceController(ChatPlaybackContext media, ChatAttachmentDraft attachmentDraft,
     ChatVoiceBindings ui) : IDisposable
 {
@@ -375,7 +375,7 @@ internal sealed class ChatVoiceController(ChatPlaybackContext media, ChatAttachm
         if (Recorder is { Recording: true, Paused: false }) Recorder.Pause();
     }
 
-    /// <summary>Stops recording and playback and releases the UI timer.</summary>
+    /// <summary>Stops recording and playback and releases the UI timer</summary>
     public void Dispose()
     {
         Reset();

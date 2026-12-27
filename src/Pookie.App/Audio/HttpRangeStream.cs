@@ -11,7 +11,7 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
     private const int BlockSize = 256 * 1024;
     private readonly Dictionary<long, byte[]> blocks = new() { [0] = firstBlock };
     private long position;
-    /// <summary>Last failure encountered while reading media, when available.</summary>
+    /// <summary>Last failure encountered while reading media, when available</summary>
     public Exception? ReadError { get; private set; }
     /// <inheritdoc/>
     public override bool CanRead => true;
@@ -26,7 +26,7 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
 
     // Decoder-worker only. A cached metadata block at EOF must not imply that
     // the intervening audio was downloaded: walk only adjacent cached blocks.
-    /// <summary>Fraction of the encoded source available for contiguous playback.</summary>
+    /// <summary>Fraction of the encoded source available for contiguous playback</summary>
     public double BufferedFraction
     {
         get
@@ -41,7 +41,12 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
         }
     }
 
-    /// <summary>Opens a range-backed stream, falling back to sequential reads when required.</summary>
+    /// <summary>Opens a range-backed stream, falling back to sequential reads when required</summary>
+    /// <param name="http">Client used for network requests</param>
+    /// <param name="uri">Resource address</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <param name="cache">Optional cache for encoded audio</param>
+    /// <returns>Stream that reads the resource through HTTP ranges</returns>
     public static Task<Stream> OpenAsync(HttpClient http, Uri uri, CancellationToken token, EncodedTrackCache? cache = null) =>
         AudioHttp.RetryAsync(stop => OpenCoreAsync(http, uri, cache, stop, token), token);
 
@@ -94,6 +99,8 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
     }
 
     /// <inheritdoc/>
+    /// <exception cref="IOException">The server returned an incomplete byte range</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested</exception>
     public override int Read(Span<byte> buffer)
     {
         try
@@ -129,6 +136,8 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
     /// <inheritdoc/>
     public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
     /// <inheritdoc/>
+    /// <exception cref="IOException">The requested position precedes the start of the stream</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The seek origin is invalid</exception>
     public override long Seek(long offset, SeekOrigin origin)
     {
         var target = checked((origin switch { SeekOrigin.Begin => 0, SeekOrigin.Current => position, SeekOrigin.End => length, _ => throw new ArgumentOutOfRangeException(nameof(origin)) }) + offset);
@@ -138,17 +147,19 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
     /// <inheritdoc/>
     public override void Flush() { }
     /// <inheritdoc/>
+    /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
     public override void SetLength(long value) => throw new NotSupportedException();
     /// <inheritdoc/>
+    /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
     internal sealed class ResponseStream(Stream stream, HttpResponseMessage response, CancellationToken token) : Stream
     {
         private long bytesRead;
-        /// <summary>Fraction of the encoded source available for contiguous playback.</summary>
+        /// <summary>Fraction of the encoded source available for contiguous playback</summary>
         public double BufferedFraction => response.Content.Headers.ContentLength is > 0 and var total
             ? Math.Min(1, bytesRead / (double)total) : 0;
-        /// <summary>Last failure encountered while reading media, when available.</summary>
+        /// <summary>Last failure encountered while reading media, when available</summary>
         public Exception? ReadError { get; private set; }
         /// <inheritdoc/>
         public override bool CanRead => true;
@@ -157,8 +168,10 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
         /// <inheritdoc/>
         public override bool CanWrite => false;
         /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
         public override long Length => throw new NotSupportedException();
         /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
         /// <inheritdoc/>
         public override int Read(Span<byte> buffer)
@@ -175,14 +188,18 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
         }
         /// <inheritdoc/>
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        /// <inheritdoc/>
         protected override void Dispose(bool disposing) { if (disposing) { stream.Dispose(); response.Dispose(); } base.Dispose(disposing); }
         /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         /// <inheritdoc/>
         public override void Flush() { }
         /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
         public override void SetLength(long value) => throw new NotSupportedException();
         /// <inheritdoc/>
+        /// <exception cref="NotSupportedException">The stream does not support this operation</exception>
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

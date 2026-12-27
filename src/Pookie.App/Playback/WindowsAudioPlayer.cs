@@ -21,6 +21,7 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
     private Task stopping = Task.CompletedTask;
 
     /// <inheritdoc/>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed</exception>
     public async Task PlayAsync(AudioSource source, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -107,6 +108,7 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
     });
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">The requested position is not finite</exception>
     public Task SeekAsync(double seconds, CancellationToken cancellationToken = default)
     {
         if (!double.IsFinite(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
@@ -131,6 +133,7 @@ internal sealed class WindowsAudioPlayer(IAudioPlayer native, Func<IBrowserAudio
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">The supplied percentage is not finite</exception>
     public void Volume(double percent)
     {
         if (!double.IsFinite(percent)) throw new ArgumentOutOfRangeException(nameof(percent));

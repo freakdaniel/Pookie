@@ -284,13 +284,17 @@ internal sealed class MaterialTooltipLayer : Panel, IOverlayService
         origin = new(Math.Clamp(anchor.X + anchor.Width / 2, x + inset, surfaceBounds.Right - inset), above ? surfaceBounds.Bottom : y);
         Card.Arrange(surfaceBounds);
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) { Place(); return default; }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize) { Place(); if (!IsOpen) Card.Arrange(surfaceBounds); return finalSize; }
+    /// <inheritdoc/>
     protected override bool TryGetChildTransform(out Matrix3x2 transform)
     {
         transform = Matrix3x2.CreateScale((float)(.8 + .2 * amount), new Vector2((float)origin.X, (float)origin.Y));
         return !transform.IsIdentity;
     }
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point) => null;
     internal void ShortcutInvoked()
     {
@@ -335,6 +339,7 @@ internal sealed class MaterialTooltipLayer : Panel, IOverlayService
         }
         else if (args.Key is Key.Tab or Key.Enter or Key.Space) Dismiss();
     }
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         if (disposed) return;

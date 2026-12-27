@@ -9,7 +9,7 @@ internal sealed record ChatMusicBindings(
     Func<bool> CanAttach, Action PreparePicker, Action<string> InsertLink,
     Func<bool> AtBottom, Action RenderInbox);
 
-/// <summary>Shares music metadata and playback across chat messages, the inbox and the info panel.</summary>
+/// <summary>Shares music metadata and playback across chat messages, the inbox and the info panel</summary>
 internal sealed partial class ChatMusicController(
     ChatPageContext app, ChatDataController Data, ChatPagePlayback audio,
     ChatPageLibrary catalog, ChatPageViews views, ChatMusicBindings ui) : IDisposable

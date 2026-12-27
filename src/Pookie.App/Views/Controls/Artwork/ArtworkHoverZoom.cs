@@ -55,6 +55,7 @@ internal sealed class ArtworkHoverZoom : ContentControl
         visual.Transform = Matrix3x2.CreateScale(value);
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
@@ -65,6 +66,7 @@ internal sealed class ArtworkHoverZoom : ContentControl
         SetScale(1);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose()
     {
         motion.Stop();

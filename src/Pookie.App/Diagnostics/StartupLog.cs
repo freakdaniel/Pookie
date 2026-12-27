@@ -14,7 +14,8 @@ internal static class StartupLog
     private static readonly long started = Stopwatch.GetTimestamp();
     private static readonly Lock gate = new();
     private static readonly List<Entry> earlyEvents = [];
-    /// <summary>Enables startup diagnostics under the supplied application paths.</summary>
+    /// <summary>Enables startup diagnostics under the supplied application paths</summary>
+    /// <param name="paths">Storage locations for this installation</param>
     public static void Initialize(AppDataPaths paths)
     {
         AppLog.Initialize(paths.Root);
@@ -25,7 +26,8 @@ internal static class StartupLog
         }
     }
 
-    /// <summary>Records a named startup milestone.</summary>
+    /// <summary>Records a named startup milestone</summary>
+    /// <param name="stage">Startup phase recorded in the log</param>
     public static void Event(string stage)
     {
         var level = stage is "session.restore-unavailable" or "browser.site.blocked" or "browser.site.challenge-error"
@@ -35,7 +37,11 @@ internal static class StartupLog
             AppLog.For("Pookie").Information("Приложение готово; запуск занял {StartupDurationMs} мс", ElapsedMilliseconds(started));
     }
 
-    /// <summary>Measures the synchronous operation under the supplied startup stage.</summary>
+    /// <summary>Measures the synchronous operation under the supplied startup stage</summary>
+    /// <typeparam name="T">Result type of the measured operation</typeparam>
+    /// <param name="stage">Startup phase recorded in the log</param>
+    /// <param name="operation">Work to execute and measure</param>
+    /// <returns>Result produced by the measured operation</returns>
     public static T Run<T>(string stage, Func<T> operation)
     {
         var at = Begin(stage);
@@ -43,7 +49,11 @@ internal static class StartupLog
         catch (Exception error) { Fail(stage, at, error); throw; }
     }
 
-    /// <summary>Measures the asynchronous operation under the supplied startup stage.</summary>
+    /// <summary>Measures the asynchronous operation under the supplied startup stage</summary>
+    /// <typeparam name="T">Result type of the measured operation</typeparam>
+    /// <param name="stage">Startup phase recorded in the log</param>
+    /// <param name="operation">Work to execute and measure</param>
+    /// <returns>Result produced by the measured operation</returns>
     public static async Task<T> RunAsync<T>(string stage, Func<Task<T>> operation)
     {
         var at = Begin(stage);
@@ -51,7 +61,10 @@ internal static class StartupLog
         catch (Exception error) { Fail(stage, at, error); throw; }
     }
 
-    /// <summary>Measures the asynchronous operation under the supplied startup stage.</summary>
+    /// <summary>Measures the asynchronous operation under the supplied startup stage</summary>
+    /// <param name="stage">Startup phase recorded in the log</param>
+    /// <param name="operation">Work to execute and measure</param>
+    /// <returns>A task that completes with the measured operation</returns>
     public static async Task RunAsync(string stage, Func<Task> operation)
     {
         var at = Begin(stage);
@@ -59,7 +72,8 @@ internal static class StartupLog
         catch (Exception error) { Fail(stage, at, error); throw; }
     }
 
-    /// <summary>Reports the browser verification stage without including request data.</summary>
+    /// <summary>Reports the browser verification stage without including request data</summary>
+    /// <param name="message">Browser challenge diagnostic</param>
     public static void BrowserChallenge(BrowserRequestEvent message)
     {
         if (message.Kind is not ("checking" or "blocked" or "passed" or "challenge-error")) return;

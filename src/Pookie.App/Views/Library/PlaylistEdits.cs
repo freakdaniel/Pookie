@@ -8,7 +8,7 @@ namespace Pookie.App;
 internal sealed record PlaylistEditBindings(LibraryPageState State, LibraryOverview Overview, ObservableValue<Page> Page,
     Func<long> Generation, Action Render, Action RefreshOverview, Func<long, Task> DeletedAsync);
 
-/// <summary>Coordinates playlist writes from both the editor and collection actions, keyed by session and playlist.</summary>
+/// <summary>Coordinates playlist writes from both the editor and collection actions, keyed by session and playlist</summary>
 internal sealed class PlaylistEdits(LibraryDialogContext context, PlaylistEditBindings ui)
 {
     internal LibraryItem? Displayed => ui.State.Displayed;

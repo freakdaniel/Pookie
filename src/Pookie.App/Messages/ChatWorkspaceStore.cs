@@ -16,7 +16,7 @@ internal sealed record ChatDraft(string Text, ChatReplyReference? Reply = null, 
 internal sealed record ChatWorkspaceState(ChatFolder[] Folders, long[] Pins, ChatFavorite[] Favorites,
     Dictionary<long, ChatReadPosition> Positions, long? LastPeer = null, Dictionary<long, ChatDraft>? Drafts = null, bool SavedOpen = false, string[]? RecentEmoji = null);
 
-/// <summary>Durable account data. Never placed under Cache or evicted with history.</summary>
+/// <summary>Durable account data. Never placed under Cache or evicted with history</summary>
 internal sealed class ChatWorkspaceStore(AppDataPaths paths, long account)
 {
     private readonly string directory = Path.Combine(paths.Root, "Chats", account.ToString(System.Globalization.CultureInfo.InvariantCulture));

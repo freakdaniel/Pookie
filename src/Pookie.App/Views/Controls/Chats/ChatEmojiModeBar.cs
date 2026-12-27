@@ -28,11 +28,13 @@ internal sealed class ChatEmojiModeBar : Panel
         TrackButtons.SetVariant(button, active ? TrackButtons.Tonal : TrackButtons.Text);
         ((MaterialTrackButton)button).SetPassive(active); button.Focusable = !active;
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         foreach (var child in Children) child.Measure(new Size(36, 36));
         return new(availableSize.Width, 48);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var y = Bounds.Y + (finalSize.Height - 36) / 2;
@@ -41,6 +43,7 @@ internal sealed class ChatEmojiModeBar : Panel
         Gif.Arrange(Gif.IsVisible ? new Rect(start + 48, y, 36, 36) : Rect.Empty);
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context) =>
         context.FillRectangle(new Rect(Bounds.X, Bounds.Y, Bounds.Width, 1), Color.FromArgb(14, 255, 255, 255));
 }

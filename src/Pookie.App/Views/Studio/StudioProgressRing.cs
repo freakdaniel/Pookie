@@ -23,6 +23,7 @@ internal sealed class StudioProgressRing : Control
         SetValue(FractionProperty, next ?? 0);
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         const double radius = 7.5, thickness = 3;

@@ -40,9 +40,11 @@ internal sealed class SearchActivityGlyph : Panel
         else { progress = target; spinner.IsActive = value; InvalidateArrange(); }
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     { icon.Measure(new(20, 20)); spinner.Measure(new(20, 20)); return new(20, 20); }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var size = 20 * (1 - .35 * progress);
@@ -54,11 +56,13 @@ internal sealed class SearchActivityGlyph : Panel
         return finalSize;
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) { motion.Stop(); progress = target = 0; Loading = false; spinner.IsActive = false; }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

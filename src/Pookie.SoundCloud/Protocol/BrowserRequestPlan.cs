@@ -5,19 +5,20 @@ using static Pookie.SoundCloud.SoundCloudRequests;
 
 namespace Pookie.SoundCloud;
 
-/// <summary>Compiles a validated host command into a page instruction. The page supplies live session data.</summary>
+/// <summary>Compiles a validated host command into a page instruction. The page supplies live session data</summary>
 public sealed class BrowserRequestPlan
 {
     private readonly BrowserRequestCommand command;
 
-    /// <summary>Serialized instruction for the WebView, containing no caller-selected HTTP method or script.</summary>
+    /// <summary>Serialized instruction for the WebView, containing no caller-selected HTTP method or script</summary>
     public string Instruction { get; }
 
-    /// <summary>True when a fresh playlist or track snapshot must be checked before writing.</summary>
+    /// <summary>True when a fresh playlist or track snapshot must be checked before writing</summary>
     public bool RequiresSnapshot => command.Operation is "playlist-add" or "playlist-edit" or "play-history" or "play-event";
 
-    /// <summary>Validates the operation and builds only the fields needed by its browser adapter.</summary>
-    /// <exception cref="ArgumentException">The command is invalid or has incompatible payloads.</exception>
+    /// <summary>Validates the operation and builds only the fields needed by its browser adapter</summary>
+    /// <exception cref="ArgumentException">The command is invalid or has incompatible payloads</exception>
+    /// <param name="command">Browser request to process</param>
     public BrowserRequestPlan(BrowserRequestCommand command)
     {
         if (!command.IsValid()) throw new ArgumentException("Invalid browser request.", nameof(command));
@@ -80,9 +81,11 @@ public sealed class BrowserRequestPlan
         Body = ChatBody(chat) is { } body ? Text(body) : null
     };
 
-    /// <summary>Builds the mutation from the fresh response for this command, preserving the original track order.</summary>
-    /// <returns>JSON for the next request, or null when the operation needs no body.</returns>
-    /// <exception cref="InvalidDataException">The snapshot does not match the requested resource or expected order.</exception>
+    /// <summary>Builds the mutation from the fresh response for this command, preserving the original track order</summary>
+    /// <returns>JSON for the next request, or null when the operation needs no body</returns>
+    /// <exception cref="InvalidDataException">The snapshot does not match the requested resource or expected order</exception>
+    /// <param name="snapshot">Current resource state used to validate the change</param>
+    /// <exception cref="InvalidOperationException">The operation does not accept a snapshot</exception>
     public string? PrepareMutation(JsonElement snapshot)
     {
         if (!RequiresSnapshot) throw new InvalidOperationException("This operation does not accept a snapshot.");
@@ -124,7 +127,8 @@ public sealed class BrowserRequestPlan
 
 internal sealed record BrowserInstruction(string Id, string Operation, bool Write)
 {
-    /// <summary>Reports the operation without the URL, body or credentials.</summary>
+    /// <summary>Reports the operation without the URL, body or credentials</summary>
+    /// <returns>A diagnostic representation suitable for logging</returns>
     public override string ToString() => $"Browser instruction ({Operation})";
 
     [JsonInclude] internal StudioUploadRequest? Studio { get; init; }

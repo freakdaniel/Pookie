@@ -6,7 +6,7 @@ using SoundFlow.Components;
 
 namespace Pookie.Audio;
 
-/// <summary>Streams decoded audio through the SoundFlow output device.</summary>
+/// <summary>Streams decoded audio through the SoundFlow output device</summary>
 public sealed class SoundFlowPlayer : IAudioPlayer
 {
     private readonly MiniAudioEngine engine;
@@ -30,7 +30,10 @@ public sealed class SoundFlowPlayer : IAudioPlayer
     private bool disposed;
     private Task? release;
 
-    /// <summary>Opens the audio engine, optionally using a silent device and a custom media URL policy.</summary>
+    /// <summary>Opens the audio engine, optionally using a silent device and a custom media URL policy</summary>
+    /// <param name="silent">Whether to use silent playback</param>
+    /// <param name="allowedUri">Optional filter for media addresses</param>
+    /// <exception cref="InvalidOperationException">No audio output is available</exception>
     public SoundFlowPlayer(bool silent = false, Func<Uri, bool>? allowedUri = null)
     {
         http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan };
@@ -123,6 +126,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentOutOfRangeException">The requested position is not finite</exception>
     public Task SeekAsync(double seconds, CancellationToken cancellationToken = default)
     {
         lock (stateSync)
@@ -145,8 +149,8 @@ public sealed class SoundFlowPlayer : IAudioPlayer
         }
     }
     /// <inheritdoc/>
-    /// <remarks>Finite input is clamped to 0–200 percent.</remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The supplied percentage is not finite.</exception>
+    /// <remarks>Finite input is clamped to 0–200 percent</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The supplied percentage is not finite</exception>
     public void Volume(double percent)
     {
         lock (stateSync)

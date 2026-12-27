@@ -4,7 +4,7 @@ using Pookie.App.Storage;
 
 namespace Pookie.App.Messages;
 
-/// <summary>Account-scoped ciphertext only. Filenames never contain URLs, keys, names or message text.</summary>
+/// <summary>Account-scoped ciphertext only. Filenames never contain URLs, keys, names or message text</summary>
 internal sealed class ChatMediaDiskCache
 {
     internal const long DefaultBudget = 512L * 1024 * 1024;

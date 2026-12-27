@@ -8,6 +8,7 @@ namespace Pookie.App;
 // retained children alive, but do not traverse/render their presentation tree.
 internal sealed class PresentationRoot : Grid
 {
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) =>
         FindVisualRoot() is Window { WindowState: WindowState.Minimized } ? new ChildClip(Rect.Empty) : base.GetChildClip(child);
 }

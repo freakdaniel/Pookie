@@ -4,7 +4,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Owns the editable playlist draft and commits metadata before uploading optional artwork.</summary>
+/// <summary>Owns the editable playlist draft and commits metadata before uploading optional artwork</summary>
 internal sealed partial class PlaylistEditor(LibraryDialogContext context, PlaylistEdits edits) : IDisposable
 {
     internal ModalDialog Dialog = null!;

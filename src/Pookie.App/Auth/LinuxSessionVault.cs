@@ -19,6 +19,9 @@ internal sealed class LinuxSessionVault : ISessionVault
     private bool disposed;
     private readonly string application;
 
+    /// <summary>Opens the Secret Service schema for the application</summary>
+    /// <param name="application">Application identifier used in the credential store</param>
+    /// <exception cref="InvalidOperationException">The secret service or its storage schema is unavailable</exception>
     public LinuxSessionVault(string application = "pookie")
     {
         this.application = application;
@@ -53,6 +56,7 @@ internal sealed class LinuxSessionVault : ISessionVault
         finally { freePassword(value); }
     }
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The credential store could not save the session</exception>
     public void Save(WebSession session)
     {
         var success = store(schema, "default", "Pookie SoundCloud session", JsonSerializer.Serialize(session, SoundCloudJson.Default.WebSession), 0, out var error, "application", application, 0);

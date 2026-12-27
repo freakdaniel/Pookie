@@ -3,7 +3,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Centers the transport controls and limits the space used by the track caption.</summary>
+/// <summary>Centers the transport controls and limits the space used by the track caption</summary>
 internal sealed class PlayerBarViewport : Panel
 {
     internal const int ControlsWidth = 380;
@@ -17,6 +17,7 @@ internal sealed class PlayerBarViewport : Panel
         Add(frame);
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = Math.Min(1440, availableSize.Width);
@@ -26,6 +27,7 @@ internal sealed class PlayerBarViewport : Panel
         return new Size(width, frame.DesiredSize.Height);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var width = Math.Min(1440, finalSize.Width);

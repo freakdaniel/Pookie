@@ -3,7 +3,12 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
-    /// <summary>Searches the specified section and returns matching library items.</summary>
+    /// <summary>Searches the specified section and returns matching library items</summary>
+    /// <param name="query">Search terms entered by the listener</param>
+    /// <param name="section">Requested result category</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>First page of results in the requested category</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The requested section is unsupported</exception>
     public async Task<LibraryPage> SearchResultsAsync(string query, SearchSection section = SearchSection.All,
         CancellationToken cancellationToken = default)
     {
@@ -18,7 +23,11 @@ public sealed partial class SoundCloudWebClient
         return LibraryData.Parse(document.RootElement);
     }
 
-    /// <summary>Follows the next page link of a sectioned search.</summary>
+    /// <summary>Follows the next page link of a sectioned search</summary>
+    /// <param name="url">Address of the resource to load</param>
+    /// <param name="cancellationToken">Signals cancellation of the operation</param>
+    /// <returns>Next page of matching entries</returns>
+    /// <exception cref="SoundCloudException">The continuation link is invalid</exception>
     public async Task<LibraryPage> GetSearchNextAsync(string url, CancellationToken cancellationToken = default)
     {
         if (!BrowserRequestCommand.IsReadUrl(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||

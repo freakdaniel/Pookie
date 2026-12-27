@@ -10,7 +10,7 @@ internal sealed record LibrarySnapshot(LibraryPage? Collection, string Source, s
 
 internal sealed record CollectionTrackEntry(SoundCloudTrack Track, int Position);
 
-/// <summary>Holds the displayed library section and the independent likes and playlist filters.</summary>
+/// <summary>Holds the displayed library section and the independent likes and playlist filters</summary>
 internal sealed class LibraryPageState
 {
     internal readonly ObservableValue<string> Title = new("");

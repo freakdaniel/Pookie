@@ -88,6 +88,7 @@ internal sealed class ChatComposerLayout : Panel
         voice.Opacity = voiceAmount; UpdateFade(); InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : 640;
@@ -106,6 +107,7 @@ internal sealed class ChatComposerLayout : Panel
         return new(width, replyHeight + attachmentHeight + Math.Max(40, editorHeight + 2 * TextInset));
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         voice.Arrange(voice.IsVisible ? new Rect(Bounds.X,Bounds.Bottom-40,Math.Max(0,finalSize.Width-44),40) : Rect.Empty);
@@ -146,6 +148,7 @@ internal sealed class ChatComposerLayout : Panel
     private bool HasSingleVisualLine() => editor.VisibleTextLines.Sum(line => line.VisualLines.Count) <= 1;
     private void OnEditorDocumentChanged(Aprillz.MewUI.Text.ITextViewHost _) => editor.InvalidateMeasure();
     private void UpdateFade() => fade.Opacity = editor.VerticalOffset > 1 ? 1 - voiceAmount : 0;
+    /// <inheritdoc/>
     protected override void OnDispose()
     { mode.Stop(); editor.ScrollOffsetChanged -= OnEditorScroll; editor.DocumentChanged -= OnEditorDocumentChanged; base.OnDispose(); }
 
@@ -157,6 +160,7 @@ internal sealed class ChatComposerLayout : Panel
             this.background = background; IsHitTestVisible = false; Opacity = 0;
             Transitions = [Transition.Create(UIElement.OpacityProperty, 170)];
         }
+        /// <inheritdoc/>
         protected override void OnRender(IGraphicsContext context)
         {
             var color = background();

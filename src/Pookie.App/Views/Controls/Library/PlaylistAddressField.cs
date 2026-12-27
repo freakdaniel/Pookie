@@ -54,5 +54,6 @@ internal sealed class PlaylistAddressField : GlassCard
         input.Foreground = Label.Foreground = TrackButtons.OnSurface.Lerp(ErrorInk, value);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

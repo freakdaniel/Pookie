@@ -27,9 +27,12 @@ internal sealed class PlaylistCreateAction : Panel
         motion.CompletedCallback = () => { Present(1); IsVisible = visible; };
         motion.Start(); InvalidateMeasure();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     { button.Measure(new(availableSize.Width, 44)); return new(availableSize.Width, CurrentHeight); }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     { button.Arrange(new(Bounds.X, Bounds.Y + 18 + 8 * (1 - Progress), finalSize.Width, 44)); return finalSize; }
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

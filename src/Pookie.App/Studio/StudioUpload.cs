@@ -7,7 +7,15 @@ namespace Pookie.App;
 
 internal interface IStudioUploadTransport
 {
+    /// <summary>Creates an upload session for the specified account</summary>
+    /// <param name="owner">Uploading account identifier</param>
+    /// <returns>Upload session bound to the account</returns>
     StudioUpload CreateUpload(long owner) => new(this, owner);
+    /// <summary>Sends one step of the upload protocol</summary>
+    /// <param name="owner">Uploading account identifier</param>
+    /// <param name="step">Upload instruction and its payload</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>JSON response for the requested step</returns>
     Task<JsonDocument> UploadStepAsync(long owner, StudioUploadRequest step, CancellationToken token);
 }
 
@@ -145,9 +153,13 @@ internal sealed class StudioUpload(IStudioUploadTransport browser, long owner, H
     private sealed class AudioContent(Stream source, Action<int> progress) : HttpContent
     {
         private readonly long length = source.Length;
+        /// <inheritdoc/>
         protected override bool TryComputeLength(out long size) { size = length; return true; }
+        /// <inheritdoc/>
         protected override Task SerializeToStreamAsync(Stream target, TransportContext? context) =>
             SerializeToStreamAsync(target, context, CancellationToken.None);
+        /// <inheritdoc/>
+        /// <exception cref="EndOfStreamException">The audio source ended before the declared length</exception>
         protected override async Task SerializeToStreamAsync(Stream target, TransportContext? context, CancellationToken token)
         {
             var buffer = new byte[65536];

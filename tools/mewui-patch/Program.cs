@@ -3,7 +3,6 @@ using Mono.Cecil.Cil;
 
 // Patch our build's private copy, never the NuGet cache. Keep the workaround
 // pinned to the inspected implementation and fail if its contract changes.
-// The X11 offscreen text cleanup is fixed upstream and is no longer patched.
 if (args.Length != 3) throw new ArgumentException("Expected input, output and reference-list paths.");
 var input = Path.GetFullPath(args[0]);
 var output = Path.GetFullPath(args[1]);

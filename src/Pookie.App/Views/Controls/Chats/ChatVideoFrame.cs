@@ -126,11 +126,13 @@ internal sealed class ChatVideoFrame : Panel
         if (disposed) return;
         disposed = true; lifetime.Cancel(); timer.Dispose(); StopPlayback(); Picture.Source = null; bitmap?.Dispose(); bitmap = null; lifetime.Dispose();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var size = ChatImagePreview.Fit(intrinsic, double.IsFinite(availableSize.Width) ? availableSize.Width : 300, 480);
         Picture.Measure(size); badge.Measure(size); play.Measure(size); return size;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         backdrop.Arrange(Bounds);
@@ -140,5 +142,6 @@ internal sealed class ChatVideoFrame : Panel
         play.Arrange(new Rect(Bounds.X + (finalSize.Width - 44) / 2, Bounds.Y + (finalSize.Height - 44) / 2, 44, 44));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { Stop(); base.OnDispose(); }
 }

@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Maps the clicked attachment to its first playable entry in message order.</summary>
+/// <summary>Maps the clicked attachment to its first playable entry in message order</summary>
 internal sealed record ChatMusicSelection(SoundCloudTrack[] Tracks, int Index)
 {
     internal SoundCloudTrack Selected => Tracks[Index];

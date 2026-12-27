@@ -25,13 +25,16 @@ internal sealed class PlaylistEditorFrame(FrameworkElement surface) : Panel
         resize.Start();
     }
     internal void Freeze() => resize.Stop();
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var size = new Size(Math.Min(PreferredWidth, availableSize.Width), Math.Min(height, availableSize.Height));
         surface.Measure(size);
         return size;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     { surface.Arrange(Bounds); return finalSize; }
+    /// <inheritdoc/>
     protected override void OnDispose() { resize.Stop(); base.OnDispose(); }
 }

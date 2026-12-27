@@ -6,27 +6,31 @@ using Serilog.Formatting.Display;
 
 namespace Pookie.Logging;
 
-/// <summary>Independent severity thresholds for each log destination.</summary>
-/// <param name="ConsoleMinimum">Lowest severity printed to the console, or null to disable it.</param>
-/// <param name="FileMinimum">Lowest severity written to disk, or null to disable it.</param>
+/// <summary>Independent severity thresholds for each log destination</summary>
+/// <param name="ConsoleMinimum">Lowest severity printed to the console, or null to disable it</param>
+/// <param name="FileMinimum">Lowest severity written to disk, or null to disable it</param>
 public sealed record LoggingOptions(LogEventLevel? ConsoleMinimum = LogEventLevel.Information,
     LogEventLevel? FileMinimum = LogEventLevel.Debug);
 
 // Shared by the application and audio library. Network/account callers log fixed
 // actions and safe metadata, never sessions, query URLs, bodies or exception messages.
 // Local video diagnostics explicitly retain native loader/decoder failure details.
-/// <summary>Process-wide logging for the application.</summary>
+/// <summary>Process-wide logging for the application</summary>
 public static class AppLog
 {
     private static readonly Lock gate = new();
-    /// <summary>True while the process logger is configured.</summary>
+    /// <summary>True while the process logger is configured</summary>
     public static bool IsInitialized { get; private set; }
-    /// <summary>Resolved log directory, or null before a directory has been selected.</summary>
+    /// <summary>Resolved log directory, or null before a directory has been selected</summary>
     public static string? DirectoryPath { get; private set; }
-    /// <summary>Returns a logger tagged with the supplied source category.</summary>
+    /// <summary>Returns a logger tagged with the supplied source category</summary>
+    /// <param name="category">Log category for the event</param>
+    /// <returns>Logger scoped to the requested category</returns>
     public static ILogger For(string category) => Log.ForContext("SourceContext", category);
 
-    /// <summary>Configures the process logger once.</summary>
+    /// <summary>Configures the process logger once</summary>
+    /// <param name="dataRoot">Application data directory</param>
+    /// <param name="options">Startup preferences</param>
     public static void Initialize(string dataRoot, LoggingOptions? options = null)
     {
         lock (gate)
@@ -69,7 +73,12 @@ public static class AppLog
         }
     }
 
-    /// <summary>Records failure metadata with an optional HTTP status under the supplied action name.</summary>
+    /// <summary>Records failure metadata with an optional HTTP status under the supplied action name</summary>
+    /// <param name="category">Log category for the event</param>
+    /// <param name="action">Operation that failed</param>
+    /// <param name="error">Exception raised by the operation</param>
+    /// <param name="level">Severity of the failure</param>
+    /// <param name="httpStatus">HTTP response status, when available</param>
     public static void Failure(string category, string action, Exception error, LogEventLevel level = LogEventLevel.Error, int? httpStatus = null)
     {
         var root = error.GetBaseException();
@@ -83,7 +92,7 @@ public static class AppLog
                 action, error.GetType().Name, root.GetType().Name, rootOperation, httpStatus);
     }
 
-    /// <summary>Flushes pending log output and releases the process logger.</summary>
+    /// <summary>Flushes pending log output and releases the process logger</summary>
     public static void Shutdown()
     {
         lock (gate)

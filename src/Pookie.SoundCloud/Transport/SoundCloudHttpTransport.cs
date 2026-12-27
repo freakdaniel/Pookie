@@ -7,61 +7,61 @@ using System.Text.Json;
 
 namespace Pookie.SoundCloud;
 
-/// <summary>Result of one observed request without its body or credentials.</summary>
-/// <param name="Method">HTTP method.</param>
-/// <param name="Path">Observed request path.</param>
-/// <param name="Status">HTTP status observed for this request.</param>
-/// <param name="BrowserRecovery">Whether the request involved browser recovery.</param>
+/// <summary>Result of one observed request without its body or credentials</summary>
+/// <param name="Method">HTTP method</param>
+/// <param name="Path">Observed request path</param>
+/// <param name="Status">HTTP status observed for this request</param>
+/// <param name="BrowserRecovery">Whether the request involved browser recovery</param>
 public sealed record SoundCloudHttpObservation(string Method, string Path, int Status, bool BrowserRecovery = false)
 {
-    /// <summary>Origin host when supplied by the observer.</summary>
+    /// <summary>Origin host when supplied by the observer</summary>
     public string? Host { get; init; }
-    /// <summary>Process-local operation number shared by retries and recovery events.</summary>
+    /// <summary>Process-local operation number shared by retries and recovery events</summary>
     public long OperationId { get; init; }
-    /// <summary>Elapsed milliseconds for this HTTP attempt, excluding the concurrency queue.</summary>
+    /// <summary>Elapsed milliseconds for this HTTP attempt, excluding the concurrency queue</summary>
     public long DurationMs { get; init; }
-    /// <summary>Fixed outcome category, without exception text or response data.</summary>
+    /// <summary>Fixed outcome category, without exception text or response data</summary>
     public string Outcome { get; init; } = "response";
 }
-/// <summary>Progress of an operation requiring browser verification.</summary>
+/// <summary>Progress of an operation requiring browser verification</summary>
 public enum SoundCloudRecoveryStage
 {
-    /// <summary>Website verification has started.</summary>
+    /// <summary>Website verification has started</summary>
     PreparingSession,
-    /// <summary>The website session is ready for another request.</summary>
+    /// <summary>The website session is ready for another request</summary>
     SessionPrepared,
-    /// <summary>Retrying the request using the prepared session.</summary>
+    /// <summary>Retrying the request using the prepared session</summary>
     NativeRetry,
-    /// <summary>The native retry succeeded.</summary>
+    /// <summary>The native retry succeeded</summary>
     NativeAccepted,
-    /// <summary>The native retry was rejected.</summary>
+    /// <summary>The native retry was rejected</summary>
     NativeRejected,
-    /// <summary>Execution moved to the browser.</summary>
+    /// <summary>Execution moved to the browser</summary>
     BrowserOperation,
-    /// <summary>The browser finished the requested operation.</summary>
+    /// <summary>The browser finished the requested operation</summary>
     BrowserCompleted,
-    /// <summary>Recovery stopped without a confirmed result.</summary>
+    /// <summary>Recovery stopped without a confirmed result</summary>
     Failed,
-    /// <summary>Recovery was cancelled before it finished.</summary>
+    /// <summary>Recovery was cancelled before it finished</summary>
     Cancelled
 }
-/// <summary>Progress of a request through session recovery.</summary>
-/// <param name="Method">HTTP method.</param>
-/// <param name="Path">Observed request path.</param>
-/// <param name="Stage">Current processing stage.</param>
+/// <summary>Progress of a request through session recovery</summary>
+/// <param name="Method">HTTP method</param>
+/// <param name="Path">Observed request path</param>
+/// <param name="Stage">Current processing stage</param>
 public sealed record SoundCloudRecoveryObservation(string Method, string Path, SoundCloudRecoveryStage Stage)
 {
-    /// <summary>Process-local number of the operation being recovered.</summary>
+    /// <summary>Process-local number of the operation being recovered</summary>
     public long OperationId { get; init; }
-    /// <summary>Elapsed milliseconds since the start of the operation.</summary>
+    /// <summary>Elapsed milliseconds since the start of the operation</summary>
     public long ElapsedMs { get; init; }
 }
 
-/// <summary>Executes native requests and coordinates browser verification when needed.</summary>
-/// <param name="http">HTTP client used for service requests.</param>
-/// <param name="session">Supplies the current session at request time.</param>
-/// <param name="verification">Optional browser adapter for website checks.</param>
-/// <param name="timeProvider">Optional clock for time-dependent behavior.</param>
+/// <summary>Executes native requests and coordinates browser verification when needed</summary>
+/// <param name="http">HTTP client used for service requests</param>
+/// <param name="session">Supplies the current session at request time</param>
+/// <param name="verification">Optional browser adapter for website checks</param>
+/// <param name="timeProvider">Optional clock for time-dependent behavior</param>
 public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSession> session,
     ISoundCloudBrowserTransport? verification = null, TimeProvider? timeProvider = null) : ISoundCloudTransport, IDisposable
 {
@@ -71,6 +71,7 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
         (verification?.Supports(SoundCloudTransportCapabilities.FollowSigning) == true
             ? SoundCloudTransportCapabilities.FollowSigning | SoundCloudTransportCapabilities.Following : SoundCloudTransportCapabilities.None);
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The follow request requires a signature from the browser</exception>
     public Task<string> GetFollowSignatureAsync(long userId, long artistId, CancellationToken cancellationToken = default)
     {
         if (verification == null) throw new SoundCloudException(UiText.Get("soundcloud.follow.browserRequired"));
@@ -102,14 +103,16 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
     private string? preparedProtection;
     private string? preparedToken;
     private long preparationGeneration;
-    /// <summary>Raised for HTTP results with the request method, path and status.</summary>
+    /// <summary>Raised for HTTP results with the request method, path and status</summary>
     public event Action<SoundCloudHttpObservation>? Observed;
-    /// <summary>Raised as verification progresses through preparation, retry or browser execution.</summary>
+    /// <summary>Raised as verification progresses through preparation, retry or browser execution</summary>
     public event Action<SoundCloudRecoveryObservation>? RecoveryObserved;
-    /// <summary>Signals that consumers should re-read the current session.</summary>
+    /// <summary>Signals that consumers should re-read the current session</summary>
     public event Action? SessionChanged;
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The URL is outside the permitted API endpoints</exception>
+    /// <exception cref="OperationCanceledException">The request or transport lifetime was canceled</exception>
     public async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -146,10 +149,17 @@ public sealed partial class SoundCloudHttpTransport(HttpClient http, Func<WebSes
 
     private sealed class PendingRead
     {
+        /// <summary>Cancels the shared read when its lifetime ends</summary>
         public readonly CancellationTokenSource Stop;
+        /// <summary>Starts the shared read on first access</summary>
         public readonly Lazy<Task<byte[]>> Value;
+        /// <summary>Number of callers awaiting the shared result</summary>
         public int Waiters;
+        /// <summary>Whether this read has stopped accepting callers</summary>
         public bool Retired;
+        /// <summary>Creates a deferred read linked to the transport lifetime</summary>
+        /// <param name="operation">Asynchronous producer shared by concurrent readers</param>
+        /// <param name="lifetime">Cancels pending work when the transport shuts down</param>
         public PendingRead(Func<CancellationToken, Task<byte[]>> operation, CancellationToken lifetime)
         {
             Stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime);

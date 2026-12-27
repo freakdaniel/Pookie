@@ -25,12 +25,14 @@ internal sealed class ContentEdgeFade(Color surface, bool fromTop = false) : Con
     private IGraphicsFactory? rasterFactory;
     private double rasterHeight, rasterScale;
 
+    /// <inheritdoc/>
     protected override void OnMewPropertyChanged(MewProperty property)
     {
         base.OnMewPropertyChanged(property);
         if (property == StrengthProperty) InvalidateVisual();
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var strengthChanged = paintedStrength != Strength;
@@ -81,10 +83,12 @@ internal sealed class ContentEdgeFade(Color surface, bool fromTop = false) : Con
         rasterImage?.Dispose(); rasterImage = null;
         raster?.Dispose(); raster = null; rasterFactory = null;
     }
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) ClearRaster();
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { ClearRaster(); base.OnDispose(); }
 }

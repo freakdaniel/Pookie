@@ -68,9 +68,11 @@ internal sealed class MaterialSelect : GlassCard
         stateMotion.TickCallback = amount => Background = stateFrom.Lerp(stateTarget, amount);
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     { base.MeasureContent(availableSize); return new(Math.Min(220, availableSize.Width), 48); }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         base.OnRender(context);
@@ -127,6 +129,7 @@ internal sealed class MaterialSelect : GlassCard
         RefreshState();
     }
 
+    /// <inheritdoc/>
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -136,14 +139,18 @@ internal sealed class MaterialSelect : GlassCard
         Focus(); IsDropDownOpen = !IsDropDownOpen; e.Handled = true;
     }
 
+    /// <inheritdoc/>
     protected override void OnMouseEnter(MouseEventArgs e) { base.OnMouseEnter(e); headerHovered = true; RefreshState(); }
+    /// <inheritdoc/>
     protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); headerHovered = false; RefreshState(); }
+    /// <inheritdoc/>
     protected override void OnMouseMove(MouseEventArgs e)
     { base.OnMouseMove(e); headerHovered = IsHeaderHit(e); RefreshState(); }
 
     private bool IsHeaderHit(MouseEventArgs e)
     { var point = e.GetPosition(this); return point.X >= 0 && point.X < ActualWidth && point.Y >= 0 && point.Y < ActualHeight; }
 
+    /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (!e.Handled && IsEffectivelyEnabled)
@@ -156,6 +163,7 @@ internal sealed class MaterialSelect : GlassCard
         base.OnKeyDown(e);
     }
 
+    /// <inheritdoc/>
     protected override void OnMewPropertyChanged(MewProperty property)
     {
         base.OnMewPropertyChanged(property);
@@ -179,6 +187,7 @@ internal sealed class MaterialSelect : GlassCard
         if (FindVisualRoot() is Window) stateMotion.Start(); else Background = next;
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { popup?.Dispose(); stateMotion.Stop(); base.OnDispose(); }
 }
 
@@ -227,6 +236,7 @@ internal sealed class MaterialSelectMenu : Panel
         Add(card);
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { Motion.Dispose(); base.OnDispose(); }
 
     internal UIElement FocusTarget(int selected)
@@ -241,6 +251,7 @@ internal sealed class MaterialSelectMenu : Panel
         }
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var height = buttons.Length * ItemHeight + Math.Max(0, buttons.Length - 1) * RowGap + 2 * MenuInset;
@@ -248,9 +259,11 @@ internal sealed class MaterialSelectMenu : Panel
         card.Measure(size);
         return size;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     { card.Arrange(new Rect(Bounds.X, Bounds.Y, finalSize.Width, finalSize.Height)); return finalSize; }
 
+    /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.Key != Key.Escape) interaction(true);

@@ -6,7 +6,7 @@ using Serilog.Events;
 
 namespace Pookie.App;
 
-/// <summary>Validates staged composer files and owns the cancellable preview of the current selection.</summary>
+/// <summary>Validates staged composer files and owns the cancellable preview of the current selection</summary>
 internal sealed class ChatAttachmentDraft : IDisposable
 {
     internal readonly ChatAttachmentStaging Staging = new();

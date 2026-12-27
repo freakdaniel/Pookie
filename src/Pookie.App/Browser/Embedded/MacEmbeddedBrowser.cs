@@ -95,8 +95,22 @@ internal sealed unsafe partial class MacEmbeddedBrowser(EmbeddedBrowserEvents ev
         return result.Task;
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct SnapshotBlock { public nint Isa; public int Flags, Reserved; public nint Invoke, Descriptor, Context; }
-    [StructLayout(LayoutKind.Sequential)] private struct BlockDescriptor { public nuint Reserved, Size; public nint Copy, Dispose; }
+    [StructLayout(LayoutKind.Sequential)] private struct SnapshotBlock
+    {
+        /// <summary>Objective-C class pointer for the block</summary>
+        public nint Isa;
+        /// <summary>Block ABI flags and reserved padding</summary>
+        public int Flags, Reserved;
+        /// <summary>Invocation entry point, block descriptor and captured context</summary>
+        public nint Invoke, Descriptor, Context;
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct BlockDescriptor
+    {
+        /// <summary>Reserved ABI word and block size in bytes</summary>
+        public nuint Reserved, Size;
+        /// <summary>Helpers for copying and releasing captured state</summary>
+        public nint Copy, Dispose;
+    }
     [UnmanagedCallersOnly] private static void CopySnapshotBlock(nint destination, nint source) { /* The copied block retains the same GCHandle until its single final disposal. */ }
     [UnmanagedCallersOnly] private static void DisposeSnapshotBlock(nint block) => GCHandle.FromIntPtr(((SnapshotBlock*)block)->Context).Free();
     [UnmanagedCallersOnly]

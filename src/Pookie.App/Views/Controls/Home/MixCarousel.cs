@@ -11,7 +11,7 @@ namespace Pookie.App;
 internal sealed record MixArtwork(Func<Image, Grid> Layer, Action<Image> Release,
     Action<Image, LibraryItem, Func<bool>, Action> Load);
 
-/// <summary>Projects the mix cards along an arc and handles pointer, drag and keyboard navigation.</summary>
+/// <summary>Projects the mix cards along an arc and handles pointer, drag and keyboard navigation</summary>
 internal sealed class MixCarousel : Panel, IVisualTreeHost
 {
     private const double BaseSide = 220;
@@ -268,12 +268,14 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
         Height = BaseHeight * scale;
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         foreach (var card in cards) card.Slot.Measure(new Size(Side, Side));
         return new Size(double.IsFinite(availableSize.Width) ? availableSize.Width : Side, Height);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         fit = Math.Min(1, finalSize.Width / (4.1 * Side));
@@ -345,8 +347,11 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
             if (transform != next) { transform = next; InvalidateVisual(); }
             ink.SetShade(shade);
         }
+        /// <inheritdoc/>
         protected override Size MeasureContent(Size availableSize) { ink.Measure(availableSize); return ink.DesiredSize; }
+        /// <inheritdoc/>
         protected override Size ArrangeOverride(Size finalSize) { ink.Arrange(Bounds); return finalSize; }
+        /// <inheritdoc/>
         protected override bool TryGetChildTransform(out Matrix3x2 value) { value = transform; return !value.IsIdentity; }
     }
 
@@ -360,7 +365,9 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
             Content = cover; Padding = new Thickness(0); BorderThickness = 0; Background = Color.Transparent;
         }
         internal void SetShade(double value) { if (shade == value) return; shade = value; InvalidateVisual(); }
+        /// <inheritdoc/>
         protected override void OnRender(IGraphicsContext context) => shadow.Draw(context, Bounds, 12);
+        /// <inheritdoc/>
         protected override void OnRenderOverlay(IGraphicsContext context)
         {
             if (shade >= .01) context.FillRoundedRectangle(Bounds, 12, 12, Color.FromArgb((byte)(shade * 255), 18, 18, 20));
@@ -424,6 +431,7 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
         open(item);
     }
 
+    /// <inheritdoc/>
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
@@ -438,6 +446,7 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
         return new Point(Bounds.X + local.X, Bounds.Y + local.Y);
     }
 
+    /// <inheritdoc/>
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -454,6 +463,7 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
         e.Handled = pressed;
     }
 
+    /// <inheritdoc/>
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -480,6 +490,7 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
         e.Handled = true;
     }
 
+    /// <inheritdoc/>
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
@@ -508,6 +519,7 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
         e.Handled = true;
     }
 
+    /// <inheritdoc/>
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         base.OnMouseWheel(e);
@@ -516,6 +528,7 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
         e.Handled = true;
     }
 
+    /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -532,11 +545,13 @@ internal sealed class MixCarousel : Panel, IVisualTreeHost
         e.Handled = true;
     }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) { SetMotionActive(false); shadow.Dispose(); }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); shadow.Dispose(); base.OnDispose(); }
 }

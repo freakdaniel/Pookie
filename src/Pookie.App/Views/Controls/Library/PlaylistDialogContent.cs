@@ -91,6 +91,7 @@ internal sealed class PlaylistDialogContent : Panel
         };
         reveal.Start();
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = Math.Min(PreferredWidth, Math.Max(0, availableSize.Width));
@@ -98,14 +99,17 @@ internal sealed class PlaylistDialogContent : Panel
         track.Measure(new(Math.Max(0, width - 64), TrackHeight));
         return new(width, TrackSlot + bodyHeight);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         body.Arrange(new(Bounds.X, Bounds.Y + TrackSlot, finalSize.Width, Math.Max(0, finalSize.Height - TrackSlot)));
         track.Arrange(new(Bounds.X + 32, Bounds.Y + 4, Math.Max(0, finalSize.Width - 64), TrackHeight));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     { base.OnVisualRootChanged(oldRoot, newRoot); if (newRoot == null) { ResetTrack(); resize.Stop(); } }
+    /// <inheritdoc/>
     protected override void OnDispose() { reveal.Stop(); resize.Stop(); base.OnDispose(); }
 
     private sealed class RisingTrack : ContentControl
@@ -117,6 +121,7 @@ internal sealed class PlaylistDialogContent : Panel
             content.CacheMode = new BitmapCache();
         }
         internal void Move(double value) { offset = value; InvalidateVisual(); }
+        /// <inheritdoc/>
         protected override bool TryGetChildTransform(out Matrix3x2 transform)
         { transform = Matrix3x2.CreateTranslation(0, (float)offset); return !transform.IsIdentity; }
     }

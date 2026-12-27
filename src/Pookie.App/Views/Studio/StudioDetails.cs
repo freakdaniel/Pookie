@@ -52,6 +52,7 @@ internal sealed class StudioDetails : Panel
         InvalidateMeasure();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size size)
     {
         Header.Measure(size);
@@ -59,6 +60,7 @@ internal sealed class StudioDetails : Panel
         return new(Header.DesiredSize.Width, Header.DesiredSize.Height + Progress * (fields.DesiredSize.Height + Gap));
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size size)
     {
         Header.Arrange(new(Bounds.X, Bounds.Y, Header.DesiredSize.Width, Header.DesiredSize.Height));
@@ -68,6 +70,8 @@ internal sealed class StudioDetails : Panel
         return size;
     }
 
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => child == fields ? new ChildClip(Bounds) : null;
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

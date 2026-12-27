@@ -24,7 +24,12 @@ internal sealed class PlayReadyHlsStream : IAsyncDisposable
         this.offsets = offsets;
     }
 
-    /// <summary>Opens a protected media stream for the platform playback engine.</summary>
+    /// <summary>Opens a protected media stream for the platform playback engine</summary>
+    /// <param name="http">Client used for network requests</param>
+    /// <param name="manifest">Media playlist address</param>
+    /// <param name="allowed">Tests whether a requested media address is permitted</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Stream backed by the protected playlist</returns>
     public static async Task<PlayReadyHlsStream> OpenAsync(HttpClient http, Uri manifest, Func<Uri, bool> allowed, CancellationToken token)
     {
         var text = System.Text.Encoding.UTF8.GetString(await AudioHttp.ReadAsync(http, manifest, 1024 * 1024, token).ConfigureAwait(false));

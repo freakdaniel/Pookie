@@ -6,7 +6,7 @@ using Pookie.Localization;
 
 namespace Pookie.App;
 
-/// <summary>Applies chat settings and coordinates cache invalidation for the active account.</summary>
+/// <summary>Applies chat settings and coordinates cache invalidation for the active account</summary>
 internal sealed class ChatPreferencesController(ChatPageContext app, ChatPageShell shell, ChatDataController Data,
     ChatMessageList Messages, ChatThreadController Thread, ChatScrollCoordinator Scroll, ChatComposerController Composer,
     ChatQuoteController Quotes, ChatMusicController Music, ChatEmojiController Emoji, ChatMediaController Attachments,

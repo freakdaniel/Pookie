@@ -9,7 +9,15 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-internal enum LyricPhraseMatch { Unverified, Near, Exact }
+internal enum LyricPhraseMatch
+{
+    /// <summary>No reliable phrase comparison</summary>
+    Unverified,
+    /// <summary>Approximate phrase alignment</summary>
+    Near,
+    /// <summary>Exact phrase alignment</summary>
+    Exact
+}
 
 internal sealed record LyricSearchMatch(LibraryItem Item, LyricPhraseMatch Phrase);
 

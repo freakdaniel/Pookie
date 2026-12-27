@@ -12,7 +12,7 @@ internal sealed record ChatSearchBindings(
     ObservableValue<string> InboxStatus, ObservableValue<string> ThreadStatus,
     Action FocusComposer, Action RenderInbox, Func<long, string, bool, Task> Jump, Func<Task> RefreshMedia);
 
-/// <summary>Coordinates sidebar and conversation search, including the shared history scan.</summary>
+/// <summary>Coordinates sidebar and conversation search, including the shared history scan</summary>
 internal sealed partial class ChatSearchController : IDisposable
 {
     private readonly ChatPageContext app;

@@ -4,7 +4,7 @@ using Aprillz.MewUI.Animation;
 
 namespace Pookie.App;
 
-/// <summary>Shared button appearance and metrics for playback controls.</summary>
+/// <summary>Shared button appearance and metrics for playback controls</summary>
 internal static class PlayerAppearance
 {
     internal const double BarHeight = 72;

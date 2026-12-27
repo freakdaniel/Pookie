@@ -16,6 +16,7 @@ internal sealed class CommentMarkerLayer : Grid
         Height = Diameter + 2 * Inset;
     }
 
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point)
     {
         if (!IsVisible || !IsHitTestVisible || !IsEffectivelyEnabled || !Bounds.Contains(point)) return null;

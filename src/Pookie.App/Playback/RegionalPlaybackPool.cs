@@ -55,6 +55,9 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
     }
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">No playable source could be resolved for this track</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The track identifier is not positive</exception>
     public async Task<ResolvedPlayback> ResolveAsync(long trackId, CancellationToken cancellationToken = default, string[]? protocols = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(trackId);

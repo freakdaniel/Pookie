@@ -5,7 +5,7 @@ using Pookie.Audio;
 
 namespace Pookie.App;
 
-/// <summary>Compact playback rail with interpolated progress, buffer, loading animation and time labels.</summary>
+/// <summary>Compact playback rail with interpolated progress, buffer, loading animation and time labels</summary>
 internal sealed class PlaybackTimeline : IDisposable
 {
     internal const int PollIntervalMs = 350;
@@ -112,7 +112,7 @@ internal sealed class PlaybackTimeline : IDisposable
         finally { Updating = updating; }
     }
 
-    /// <summary>Stops frame callbacks and removes pointer tracking.</summary>
+    /// <summary>Stops frame callbacks and removes pointer tracking</summary>
     public void Dispose()
     {
         Stop();

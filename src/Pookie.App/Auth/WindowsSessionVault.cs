@@ -16,6 +16,8 @@ internal sealed partial class WindowsSessionVault(AppDataPaths paths) : ISession
     private bool disposed;
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The stored session could not be read or is invalid</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed</exception>
     public WebSession? Load()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -39,6 +41,9 @@ internal sealed partial class WindowsSessionVault(AppDataPaths paths) : ISession
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The credential store could not save the session</exception>
+    /// <exception cref="ArgumentException">The session is invalid</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed</exception>
     public void Save(WebSession session)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -62,6 +67,8 @@ internal sealed partial class WindowsSessionVault(AppDataPaths paths) : ISession
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">The credential store could not delete the session</exception>
+    /// <exception cref="ObjectDisposedException">The instance has been disposed</exception>
     public void Delete()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -104,7 +111,13 @@ internal sealed partial class WindowsSessionVault(AppDataPaths paths) : ISession
         }
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct DataBlob { public int Size; public nint Data; }
+    [StructLayout(LayoutKind.Sequential)] private struct DataBlob
+    {
+        /// <summary>Payload length in bytes</summary>
+        public int Size;
+        /// <summary>Address of the native payload</summary>
+        public nint Data;
+    }
     [LibraryImport("crypt32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CryptProtectData(

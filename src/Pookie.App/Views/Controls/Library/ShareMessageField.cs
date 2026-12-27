@@ -17,12 +17,14 @@ internal sealed class ShareMessageField : Panel
         input.GotFocus += () => Surface.SetEmphasized(true);
         input.LostFocus += () => Surface.SetEmphasized(false);
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         Surface.Measure(new(Math.Max(0, availableSize.Width - ScrollGutter), Height));
         input.Measure(new(availableSize.Width, Height));
         return new(availableSize.Width, Height);
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         Surface.Arrange(new(Bounds.X, Bounds.Y, Math.Max(0, finalSize.Width - ScrollGutter), finalSize.Height));

@@ -4,10 +4,15 @@ using System.Text;
 
 namespace Pookie.SoundCloud;
 
-/// <summary>Reads paired session messages from the login window.</summary>
+/// <summary>Reads paired session messages from the login window</summary>
 public static class LoginSessionMessage
 {
-    /// <summary>Validates the login message and its source, returning null for an untrusted or malformed session.</summary>
+    /// <summary>Validates the login message and its source, returning null for an untrusted or malformed session</summary>
+    /// <param name="raw">Serialized browser message</param>
+    /// <param name="source">Source address reported by the browser</param>
+    /// <param name="allowedOrigin">Trusted origin of the login page</param>
+    /// <param name="expectedPairing">Optional identifier of the active login attempt</param>
+    /// <returns>Validated session, or null for an untrusted or invalid message</returns>
     public static WebSession? Parse(string raw, string? source, string allowedOrigin = "https://soundcloud.com", string? expectedPairing = null)
     {
         if (raw.Length > 10000 || !Uri.TryCreate(source, UriKind.Absolute, out var sender) ||

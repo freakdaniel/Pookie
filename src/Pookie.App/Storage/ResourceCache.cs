@@ -20,14 +20,19 @@ internal sealed class CacheBudget(long maximumBytes)
 
 /// <summary>Entry and byte bounded LRU. Eviction releases cache ownership only;
 /// images currently bound to controls remain valid. Shared aliases are charged
-/// conservatively, so their combined retained pixels cannot exceed the budget.</summary>
+/// conservatively, so their combined retained pixels cannot exceed the budget</summary>
 internal sealed class ResourceCache<TKey,TValue>(int capacity, CacheBudget budget, Func<TValue,long> weight) : IDictionary<TKey,TValue>, IReadOnlyDictionary<TKey,TValue> where TKey : notnull
 {
     private readonly Dictionary<TKey,(TValue Value, LinkedListNode<(long Bytes, Action Remove)> Node, LinkedListNode<TKey> Local)> items = [];
     private readonly LinkedList<TKey> recency = new();
-    /// <summary>Accesses an entry and updates recency. Replacement may evict older entries to satisfy both budgets.</summary>
+    /// <summary>Accesses an entry and updates recency. Replacement may evict older entries to satisfy both budgets</summary>
+    /// <param name="key">Cache entry identifier</param>
+    /// <exception cref="KeyNotFoundException">The requested key is absent</exception>
     public TValue this[TKey key] { get { if (TryGetValue(key,out var value)) return value; throw new KeyNotFoundException(); } set { lock (budget.Sync) { Remove(key); items[key]=(value,budget.Add(weight(value),()=>Remove(key)),recency.AddLast(key)); while(items.Count>capacity) Remove(recency.First!.Value); budget.Trim(); } } }
-    /// <summary>Looks up an entry, refreshing both its local and shared budget recency on a hit.</summary>
+    /// <summary>Looks up an entry, refreshing both its local and shared budget recency on a hit</summary>
+    /// <param name="key">Cache entry identifier</param>
+    /// <param name="value">Receives the cached item on success</param>
+    /// <returns>True if an entry was found for the key</returns>
     public bool TryGetValue(TKey key,out TValue value) { lock(budget.Sync) { if(items.TryGetValue(key,out var entry)){budget.Touch(entry.Node);recency.Remove(entry.Local);recency.AddLast(entry.Local);value=entry.Value;return true;}value=default!;return false;} }
     /// <inheritdoc/>
     public bool Remove(TKey key) { lock(budget.Sync) { if(!items.Remove(key,out var entry))return false;budget.Remove(entry.Node);recency.Remove(entry.Local);return true;} }
@@ -35,9 +40,9 @@ internal sealed class ResourceCache<TKey,TValue>(int capacity, CacheBudget budge
     public void Clear() { lock(budget.Sync) { foreach(var entry in items.Values)budget.Remove(entry.Node);items.Clear();recency.Clear(); } }
     /// <inheritdoc/>
     public int Count { get { lock(budget.Sync)return items.Count; } }
-    /// <summary>Snapshot of the keys retained at the time of access.</summary>
+    /// <summary>Snapshot of the keys retained at the time of access</summary>
     public ICollection<TKey> Keys { get { lock(budget.Sync)return items.Keys.ToArray(); } }
-    /// <summary>Snapshot of the values retained at the time of access.</summary>
+    /// <summary>Snapshot of the values retained at the time of access</summary>
     public ICollection<TValue> Values { get { lock(budget.Sync)return items.Values.Select(p=>p.Value).ToArray(); } }
     IEnumerable<TKey> IReadOnlyDictionary<TKey,TValue>.Keys => Keys;
     IEnumerable<TValue> IReadOnlyDictionary<TKey,TValue>.Values => Values;
@@ -46,6 +51,7 @@ internal sealed class ResourceCache<TKey,TValue>(int capacity, CacheBudget budge
     /// <inheritdoc/>
     public bool ContainsKey(TKey key) { lock(budget.Sync)return items.ContainsKey(key); }
     /// <inheritdoc/>
+    /// <exception cref="ArgumentException">The cache already contains this key</exception>
     public void Add(TKey key,TValue value) { lock(budget.Sync){if(items.ContainsKey(key))throw new ArgumentException("Duplicate cache key.");this[key]=value;} }
     /// <inheritdoc/>
     public void Add(KeyValuePair<TKey,TValue> pair)=>Add(pair.Key,pair.Value);
@@ -55,13 +61,14 @@ internal sealed class ResourceCache<TKey,TValue>(int capacity, CacheBudget budge
     public bool Remove(KeyValuePair<TKey,TValue> pair) { lock(budget.Sync)return Contains(pair)&&Remove(pair.Key); }
     /// <inheritdoc/>
     public void CopyTo(KeyValuePair<TKey,TValue>[] array,int index) { foreach(var pair in this)array[index++]=pair; }
-    /// <summary>Enumerates a snapshot without holding the cache lock during iteration.</summary>
+    /// <summary>Enumerates a snapshot without holding the cache lock during iteration</summary>
+    /// <returns>Enumerator over the cached key and value pairs</returns>
     public IEnumerator<KeyValuePair<TKey,TValue>> GetEnumerator() { lock(budget.Sync)return items.Select(p=>new KeyValuePair<TKey,TValue>(p.Key,p.Value.Value)).ToArray().AsEnumerable().GetEnumerator(); }
     IEnumerator IEnumerable.GetEnumerator()=>GetEnumerator();
 }
 
 /// <summary>Deduplicates admitted work, bounds active ownership, and separates
-/// in-flight tasks from completed results. Waiting admission honors cancellation.</summary>
+/// in-flight tasks from completed results. Waiting admission honors cancellation</summary>
 internal sealed class AsyncResourceCache<TKey, TValue>(int capacity, CacheBudget budget, Func<TValue, long> weight)
     where TKey : notnull where TValue : class
 {

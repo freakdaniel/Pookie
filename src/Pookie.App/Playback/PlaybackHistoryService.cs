@@ -3,10 +3,18 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Playback;
 
-/// <summary>Owns the audible interval and the one submission allowed for a playback selection.</summary>
+/// <summary>Owns the audible interval and the one submission allowed for a playback selection</summary>
 internal sealed class PlaybackHistoryService(SoundCloudWebClient api, TimeProvider clock)
 {
-    internal enum Outcome { Ignored, Recorded, Failed }
+    internal enum Outcome
+    {
+        /// <summary>Listen excluded from history</summary>
+        Ignored,
+        /// <summary>Listen submitted successfully</summary>
+        Recorded,
+        /// <summary>History submission failed</summary>
+        Failed
+    }
 
     private WebSession? session;
     private long timestamp;

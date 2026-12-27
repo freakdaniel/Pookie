@@ -5,7 +5,13 @@ namespace Pookie.SoundCloud;
 
 public sealed partial class SoundCloudWebClient
 {
-    /// <summary>Posts a comment, optionally anchored at a track offset in milliseconds.</summary>
+    /// <summary>Posts a comment, optionally anchored at a track offset in milliseconds</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="body">Comment text to publish</param>
+    /// <param name="timestamp">Optional playback position in milliseconds</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Published track comment</returns>
+    /// <exception cref="SoundCloudException">Comment publication could not be confirmed</exception>
     public async Task<SoundCloudComment> CreateTrackCommentAsync(long trackId, string body, double? timestamp = null, CancellationToken token = default)
     {
         var request = new CommentWriteRequest("create", trackId, body.Trim(), timestamp);
@@ -19,7 +25,13 @@ public sealed partial class SoundCloudWebClient
         return comment;
     }
 
-    /// <summary>Deletes a comment after checking the viewer's identity.</summary>
+    /// <summary>Deletes a comment after checking the viewer's identity</summary>
+    /// <param name="trackId">Identifier of the target track</param>
+    /// <param name="comment">Comment to remove</param>
+    /// <param name="viewerId">Account performing the action</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task representing removal of the comment</returns>
+    /// <exception cref="SoundCloudException">The comment belongs to another account or deletion could not be confirmed</exception>
     public async Task DeleteTrackCommentAsync(long trackId, SoundCloudComment comment, long viewerId, CancellationToken token = default)
     {
         if (viewerId <= 0 || comment.User?.Id != viewerId)

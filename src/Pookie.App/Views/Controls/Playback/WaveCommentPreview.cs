@@ -124,6 +124,7 @@ internal sealed class WaveCommentPreview : Panel, IVisualTreeHost
         return new(cardWidth, Math.Min(94, content.DesiredSize.Height + 18));
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         targetSize = MeasureCard(availableSize.Width);
@@ -131,6 +132,7 @@ internal sealed class WaveCommentPreview : Panel, IVisualTreeHost
         card.Measure(targetSize);
         return availableSize;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var width = Math.Min(size.Width, Math.Max(1, finalSize.Width - 8));
@@ -140,8 +142,11 @@ internal sealed class WaveCommentPreview : Panel, IVisualTreeHost
         content.Arrange(new(x + 12, CardBounds.Y + 9, Math.Max(0, targetSize.Width - 24), Math.Max(0, targetSize.Height - 18)));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override ChildClip? GetChildClip(UIElement child) => ReferenceEquals(child, card) ? null : ChildClip.Rounded(CardBounds, 12);
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     { base.OnVisualRootChanged(oldRoot, newRoot); glass.Attach(newRoot as Window); if (newRoot == null) Reset(); }
+    /// <inheritdoc/>
     protected override void OnDispose() { Reset(); glass.Dispose(); base.OnDispose(); }
 }

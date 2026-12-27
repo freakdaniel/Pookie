@@ -308,12 +308,14 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
         stamp!.Blur(blur);
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         live.Measure(new(Math.Max(0, availableSize.Width - 32), Math.Max(0, availableSize.Height - 32)));
         close?.Measure(new(40, 40));
         return default;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var width = Math.Min(live.DesiredSize.Width, Math.Max(0, finalSize.Width - 32));
@@ -322,12 +324,14 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
         close?.Arrange(new(Bounds.Right - 64, Bounds.Y + 12, 40, 40));
         return finalSize;
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (capturingBackdrop) return;
         if (!WindowPresentation.IsRecording(context)) DrawCloseBackdrop(context);
         OverlayScrim.Draw(context, Bounds, backgroundAmount);
     }
+    /// <inheritdoc/>
     protected override void OnRenderOverlay(IGraphicsContext context)
     {
         if (capturingBackdrop || live.Opacity != 0 || stamp == null || contentAmount <= 0) return;
@@ -394,6 +398,7 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
         var x = (point.X - center.X) * (1 - scale * y * Math.Sin(angle) / 500) / scale;
         return new(center.X + x, center.Y + y);
     }
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point)
     {
         if (!IsOpen || !Bounds.Contains(point)) return null;
@@ -434,10 +439,12 @@ internal sealed class ModalDialog : Panel, IVisualTreeHost
         }
         trigger = null;
     }
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) Close(true);
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { Close(true); glass?.Dispose(); closeBackdrop?.Dispose(); DismissRequested = Presented = Closed = Opened = null; base.OnDispose(); }
 }

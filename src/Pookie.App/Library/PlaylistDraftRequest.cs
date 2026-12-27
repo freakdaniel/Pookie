@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Builds a partial update without replacing unseen tracks in a paginated playlist.</summary>
+/// <summary>Builds a partial update without replacing unseen tracks in a paginated playlist</summary>
 internal static class PlaylistDraftRequest
 {
     internal static bool HasAllTracks(SoundCloudPlaylist playlist) =>

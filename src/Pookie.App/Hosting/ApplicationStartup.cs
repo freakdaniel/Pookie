@@ -15,7 +15,7 @@ internal sealed record StartupBindings(Func<Task>? PrepareRuntime, Func<Task> Hi
     Action<string> LoginError, Func<TimeSpan, Task> WaitForConnectionRetryAsync,
     ObservableValue<string> Status, ObservableValue<string> AudioStatus);
 
-/// <summary>Orders runtime preparation, session restoration, splash dismissal and optional sign-in.</summary>
+/// <summary>Orders runtime preparation, session restoration, splash dismissal and optional sign-in</summary>
 internal sealed class ApplicationStartup(AppRunOptions options, Func<ISessionVault> openVault, SoundCloudWebClient api,
     SessionController sessions, StartupBindings ui, CancellationToken token)
 {

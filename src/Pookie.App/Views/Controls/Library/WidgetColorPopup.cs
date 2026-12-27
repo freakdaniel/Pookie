@@ -93,6 +93,7 @@ internal sealed class WidgetColorPopup : InAppPopup
             stops[(index + (e.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1) + stops.Length) % stops.Length].Focus(); e.Handled = true;
         }
     }
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     { base.OnVisualRootChanged(oldRoot, newRoot); if (newRoot == null && oldRoot != null) Hidden?.Invoke(); }
 }

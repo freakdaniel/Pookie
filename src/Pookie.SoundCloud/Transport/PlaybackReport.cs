@@ -5,7 +5,8 @@ namespace Pookie.SoundCloud;
 
 internal sealed record PlaybackReport(long TrackId, long Owner, double Length, string? Authorization)
 {
-    /// <summary>Reports the track without its playback authorization.</summary>
+    /// <summary>Reports the track without its playback authorization</summary>
+    /// <returns>A diagnostic representation suitable for logging</returns>
     public override string ToString() => $"Playback report ({TrackId})";
 
     internal sealed record NativeContext(long UserId, string PlaybackSession, WebSession Account, TimeProvider Clock);

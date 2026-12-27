@@ -8,7 +8,7 @@ using Serilog.Events;
 
 namespace Pookie.App.Auth;
 
-/// <summary>Owns the active website session, HTTP transport and serialized credential store access.</summary>
+/// <summary>Owns the active website session, HTTP transport and serialized credential store access</summary>
 internal sealed class SessionController(SoundCloudWebClient api, HttpClient http, CancellationToken lifetime) : IDisposable
 {
     private readonly SemaphoreSlim writes = new(1, 1);
@@ -147,7 +147,7 @@ internal sealed class SessionController(SoundCloudWebClient api, HttpClient http
         return finished;
     }
 
-    /// <summary>Detaches all callbacks before initiating browser shutdown.</summary>
+    /// <summary>Detaches all callbacks before initiating browser shutdown</summary>
     public void Dispose()
     {
         if (disposed) return;

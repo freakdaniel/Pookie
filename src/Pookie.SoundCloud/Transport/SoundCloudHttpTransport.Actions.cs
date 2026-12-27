@@ -7,6 +7,7 @@ namespace Pookie.SoundCloud;
 public sealed partial class SoundCloudHttpTransport
 {
     /// <inheritdoc/>
+    /// <exception cref="ArgumentException">The supplied playlist data is invalid</exception>
     public async Task<JsonDocument> CreatePlaylistAsync(PlaylistCreateRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("playlist.invalidData"));
@@ -63,6 +64,8 @@ public sealed partial class SoundCloudHttpTransport
             RepostPath(id, kind == "playlists"), null, verify, token);
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The account or browser cannot complete the follow request</exception>
+    /// <exception cref="ArgumentException">The target is the current account</exception>
     public async Task SetFollowingAsync(long userId, long artistId, bool following, CancellationToken cancellationToken = default)
     {
         ValidateId(userId); ValidateId(artistId);
@@ -114,6 +117,8 @@ public sealed partial class SoundCloudHttpTransport
     }
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The playlist is read-only or the change could not be applied</exception>
+    /// <exception cref="ArgumentException">The edit request is invalid</exception>
     public async Task<JsonDocument> EditPlaylistAsync(PlaylistEditRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("playlist.edit.invalid"));
@@ -213,6 +218,7 @@ public sealed partial class SoundCloudHttpTransport
             verification == null ? null : verification.ReadArtistInsightsAsync, cancellationToken);
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentException">The track page request is invalid</exception>
     public Task<JsonDocument> ReadTrackAsync(TrackReadRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("track.page.invalidRequest"));
@@ -220,6 +226,7 @@ public sealed partial class SoundCloudHttpTransport
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentException">The comment request is invalid</exception>
     public Task<JsonDocument> WriteCommentAsync(CommentWriteRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("comments.invalid"));
@@ -227,6 +234,8 @@ public sealed partial class SoundCloudHttpTransport
     }
 
     /// <inheritdoc/>
+    /// <exception cref="SoundCloudException">The conversation belongs to a different account</exception>
+    /// <exception cref="ArgumentException">The chat request is invalid</exception>
     public async Task<JsonDocument> RequestChatAsync(ChatRequest request, CancellationToken cancellationToken = default)
     {
         if (!request.IsValid()) throw new ArgumentException(UiText.Get("chats.request.invalid"));

@@ -7,12 +7,12 @@ using System.Text.Json;
 
 namespace Pookie.Localization;
 
-/// <summary>Resolves stable UI keys against the selected catalog, with US English as the fallback.</summary>
+/// <summary>Resolves stable UI keys against the selected catalog, with US English as the fallback</summary>
 public static class UiText
 {
-    /// <summary>Fallback catalog and culture for unsupported locales.</summary>
+    /// <summary>Fallback catalog and culture for unsupported locales</summary>
     public const string DefaultLanguage = "en-US";
-    /// <summary>Display names paired with supported language tags.</summary>
+    /// <summary>Display names paired with supported language tags</summary>
     public static IReadOnlyList<(string Title, string Code)> Choices { get; } = Array.AsReadOnly(
     [
         ("Deutsch", "de"), ("English (US)", DefaultLanguage), ("Español", "es"), ("Français", "fr"),
@@ -28,13 +28,16 @@ public static class UiText
         long? Count = null, bool LiteralFormat = false, string? Separator = null);
     private static readonly ConditionalWeakTable<string, Message> Origins = new();
     private static CultureInfo? selectedLanguage;
-    /// <summary>Selected culture, falling back to the current UI culture before initialization.</summary>
+    /// <summary>Selected culture, falling back to the current UI culture before initialization</summary>
     public static CultureInfo Language => Volatile.Read(ref selectedLanguage) ?? CultureInfo.CurrentUICulture;
 
-    /// <summary>Changes the culture used for subsequent lookups and refreshes.</summary>
+    /// <summary>Changes the culture used for subsequent lookups and refreshes</summary>
+    /// <param name="language">Interface language to activate</param>
     public static void SetLanguage(CultureInfo language) => Volatile.Write(ref selectedLanguage, language);
 
-    /// <summary>Selects the first supported preference, falling back to US English.</summary>
+    /// <summary>Selects the first supported preference, falling back to US English</summary>
+    /// <param name="preferences">Language preferences in priority order</param>
+    /// <returns>First supported culture, falling back to US English</returns>
     public static CultureInfo ResolveLanguage(IEnumerable<string?> preferences)
     {
         foreach (var preference in preferences)
@@ -51,7 +54,9 @@ public static class UiText
         return CultureInfo.GetCultureInfo(DefaultLanguage);
     }
 
-    /// <summary>Looks up a stable message key with an English fallback.</summary>
+    /// <summary>Looks up a stable message key with an English fallback</summary>
+    /// <param name="key">Localization catalog key</param>
+    /// <returns>Localized text for the requested key</returns>
     public static string Get(string key)
     {
         var language = Language.TwoLetterISOLanguageName;
@@ -59,15 +64,23 @@ public static class UiText
         return Catalog("en")[key];
     }
 
-    /// <summary>Formats the localized message while retaining its arguments for later language changes.</summary>
+    /// <summary>Formats the localized message while retaining its arguments for later language changes</summary>
+    /// <param name="key">Localization catalog key</param>
+    /// <param name="arguments">Values for the localized format string</param>
+    /// <returns>Localized message with the arguments inserted</returns>
     public static string Format(string key, params object?[] arguments) =>
         Render(new(Language.Name, key, arguments));
 
-    /// <summary>Combines refreshable messages with literal text such as artist names or user input.</summary>
+    /// <summary>Combines refreshable messages with literal text such as artist names or user input</summary>
+    /// <param name="label">Interpolated label containing refreshable fragments</param>
+    /// <returns>Refreshable label with literal fragments preserved</returns>
     public static string Compose(FormattableString label) =>
         Render(new(Language.Name, label.Format, label.GetArguments(), LiteralFormat: true));
 
-    /// <summary>Joins parts while preserving their ability to refresh after a language change.</summary>
+    /// <summary>Joins parts while preserving their ability to refresh after a language change</summary>
+    /// <param name="separator">Text placed between adjacent parts</param>
+    /// <param name="parts">Label fragments in display order</param>
+    /// <returns>Combined label with separators between parts</returns>
     public static string Join(string separator, IEnumerable<string?> parts)
     {
         var items = parts.ToArray();
@@ -79,15 +92,24 @@ public static class UiText
         };
     }
 
-    /// <summary>Formats a localized count of tracks with the appropriate plural form.</summary>
+    /// <summary>Formats a localized count of tracks with the appropriate plural form</summary>
+    /// <param name="count">Number of items</param>
+    /// <returns>Localized track count with the appropriate plural form</returns>
     public static string TrackCount(long count) => Compose($"{count:N0} {Plural(count, "collection.track")}");
-    /// <summary>Formats a localized count of followers with the appropriate plural form.</summary>
+    /// <summary>Formats a localized count of followers with the appropriate plural form</summary>
+    /// <param name="count">Number of items</param>
+    /// <returns>Localized follower count with the appropriate plural form</returns>
     public static string FollowerCount(long count) => Compose($"{count:N0} {Plural(count, "profile.follower")}");
 
-    /// <summary>Selects the plural form of the specified message key for the count.</summary>
+    /// <summary>Selects the plural form of the specified message key for the count</summary>
+    /// <param name="count">Number of items</param>
+    /// <param name="key">Localization catalog key</param>
+    /// <returns>Localized count using the current language's plural rules</returns>
     public static string Plural(long count, string key) => Render(new(Language.Name, key, Count: count));
 
-    /// <summary>Re-renders tracked labels for the active language, returning untracked text unchanged.</summary>
+    /// <summary>Re-renders tracked labels for the active language, returning untracked text unchanged</summary>
+    /// <param name="text">Previously formatted label or untracked text</param>
+    /// <returns>Updated label, original untracked text, or null for null input</returns>
     [return: NotNullIfNotNull(nameof(text))]
     public static string? Refresh(string? text)
     {

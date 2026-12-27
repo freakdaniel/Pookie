@@ -2,7 +2,7 @@ using System.Net;
 
 namespace Pookie.App;
 
-/// <summary>Formats public links, message text and the HTML copied from the widget tab.</summary>
+/// <summary>Formats public links, message text and the HTML copied from the widget tab</summary>
 internal static class ShareContent
 {
     internal static Uri? TrackLink(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var url) &&

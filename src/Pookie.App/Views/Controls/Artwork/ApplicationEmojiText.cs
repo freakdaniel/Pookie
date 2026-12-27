@@ -15,7 +15,9 @@ internal static class ApplicationEmojiText
     private static readonly ResourceCache<(string Value, double Size), Inline> objects = new(512, new CacheBudget(128 * 1024), _ => 128);
     private readonly record struct TextKey(string Source, int Start, int Length)
     {
-        /// <inheritdoc/>
+        /// <summary>Compares offsets and source identity without scanning the text</summary>
+        /// <param name="other">Cached text range to compare</param>
+        /// <returns>True for the same range in the same string instance</returns>
         public bool Equals(TextKey other) => ReferenceEquals(Source, other.Source) && Start == other.Start && Length == other.Length;
         /// <inheritdoc/>
         public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Source), Start, Length);

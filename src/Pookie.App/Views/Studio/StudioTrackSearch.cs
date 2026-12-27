@@ -104,6 +104,7 @@ internal sealed class StudioTrackSearch : Panel
         InvalidateArrange();
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         toolbar.Measure(new(double.PositiveInfinity, Diameter));
@@ -114,6 +115,7 @@ internal sealed class StudioTrackSearch : Panel
         return new(width, Diameter);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         toolbar.Arrange(Bounds);
@@ -127,5 +129,6 @@ internal sealed class StudioTrackSearch : Panel
         return finalSize;
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { motion.Stop(); base.OnDispose(); }
 }

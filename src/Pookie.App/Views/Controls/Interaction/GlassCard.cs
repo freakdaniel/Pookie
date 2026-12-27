@@ -47,6 +47,7 @@ internal class GlassCard : ContentControl
         if (FindVisualRoot() is Window) motion.Start(); else { emphasis = next; InvalidateVisual(); }
     }
 
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         if (ShadowEnabled) shadow.Draw(context, Bounds, CornerRadius, (byte)(65 + emphasis * 25) / 90d,
@@ -66,13 +67,17 @@ internal class GlassCard : ContentControl
         sheen.Draw(context, Bounds, corners, emphasis, GetDpi() / 96d, reuseHeight: ResizeInProgress != null);
     }
 
+    /// <summary>Draws the surface behind the glass card content</summary>
+    /// <param name="context">Drawing surface for the card</param>
     protected virtual void RenderGlassBackground(IGraphicsContext context) { }
 
+    /// <inheritdoc/>
     protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
     {
         base.OnVisualRootChanged(oldRoot, newRoot);
         if (newRoot == null) { motion.Stop(); emphasis = target; sheen.Dispose(); shadow.Dispose(); }
     }
 
+    /// <inheritdoc/>
     protected override void OnDispose() { popupBackdrop?.Unregister(this); motion.Stop(); sheen.Dispose(); shadow.Dispose(); base.OnDispose(); }
 }

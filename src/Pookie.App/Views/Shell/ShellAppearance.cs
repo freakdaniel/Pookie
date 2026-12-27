@@ -3,7 +3,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Shared shell colours, default width and viewport list styling.</summary>
+/// <summary>Shared shell colours, default width and viewport list styling</summary>
 internal static class ShellAppearance
 {
     internal const double DefaultWindowWidth = 1280;

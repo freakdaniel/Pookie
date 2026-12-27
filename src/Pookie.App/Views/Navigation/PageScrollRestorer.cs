@@ -3,7 +3,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Settles both viewers before restoring scroll on a virtualized page.</summary>
+/// <summary>Settles both viewers before restoring scroll on a virtualized page</summary>
 internal sealed class PageScrollRestorer
 {
     internal double? PendingOffset { get; private set; }

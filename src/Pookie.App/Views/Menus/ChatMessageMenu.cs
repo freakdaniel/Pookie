@@ -11,7 +11,7 @@ internal sealed record MessageMenuContext(ChatMessage Message, long Account, lon
     internal bool Matches(long account, long? peer, bool inChats) => inChats && Account == account && Peer == peer;
 }
 
-/// <summary>Holds the clicked message independently of its row, scoped to the current account and conversation.</summary>
+/// <summary>Holds the clicked message independently of its row, scoped to the current account and conversation</summary>
 internal sealed class ChatMessageMenu(ChatBubbleData data, ChatMessageActions actions,
     Func<Rect> bounds, Func<bool> inChats, Func<long, bool> hasPending, Func<string, bool> visible,
     Action closeOthers, Action focusInput, Action<Func<Task>> run, Func<ChatMessage, Rect, Task> openEmoji)

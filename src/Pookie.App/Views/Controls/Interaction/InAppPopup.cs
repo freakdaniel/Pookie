@@ -125,8 +125,12 @@ internal class InAppPopup : Panel
                     if (ReferenceEquals(ancestor, owner)) return true;
         return false;
     }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize) { layer?.Measure(availableSize); return default; }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize) { layer?.Arrange(Bounds); return finalSize; }
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point) => layer?.HitTest(point);
+    /// <inheritdoc/>
     protected override void OnDispose() { Close(true, false); Detach(); base.OnDispose(); }
 }

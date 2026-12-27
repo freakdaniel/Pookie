@@ -7,7 +7,7 @@ namespace Pookie.App.Browser;
 // Login and the background website reuse one profile; fixtures use isolated temporary profiles.
 internal sealed class BrowserProfile : IDisposable
 {
-    /// <summary>File system location for this profile.</summary>
+    /// <summary>File system location for this profile</summary>
     public string Path { get; }
     internal bool Temporary { get; }
     private readonly FileStream lease;
@@ -29,7 +29,10 @@ internal sealed class BrowserProfile : IDisposable
     private static FileStream AcquireLease(string path) =>
         new(IOPath.Combine(path, LeaseFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
-    /// <summary>Acquires the website profile for the requested login or fixture.</summary>
+    /// <summary>Acquires the website profile for the requested login or fixture</summary>
+    /// <param name="fixture">Optional fixture selecting a temporary profile</param>
+    /// <param name="path">Optional profile directory override</param>
+    /// <returns>Persistent profile or isolated temporary fixture profile</returns>
     public static BrowserProfile Open(string? fixture = null, string? path = null)
     {
         if (path != null) return new(path, temporary: false);
@@ -38,7 +41,8 @@ internal sealed class BrowserProfile : IDisposable
         return new(resolved, temporary: false, existingOnly: IOPath.GetFileName(resolved) != DefaultProfile);
     }
 
-    /// <summary>Upgrades the persistent website profile on first use and returns its path.</summary>
+    /// <summary>Upgrades the persistent website profile on first use and returns its path</summary>
+    /// <returns>Default website storage directory</returns>
     public static string DefaultPath() => ResolvePath(new AppDataPaths(), OperatingSystem.IsLinux(),
         Environment.GetEnvironmentVariable("POOKIE_LOGIN_ENGINE"));
 
@@ -93,7 +97,10 @@ internal sealed class BrowserProfile : IDisposable
     internal static bool IsDefaultDesktopPath(string profile) =>
         WebKitIdentityPath(profile) == IOPath.Combine(IOPath.GetFullPath(AppDataPaths.DefaultRoot()), AppDataPaths.BrowserDirectory, LegacyDesktopProfile);
 
-    /// <summary>Clears saved website state and waits for platform storage cleanup.</summary>
+    /// <summary>Clears saved website state and waits for platform storage cleanup</summary>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>A task that completes after website storage is cleared</returns>
+    /// <exception cref="OperationCanceledException">Cancellation was requested</exception>
     public async Task ResetAsync(CancellationToken token)
     {
         if (OperatingSystem.IsMacOS() && !Temporary && MacEmbeddedBrowser.OwnsProfileData(Path))

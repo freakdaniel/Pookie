@@ -2,7 +2,7 @@ using Aprillz.MewUI.Controls;
 
 namespace Pookie.App;
 
-/// <summary>Keeps the visible bubble fixed during history paging and follows the bottom until the user scrolls away.</summary>
+/// <summary>Keeps the visible bubble fixed during history paging and follows the bottom until the user scrolls away</summary>
 internal sealed class ChatScrollController
 {
     private double lastBottomExtent = -1;

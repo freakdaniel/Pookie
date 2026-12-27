@@ -16,7 +16,10 @@ internal sealed class WaveformGainResolver(HttpClient http, AppDataPaths paths)
         return uri.AbsolutePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? uri : null;
     }
 
-    /// <summary>Estimates playback correction from the supplied waveform location.</summary>
+    /// <summary>Estimates playback correction from the supplied waveform location</summary>
+    /// <param name="waveformUrl">Address of the track waveform, when available</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Gain correction in decibels</returns>
     public async Task<double> ResolveAsync(string? waveformUrl, CancellationToken token)
     {
         if (WaveformUri(waveformUrl) is not { } uri) return 0;
@@ -35,7 +38,11 @@ internal sealed class WaveformGainResolver(HttpClient http, AppDataPaths paths)
         { AppLog.For("Pookie.Playback").Debug("Поправка громкости недоступна: {Type}", error.GetType().Name); return 0; }
     }
 
-    /// <summary>Retrieves the waveform envelope for gain estimation.</summary>
+    /// <summary>Retrieves the waveform envelope for gain estimation</summary>
+    /// <param name="uri">Resource address</param>
+    /// <param name="token">Signals cancellation of the operation</param>
+    /// <returns>Resource bytes, or null if unavailable</returns>
+    /// <exception cref="ArgumentException">The waveform URI is invalid</exception>
     public async Task<byte[]?> ReadAsync(Uri uri, CancellationToken token)
     {
         if (WaveformUri(uri.AbsoluteUri) != uri) throw new ArgumentException("Invalid waveform URI.", nameof(uri));

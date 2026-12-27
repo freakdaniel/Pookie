@@ -15,6 +15,9 @@ internal sealed partial class LinuxSearchInput : IDisposable
     private PendingKey? pending;
     private bool disposed;
 
+    /// <summary>Connects the window and its text fields to Linux input handling</summary>
+    /// <param name="window">Window hosting the input fields</param>
+    /// <param name="fields">Text controls receiving native input</param>
     public LinuxSearchInput(Window window, params TextBase[] fields)
     {
         this.window = window;
@@ -81,24 +84,34 @@ internal sealed partial class LinuxSearchInput : IDisposable
 
     private sealed class PendingKey(TextBase field, string text)
     {
-        /// <summary>Text control that received the native key event.</summary>
+        /// <summary>Text control that received the native key event</summary>
         public TextBase Field { get; } = field;
-        /// <summary>Text associated with the pending key event.</summary>
+        /// <summary>Text associated with the pending key event</summary>
         public string Text { get; } = text;
+        /// <summary>Key event awaiting native input processing</summary>
         public KeyEventArgs? ForwardedKey;
+        /// <summary>Whether the pending key reached its destination</summary>
         public bool Delivered;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct XKeyEvent
     {
+        /// <summary>X11 event type code</summary>
         public int Type;
+        /// <summary>Serial number of the last processed X request</summary>
         public nuint Serial;
+        /// <summary>Whether the event was sent explicitly by a client</summary>
         public int SendEvent;
+        /// <summary>X connection, event window, root window and child window</summary>
         public nint Display, Window, Root, Subwindow;
+        /// <summary>X server timestamp in milliseconds</summary>
         public nuint Time;
+        /// <summary>Coordinates relative to the event window and root window</summary>
         public int X, Y, RootX, RootY;
+        /// <summary>Modifier mask and hardware key code</summary>
         public uint State, KeyCode;
+        /// <summary>Whether the event and root windows share a screen</summary>
         public int SameScreen;
     }
 

@@ -5,7 +5,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Builds menus for playlist cards, the collection header and editable track occurrences.</summary>
+/// <summary>Builds menus for playlist cards, the collection header and editable track occurrences</summary>
 internal static class CollectionMenus
 {
     internal static AnimatedContextMenu Card(CollectionCardView card, Func<string?, Uri?> trackLink,

@@ -4,7 +4,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Shared collection tile, including artist layout and playback feedback.</summary>
+/// <summary>Shared collection tile, including artist layout and playback feedback</summary>
 internal sealed record CollectionCardView(Button Root, Image Cover, Border Frame, TextBlock Title, TextBlock Author,
     StackPanel Subtitle, Image Followers, TrackArtworkOverlay Playback)
 {

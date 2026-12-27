@@ -6,7 +6,7 @@ internal sealed record ChatThreadSnapshot(ChatMessage[] Messages, Dictionary<str
     string? Cursor, string? LatestCursor, double Offset, bool AtBottom, string? AnchorId, double AnchorY,
     Dictionary<string, Dictionary<long, string>> Reactions, bool HasNewer);
 
-/// <summary>Recent conversations for the current account. SQLite retains the full message history.</summary>
+/// <summary>Recent conversations for the current account. SQLite retains the full message history</summary>
 internal sealed class ChatThreadCache
 {
     private readonly Dictionary<long, ChatThreadSnapshot> threads = [];

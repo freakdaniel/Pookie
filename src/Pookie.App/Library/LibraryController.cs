@@ -2,7 +2,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App;
 
-/// <summary>Account-scoped library pages, pagination and coalesced requests.</summary>
+/// <summary>Account-scoped library pages, pagination and coalesced requests</summary>
 internal sealed class LibraryController(SoundCloudWebClient api, bool demo, TimeProvider clock, CancellationToken token)
 {
     private readonly Lock gate = new();

@@ -24,12 +24,14 @@ internal sealed class AvatarGroup : Panel, IVisualTreeHost
         Add(new Avatar(button));
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         foreach (var child in ChildrenList) child.Measure(new(AvatarSize, AvatarSize));
         return new(Count == 0 ? 0 : AvatarSize + (Count - 1) * (AvatarSize - Overlap), GroupHeight);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var stride = Count > 1 ? Math.Min(AvatarSize - Overlap, Math.Max(0, (finalSize.Width - AvatarSize) / (Count - 1))) : 0;
@@ -46,6 +48,7 @@ internal sealed class AvatarGroup : Panel, IVisualTreeHost
         return true;
     }
 
+    /// <inheritdoc/>
     protected override UIElement? OnHitTest(Point point)
     {
         if (!IsVisible || !IsHitTestVisible || !IsEffectivelyEnabled || !Bounds.Contains(point)) return null;
@@ -92,6 +95,7 @@ internal sealed class AvatarGroup : Panel, IVisualTreeHost
             InvalidateVisual();
         }
 
+        /// <inheritdoc/>
         protected override bool TryGetChildTransform(out Matrix3x2 transform)
         {
             transform = Matrix3x2.CreateTranslation(0, (float)offset);
@@ -105,6 +109,7 @@ internal sealed class AvatarGroup : Panel, IVisualTreeHost
             return dx * dx + dy * dy <= AvatarSize * AvatarSize / 4d;
         }
 
+        /// <inheritdoc/>
         protected override UIElement? OnHitTest(Point point)
         {
             if (!IsVisible || !IsHitTestVisible || !IsEffectivelyEnabled) return null;
@@ -114,6 +119,7 @@ internal sealed class AvatarGroup : Panel, IVisualTreeHost
             return Button.IsMouseOver && ContainsCircle(point) ? Button : null;
         }
 
+        /// <inheritdoc/>
         protected override void OnVisualRootChanged(Element? oldRoot, Element? newRoot)
         {
             base.OnVisualRootChanged(oldRoot, newRoot);
@@ -121,6 +127,7 @@ internal sealed class AvatarGroup : Panel, IVisualTreeHost
             lift.Stop(); pressed = false; offset = target = 0;
         }
 
+        /// <inheritdoc/>
         protected override void OnDispose() { lift.Stop(); base.OnDispose(); }
     }
 }

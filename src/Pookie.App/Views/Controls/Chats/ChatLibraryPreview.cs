@@ -36,9 +36,12 @@ internal sealed class ChatLibraryPreview : Panel
         if (first) { skeleton.SetActive(false); fade.Start(); }
     }
     internal void Stop() { fade.Stop(); skeleton.SetActive(false); }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     { foreach (var child in Children) child.Measure(availableSize); return new Size(double.IsFinite(availableSize.Width) ? availableSize.Width : 94,94); }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     { foreach (var child in Children) child.Arrange(Bounds); return finalSize; }
+    /// <inheritdoc/>
     protected override void OnDispose() { Stop(); base.OnDispose(); }
 }

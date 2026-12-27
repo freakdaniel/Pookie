@@ -44,6 +44,7 @@ internal sealed class ChatSkeleton(bool inbox) : Control
         pulse.TickCallback = value => { phase = value; InvalidateVisual(); };
         if (active) pulse.Start(); else pulse.Stop();
     }
+    /// <inheritdoc/>
     protected override void OnRender(IGraphicsContext context)
     {
         var color = Color.FromArgb((byte)(18 + 13 * (.5 - .5 * Math.Cos(phase * Math.PI * 2))), 255, 255, 255);
@@ -57,5 +58,6 @@ internal sealed class ChatSkeleton(bool inbox) : Control
             else { var w = Bounds.Width * (i % 3 == 0 ? .56 : .4); Block(i % 2 == 0 ? 8 : Bounds.Width - w - 12, y, w, i % 3 == 0 ? 70 : 52, 16); }
         }
     }
+    /// <inheritdoc/>
     protected override void OnDispose() { pulse.Stop(); base.OnDispose(); }
 }

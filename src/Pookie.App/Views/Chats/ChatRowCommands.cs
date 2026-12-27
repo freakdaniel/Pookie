@@ -5,7 +5,7 @@ using Pookie.App.Messages;
 
 namespace Pookie.App;
 
-/// <summary>Keyboard and pointer commands resolve the message currently bound to this row.</summary>
+/// <summary>Keyboard and pointer commands resolve the message currently bound to this row</summary>
 internal sealed class ChatRowCommands : IDisposable
 {
     private readonly ChatBubbleRow row;

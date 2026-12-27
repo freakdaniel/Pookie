@@ -30,6 +30,7 @@ internal sealed class TrackPageColumns(FrameworkElement main, FrameworkElement s
         return this;
     }
 
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : 1200;
@@ -48,6 +49,7 @@ internal sealed class TrackPageColumns(FrameworkElement main, FrameworkElement s
         return new Size(width, height);
     }
 
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         foreach (var layer in background) layer.Arrange(Bounds);

@@ -28,6 +28,7 @@ internal sealed class ChatFileCard : ContentControl
         private double footer;
         internal FileLayout Initialize() { Add(icon); Add(name); Add(detail); return this; }
         internal void ReserveFooter(double width) { if (Math.Abs(width - footer) < .1) return; footer = width; InvalidateMeasure(); }
+        /// <inheritdoc/>
         protected override Size MeasureContent(Size availableSize)
         {
             name.Measure(new Size(double.PositiveInfinity, 24));
@@ -36,6 +37,7 @@ internal sealed class ChatFileCard : ContentControl
             detail.Measure(new Size(Math.Max(1, width - 56 - footer), 20));
             return new(width, 52);
         }
+        /// <inheritdoc/>
         protected override Size ArrangeOverride(Size finalSize)
         {
             icon.Arrange(new Rect(Bounds.X, Bounds.Y + 4, 44, 44));

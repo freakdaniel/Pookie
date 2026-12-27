@@ -23,7 +23,12 @@ internal static class BrowserScript
 
 internal static class BrowserRequestScript
 {
-    /// <summary>Assembles the embedded WebView script for the supplied origin, optionally including audio playback.</summary>
+    /// <summary>Assembles the embedded WebView script for the supplied origin, optionally including audio playback</summary>
+    /// <param name="account">Account snapshot available to the page</param>
+    /// <param name="origin">Trusted page origin</param>
+    /// <param name="includeAudio">Whether to install audio playback support</param>
+    /// <param name="dispatchKey">Optional key identifying the page dispatcher</param>
+    /// <returns>Browser request script configured for the supplied session</returns>
     public static string Read(WebSession? account, string origin, bool? includeAudio = null, string? dispatchKey = null)
     {
         var requests = BrowserScript.WithOrigins("browser-requests", origin)

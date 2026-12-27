@@ -10,6 +10,7 @@ internal sealed class ChatVideoLayout(FrameworkElement image, FrameworkElement s
     internal bool ImageMode { get; set { field = value; InvalidateArrange(); } }
     internal double Expansion { get; set { field = value; InvalidateArrange(); } }
     internal ChatVideoLayout Initialize() { Add(image); Add(status); Add(header); Add(previous); Add(next); Add(controls); Add(speed); return this; }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     {
         foreach (var child in Children) child.Measure(availableSize);
@@ -18,6 +19,7 @@ internal sealed class ChatVideoLayout(FrameworkElement image, FrameworkElement s
         speed.Measure(new Size(Math.Min(264, availableSize.Width - 24), Math.Max(100, availableSize.Height - 120)));
         return default;
     }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var b = Bounds; var t = Expansion;

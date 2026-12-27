@@ -17,8 +17,10 @@ internal sealed class ChatViewport(FrameworkElement content, Color surface) : Pa
     internal Func<bool>? ComposerResizing;
     internal Func<bool>? Restoring;
     internal ChatViewport Initialize() { Add(content); return this; }
+    /// <inheritdoc/>
     protected override Size MeasureContent(Size availableSize)
     { content.Measure(availableSize); return content.DesiredSize; }
+    /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
     {
         var bounds = new Rect(Bounds.X, Bounds.Y, finalSize.Width, finalSize.Height);
@@ -63,6 +65,7 @@ internal sealed class ChatViewport(FrameworkElement content, Color surface) : Pa
         composerWasResizing = composerResizing;
     }
 
+    /// <inheritdoc/>
     protected override void OnRenderOverlay(IGraphicsContext context)
     {
         // The conversation has a plain surface. Blend its clipping edge into that
