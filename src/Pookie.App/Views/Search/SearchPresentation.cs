@@ -187,14 +187,16 @@ internal sealed partial class SearchPresentation
         var hover = new Border().Background(Color.FromArgb(12, 255, 255, 255));
         hover.IsHitTestVisible = false; hover.Opacity = 0;
         hover.Transitions = [Transition.Create(UIElement.OpacityProperty, 180)];
+        var action = (MaterialTrackButton)TrackButtons.Icon(play, () =>
+        {
+            if (hero.Item?.Track is { } track) Ui.Likes.SelectLibraryTrack(track);
+            else if (hero.Item?.Playlist != null) Ui.Runtime.Run(() => Ui.Library.PlayLibraryCollectionAsync(hero.Item));
+            else if (hero.Item is { } item) Ui.Runtime.Run(() => Ui.Library.OpenLibraryItemAsync(item));
+        }, TrackButtons.Glass, 44);
+        action.UseLightGlassFinish();
         var content = new Grid().Columns("*,44").Rows("*").Padding(20).Children(
-                new StackPanel().Vertical().Spacing(12).Column(0).ColumnSpan(2).Children(frame, title, subtitle),
-                TrackButtons.Icon(play, () =>
-                {
-                    if (hero.Item?.Track is { } track) Ui.Likes.SelectLibraryTrack(track);
-                    else if (hero.Item?.Playlist != null) Ui.Runtime.Run(() => Ui.Library.PlayLibraryCollectionAsync(hero.Item));
-                    else if (hero.Item is { } item) Ui.Runtime.Run(() => Ui.Library.OpenLibraryItemAsync(item));
-                }, TrackButtons.Glass, 44).Right().Bottom().Column(1));
+            new StackPanel().Vertical().Spacing(12).Column(0).ColumnSpan(2).Children(frame, title, subtitle),
+            action.Right().Bottom().Column(1));
         var card = new Border().Background(Color.FromRgb(29, 29, 29)).CornerRadius(12).Height(256).Padding(0).ClipToBounds()
             .Child(new Grid().Columns("*").Rows("*").Children(backdrop, hover, new ArtworkGlassSheen(12), content));
         var button = new Button().Background(Color.Transparent).BorderThickness(0).Padding(0).Content(card);
