@@ -176,7 +176,26 @@ internal sealed partial class MainWindow
             CaptureUiPreview("user-profile-about");
             await _profiles.OpenUserSectionAsync(UserSection.Tracks);
             await WaitForLikedLayoutAsync(() => _profiles.UserTrackList.ItemsSource.Count == 30 && SmoothScroll.Maximum(_shellControls.ShellScroll) > 1000 && _shellControls.ShellPageScroll.IsReady);
+            var cached = _profiles.CachedProfile!;
+            var beforeRefresh = cached.State.Sections[UserSection.Tracks];
+            cached.Reads[UserSection.Tracks] = cached.Reads[UserSection.Tracks] with { Checked = DateTimeOffset.MinValue };
+            cached.MetadataChecked = DateTimeOffset.MinValue;
+            fixture.FailProfileRefresh = true;
+            await _profiles.RefreshVisibleProfileAsync();
+            if (_profiles.UserNotice.IsVisible || cached.State.MetadataError.Length != 0 || cached.State.Errors.Count != 0 ||
+                !ReferenceEquals(beforeRefresh, cached.State.Sections[UserSection.Tracks]) || !cached.FailedCursors.ContainsKey(UserSection.Tracks))
+                throw new InvalidOperationException("Background refresh failure disturbed the loaded profile.");
+            fixture.FailProfileRefresh = false;
+            await _profiles.RefreshVisibleProfileAsync();
+            if (cached.FailedCursors.ContainsKey(UserSection.Tracks) || cached.MetadataChecked == DateTimeOffset.MinValue)
+                throw new InvalidOperationException("The next active-window refresh skipped a failed profile request.");
+            fixture.FailTrackPage = true;
             _shellControls.ShellScroll.SetScrollOffsets(0, SmoothScroll.Maximum(_shellControls.ShellScroll));
+            await WaitForLikedLayoutAsync(() => cached.FailedCursors.GetValueOrDefault(UserSection.Tracks) == beforeRefresh.NextHref);
+            if (_profiles.UserNotice.IsVisible || cached.State.Sections[UserSection.Tracks].Items.Length != 30)
+                throw new InvalidOperationException("Failed pagination moved or cleared the loaded tracks.");
+            fixture.FailTrackPage = false;
+            await _profiles.RefreshVisibleProfileAsync();
             await WaitForLikedLayoutAsync(() => _profiles.ProfileState!.Sections[UserSection.Tracks].Items.Length == 45);
             if (_profiles.ProfileState!.Sections[UserSection.Tracks].NextHref != null) throw new InvalidOperationException("Profile pagination failed to reach the end.");
             await _profiles.PlayUserTrackAsync(fixture.Tracks[31]);
@@ -194,9 +213,10 @@ internal sealed partial class MainWindow
             }
             _profiles.ProfileState!.Sections.Remove(UserSection.Likes);
             fixture.FailLikes = true; await _profiles.OpenUserSectionAsync(UserSection.Likes);
-            if (!_profiles.UserRetry.IsVisible || _profiles.ProfileState!.Sections.ContainsKey(UserSection.Likes)) throw new InvalidOperationException("Profile section failure did not expose retry.");
-            fixture.FailLikes = false; _profiles.RetryUserProfile();
-            await WaitForLikedLayoutAsync(() => _profiles.ProfileState!.Sections.ContainsKey(UserSection.Likes) && !_profiles.UserRetry.IsVisible);
+            if (!_profiles.UserNotice.IsVisible || _profiles.ProfileState!.Sections.ContainsKey(UserSection.Likes)) throw new InvalidOperationException("An initial failure was shown as an empty section.");
+            fixture.FailLikes = false;
+            await _profiles.RefreshVisibleProfileAsync();
+            await WaitForLikedLayoutAsync(() => _profiles.ProfileState!.Sections.ContainsKey(UserSection.Likes) && !_profiles.UserNotice.IsVisible);
             await _profiles.OpenUserSectionAsync(UserSection.Followers);
             await WaitForLikedLayoutAsync(() => _libraryView.CollectionCards.Values.Any(card => card.Item.User?.Id == 8 && card.Cover.ActualWidth > 100));
             var follower = _libraryView.CollectionCards.Single(pair => pair.Value.Item.User?.Id == 8).Key;
@@ -326,7 +346,7 @@ internal sealed partial class MainWindow
             PermalinkUrl = "https://soundcloud.com/kurokovvv", Visuals = new([new("https://i1.sndcdn.com/user-profile-banner.jpg")]) };
         internal SoundCloudTrack[] Tracks { get; }
         private static readonly JsonSerializerOptions json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-        internal bool FailLikes, RejectPlaylistRepost;
+        internal bool FailLikes, RejectPlaylistRepost, FailProfileRefresh, FailTrackPage;
         internal int OwnLikesReads;
         internal TaskCompletionSource? OwnLikesHold;
         internal readonly List<SoundCloudTrack> OwnLikes = [];
@@ -339,6 +359,9 @@ internal sealed partial class MainWindow
         public async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken token = default)
         {
             var path = uri.AbsolutePath;
+            if (FailProfileRefresh && path == "/users/7") throw new TaskCanceledException("Timeout");
+            if (path == "/users/7/tracks" && (FailProfileRefresh || FailTrackPage && uri.Query.Contains("cursor=")))
+                throw new SoundCloudException("Профиль недоступен");
             if (path == "/stream/users/7" && ActivityHold != null) await ActivityHold.Task;
             if (path.StartsWith("/users/7/") && !path.EndsWith("web-profiles") && SidebarHold != null) await SidebarHold.Task;
             if (path == "/users/42/likes")

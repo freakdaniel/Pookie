@@ -96,7 +96,7 @@ internal sealed partial class PageNavigation
         if (route.Page == Page.Feed) Ui.Feed.RenderFeed();
         Ui.Profiles.CachedProfile = state.UserProfile;
         if (Ui.Profiles.ProfileState is { } profile) Ui.Profiles.ProfileState = profile with { Loading = [] };
-        if (route.Page == Page.UserProfile) { Ui.Profiles.SelectedSection.Value = route.UserSection; Ui.Profiles.FailedUserCursor = null; Ui.Profiles.RenderUserProfile(); }
+        if (route.Page == Page.UserProfile) { Ui.Profiles.SelectedSection.Value = route.UserSection; Ui.Profiles.RenderUserProfile(); }
         Ui.GetTrackDetails().Restore(state.Detail, route);
         Ui.Navigation.Heading.Value = UiText.Refresh(state.Heading); Ui.Navigation.Eyebrow.Value = UiText.Refresh(state.Eyebrow); Ui.Navigation.Status.Value = UiText.Refresh(state.Status);
         Ui.LibraryView.State.Restore(state.Library);

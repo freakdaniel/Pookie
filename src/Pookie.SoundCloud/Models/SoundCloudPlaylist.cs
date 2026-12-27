@@ -15,6 +15,7 @@ public sealed record SoundCloudPlaylist
     public string? ArtworkUrl { get; init; }
     /// <summary>Service-generated fallback cover, when present</summary>
     public string? CalculatedArtworkUrl { get; init; }
+    [JsonIgnore] internal bool FromRegionalProfile { get; init; }
     [JsonIgnore] internal bool ArtworkFieldMissing { get; init; }
     [JsonIgnore] internal bool UsesTrackArtwork => IsAlbum || PlaylistType?.ToLowerInvariant() is "album" or "ep" or "single" or "compilation" ||
         IsSystemPlaylist || Urn.StartsWith("soundcloud:system-playlists:", StringComparison.Ordinal);

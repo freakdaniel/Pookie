@@ -15,31 +15,25 @@ internal sealed partial class ProfilePresentation
     private UserCommentPage? renderedUserComments;
 
     private long renderedCommentsUser, renderedUserCommentsGeneration;
-    private string renderedUserCommentsStatus = "";
 
     private void RenderUserComments(UserProfileState state)
     {
         var pending = state.Loading.Contains(UserSection.Comments) && state.Comments == null;
-        var error = state.Errors.GetValueOrDefault(UserSection.Comments) ?? "";
-        userCommentsSection.IsVisible = state.Comments is { Comments.Length: > 0 } || pending || error.Length > 0;
+        userCommentsSection.IsVisible = state.Comments is { Comments.Length: > 0 } || pending;
         SetUserLoading(UserCommentsLoading, pending && state.Comments == null, LoadingRowStyle.Compact, 246);
-        var status = error;
         if (renderedCommentsUser == state.User.Id && renderedUserCommentsGeneration == Ui.Navigation.NavigationGeneration &&
-            ReferenceEquals(renderedUserComments, state.Comments) && renderedUserCommentsStatus == status) return;
+            ReferenceEquals(renderedUserComments, state.Comments)) return;
         renderedCommentsUser = state.User.Id; renderedUserCommentsGeneration = Ui.Navigation.NavigationGeneration;
-        renderedUserComments = state.Comments; renderedUserCommentsStatus = status;
+        renderedUserComments = state.Comments;
         UserSidebarComments.Clear(); UserCommentsBody.Clear();
         foreach (var entry in state.Comments?.Comments.Take(3) ?? []) UserSidebarComments.Add(UserCommentView(entry, preview: true));
         foreach (var entry in state.Comments?.Comments ?? []) UserCommentsBody.Add(UserCommentView(entry, preview: false));
-        if (error.Length > 0)
-            UserSidebarComments.Add(TrackButtons.Action(new TextBlock().Text(UiText.Get("common.retryDownload")).FontSize(12),
-                () => Ui.Runtime.Run(() => LoadUserSectionAsync(UserSection.Comments, Ui.Navigation.NavigationGeneration, Ui.Navigation.History.Token, CachedProfile!.FailedCursors.GetValueOrDefault(UserSection.Comments))), TrackButtons.Text, 30).Padding(0).Left());
     }
 
     internal void ClearUserComments()
     {
         UserSidebarComments.Clear(); UserCommentsBody.Clear(); renderedUserComments = null;
-        renderedCommentsUser = renderedUserCommentsGeneration = 0; renderedUserCommentsStatus = "";
+        renderedCommentsUser = renderedUserCommentsGeneration = 0;
     }
 
     private StackPanel UserCommentView(UserComment entry, bool preview)

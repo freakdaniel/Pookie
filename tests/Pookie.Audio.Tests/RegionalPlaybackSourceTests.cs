@@ -83,6 +83,51 @@ public sealed class RegionalPlaybackSourceTests
     }
 
     [Fact]
+    public async Task ProfileReadsSkipSuppressedPagesAndUseOnlyAnonymousCredentials()
+    {
+        RegionalProxyEndpoint[] proxies = [new(new("https://a.test"), "FI", 1), new(new("https://b.test"), "NL", 2)];
+        using var pool = new RegionalPlaybackPool(_ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>(proxies),
+            _ => Task.FromResult("publicId"), (proxy, clientId) => new RegionalPlaybackSource(new Handler(request =>
+            {
+                Assert.Null(request.Headers.Authorization);
+                Assert.False(request.Headers.Contains("Cookie"));
+                Assert.False(request.Headers.Contains("x-datadome-clientid"));
+                Assert.Equal("https://api-v2.soundcloud.com/stream/users/7?limit=30&client_id=publicId", request.RequestUri!.AbsoluteUri);
+                return Text(proxy.Host == "a.test" ? """{"collection":[{}]}""" :
+                    """{"collection":[{"type":"track-repost"},{"type":"track"}]}""");
+            }), clientId));
+        var uri = new Uri("https://api-v2.soundcloud.com/stream/users/7?limit=30");
+        var page = await pool.GetProfilePageAsync(uri, 1, default);
+        Assert.Equal(2, page?.GetProperty("collection").GetArrayLength());
+        Assert.Null(await pool.GetProfilePageAsync(uri, 2, default));
+    }
+
+    [Fact]
+    public async Task ProfilePaginationReusesSuccessfulConnectionsAndDropsAFailedOne()
+    {
+        var opened = 0;
+        var calls = 0;
+        using var pool = new RegionalPlaybackPool(
+            _ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>([new(new("https://a.test"), "FI", 1)]),
+            _ => Task.FromResult("publicId"), (_, id) =>
+            {
+                opened++;
+                return new RegionalPlaybackSource(new Handler(_ => ++calls == 3
+                    ? new HttpResponseMessage(HttpStatusCode.BadGateway)
+                    : Text("""{"collection":[{"id":42,"title":"Track"}]}""")), id);
+            });
+        var first = new Uri("https://api-v2.soundcloud.com/users/7/tracks?limit=30");
+        var next = new Uri(first.AbsoluteUri + "&offset=30");
+        Assert.NotNull(await pool.GetProfilePageAsync(first, 0, default));
+        Assert.NotNull(await pool.GetProfilePageAsync(next, 0, default));
+        await Assert.ThrowsAsync<HttpRequestException>(() => pool.GetProfilePageAsync(next, 0, default));
+        Assert.Equal(1, opened);
+        Assert.Equal(3, calls);
+        Assert.NotNull(await pool.GetProfilePageAsync(next, 0, default));
+        Assert.Equal(2, opened);
+    }
+
+    [Fact]
     public async Task TierChecksCombineOnlyConfirmedIdsAcrossAnonymousExits()
     {
         RegionalProxyEndpoint[] proxies = [new(new("https://a.test"), "FI", 1),

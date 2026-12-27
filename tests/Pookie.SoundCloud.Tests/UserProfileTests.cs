@@ -87,6 +87,168 @@ public sealed class UserProfileTests
         Assert.Single((await Client(http).GetUserSectionAsync(7, section)).Items);
     }
     [Fact]
+    public async Task SuppressedUploadsWaitForPublicMetadataAndKeepTheLocalCursor()
+    {
+        const string next = "https://api-v2.soundcloud.com/users/7/tracks?offset=60";
+        using var http = new HttpClient(new Handler(_ => $$"""{"collection":[],"next_href":"{{next}}"}"""));
+        var client = Client(http);
+        var completion = new TaskCompletionSource<JsonElement?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.RegionalProfileLookup = (uri, visible, _) =>
+        {
+            Assert.Equal(0, visible);
+            Assert.Equal("https://api-v2.soundcloud.com/users/7/tracks?limit=30&linked_partitioning=1&offset=2025-01-31T05%3A00%3A00.000Z%2Ctracks%2C42", uri.AbsoluteUri);
+            return completion.Task;
+        };
+        var pending = client.GetUserSectionAsync(7, "tracks",
+            "https://api-v2.soundcloud.com/users/7/tracks?offset=2025-01-31T05%3A00%3A00.000Z%2Ctracks%2C42&client_id=local&secret_token=private",
+            publicTrackCount: 351);
+        Assert.False(pending.IsCompletedSuccessfully);
+        completion.SetResult(JsonSerializer.Deserialize<JsonElement>("""
+            {"collection":[{"id":42,"title":"Paid","monetization_model":"SUB_HIGH_TIER","track_authorization":"remote","media":{"transcodings":[]},"policy":"ALLOW"},
+                {"id":43,"title":"Other","monetization_model":"AD_SUPPORTED"}],"next_href":"https://other.invalid/"}
+            """));
+        var page = await pending;
+        Assert.Equal(next, page.NextHref);
+        Assert.Equal(new[] { true, false }, page.Items.Select(item => item.Track!.IsGoPlus));
+        Assert.Null(page.Items[0].Track!.TrackAuthorization);
+        Assert.Null(page.Items[0].Track!.Media);
+        Assert.Null(page.Items[0].Track!.Policy);
+    }
+
+    [Fact]
+    public async Task AlbumsRestoreTheFilteredLastPageAndOpenFromItsCompleteTrackIds()
+    {
+        const string cursor = "https://api-v2.soundcloud.com/users/7/albums?offset=60&client_id=local";
+        using var http = new HttpClient(new Handler(uri => uri.AbsolutePath switch
+        {
+            "/users/7/albums" => """{"collection":[]}""",
+            "/tracks" when uri.Query.Contains("ids=12") => """[{"id":12,"title":"Second","policy":"BLOCK","monetization_model":"NOT_APPLICABLE"}]""",
+            _ => throw new InvalidOperationException("Unexpected album lookup")
+        }));
+        var client = Client(http);
+        client.RegionalProfileLookup = (uri, visible, _) =>
+        {
+            Assert.Equal(0, visible);
+            Assert.Equal("https://api-v2.soundcloud.com/users/7/albums?limit=30&linked_partitioning=1&offset=60", uri.AbsoluteUri);
+            return Task.FromResult<JsonElement?>(JsonSerializer.Deserialize<JsonElement>("""
+                {"collection":[{"id":9,"kind":"playlist","is_album":true,"title":"Album","track_count":2,
+                    "artwork_url":"https://i1.sndcdn.com/test.jpg","sharing":"public","tracks":[
+                    {"id":11,"title":"First","track_authorization":"remote","policy":"ALLOW","media":{"transcodings":[]}},
+                    {"id":12,"monetization_model":"SUB_HIGH_TIER"}]},
+                    {"id":10,"kind":"playlist","is_album":true,"sharing":"private","title":"Private","tracks":[]}]}
+                """));
+        };
+        var page = await client.GetUserSectionAsync(7, "albums", cursor, publicPlaylistCount: 65);
+        Assert.Null(page.NextHref);
+        var album = Assert.Single(page.Items);
+        var detail = await client.GetCollectionDetailAsync(album);
+        Assert.Equal(new[] { "First", "Second" }, detail.Tracks.Tracks.Select(track => track.Title));
+        Assert.Null(detail.Tracks.Tracks[0].Media);
+        Assert.Null(detail.Tracks.Tracks[0].TrackAuthorization);
+        Assert.Null(detail.Tracks.Tracks[0].Policy);
+        Assert.True(detail.Tracks.Tracks[1].IsGoPlus);
+    }
+
+    [Fact]
+    public async Task AlbumReadsRespectLocalTierEvidenceAndLeaveOrdinaryPlaylistsAlone()
+    {
+        using var http = new HttpClient(new Handler(_ => """
+            {"collection":[{"id":9,"kind":"playlist","title":"Collection","artwork_url":"https://i1.sndcdn.com/test.jpg",
+                "track_count":1,"tracks":[{"id":11,"title":"First","monetization_model":"AD_SUPPORTED"}]}],
+                "next_href":"https://api-v2.soundcloud.com/users/7/albums?offset=30"}
+            """));
+        var client = Client(http);
+        client.RegionalProfileLookup = (_, _, _) => throw new InvalidOperationException();
+        Assert.Single((await client.GetUserSectionAsync(7, "albums", publicPlaylistCount: 65)).Items);
+        Assert.Single((await client.GetUserSectionAsync(7, "playlists", publicPlaylistCount: 65)).Items);
+    }
+
+    [Fact]
+    public async Task CombinedPlaylistCountDoesNotImplyTheUserHasAlbums()
+    {
+        using var http = new HttpClient(new Handler(_ => """{"collection":[]}"""));
+        var client = Client(http);
+        client.RegionalProfileLookup = (_, _, _) => Task.FromResult<JsonElement?>(null);
+        Assert.Empty((await client.GetUserSectionAsync(7, "albums", publicPlaylistCount: 1)).Items);
+    }
+
+    [Fact]
+    public async Task SparseActivityPreservesLocalRepostsAndRegionalPublicationOrder()
+    {
+        using var http = new HttpClient(new Handler(_ => """
+            {"collection":[{"type":"track-repost","created_at":"2026-02-02","track":{"id":8,"title":"Local","track_authorization":"local"}},
+                {"type":"track-repost","created_at":"2025-01-01","track":{"id":9,"title":"Local only"}}],"next_href":"https://api-v2.soundcloud.com/stream/users/7?offset=30"}
+            """));
+        var client = Client(http);
+        client.RegionalProfileLookup = (uri, visible, _) =>
+        {
+            Assert.Equal("/stream/users/7", uri.AbsolutePath);
+            Assert.Equal(2, visible);
+            return Task.FromResult<JsonElement?>(JsonSerializer.Deserialize<JsonElement>("""
+                {"collection":[{"type":"track","created_at":"2026-03-01","track":{"id":5,"title":"Upload","monetization_model":"SUB_HIGH_TIER"}},
+                    {"type":"track-repost","track":{"id":8,"title":"Remote","monetization_model":"BLACKBOX"}},
+                    {"type":"playlist","created_at":"2026-01-01","playlist":{"id":4,"title":"Album","artwork_url":"https://i1.sndcdn.com/test.jpg","tracks":[]}}]}
+                """));
+        };
+        var page = await client.GetUserSectionAsync(7, "activity", publicTrackCount: 351);
+        Assert.Equal(new[] { "track:5", "track:8", "playlist:4", "track:9" }, page.Items.Select(item => item.Key));
+        Assert.Equal(new[] { "track", "track-repost", "playlist", "track-repost" }, page.Items.Select(item => item.ActivityType));
+        Assert.Equal(new[] { "2026-03-01", "2026-02-02", "2026-01-01", "2025-01-01" }, page.Items.Select(item => item.ActivityAt));
+        Assert.Equal("local", page.Items[1].Track!.TrackAuthorization);
+        Assert.Equal("BLACKBOX", page.Items[1].Track!.MonetizationModel);
+    }
+
+    [Fact]
+    public async Task ShortPagesWithKnownTiersAndEndOfListDoNotProbeOtherRegions()
+    {
+        using var http = new HttpClient(new Handler(uri => uri.Query.Contains("offset=") ? """{"collection":[]}""" : """
+            {"collection":[{"id":42,"title":"Paid","monetization_model":"SUB_HIGH_TIER"}],
+             "next_href":"https://api-v2.soundcloud.com/users/7/tracks?offset=30"}
+            """));
+        var client = Client(http);
+        client.RegionalProfileLookup = (_, _, _) => throw new InvalidOperationException();
+        var page = await client.GetUserSectionAsync(7, "tracks", publicTrackCount: 351);
+        Assert.True(Assert.Single(page.Items).Track!.IsGoPlus);
+        var end = await client.GetUserSectionAsync(7, "tracks", page.NextHref, publicTrackCount: 351);
+        Assert.Empty(end.Items);
+        Assert.Null(end.NextHref);
+    }
+
+    [Fact]
+    public async Task ProfileCancellationDoesNotPublishAnIncompletePage()
+    {
+        using var http = new HttpClient(new Handler(_ => """{"collection":[]}"""));
+        using var cancellation = new CancellationTokenSource();
+        var client = Client(http);
+        client.RegionalProfileLookup = (_, _, token) =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<JsonElement?>(token);
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.GetUserSectionAsync(7, "tracks", token: cancellation.Token, publicTrackCount: 10));
+    }
+
+    [Fact]
+    public async Task RegionalFailureKeepsVisibleRowsAndAllowsRetryForMissingUploads()
+    {
+        using var http = new HttpClient(new Handler(uri => uri.AbsolutePath.StartsWith("/stream", StringComparison.Ordinal)
+            ? """{"collection":[{"type":"track-repost","track":{"id":8,"title":"Repost"}}]}"""
+            : """{"collection":[]}"""));
+        var client = Client(http);
+        client.RegionalProfileLookup = (_, _, _) => throw new HttpRequestException();
+        var partial = await client.GetUserSectionAsync(7, "activity", publicTrackCount: 351);
+        Assert.Single(partial.Items);
+        Assert.True(partial.RegionalLookupFailed);
+        await Assert.ThrowsAsync<SoundCloudException>(() => client.GetUserSectionAsync(7, "tracks", publicTrackCount: 351));
+        client.RegionalProfileLookup = (_, _, _) => throw new InvalidOperationException();
+        Assert.Empty((await client.GetUserSectionAsync(7, "tracks", publicTrackCount: 0)).Items);
+        Assert.Empty((await client.GetUserSectionAsync(7, "tracks")).Items);
+        Assert.Empty((await client.GetUserSectionAsync(7, "likes", publicTrackCount: 351)).Items);
+        Assert.Single((await client.GetUserSectionAsync(7, "activity", publicTrackCount: 1)).Items);
+    }
+
+    [Fact]
     public async Task ActivityKeepsServerOrderAndRepostDateThroughEnrichment()
     {
         using var http = new HttpClient(new Handler(uri => uri.AbsolutePath == "/playlists/2" ? """{ "id":2,"title":"Collection","artwork_url":"https://i1.sndcdn.com/cover.jpg","tracks":[] }""" : """

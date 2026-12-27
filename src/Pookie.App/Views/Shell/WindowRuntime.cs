@@ -123,7 +123,11 @@ internal sealed partial class WindowRuntime
     {
         RegionalPlayback = RegionalPlaybackPool.FromEnvironment(enabledByDefault: !IsolatedRun,
             cacheDirectory: !IsolatedRun && options.AudioEnabled ? DataPaths.Cache : null);
-        if (RegionalPlayback != null) Api.RegionalGoPlusLookup = RegionalPlayback.CheckGoPlusAsync;
+        if (RegionalPlayback != null)
+        {
+            Api.RegionalGoPlusLookup = RegionalPlayback.CheckGoPlusAsync;
+            Api.RegionalProfileLookup = RegionalPlayback.GetProfilePageAsync;
+        }
         if (!IsolatedRun && options.AudioEnabled && RegionalPlayback != null)
             _ = Task.Run(() => RegionalPlayback.VideoSearch.MonitorAsync(Http, DataPaths.Cache));
     }

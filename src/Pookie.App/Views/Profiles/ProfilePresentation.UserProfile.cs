@@ -38,14 +38,15 @@ internal sealed partial class ProfilePresentation
         var generation = Ui.Navigation.NavigationGeneration;
         var token = Ui.Navigation.History.Token;
         var stale = VisibleProfileSections.Where(section => !profile.State.Loading.Contains(section) &&
-            DateTimeOffset.UtcNow - profile.Reads.GetValueOrDefault(section).Checked >= PageCoordinator.Freshness).ToArray();
-        var tasks = stale.Select(section => LoadUserSectionAsync(section, generation, token)).ToList();
+            (profile.FailedCursors.ContainsKey(section) ||
+             DateTimeOffset.UtcNow - profile.Reads.GetValueOrDefault(section).Checked >= PageCoordinator.Freshness)).ToArray();
+        var tasks = stale.Select(section => LoadUserSectionAsync(section, generation, token,
+            profile.FailedCursors.GetValueOrDefault(section))).ToList();
         if (profile.MetadataGeneration != generation && DateTimeOffset.UtcNow - profile.MetadataChecked >= PageCoordinator.Freshness)
             tasks.Add(LoadUserMetadataAsync(profile.State.User.Id, generation, token));
         return Task.WhenAll(tasks);
     }
     internal readonly ObservableValue<UserSection> SelectedSection = new(UserSection.Overview);
-    internal string? FailedUserCursor;
 
     internal ScrollViewer? UserProfileScroll => SelectedSection.Value switch
     {
@@ -81,7 +82,7 @@ internal sealed partial class ProfilePresentation
         var previous = FindCachedProfile(user.Id);
         return Ui.Navigation.PageCoordinator.LoadAsync(new(Page.UserProfile, Item: LibraryItemRules.ForUser(user), UserSection: section), async generation =>
         {
-            SelectedSection.Value = section; FailedUserCursor = null;
+            SelectedSection.Value = section;
             CachedProfile = previous ?? new(new(user, [], [], [], []));
             var sections = VisibleProfileSections;
             var missing = sections.Where(source => source == UserSection.Comments ? CachedProfile.State.Comments == null : !CachedProfile.State.Sections.ContainsKey(source)).ToArray();
@@ -92,8 +93,8 @@ internal sealed partial class ProfilePresentation
             if (Ui.Runtime.Demo && Ui.Runtime.Api.Session == null) { ProfileState = ProfileState with { Loading = [], MetadataLoading = false, MetadataError = UiText.Get("profile.signInPrompt") }; RenderUserProfile(); return; }
             var tasks = new List<Task>();
             if (ProfileState.MetadataLoading || ProfileState.MetadataError.Length > 0 || !ProfileState.LinksLoaded) tasks.Add(LoadUserMetadataAsync(user.Id, generation, token));
-            foreach (var source in missing) tasks.Add(LoadUserSectionAsync(source, generation, token, scheduled: true));
             tasks.Add(RefreshVisibleProfileAsync());
+            foreach (var source in missing) tasks.Add(LoadUserSectionAsync(source, generation, token, scheduled: true));
             Ui.Runtime.Run(Ui.Social.LoadFollowingAsync);
             await Task.WhenAll(tasks);
         });
@@ -103,6 +104,7 @@ internal sealed partial class ProfilePresentation
     {
         var profile = CachedProfile!;
         profile.MetadataGeneration = generation;
+        var checkedAt = DateTimeOffset.MinValue;
         try
         {
             var followersRevision = CachedProfile!.Reads.GetValueOrDefault(UserSection.Followers).Revision;
@@ -113,6 +115,7 @@ internal sealed partial class ProfilePresentation
                 user = user with { FollowersCount = CachedProfile.State.User.FollowersCount };
             if (followingRevision != CachedProfile.Reads.GetValueOrDefault(UserSection.Following).Revision)
                 user = user with { FollowingsCount = CachedProfile.State.User.FollowingsCount };
+            checkedAt = DateTimeOffset.UtcNow;
             ProfileState = ProfileState! with { User = user, MetadataLoading = false, MetadataError = "" };
             RenderUserProfile();
             try
@@ -122,20 +125,22 @@ internal sealed partial class ProfilePresentation
                 if (!profile.State.LinksLoaded || !profile.State.Links.SequenceEqual(links))
                 { ProfileState = profile.State with { Links = links, LinksLoaded = true }; RenderUserProfile(); }
             }
-            catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException) { }
+            catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException or TimeoutException or OperationCanceledException) { }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException or TimeoutException or OperationCanceledException)
         {
             if (!IsUserProfileCurrent(id, generation)) return;
-            ProfileState = ProfileState! with { MetadataLoading = false, MetadataError = WindowFeedback.FriendlyError(error).TrimEnd('.') };
+            var state = profile.State;
+            if (!state.MetadataLoading && state.MetadataError.Length == 0) return;
+            ProfileState = state with { MetadataLoading = false, MetadataError = WindowFeedback.FriendlyError(error).TrimEnd('.') };
             RenderUserProfile();
         }
         finally
         {
             if (IsUserProfileCurrent(id, generation))
             {
-                profile.MetadataChecked = DateTimeOffset.UtcNow;
+                profile.MetadataChecked = checkedAt;
                 profile.MetadataGeneration = -1;
             }
         }
@@ -166,6 +171,7 @@ internal sealed partial class ProfilePresentation
                 cursors.Add(cursor);
             }
             var pagesRead = cursor == null ? 0 : read.Pages;
+            var incomplete = false;
             for (int i = 0; i < pagesToRead; i++)
             {
                 if (section == UserSection.Comments)
@@ -176,13 +182,21 @@ internal sealed partial class ProfilePresentation
                 }
                 else
                 {
-                    var result = await Ui.Runtime.Api.GetUserSectionAsync(id, UserSectionApi(section), next, token);
+                    var result = await Ui.Runtime.Api.GetUserSectionAsync(id, UserSectionApi(section), next, token,
+                        publicTrackCount: Ui.Identity.User?.Id == id ? null : state.User.TrackCount ?? 0,
+                        publicPlaylistCount: Ui.Identity.User?.Id == id ? null : state.User.PlaylistCount ?? 0);
+                    incomplete |= result.RegionalLookupFailed;
                     items.AddRange(result.Items);
                     next = next != null && result.Items.Length == 0 ? null : result.NextHref;
                 }
                 if (!IsUserProfileCurrent(id, generation)) return;
                 // A confirmed write during this read takes precedence over an older response.
                 if (profile.Reads.GetValueOrDefault(section).Revision != read.Revision) return;
+                if (incomplete && state.Sections.ContainsKey(section))
+                {
+                    profile.FailedCursors[section] = cursor;
+                    return;
+                }
                 pagesRead++;
                 if (next == null || !cursors.Add(next)) { next = null; break; }
             }
@@ -198,18 +212,20 @@ internal sealed partial class ProfilePresentation
                     ObserveOwnLikes(previous, pages[section]);
                 ProfileState = profile.State with { Sections = pages };
             }
-            profile.FailedCursors.Remove(section);
+            if (incomplete) profile.FailedCursors[section] = cursor;
+            else profile.FailedCursors.Remove(section);
             profile.Reads[section] = read with { Pages = pagesRead, Checked = cursor == null ? DateTimeOffset.UtcNow : read.Checked };
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
-        catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException or TimeoutException or OperationCanceledException)
         {
             if (!IsUserProfileCurrent(id, generation)) return;
             if (profile.Reads.GetValueOrDefault(section).Revision != read.Revision) return;
-            profile.Reads[section] = read with { Checked = DateTimeOffset.UtcNow };
+            // The next active-window refresh retries this exact page without moving existing rows.
             profile.FailedCursors[section] = cursor;
+            if (section == UserSection.Comments ? state.Comments != null : state.Sections.ContainsKey(section)) return;
             errors = new(ProfileState!.Errors) { [section] = WindowFeedback.FriendlyError(error).TrimEnd('.') };
-            ProfileState = ProfileState with { Errors = errors }; FailedUserCursor = cursor;
+            ProfileState = ProfileState with { Errors = errors };
         }
         finally
         {
@@ -234,20 +250,9 @@ internal sealed partial class ProfilePresentation
         if (SelectedSection.Value == UserSection.Overview && !UserPublicationHost.IsReady) return;
         var section = SelectedSection.Value;
         var cursor = section == UserSection.Comments ? state.Comments?.NextHref : state.Sections.GetValueOrDefault(section)?.NextHref;
-        if (state.Loading.Contains(section) || cursor == null || cursor == FailedUserCursor || UserProfileScroll is not { ViewportHeight: > 0 } scroll ||
+        if (state.Loading.Contains(section) || cursor == null || CachedProfile!.FailedCursors.ContainsKey(section) || UserProfileScroll is not { ViewportHeight: > 0 } scroll ||
             SmoothScroll.Maximum(scroll) - scroll.VerticalOffset > Math.Max(160, scroll.ViewportHeight * .5)) return;
         Ui.Runtime.Run(() => LoadUserSectionAsync(section, Ui.Navigation.NavigationGeneration, Ui.Navigation.History.Token, cursor));
-    }
-
-    internal void RetryUserProfile()
-    {
-        if (ProfileState is not { } state) return;
-        FailedUserCursor = null;
-        var generation = Ui.Navigation.NavigationGeneration; var token = Ui.Navigation.History.Token;
-        if (state.MetadataError.Length > 0) Ui.Runtime.Run(() => LoadUserMetadataAsync(state.User.Id, generation, token));
-        var sections = SelectedSection.Value == UserSection.Overview ? UserOverviewSources : [SelectedSection.Value];
-        foreach (var section in sections.Where(state.Errors.ContainsKey))
-            Ui.Runtime.Run(() => LoadUserSectionAsync(section, generation, token, CachedProfile!.FailedCursors.GetValueOrDefault(section)));
     }
 
     internal LibraryPage? UserMusicPage => ProfileState?.Sections.GetValueOrDefault(SelectedSection.Value);

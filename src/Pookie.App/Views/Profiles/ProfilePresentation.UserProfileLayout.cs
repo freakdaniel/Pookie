@@ -19,7 +19,6 @@ internal sealed partial class ProfilePresentation
     internal TextBlock UserFollowingCount { get; private set; } = null!;
     internal TextBlock UserTrackCount { get; private set; } = null!;
 
-    internal Button UserRetry { get; private set; } = null!;
     internal Button UserCopy { get; private set; } = null!;
     internal Button UserOpen { get; private set; } = null!;
 
@@ -149,7 +148,6 @@ internal sealed partial class ProfilePresentation
                 UserSectionTitle(section), SelectedSection, section, () => Ui.Runtime.Run(() => OpenUserSectionAsync(section)))).ToArray());
         UserSectionHeading = new TextBlock().FontSize(22).Bold();
         UserNotice = new TextBlock().FontSize(13).Foreground(ShellAppearance.Muted).TextWrapping(TextWrapping.Wrap);
-        UserRetry = TrackButtons.Action(new TextBlock().Text(UiText.Get("common.retry")).FontSize(13), RetryUserProfile, TrackButtons.Tonal, 32).Left();
         userEmpty = new TextBlock().FontSize(14).Foreground(ShellAppearance.Muted).Margin(8, 16).TextWrapping(TextWrapping.Wrap);
         UserTrackList = CreateUserTrackList(); UserCardGrid = Ui.Library.CreateCollectionGrid(false);
         userActivityEmpty = new TextBlock().Text(UiText.Get("feed.posts.empty")).FontSize(14).Foreground(ShellAppearance.Muted).IsVisible(false);
@@ -207,7 +205,7 @@ internal sealed partial class ProfilePresentation
         UserAboutScroll = new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(8, 0, 8, 0).Content(UserAbout);
         UserSectionLoading = Ui.Library.CreateLibraryLoadingView(new Grid().Columns("*").Rows("*").Children(UserCommentsScroll, UserTrackList, UserCardGrid));
         return new DockPanel().LastChildFill().Spacing(22).Children(UserHero.DockTop(), UserTabs.DockTop(),
-            UserSectionHeading.DockTop(), new StackPanel().Vertical().Spacing(8).Children(UserNotice, UserRetry).DockTop(),
+            UserSectionHeading.DockTop(), UserNotice.DockTop(),
             new Grid().Columns("*").Rows("*").Children(UserOverviewScroll, UserAboutScroll, UserSectionLoading.Root, userEmpty.Top()));
     }
 

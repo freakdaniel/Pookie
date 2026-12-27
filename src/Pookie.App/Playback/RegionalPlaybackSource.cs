@@ -17,10 +17,11 @@ internal sealed class RegionalPlaybackSource : ISoundCloudPlaybackSource, IDispo
         http = new(handler) { Timeout = TimeSpan.FromSeconds(8) };
         api = publicClientId == null ? new(http) : new(http, publicClientId);
     }
-    internal async Task<(long[] Paid, long[] Free)> GetTiersAsync(long[] ids, CancellationToken token)
+    internal async Task<JsonDocument> GetMetadataAsync(Uri uri, CancellationToken token)
     {
+        if (!SoundCloudWebClient.IsApiUri(uri)) throw new ArgumentException(nameof(uri));
         var clientId = await api.GetClientIdAsync(token).ConfigureAwait(false);
-        var url = $"https://api-v2.soundcloud.com/tracks?ids={string.Join(',', ids)}&client_id={Uri.EscapeDataString(clientId)}";
+        var url = $"{uri.AbsoluteUri}&client_id={Uri.EscapeDataString(clientId)}";
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd(SoundCloudWebClient.DefaultUserAgent);
         request.Headers.Accept.ParseAdd("application/json");
@@ -30,7 +31,13 @@ internal sealed class RegionalPlaybackSource : ISoundCloudPlaybackSource, IDispo
         response.EnsureSuccessStatusCode();
         await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, token).ConfigureAwait(false);
         await using var body = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-        using var metadata = await JsonDocument.ParseAsync(body, cancellationToken: token).ConfigureAwait(false);
+        return await JsonDocument.ParseAsync(body, cancellationToken: token).ConfigureAwait(false);
+    }
+
+    internal async Task<(long[] Paid, long[] Free)> GetTiersAsync(long[] ids, CancellationToken token)
+    {
+        var uri = new Uri($"https://api-v2.soundcloud.com/tracks?ids={string.Join(',', ids)}");
+        using var metadata = await GetMetadataAsync(uri, token).ConfigureAwait(false);
         if (metadata.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException();
         var paid = new HashSet<long>();
         var free = new HashSet<long>();

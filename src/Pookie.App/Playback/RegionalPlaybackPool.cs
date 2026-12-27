@@ -176,5 +176,15 @@ internal sealed partial class RegionalPlaybackPool : ISoundCloudPlaybackResolver
     }
 
     /// <inheritdoc/>
-    public void Dispose() { lifetime.Cancel(); VideoSearch.CloseConnection(); discoveryHttp?.Dispose(); }
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lock (tierRoutes)
+        {
+            foreach (var connection in idleProfiles) connection.Source.Dispose();
+            idleProfiles.Clear();
+        }
+        VideoSearch.CloseConnection();
+        discoveryHttp?.Dispose();
+    }
 }

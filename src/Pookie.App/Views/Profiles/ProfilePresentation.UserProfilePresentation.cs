@@ -55,12 +55,10 @@ internal sealed partial class ProfilePresentation
         var source = section; var data = state.Sections.GetValueOrDefault(source);
         var visibleItems = (data?.Items ?? []).Where(UserItemVisible).ToArray();
         var itemCount = section == UserSection.Comments ? state.Comments?.Comments.Length ?? 0 : visibleItems.Length;
-        var errors = section == UserSection.Overview ? state.Errors.Where(pair => UserOverviewSources.Contains(pair.Key)).Select(pair => UserSectionTitle(pair.Key) + ": " + pair.Value) :
-            state.Errors.Where(pair => pair.Key == source).Select(pair => pair.Value);
-        UserNotice.Text = string.Join("\n", new[] { state.MetadataError }.Concat(errors).Where(value => value.Length > 0));
+        var hasPage = section == UserSection.Comments ? state.Comments != null : data != null;
+        UserNotice.Text = hasPage ? "" : state.Errors.GetValueOrDefault(source) ?? state.MetadataError;
         UserNotice.IsVisible = UserNotice.Text.Length > 0;
-        UserRetry.IsVisible = UserNotice.IsVisible;
-        var pending = state.Loading.Contains(source) && (section == UserSection.Comments ? state.Comments == null : data == null);
+        var pending = state.Loading.Contains(source) && !hasPage;
         UserSectionLoading.Root.IsVisible = section is not (UserSection.Overview or UserSection.About);
         UserSectionLoading.Skeleton.TextOnly = section == UserSection.Comments;
         SetUserLoading(UserSectionLoading, pending && itemCount == 0 && UserSectionLoading.Root.IsVisible,
@@ -121,7 +119,8 @@ internal sealed partial class ProfilePresentation
             renderedActivityPage = activity;
             Ui.Lists.SetPageItems(UserPublicationList, entries, LoadingRowStyle.Waveform);
         }
-        userActivityEmpty.IsVisible = Ui.Lists.PageItems[UserPublicationList].DataCount == 0 && !state.Loading.Contains(UserSection.Overview);
+        userActivityEmpty.IsVisible = Ui.Lists.PageItems[UserPublicationList].DataCount == 0 &&
+            !state.Loading.Contains(UserSection.Overview) && !state.Errors.ContainsKey(UserSection.Overview);
     }
 
     internal void ClearUserOverview()

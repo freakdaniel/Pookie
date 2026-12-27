@@ -66,15 +66,21 @@ public sealed partial class SoundCloudWebClient
                 row.TryGetProperty("service", out var service) && service.ValueKind == JsonValueKind.String ? service.GetString() : null)).DistinctBy(link => link.Url).ToArray();
     }
 
+    /// <summary>Optional anonymous lookup for a public profile page with missing entries, given its URL and local row count</summary>
+    public Func<Uri, int, CancellationToken, Task<JsonElement?>>? RegionalProfileLookup { get; set; }
+
     /// <summary>Reads a page from the selected profile section</summary>
     /// <param name="userId">Account identifier for the request</param>
     /// <param name="section">Requested result category</param>
     /// <param name="cursor">Continuation cursor, or null for the first page</param>
     /// <param name="token">Signals cancellation of the operation</param>
+    /// <param name="publicTrackCount">Reported public track count, or null to skip regional track and activity reads</param>
+    /// <param name="publicPlaylistCount">Combined album and playlist count, or null to skip regional album reads</param>
     /// <returns>Entries and continuation cursor for the selected profile section</returns>
     /// <exception cref="ArgumentOutOfRangeException">The user identifier is not positive or the section is unsupported</exception>
     /// <exception cref="SoundCloudException">The profile page is invalid</exception>
-    public async Task<LibraryPage> GetUserSectionAsync(long userId, string section, string? cursor = null, CancellationToken token = default)
+    public async Task<LibraryPage> GetUserSectionAsync(long userId, string section, string? cursor = null, CancellationToken token = default,
+        long? publicTrackCount = null, long? publicPlaylistCount = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
         var path = section switch
@@ -93,9 +99,21 @@ public sealed partial class SoundCloudWebClient
         if (cursor != null && (!BrowserRequestCommand.IsReadUrl(cursor) || !Uri.TryCreate(cursor, UriKind.Absolute, out uri) || uri.AbsolutePath != "/" + path))
             throw new SoundCloudException(UiText.Get("profile.invalidPage"));
         using var document = await GetJsonAsync(uri!, token).ConfigureAwait(false);
-        var page = await ParseLibraryAsync(document.RootElement, token).ConfigureAwait(false);
+        var root = document.RootElement;
+        var page = await ReadLibraryItemsAsync(root, token).ConfigureAwait(false);
+        JsonElement? regional = null;
+        var reportedCount = section switch { "albums" => publicPlaylistCount, "activity" or "tracks" => publicTrackCount, _ => null };
+        if (reportedCount is { } count && root.ValueKind == JsonValueKind.Object)
+        {
+            var visible = root.GetProperty("collection").GetArrayLength();
+            if (NeedsRegionalPage(page, visible, cursor == null, count, section))
+                (page, regional) = await CompleteProfilePageAsync(page, path, cursor, visible, section, token).ConfigureAwait(false);
+        }
+        page = await EnrichLibraryAsync(page, token).ConfigureAwait(false);
         if (section is not ("activity" or "reposts")) return page;
-        var events = document.RootElement.GetProperty("collection").EnumerateArray()
+        IEnumerable<JsonElement> entries = root.GetProperty("collection").EnumerateArray();
+        if (regional is { } extra) entries = entries.Concat(extra.GetProperty("collection").EnumerateArray());
+        var events = entries
             .Select(entry => (Item: LibraryData.ParseItem(entry), Entry: entry)).Where(pair => pair.Item != null)
             .GroupBy(pair => pair.Item!.Key).ToDictionary(group => group.Key, group => group.First().Entry);
         return page with { Items = page.Items.Select(item => events.TryGetValue(item.Key, out var entry) ? item with

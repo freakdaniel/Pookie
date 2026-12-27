@@ -38,4 +38,8 @@ public sealed record CollectionDetail(LibraryItem Item, TrackPage Tracks);
 /// <summary>Mixed library or search results with pagination information</summary>
 /// <param name="Items">Results in display order</param>
 /// <param name="NextHref">Continuation link or cursor, or null at the end</param>
-public sealed record LibraryPage(LibraryItem[] Items, string? NextHref);
+public sealed record LibraryPage(LibraryItem[] Items, string? NextHref)
+{
+    /// <summary>Whether a failed regional read may have left entries missing from this profile page</summary>
+    public bool RegionalLookupFailed { get; init; }
+}

@@ -233,12 +233,18 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
 
     private async Task<LibraryPage> ParseLibraryAsync(JsonElement root, CancellationToken cancellationToken)
     {
+        var page = await ReadLibraryItemsAsync(root, cancellationToken).ConfigureAwait(false);
+        return await EnrichLibraryAsync(page, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<LibraryPage> ReadLibraryItemsAsync(JsonElement root, CancellationToken cancellationToken)
+    {
         var parsed = LibraryData.Parse(root);
         var collection = root.ValueKind == JsonValueKind.Array ? root : root.GetProperty("collection");
         var ids = collection.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("track_id", out _))
             .Select(e => e.GetProperty("track_id")).Where(e => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out _))
             .Select(e => e.GetInt64()).Where(id => id > 0 && !parsed.Items.Any(i => i.Track?.Id == id)).Distinct().ToArray();
-        if (ids.Length == 0) return await EnrichLibraryAsync(parsed, cancellationToken);
+        if (ids.Length == 0) return parsed;
         var fetched = new Dictionary<long, SoundCloudTrack>();
         foreach (var batch in ids.Chunk(50))
         {
@@ -253,7 +259,7 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
                 ordered.Add(LibraryItem.FromTrack(track));
             else ordered.AddRange(LibraryData.Parse(JsonSerializer.SerializeToElement([entry], SoundCloudJson.Default.JsonElementArray)).Items);
         }
-        return await EnrichLibraryAsync(new(ordered.DistinctBy(item => item.Key).ToArray(), parsed.NextHref), cancellationToken);
+        return new(ordered.DistinctBy(item => item.Key).ToArray(), parsed.NextHref);
     }
 
     /// <summary>Returns the tracks from a resolved library collection</summary>
@@ -270,6 +276,10 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
     /// <exception cref="SoundCloudException">The collection is unavailable or contains no tracks</exception>
     public async Task<CollectionDetail> GetCollectionDetailAsync(LibraryItem item, CancellationToken cancellationToken = default)
     {
+        // A public album hidden from the local profile can also return 404 by ID.
+        if (item.Playlist is { FromRegionalProfile: true, TrackPagesComplete: true, IsPrivate: false } regional)
+            return await ExpandCollectionAsync(item, regional, cancellationToken).ConfigureAwait(false);
+
         string path;
         string? secret = null;
         if (item.User is { Id: > 0 } user) path = $"users/{user.Id}/tracks?limit=30&linked_partitioning=1";
@@ -292,6 +302,11 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         if (detail.IsPrivate && secret != null && PlaylistSharing.Token(detail) == null)
             detail = detail with { SecretToken = secret };
         item = LibraryData.FromPlaylist(detail) with { Key = item.Key };
+        return await ExpandCollectionAsync(item, detail, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<CollectionDetail> ExpandCollectionAsync(LibraryItem item, SoundCloudPlaylist detail, CancellationToken cancellationToken)
+    {
         var complete = detail.Tracks.Where(track => track is { Id: > 0 }).ToArray();
         var missing = complete.Where(t => string.IsNullOrEmpty(t.Title)).Select(t => t.Id).Distinct().ToArray();
         var resolved = new Dictionary<long, SoundCloudTrack>(missing.Length);
