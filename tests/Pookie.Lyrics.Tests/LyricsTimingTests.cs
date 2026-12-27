@@ -1,3 +1,6 @@
+using Pookie.App.Storage;
+using Pookie.SoundCloud;
+using System.Text.Json;
 using Xunit;
 
 namespace Pookie.Lyrics.Tests;
@@ -371,6 +374,107 @@ public sealed class LyricsTimingTests : IDisposable
         Assert.Equal(LyricsStatus.Plain, (await inconclusive.AlignAsync(raw, track, WithExtraTime(18), default)).Status);
         Assert.Same(raw, LyricsTiming.InitialDisplay(raw, track with { Title = "Song" }));
         Assert.Same(raw, LyricsTiming.InitialDisplay(raw, track with { Title = "Intro" }));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CachedRecordingDistinguishesIntroFromOutroWithoutRepeatedLyrics(bool intro)
+    {
+        var paths = new AppDataPaths(cache);
+        var disk = new WaveformDiskCache(paths);
+        var random = new Random(7);
+        var studio = Enumerable.Range(0, 1080).Select(_ => random.Next(20, 200)).ToArray();
+        var extra = Enumerable.Range(0, 460).Select(_ => random.Next(20, 200)).ToArray();
+        static byte[] Encode(int[] samples) => JsonSerializer.SerializeToUtf8Bytes(new { height = 200, samples });
+        var recording = Encode(intro ? [.. extra, .. studio] : [.. studio, .. extra]);
+        using var json = JsonDocument.Parse(recording);
+        var samples = WaveformData.Parse(json.RootElement);
+        await disk.WriteAsync("tour", recording, default);
+        await disk.WriteAsync("broken", "{"u8.ToArray(), default);
+        var raw = new LyricsResult(LyricsStatus.Synced,
+            LrcParser.Parse("[00:01]First\n[00:43]Verse\n[01:47]Last", null, LrclibClient.Name, 1, "Song", "Artist"));
+        var identity = new LyricsIdentity(1, "Song (Tour Version)", "Artist", 154);
+        var provider = new Provider();
+        using var service = new LyricsService(provider, paths.Cache) { Waveforms = disk };
+        Assert.Equal(LyricsStatus.Plain, (await service.AlignAsync(raw, identity, samples, default)).Status);
+        await disk.WriteAsync("studio", Encode(studio), default);
+        var aligned = await service.AlignAsync(raw, identity, samples, default);
+        Assert.Equal(LyricsStatus.Synced, aligned.Status);
+        Assert.Equal(intro ? 47 : 1, aligned.Document!.Lines[0].Start);
+        Assert.Equal(intro ? 153 : 107, aligned.Document.Lines[^1].Start);
+        Assert.Equal(1, raw.Document!.Lines[0].Start);
+        Assert.Equal(0, provider.Searches);
+    }
+
+    [Fact]
+    public async Task ATrimmedCachedUploadDoesNotMoveAnAlreadyConfirmedIntro()
+    {
+        var paths = new AppDataPaths(cache);
+        var disk = new WaveformDiskCache(paths);
+        var raw = new LyricsResult(LyricsStatus.Synced, Studio(1).ToDocument());
+        var track = new LyricsIdentity(1, "Song (Tour Version)", "Artist", 126);
+        var samples = WithExtraTime(18);
+        using var service = new LyricsService(new Provider(Studio(1), Studio(2)), paths.Cache) { Waveforms = disk };
+        var before = await service.AlignAsync(raw, track, samples, default);
+        Assert.Equal(28, before.Document!.Lines[0].Start);
+
+        // A second upload trimmed 200 ms from the beginning of the studio recording.
+        var shorter = samples[182..].Select(x => (int)Math.Round((1 - Math.Pow(1 - x, 1.5)) * 1000)).ToArray();
+        await disk.WriteAsync("trimmed", JsonSerializer.SerializeToUtf8Bytes(new { height = 1000, samples = shorter }), default);
+        using var offline = new LyricsService(new Provider(), paths.Cache) { Waveforms = disk };
+        var fallback = await offline.AlignAsync(raw, track, samples, default);
+        Assert.Equal(28.2, fallback.Document!.Lines[0].Start, 3);
+
+        var after = await service.AlignAsync(raw, track, samples, default);
+        Assert.Equal(before.Document.Lines, after.Document!.Lines);
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public async Task TourWithoutCachedRecordingNeedsBothCutAndRepeatedPassage(bool cut, bool repeat, bool sync)
+    {
+        var raw = new LyricsResult(LyricsStatus.Synced, LrcParser.Parse("""
+            [00:00.50]One
+            [00:06.50]Two
+            [00:12.50]Three
+            [00:18.50]Four
+            [00:24.50]Five
+            [00:40]Verse
+            [01:00.50]One
+            [01:06.50]Two
+            [01:12.50]Three
+            [01:18.50]Four
+            [01:24.50]Five
+            [01:47]Last
+            """, null, LrclibClient.Name, 1, "Song", "Artist"));
+        var random = new Random(61);
+        var samples = Enumerable.Range(0, 1540).Select(_ => .55f + .3f * random.NextSingle()).ToArray();
+        if (cut) Array.Fill(samples, .1f, 0, 460);
+        if (repeat) Array.Copy(samples, 500, samples, 1100, 210);
+        var track = new LyricsIdentity(1, "Song (Tour Version)", "Artist", 154);
+        var provider = new Provider();
+        using var service = new LyricsService(provider, cache);
+        var aligned = await service.AlignAsync(raw, track, samples, default);
+        if (!sync)
+        {
+            Assert.Equal(LyricsStatus.Plain, aligned.Status);
+            Assert.Empty(aligned.Document!.Lines);
+            return;
+        }
+        Assert.Equal(LyricsStatus.Synced, aligned.Status);
+        Assert.Equal(46.5, aligned.Document!.Lines[0].Start);
+        Assert.Equal(-1, aligned.Document.ActiveLine(46.4));
+        Assert.Equal(0, aligned.Document.ActiveLine(46.5));
+        Assert.Equal(0, provider.Searches);
+        Assert.Same(aligned, await service.AlignAsync(aligned, track, samples, default));
+
+        // Two equally plausible cuts around a short pause are ambiguous.
+        Array.Fill(samples, .8f, 0, 440);
+        Array.Fill(samples, .8f, 460, 10);
+        Assert.Equal(LyricsStatus.Plain, (await service.AlignAsync(raw, track, samples, default)).Status);
     }
 
     [Fact]

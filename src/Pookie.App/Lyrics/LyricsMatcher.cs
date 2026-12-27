@@ -73,12 +73,14 @@ public static partial class LyricsMatcher
     internal static (string Artist, string Title)? SplitArtistTitle(string text)
     {
         // Separators in an edit credit or bracketed metadata cannot split artist/title.
-        var suffix = SpeedTags(text).Select(tag => tag.Index).DefaultIfEmpty(text.Length).Min();
+        var suffix = SpeedTags(text).FirstOrDefault();
         var depth = 0;
         var scanned = 0;
         foreach (Match separator in ArtistSeparator().Matches(text))
         {
-            if (separator.Index >= suffix) break;
+            // "Song - speed up / nightcore" has no embedded artist. Keep "Artist - Speed" unambiguous.
+            if (suffix.Length > 0 && (separator.Index >= suffix.Index ||
+                suffix.Compound && separator.Index + separator.Length == suffix.Index)) break;
             while (scanned < separator.Index)
             {
                 var character = text[scanned++];
@@ -113,7 +115,11 @@ public static partial class LyricsMatcher
         return text;
     }
 
-    private static IEnumerable<(int Index, int Length, string Value)> SpeedTags(string text)
+    internal static bool HasNightcoreOrCompoundTag(string title) =>
+        SpeedTags(CompatibleText(title)).Any(tag => tag.Compound ||
+            tag.Value.Contains("nightcore", StringComparison.OrdinalIgnoreCase) || tag.Value.IndexOfAny(['⧸', '∕', '⁄', '—']) >= 0);
+
+    private static IEnumerable<(int Index, int Length, string Value, bool Compound)> SpeedTags(string text)
     {
         var words = TagWord().Matches(text).Select(word => (Word: word, Value: FoldTagWord(word.Value)))
             .Where(word => word.Value.Length > 0).ToArray();
@@ -123,10 +129,18 @@ public static partial class LyricsMatcher
             var (word, value) = words[index];
             if (word.Index < consumedUntil) continue;
             var end = word.Index + word.Length;
-            if (value is "speed" or "sped" && index + 1 < words.Length && words[index + 1].Value == "up" &&
-                IsTagSpace(text[end..words[index + 1].Word.Index]))
-            { value += " up"; end = words[index + 1].Word.Index + words[index + 1].Word.Length; }
-            if (value is not ("speed" or "speedup" or "speed up" or "spedup" or "sped up")) continue;
+            if (index + 1 < words.Length)
+            {
+                var next = words[index + 1];
+                if ((value, next.Value) is ("speed" or "sped", "up") or ("nightcore", "edit" or "version") &&
+                    IsTagSpace(text[end..next.Word.Index]))
+                {
+                    value += " " + next.Value;
+                    end = next.Word.Index + next.Word.Length;
+                }
+            }
+            if (value is not ("speed" or "speedup" or "speed up" or "spedup" or "sped up" or
+                "nightcore" or "nightcore edit" or "nightcore version")) continue;
 
             var start = word.Index;
             var effectPrefix = EffectPrefix().Match(text[..start]);
@@ -136,7 +150,8 @@ public static partial class LyricsMatcher
                 value = effectPrefix.Value + value;
             }
             var speedEnd = end;
-            end += EffectSuffix().Match(text[end..]).Length;
+            var suffix = EffectSuffix().Match(text[end..]);
+            end += suffix.Length;
             var credit = EditorCredit().Match(text[end..]);
             if (credit.Success && Normalize(credit.Groups["editor"].Value).Length > 0) end += credit.Length;
             value += text[speedEnd..end];
@@ -160,7 +175,7 @@ public static partial class LyricsMatcher
                 end += rune.Utf16SequenceLength;
             }
             consumedUntil = end;
-            yield return (start, end - start, value);
+            yield return (start, end - start, value, suffix.Groups["alias"].Success);
         }
     }
 
@@ -214,19 +229,53 @@ public static partial class LyricsMatcher
     /// <param name="identity">Metadata of the requested recording</param>
     /// <param name="candidates">Available provider matches</param>
     /// <returns>Best matching original recording, or null if none qualifies</returns>
-    public static LyricsCandidate? ChooseSpedUpOriginal(LyricsIdentity identity, IEnumerable<LyricsCandidate> candidates)
+    public static LyricsCandidate? ChooseSpedUpOriginal(LyricsIdentity identity, IEnumerable<LyricsCandidate> candidates) =>
+        ChooseSpedUpOriginal(identity, candidates, null);
+
+    internal static LyricsCandidate? ChooseSpedUpOriginal(LyricsIdentity identity, IEnumerable<LyricsCandidate> candidates,
+        LyricsDocument? cached)
     {
         var original = SpedUpOriginal(identity);
         if (original == null) return null;
-        return candidates.Select(candidate => AlignMetadata(original, candidate)).DistinctBy(candidate => candidate.Id)
+        var ranked = candidates.Select(candidate => AlignMetadata(original, candidate)).DistinctBy(candidate => candidate.Id)
             .Select(candidate => (Candidate: candidate, Score: OriginalScore(original, candidate), Document: candidate.ToDocument()))
             .Where(item => item.Score >= 0 && !item.Document.Instrumental && !string.IsNullOrWhiteSpace(item.Document.PlainText))
             .OrderByDescending(item => CanScale(identity, item.Candidate, item.Document))
             .ThenByDescending(item => item.Score)
             .ThenBy(item => item.Candidate.Duration)
             .ThenBy(item => item.Candidate.Id)
-            .Select(item => item.Candidate).FirstOrDefault();
+            .ToArray();
+        if (ranked.Length == 0) return null;
+        var best = cached == null ? ranked[0] : ranked.FirstOrDefault(item => item.Candidate.Id == cached.ProviderId);
+        // A provider can edit an existing result. Never migrate an unrelated timeline.
+        if (cached != null && (best.Candidate == null ||
+            !SpedUpDocument(identity, best.Candidate).Lines.SequenceEqual(cached.Lines))) return null;
+        if (ranked.Length < 4 || !CanScale(identity, best.Candidate, best.Document) ||
+            !HasUnaccountedTail(identity.Duration, best.Document, identity.Duration / best.Candidate.Duration)) return best.Candidate;
+
+        // LRCLIB sometimes attaches the same LRC to shorter edits. Only change
+        // the time base when several distinct releases support one duration
+        // and that group contains the very same unscaled lines.
+        var title = Normalize(best.Document.Title);
+        var artist = Normalize(best.Document.Artist);
+        var text = Normalize(best.Document.PlainText);
+        var durations = ranked.Where(item => item.Score == best.Score && CanScale(identity, item.Candidate, item.Document) &&
+                Normalize(item.Document.Title) == title && Normalize(item.Document.Artist) == artist &&
+                Normalize(item.Document.PlainText) == text)
+            .GroupBy(item => Math.Round(item.Candidate.Duration))
+            .OrderByDescending(group => group.Count()).ToArray();
+        if (durations.Length < 2 || durations[0].Count() < 3 || durations[0].Count() == durations[1].Count() ||
+            durations[0].Key - best.Candidate.Duration <= 2) return best.Candidate;
+        // The same song can have short and extended arrangements with identical words.
+        if (durations[0].Any(item => Math.Abs(item.Document.Lines[^1].Start - best.Document.Lines[^1].Start) >= 8))
+            return best.Candidate;
+        return durations[0].FirstOrDefault(item => item.Document.Lines.SequenceEqual(best.Document.Lines)).Candidate
+            ?? best.Candidate;
     }
+
+    // Keep near-end markers and the existing waveform correction for small drifts.
+    internal static bool HasUnaccountedTail(double duration, LyricsDocument document, double factor = 1) =>
+        document.Lines.Length > 0 && duration - document.Lines[^1].Start * factor >= 8;
 
     private static double OriginalScore(LyricsIdentity identity, LyricsCandidate candidate)
     {
@@ -256,6 +305,66 @@ public static partial class LyricsMatcher
         if (!CanScale(identity, candidate, document)) return document with { Lines = [] };
         var factor = identity.Duration / candidate.Duration;
         return document.ScaleTiming(factor);
+    }
+
+    private static readonly char[] TitleSeparators = ['/', '⧸', '∕', '⁄'];
+
+    private static bool IsSinglePart(string requested, string recording)
+    {
+        var title = CompatibleText(recording);
+        if (title.IndexOfAny(TitleSeparators) < 0) return false;
+        // Slashes inside "speed up / nightcore" belong to a single version tag.
+        title = FoldSpeedTags(title, canonical: true);
+        var key = NormalizeTitle(requested);
+        return key != Normalize(title) && title.Split(TitleSeparators).Any(part => Normalize(part) == key);
+    }
+
+    internal static (string Title, string Artist, bool SpedUp)? ShortTitleKey(LyricsIdentity identity)
+    {
+        if (!identity.TimingAvailable || !double.IsFinite(identity.Duration) || identity.Duration <= 0) return null;
+        var original = SpedUpOriginal(identity);
+        var query = (original ?? identity).Queries()[0];
+        var title = Normalize(query.Title);
+        var artist = Normalize(query.Artist);
+        if (title.Length is < 6 or > 240 || artist is "" or "unknown" or "unknown artist" ||
+            query.Title.IndexOfAny(TitleSeparators) >= 0 || Versions(query.Title).Length != 0 ||
+            IntroVersion().IsMatch(query.Title)) return null;
+        return (title, artist, original != null);
+    }
+
+    // A shortened title identifies only the first song. Require an unambiguous full
+    // title and tighter timing evidence than for a known full-length original.
+    internal static LyricsDocument? ChooseCompoundTitle(LyricsIdentity identity, IEnumerable<LyricsCandidate> candidates)
+    {
+        if (ShortTitleKey(identity) is not { } key) return null;
+        var matches = new List<LyricsCandidate>();
+        string? fullTitle = null;
+        foreach (var candidate in candidates.DistinctBy(item => item.Id))
+        {
+            var title = CompatibleText(candidate.TrackName);
+            var slash = title.IndexOfAny(TitleSeparators);
+            if (slash < 0 || Normalize(title[..slash]) != key.Title || Normalize(candidate.ArtistName) != key.Artist ||
+                Versions(title).Length != 0 || IntroVersion().IsMatch(title) ||
+                title.Split(TitleSeparators).Skip(1).Any(part => Normalize(part).Length == 0)) continue;
+
+            var duration = candidate.Duration;
+            if (!double.IsFinite(duration) || duration <= 0) continue;
+            if (key.SpedUp ? duration <= identity.Duration || duration > identity.Duration * 1.35
+                           : Math.Abs(duration - identity.Duration) > 2) continue;
+
+            var normalized = Normalize(title);
+            if (fullTitle != null && fullTitle != normalized) return null;
+            fullTitle = normalized;
+            matches.Add(candidate);
+        }
+
+        return matches.Select(candidate => (Candidate: candidate, Document: key.SpedUp
+                ? SpedUpDocument(identity, candidate) : candidate.ToDocument()))
+            .Where(item => !item.Document.Instrumental && !string.IsNullOrWhiteSpace(item.Document.PlainText))
+            .OrderByDescending(item => item.Document.Status == LyricsStatus.Synced)
+            .ThenBy(item => Math.Abs(item.Candidate.Duration - identity.Duration))
+            .ThenBy(item => item.Candidate.Id)
+            .Select(item => item.Document).FirstOrDefault();
     }
 
     // Some uploaders append "+guest, guest" to the title. Keep this separate
@@ -415,7 +524,11 @@ public static partial class LyricsMatcher
     private static double Score(LyricsIdentity identity, LyricsCandidate candidate, double titleMinimum = .78, double artistMinimum = .75)
     {
         candidate = AlignMetadata(identity, candidate);
-        if (Versions(identity.Queries()[0].Title) != Versions(candidate.TrackName ?? "")) return -1;
+        var primary = identity.Queries()[0].Title;
+        if (Versions(primary) != Versions(candidate.TrackName ?? "")) return -1;
+        // Repeated words can otherwise give one part a high fuzzy score and bypass
+        // the ambiguity and duration checks for compound titles.
+        if (IsSinglePart(primary, candidate.TrackName ?? "")) return -1;
         var tolerance = Math.Clamp(identity.Duration * .05, 5, 15);
         var durationKnown = identity.Duration > 0 && double.IsFinite(identity.Duration);
         var difference = Math.Abs(identity.Duration - candidate.Duration);
@@ -474,10 +587,12 @@ public static partial class LyricsMatcher
     [GeneratedRegex(@"\s+[—–-]\s+")]
     private static partial Regex ArtistSeparator();
     private const string Effect = @"(?:reverb(?:ed)?|echo|bass\s*boost(?:ed)?|8d(?:\s+audio)?)(?:\s+(?:edit|version))?(?![\p{L}\p{Nd}])";
-    private const string EffectJoin = @"(?:\s*(?:[+&/,|–-]|\band\b|\bx\b|\bwith\b)\s*|\s+)";
-    [GeneratedRegex("^(?:" + EffectJoin + Effect + ")*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private const string EffectSeparator = @"(?:[+&/⧸∕⁄,|–—-]|\band\b|\bx\b)";
+    private const string EffectJoin = @"(?:\s*(?:" + EffectSeparator + @"|\bwith\b)\s*|\s+)";
+    private const string SpeedAlias = @"(?<alias>nightcore(?:\s+(?:edit|version))?|speed(?:\s*up)?|sped\s*up)(?![\p{L}\p{Nd}])";
+    [GeneratedRegex("^(?:" + EffectJoin + "(?:" + Effect + "|" + SpeedAlias + "))*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EffectSuffix();
-    [GeneratedRegex(@"(?<![\p{L}\p{Nd}])" + Effect + "(?:" + EffectJoin + Effect + @")*\s*(?:[+&/,|–-]|\band\b|\bx\b)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}])" + Effect + "(?:" + EffectJoin + Effect + @")*\s*" + EffectSeparator + @"\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EffectPrefix();
     [GeneratedRegex(@"^(?:\s+|\s*[-–—|,]\s*)by\s+(?<editor>[^()\[\]{}]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EditorCredit();

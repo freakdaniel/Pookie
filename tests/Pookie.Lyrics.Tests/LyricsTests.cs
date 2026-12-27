@@ -101,6 +101,74 @@ public sealed class LyricsTests : IDisposable
         Assert.Equal(("даже моя", identity.Artist), provider.Searches.Last());
     }
 
+    [Theory]
+    [InlineData("The Weekend - House Of Balloons (𝙉𝙞𝙜𝙝𝙩𝙘𝙤𝙧𝙚 & ℝ𝕖𝕧𝕖𝕣𝕓)", 366.864, 7)]
+    [InlineData("The Weekend - House Of Balloons speed up", 366.864, 5)]
+    [InlineData("The Weekend - House Of Balloons", 412.5, 5)]
+    public async Task ShortTitleRechecksCachedMissAndOnlyScalesSpeedEdits(string title, double duration, int version)
+    {
+        var identity = new LyricsIdentity(1937461631, title, "Uploader", duration);
+        var hit = Candidate(41888817) with
+        {
+            TrackName = "House Of Balloons / Glass Table Girls", ArtistName = "The weekend", Duration = 412
+        };
+        var provider = new Provider { SearchResult = (song, artist) =>
+            song == "House Of Balloons" && artist == "The Weekend" ? [hit] : [] };
+        using var service = Service(provider);
+        var miss = new LyricsCacheRecord(identity.Fingerprint, DateTimeOffset.UtcNow, new(LyricsStatus.NotFound), SelectionVersion: version);
+        await File.WriteAllTextAsync(Path.Combine(root, "Cache", $"{identity.TrackId}-{identity.Fingerprint}.json"),
+            JsonSerializer.Serialize(miss, LyricsJson.Default.LyricsCacheRecord));
+
+        var result = await service.ResolveAsync(identity, default);
+        Assert.Equal(LyricsStatus.Synced, result.Status);
+        Assert.Equal(hit.Id, result.Document!.ProviderId);
+        Assert.Equal(hit.TrackName, result.Document.Title);
+        Assert.Equal(duration < 412 ? 4 * duration / 412 : 4, result.Document.Lines[1].Start, 6);
+        var calls = provider.Calls;
+        var cached = await service.ResolveAsync(identity, default);
+        Assert.Equal(result.Document.Lines, cached.Document!.Lines);
+        Assert.Equal(calls, provider.Calls);
+    }
+
+    [Fact] public async Task CompoundTitleNeedsOneContinuationAndCannotDisplaceAFullMatch()
+    {
+        var identity = track with { Title = "Первая песня" };
+        var hit = Candidate() with { TrackName = "Первая песня / Вторая песня" };
+        var duplicate = hit with { Id = 2, TrackName = "Первая песня／Вторая песня", Duration = 181 };
+        var provider = new Provider { Search = [duplicate, hit] };
+        using var service = Service(provider);
+        Assert.Equal(hit.Id, (await service.ResolveAsync(identity, default)).Document?.ProviderId);
+        provider.Search = [hit, duplicate with { TrackName = "Первая песня ∕ Другая песня" }];
+        Assert.Equal(LyricsStatus.NotFound, (await service.ResolveAsync(identity, default, force: true)).Status);
+        provider.Search = [hit, Candidate(3) with { TrackName = identity.Title, SyncedLyrics = null }];
+        Assert.Equal(3, (await service.ResolveAsync(identity, default, force: true)).Document?.ProviderId);
+    }
+
+    [Theory]
+    [InlineData("Первая песня / Вторая песня", "Другой артист", 180)]
+    [InlineData("Первая песня / Вторая песня", "Артист", 183)]
+    [InlineData("Первая песня / Вторая песня", "Артист", 0)]
+    [InlineData("Первая песня / Вторая песня (Live)", "Артист", 180)]
+    [InlineData("Первая песня / Remix", "Артист", 180)]
+    [InlineData("Первая песня / ", "Артист", 180)]
+    [InlineData("Первая песня и ещё / Вторая песня", "Артист", 180)]
+    [InlineData("Вторая песня / Первая песня", "Артист", 180)]
+    public void ShortTitleRequiresExactFirstPartArtistVersionAndDuration(string title, string artist, double duration)
+    {
+        var candidate = Candidate() with { TrackName = title, ArtistName = artist, Duration = duration };
+        Assert.Null(LyricsMatcher.ChooseCompoundTitle(track with { Title = "Первая песня" }, [candidate]));
+    }
+
+    [Fact] public void CompoundSpeedEditRejectsAnExcerptOrUnknownTiming()
+    {
+        var identity = track with { Title = "Первая песня (nightcore)" };
+        var candidate = Candidate() with { TrackName = "Первая песня / Вторая песня", Duration = 210 };
+        Assert.Null(LyricsMatcher.ChooseCompoundTitle(identity with { Duration = 110 }, [candidate]));
+        Assert.Null(LyricsMatcher.ChooseCompoundTitle(identity with { Duration = 0 }, [candidate]));
+        Assert.Null(LyricsMatcher.ChooseCompoundTitle(identity with { TimingAvailable = false }, [candidate]));
+        Assert.Null(LyricsMatcher.ChooseCompoundTitle(identity, [candidate with { Duration = 175 }]));
+    }
+
     [Fact] public async Task GuestCreditsInUploadTitleRecoverCachedMissAndPreferClosestSyncedRelease()
     {
         var identity = new LyricsIdentity(2053367544, "распять +madk1d, greyrock", "tewiq", 118.361);
@@ -670,6 +738,16 @@ public sealed class LyricsTests : IDisposable
     [InlineData("speed")]
     [InlineData("speed up + reverb")]
     [InlineData("spedup+reverb")]
+    [InlineData("nightcore")]
+    [InlineData("speed up⧸nightcore")]
+    [InlineData("speed up / nightcore")]
+    [InlineData("speed up nightcore")]
+    [InlineData("nightcore + sped up")]
+    [InlineData("nightcore version")]
+    [InlineData("nightcore / speed")]
+    [InlineData("speed up + nightcore edit")]
+    [InlineData("nightcore∕speedup + reverb")]
+    [InlineData("bass boosted ⁄ nightcore & echo by Editor")]
     [InlineData("speedup & reverb")]
     [InlineData("sped up and reverb")]
     [InlineData("speedup/reverb")]
@@ -709,6 +787,12 @@ public sealed class LyricsTests : IDisposable
     [InlineData("Speed")]
     [InlineData("spedup")]
     [InlineData("Артист - Speed")]
+    [InlineData("Артист - Nightcore")]
+    [InlineData("Nightcore")]
+    [InlineData("Nightcore Dreams")]
+    [InlineData("Nightcore - Песня")]
+    [InlineData("Песня (speed up⧸nightcore remix)")]
+    [InlineData("Песня (tg: nightcore)")]
     [InlineData("Артист - speedup")]
     [InlineData("Speed Up My Heart")]
     [InlineData("The Speed of Sound")]
@@ -742,6 +826,9 @@ public sealed class LyricsTests : IDisposable
     [InlineData("Песня speedup & reverb by Someone (tg: channel)", "Песня (tg: channel)")]
     [InlineData("Песня [reverb + speedup by DJ Speed]", "Песня")]
     [InlineData("Песня speed up + reverb (Live)", "Песня (Live)")]
+    [InlineData("Песня - speed up / nightcore", "Песня")]
+    [InlineData("Песня (Remix) (nightcore)", "Песня (Remix)")]
+    [InlineData("Артист — Песня (speed up⧸nightcore)", "Артист — Песня")]
     public void CompoundSpeedEditsRemoveOnlyEffectsAndEditorCredits(string title, string expected)
     {
         Assert.Equal(expected, LyricsMatcher.SpedUpOriginal(track with { Title = title })!.Title);
@@ -761,7 +848,31 @@ public sealed class LyricsTests : IDisposable
         Assert.Equal(LyricsMatcher.SearchTitle(title), embedded.Queries()[0].Title);
     }
 
+    [Fact]
+    public async Task NightcoreRechecksCachedMissAndScalesOriginalOnce()
+    {
+        var identity = new LyricsIdentity(2055192708, "greyrock, tewiq, madk1d - распять (speed up⧸nightcore)", "madk1d", 100.859);
+        var original = Candidate(41093254) with { TrackName = "распять", ArtistName = "greyrock, tewiq, madk1d", Duration = 119 };
+        var provider = new Provider { SearchResult = (title, artist) =>
+            title == original.TrackName && artist == original.ArtistName ? [original] : [] };
+        using var service = Service(provider);
+        var miss = new LyricsCacheRecord(identity.Fingerprint, DateTimeOffset.UtcNow, new(LyricsStatus.NotFound), SelectionVersion: 5);
+        await File.WriteAllTextAsync(Path.Combine(root, "Cache", $"{identity.TrackId}-{identity.Fingerprint}.json"),
+            JsonSerializer.Serialize(miss, LyricsJson.Default.LyricsCacheRecord));
+
+        var result = await service.ResolveAsync(identity, default);
+        Assert.Equal(LyricsStatus.Synced, result.Status);
+        Assert.Equal(original.Id, result.Document!.ProviderId);
+        Assert.Equal(identity.Duration / original.Duration, result.Document.Lines[0].Start, 6);
+        var calls = provider.Calls;
+        var cached = await service.ResolveAsync(identity, default);
+        Assert.Equal(result.Document.Lines, cached.Document!.Lines);
+        Assert.Equal(calls, provider.Calls);
+    }
+
     [Theory]
+    [InlineData("speed up⧸nightcore", true)]
+    [InlineData("nightcore", false)]
     [InlineData("speed up + reverb by Kannekii", true)]
     [InlineData("reverb + speed up by Kannekii", true)]
     [InlineData("speed up + reverb", false)]
@@ -961,6 +1072,71 @@ public sealed class LyricsTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.Combine(root, "Cache")));
         provider.SearchResult = (title, _) => title == "Песня" ? [Candidate()] : [];
         Assert.Equal(LyricsStatus.Synced, (await service.ResolveAsync(identity, default)).Status);
+    }
+
+    [Fact] public async Task NightcoreUsesCorroboratedOriginalDurationAndRepairsOldTimingOnce()
+    {
+        var identity = new LyricsIdentity(1312683085, "КАКАЯ РАЗНИЦА - Рассвет (Nightcore)", "NIX", 96.078);
+        var edit = Candidate(38750689) with
+        {
+            TrackName = "Рассвет", ArtistName = "Какая Разница", Duration = 110,
+            SyncedLyrics = "[00:01.17]Первая\n[00:49.92]Вторая\n[01:17.30]"
+        };
+        var original = edit with { Id = 3975921, Duration = 125 };
+        var hits = new[] { edit, original, original with { Id = 5, Duration = 125.1 },
+            original with { Id = 6, SyncedLyrics = "[00:01.20]Первая\n[00:49.95]Вторая\n[01:17.99]" } };
+        Assert.Equal(original.Id, LyricsMatcher.ChooseSpedUpOriginal(identity, hits.Reverse())!.Id);
+
+        var provider = new Provider { Search = hits, Fail = true };
+        using var service = Service(provider);
+        var previous = LyricsMatcher.SpedUpDocument(identity, edit);
+        var cached = new LyricsCacheRecord(identity.Fingerprint, DateTimeOffset.UtcNow,
+            new(LyricsStatus.Synced, previous), SelectionVersion: 7);
+        await File.WriteAllTextAsync(Path.Combine(root, "Cache", $"{identity.TrackId}-{identity.Fingerprint}.json"),
+            JsonSerializer.Serialize(cached, LyricsJson.Default.LyricsCacheRecord));
+        Assert.Equal(previous.Lines, (await service.ResolveAsync(identity, default)).Document!.Lines);
+        provider.Fail = false;
+        var updated = (await service.ResolveAsync(identity, default)).Document!;
+        Assert.Equal(original.Id, updated.ProviderId);
+        Assert.Equal(49.92 * identity.Duration / 125, updated.Lines[1].Start, 6);
+        Assert.Equal(previous.PlainText, updated.PlainText);
+        Assert.Equal(updated.Lines, (await service.ResolveAsync(identity, default)).Document!.Lines);
+        Assert.Equal(2, provider.Calls);
+    }
+
+    [Fact] public async Task SpeedEditWithAnEndMarkerKeepsExistingWaveformTimingWithoutARequest()
+    {
+        var identity = new LyricsIdentity(1302834352, "Дипинс - Этажи (𝙨𝙥𝙚𝙚𝙙 𝙪𝙥)", "Uploader", 119.85);
+        var hit = Candidate(39799453) with
+        {
+            TrackName = "Этажи", ArtistName = "Дипинс", Duration = 150,
+            SyncedLyrics = "[00:07.64]Первая\n[01:08.02]Вторая\n[02:30.11]"
+        };
+        var previous = LyricsMatcher.SpedUpDocument(identity, hit);
+        var cached = new LyricsCacheRecord(identity.Fingerprint, DateTimeOffset.UtcNow,
+            new(LyricsStatus.Synced, previous), SelectionVersion: 5);
+        var provider = new Provider();
+        using var service = Service(provider);
+        await File.WriteAllTextAsync(Path.Combine(root, "Cache", $"{identity.TrackId}-{identity.Fingerprint}.json"),
+            JsonSerializer.Serialize(cached, LyricsJson.Default.LyricsCacheRecord));
+        Assert.Equal(previous.Lines, (await service.ResolveAsync(identity, default)).Document!.Lines);
+        Assert.Equal(0, provider.Calls);
+    }
+
+    [Fact] public void SpeedDurationNeedsIndependentIdsMatchingTimelineAndUnambiguousTiming()
+    {
+        var identity = track with { Title = "Песня (speed up)", Duration = 120 };
+        var edit = Candidate() with { Duration = 150 };
+        var a = edit with { Id = 2, Duration = 165 };
+        var b = a with { Id = 3 };
+        var c = a with { Id = 4 };
+        Assert.Equal(edit.Id, LyricsMatcher.ChooseSpedUpOriginal(identity, [edit, a, b, b])!.Id);
+        Assert.Equal(edit.Id, LyricsMatcher.ChooseSpedUpOriginal(identity, [edit, a, b, c with { PlainLyrics = "Другой текст" }])!.Id);
+        Assert.Equal(edit.Id, LyricsMatcher.ChooseSpedUpOriginal(identity, [edit, a, b, c with { SyncedLyrics = "[02:30]Вторая" }])!.Id);
+        Assert.Equal(edit.Id, LyricsMatcher.ChooseSpedUpOriginal(identity,
+            [edit, a, b, c, edit with { Id = 5 }, edit with { Id = 6 }])!.Id);
+        var nearEnd = new[] { edit, a, b, c }.Select(hit => hit with { SyncedLyrics = "[00:01]Первая\n[02:29]Вторая" });
+        Assert.Equal(edit.Id, LyricsMatcher.ChooseSpedUpOriginal(identity, nearEnd)!.Id);
     }
 
     [Fact] public void PlausibleOriginalRankingPrefersUsableTimestampsThenStableMetadataMatch()

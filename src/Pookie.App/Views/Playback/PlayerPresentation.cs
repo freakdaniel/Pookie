@@ -44,7 +44,7 @@ internal sealed partial class PlayerPresentation
 
     internal void InitializeLyrics()
     {
-        Ui.PlayerControls.Lyrics = new(Ui.Runtime.DataPaths.Cache, Ui.Search.LyricSearch, new(
+        Ui.PlayerControls.Lyrics = new(Ui.Runtime.DataPaths, Ui.Search.LyricSearch, new(
             Window: () => Ui.Runtime.Window!, Player: () => Ui.PlayerControls.Expanded, Settings: () => Ui.Options.Preferences,
             Disposed: () => Ui.Runtime.IsDisposed, AudioReady: () => Ui.PlaybackState.AudioReady,
             Playing: () => Ui.PlaybackState.IsPlaying.Value && !Ui.PlaybackState.Loading.Value,

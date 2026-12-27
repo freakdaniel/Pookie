@@ -72,11 +72,12 @@ internal sealed class LyricsPanelController : IDisposable
 
     private readonly LyricsPanelBindings ui;
 
-    internal LyricsPanelController(string cache, LrcRedSearch search, LyricsPanelBindings bindings)
+    internal LyricsPanelController(AppDataPaths paths, LrcRedSearch search, LyricsPanelBindings bindings)
     {
         ui = bindings;
         Http = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
-        Service = new(new LrclibClient(Http), Path.Combine(cache, "Lyrics"), search.FindLyricsAsync);
+        Service = new(new LrclibClient(Http), Path.Combine(paths.Cache, "Lyrics"), search.FindLyricsAsync)
+            { Waveforms = new(paths) };
         FollowTimer = new(NearbyLyricsFollowDelay);
         FollowTimer.Tick += CheckLyricsFollowDelay;
     }
@@ -279,7 +280,7 @@ internal sealed class LyricsPanelController : IDisposable
     {
         var raw = await service.ResolveAsync(identity, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        var canCheck = LyricsTiming.CanCheck(raw, identity.Duration);
+        var canCheck = LyricsTiming.CanCheck(raw, identity.Duration) || LyricsTiming.NeedsIntroCheck(raw, identity);
         var result = LyricsTiming.InitialDisplay(raw, identity);
         float[]? samples = null;
         if (canCheck && track?.WaveformUrl != null)

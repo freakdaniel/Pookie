@@ -1,6 +1,6 @@
 namespace Pookie.Lyrics;
 
-internal static class LyricsTiming
+internal static partial class LyricsTiming
 {
     internal static bool CanCheck(LyricsResult result, double duration) =>
         result is { Status: LyricsStatus.Synced, Document.Lines: { Length: >= 4 } lines } &&
@@ -56,8 +56,7 @@ internal static class LyricsTiming
                 if (shifted.Score >= .6 && shifted.Margin >= .05 && shifted.Score >= original.Score + .15 &&
                     Math.Abs(shifted.Factor - 1) <= .006 && HasEntrance(envelope, shifted.Start, second, .05))
                 {
-                    var lines = document.Lines.Select(line => line with { Start = line.Start + offset }).ToArray();
-                    return result with { Document = document with { Lines = lines } };
+                    return Shift(result, offset);
                 }
             }
         }

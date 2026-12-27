@@ -1,3 +1,4 @@
+using Pookie.App.Storage;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
@@ -5,6 +6,8 @@ namespace Pookie.Lyrics;
 
 public sealed partial class LyricsService
 {
+    internal WaveformDiskCache? Waveforms { get; init; }
+
     // Keep corroborating durations in memory. The disk cache always holds the
     // original document, so reopening a song never compounds a correction.
     private sealed record TimingReferences(double[] Durations, LyricsDocument? Replacement);
@@ -18,9 +21,21 @@ public sealed partial class LyricsService
             return Prepare(result, identity);
 
         var checkIntro = LyricsTiming.NeedsIntroCheck(result, identity);
-        if (checkIntro && (document.Source != LrclibClient.Name || document.ProviderId == null ||
-            !LyricsTiming.CanCheck(result, duration) || samples.Length < duration * 4))
+        async Task<LyricsResult> CachedIntroOrPlainAsync()
+        {
+            if (Waveforms != null && await LyricsTiming.MatchCachedIntroAsync(result, duration, samples, Waveforms, token)
+                .ConfigureAwait(false) is { } cached) return cached;
             return LyricsTiming.InitialDisplay(result, identity);
+        }
+
+        if (checkIntro)
+        {
+            if (samples.Length < duration * 4 || samples.Length > 4096 || document.Lines.Length > 256 ||
+                document.Lines[^1].Start < 54) return LyricsTiming.InitialDisplay(result, identity);
+            if (LyricsTiming.MatchIntroCut(result, duration, samples) is { } cut) return cut;
+            if (document.Source != LrclibClient.Name || document.ProviderId == null || !LyricsTiming.CanCheck(result, duration))
+                return await CachedIntroOrPlainAsync().ConfigureAwait(false);
+        }
         var estimate = checkIntro ? new LyricsTiming.Estimate(1) : LyricsTiming.Analyze(result, duration, samples);
         var display = LyricsTiming.ForDisplay(result, duration, estimate.Factor);
         LyricsResult LocalResult() => display.Status == LyricsStatus.Plain
@@ -46,7 +61,8 @@ public sealed partial class LyricsService
                 if ((checkIntro || estimate.PossibleIntro) && consensus)
                 {
                     var aligned = LyricsTiming.AlignIntro(result, identity, groups[0].Key, samples);
-                    if (checkIntro || !ReferenceEquals(aligned, result)) return aligned;
+                    // Only use another upload when the existing timing could not be verified.
+                    if (checkIntro ? aligned.Status == LyricsStatus.Synced : !ReferenceEquals(aligned, result)) return aligned;
                 }
                 foreach (var factor in estimate.Unconfirmed ?? [])
                 {
@@ -58,7 +74,7 @@ public sealed partial class LyricsService
             }
         }
         catch (Exception error) when (IsProviderFailure(error, token)) { }
-        if (checkIntro) return LyricsTiming.InitialDisplay(result, identity);
+        if (checkIntro) return await CachedIntroOrPlainAsync().ConfigureAwait(false);
         if (display.Status == LyricsStatus.Plain && lyricsFallback != null)
         {
             try

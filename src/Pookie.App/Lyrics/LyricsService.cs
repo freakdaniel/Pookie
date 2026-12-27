@@ -9,8 +9,11 @@ namespace Pookie.Lyrics;
 /// <summary>Coordinates provider searches, matching and persistent caching</summary>
 public sealed partial class LyricsService : IDisposable
 {
-    // Only recheck cached misses and plain results affected by guest credits.
-    private static int SelectionVersion(LyricsIdentity identity) =>
+    private const int SpeedTimingVersion = 9;
+    private static int SelectionVersion(LyricsIdentity identity, LyricsStatus status) =>
+        status == LyricsStatus.Synced ? SpeedTimingVersion :
+        status == LyricsStatus.NotFound && LyricsMatcher.ShortTitleKey(identity) != null ? 8 :
+        LyricsMatcher.HasNightcoreOrCompoundTag(identity.Title) ? 7 :
         identity.Title.Contains(" +", StringComparison.Ordinal) ? 6 : 5;
     private readonly ILyricsProvider provider;
     private readonly Func<LyricsIdentity, string?, CancellationToken, Task<LyricsDocument?>>? lyricsFallback;
@@ -76,9 +79,17 @@ public sealed partial class LyricsService : IDisposable
         }
         if (!force && cached is { Complete: true } found && found.Fingerprint == identity.Fingerprint &&
             (found.Result.Status is LyricsStatus.Synced or LyricsStatus.Instrumental ||
-                found.SelectionVersion == SelectionVersion(identity) && (identity.Isrc == null || identity.Isrc == found.Isrc)) &&
+                found.SelectionVersion == SelectionVersion(identity, found.Result.Status) && (identity.Isrc == null || identity.Isrc == found.Isrc)) &&
             time.GetUtcNow() - found.At < (found.Result.Status == LyricsStatus.NotFound ? TimeSpan.FromHours(24) : TimeSpan.FromDays(30)))
+        {
+            if (found.SelectionVersion < SpeedTimingVersion && found.Result is
+                { Status: LyricsStatus.Synced, Document: { Source: LrclibClient.Name, ProviderId: not null } document } &&
+                LyricsMatcher.HasUnaccountedTail(identity.Duration, document) &&
+                LyricsMatcher.SpedUpOriginal(identity)?.Queries()[0] is { } query &&
+                LyricsMatcher.Normalize(document.Title) == LyricsMatcher.Normalize(query.Title))
+                return await RefreshSpeedTimingAsync(identity, query, found, path, token).ConfigureAwait(false);
             return Prepare(found.Result, identity);
+        }
 
         var candidates = new List<LyricsCandidate>();
         var searched = new HashSet<(string Title, string Artist)>();
@@ -126,9 +137,10 @@ public sealed partial class LyricsService : IDisposable
             LyricsResult result;
             if (chosen != null) { var document = chosen.ToDocument(); result = new(document.Status, document); }
             else result = failed ? new(LyricsStatus.Unavailable) : new(LyricsStatus.NotFound);
+            var originalCandidates = candidates;
             if ((chosen == null || result.Status == LyricsStatus.Plain) && LyricsMatcher.SpedUpOriginal(identity) is { } original)
             {
-                var originalCandidates = new List<LyricsCandidate>(candidates);
+                originalCandidates = new List<LyricsCandidate>(candidates);
                 var originalQueries = original.Queries().Concat(original.Queries(stripParentheses: true)).Distinct()
                     .Where(query => !string.IsNullOrWhiteSpace(query.Title) && !searched.Contains((query.Title, query.Artist))).Take(4);
                 var timed = AdaptOriginal();
@@ -208,6 +220,12 @@ public sealed partial class LyricsService : IDisposable
                 catch (Exception error) when (IsProviderFailure(error, token)) { failed = true; }
             }
             token.ThrowIfCancellationRequested();
+            // Only infer a missing second title after both providers have exhausted full matches.
+            if (!resolved && !failed && LyricsMatcher.ChooseCompoundTitle(identity, originalCandidates) is { } compound)
+            {
+                result = new(compound.Status, compound);
+                resolved = true;
+            }
             if (!resolved && failed) result = new(LyricsStatus.Unavailable);
             if (failed && cached is { Result.Document: not null } && cached.Fingerprint == identity.Fingerprint &&
                 (!resolved || result.Status == LyricsStatus.Plain && cached.Result.Status == LyricsStatus.Synced))
@@ -218,7 +236,7 @@ public sealed partial class LyricsService : IDisposable
             {
                 try
                 {
-                    await WriteAsync(path, new LyricsCacheRecord(identity.Fingerprint, time.GetUtcNow(), result, !failed, SelectionVersion(identity), identity.Isrc),
+                    await WriteAsync(path, new LyricsCacheRecord(identity.Fingerprint, time.GetUtcNow(), result, !failed, SelectionVersion(identity, result.Status), identity.Isrc),
                         LyricsJson.Default.LyricsCacheRecord, token).ConfigureAwait(false);
                     Prune();
                 }
@@ -230,6 +248,25 @@ public sealed partial class LyricsService : IDisposable
         {
             return Prepare(cached is { Result.Document: not null } && cached.Fingerprint == identity.Fingerprint ? cached.Result : new(LyricsStatus.Unavailable), identity);
         }
+    }
+
+    private async Task<LyricsResult> RefreshSpeedTimingAsync(LyricsIdentity identity, LyricsQuery query,
+        LyricsCacheRecord cached, string path, CancellationToken token)
+    {
+        var result = cached.Result;
+        try
+        {
+            var hits = await provider.SearchAsync(query.Title, query.Artist, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            var candidate = LyricsMatcher.ChooseSpedUpOriginal(identity, hits, result.Document);
+            if (candidate != null && candidate.Id != result.Document!.ProviderId)
+                result = new(LyricsStatus.Synced, LyricsMatcher.SpedUpDocument(identity, candidate));
+            // Keep the original expiry. A failed request leaves the previous entry available offline.
+            await WriteAsync(path, cached with { Result = result, SelectionVersion = SpeedTimingVersion },
+                LyricsJson.Default.LyricsCacheRecord, token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (IsProviderFailure(error, token) || error is UnauthorizedAccessException) { }
+        return Prepare(result, identity);
     }
 
     private async Task<T> RetryAsync<T>(Func<Task<T>> request, CancellationToken token)
