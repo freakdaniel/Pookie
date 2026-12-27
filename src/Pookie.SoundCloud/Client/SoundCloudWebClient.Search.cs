@@ -20,7 +20,7 @@ public sealed partial class SoundCloudWebClient
         };
         using var document = await GetJsonAsync(Api(path + "?q=" + Uri.EscapeDataString(query.Trim()) +
             "&limit=30&linked_partitioning=1"), cancellationToken).ConfigureAwait(false);
-        return LibraryData.Parse(document.RootElement);
+        return await WithTiersAsync(LibraryData.Parse(document.RootElement), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Follows the next page link of a sectioned search</summary>
@@ -34,6 +34,6 @@ public sealed partial class SoundCloudWebClient
             uri.AbsolutePath is not ("/search" or "/search/tracks" or "/search/users" or "/search/albums" or "/search/playlists" or "/search/playlists_without_albums"))
             throw new SoundCloudException(UiText.Get("search.nextPage.invalidUrl"));
         using var document = await GetJsonAsync(uri, cancellationToken).ConfigureAwait(false);
-        return LibraryData.Parse(document.RootElement);
+        return await WithTiersAsync(LibraryData.Parse(document.RootElement), cancellationToken).ConfigureAwait(false);
     }
 }

@@ -35,6 +35,7 @@ internal sealed partial class SettingsPage
     private Task ClearSettingsCacheAsync() => SettingsOperationAsync(async () =>
     {
         if (!await WindowFeedback.ConfirmAsync(UiText.Get("cache.confirmClear"), detail: UiText.Get("settings.cache.clearConfirmation"), owner: Ui.Runtime.Window)) return "";
+        await Ui.Runtime.Api.ClearGoPlusCacheAsync(Ui.Runtime.Lifetime.Token);
         var result = await new CacheMaintenance(Ui.Runtime.DataPaths).ClearAsync(Ui.Runtime.Lifetime.Token);
         RefreshSettingsData();
         return result.RemainingBytes == 0 ? UiText.Format("cache.freed", CacheUsageView.FormatBytes(result.DeletedBytes)):

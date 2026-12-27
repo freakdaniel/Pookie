@@ -239,7 +239,7 @@ public sealed partial class SoundCloudWebClient
     {
         ValidateDetailTrackId(trackId);
         using var document = await GetJsonAsync(Api($"tracks/{trackId}/related?limit=6&linked_partitioning=1"), token).ConfigureAwait(false);
-        return ParsePage(document.RootElement);
+        return await ReadTracksAsync(document.RootElement, token).ConfigureAwait(false);
     }
 
     /// <summary>Reads a paged collection associated with the track</summary>
@@ -265,7 +265,7 @@ public sealed partial class SoundCloudWebClient
             throw new SoundCloudException(UiText.Get("track.section.invalidUrl"));
         using var document = await GetJsonAsync(uri, token).ConfigureAwait(false);
         if (section != "related") return await ParseLibraryAsync(document.RootElement, token).ConfigureAwait(false);
-        var tracks = ParsePage(document.RootElement);
+        var tracks = await ReadTracksAsync(document.RootElement, token).ConfigureAwait(false);
         return new(tracks.Tracks.Select(LibraryItem.FromTrack).ToArray(), tracks.NextHref);
     }
 

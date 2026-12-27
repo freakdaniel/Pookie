@@ -6,7 +6,7 @@ using Pookie.SoundCloud;
 
 namespace Pookie.App.Playback;
 
-internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDisposable
+internal sealed partial class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDisposable
 {
     private readonly Func<CancellationToken, Task<IReadOnlyList<RegionalProxyEndpoint>>> candidates;
     private readonly Func<CancellationToken, Task<string>> publicClientId;
@@ -16,8 +16,12 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim resolution = new(1, 1);
     private readonly RegionalPlaybackRoutes routes;
-    private string? cachedClientId;
-    private DateTimeOffset clientIdExpires;
+    private readonly RegionalPlaybackRoutes tierRoutes;
+    private readonly RegionalProxyCatalog? tierCatalog;
+    private readonly SemaphoreSlim tierSlots = new(4, 4);
+    private Uri? lastTierProxy;
+    private sealed record ClientId(string Value, DateTimeOffset Expires);
+    private volatile ClientId? cachedClientId;
     internal event Action<string, string, int, string>? ProbeCompleted;
     internal event Action? ProbeStarted;
     internal YandexVideoSearch VideoSearch { get; }
@@ -34,7 +38,8 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
         var catalog = new RegionalProxyCatalog(http);
         var pool = new RegionalPlaybackPool(fixedProxy == null ? catalog.GetAsync : _ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>([new(fixedProxy, "", 0)]),
             token => new SoundCloudWebClient(http).GetClientIdAsync(token), (proxy, clientId) => new RegionalPlaybackSource(proxy, clientId),
-            discoveryHttp: http, cacheDirectory: fixedProxy == null ? cacheDirectory : null);
+            discoveryHttp: http, cacheDirectory: fixedProxy == null ? cacheDirectory : null,
+            tierCatalog: fixedProxy == null ? new RegionalProxyCatalog(http, [RegionalProxyCatalog.VerifiedFeed]) : null);
         if (cacheDirectory != null)
         {
             var token = pool.lifetime.Token;
@@ -46,11 +51,14 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
 
     internal RegionalPlaybackPool(Func<CancellationToken, Task<IReadOnlyList<RegionalProxyEndpoint>>> candidates,
         Func<CancellationToken, Task<string>> publicClientId, Func<Uri, string, ISoundCloudPlaybackSource> createSource,
-        TimeProvider? timeProvider = null, HttpClient? discoveryHttp = null, string? cacheDirectory = null)
+        TimeProvider? timeProvider = null, HttpClient? discoveryHttp = null, string? cacheDirectory = null,
+        RegionalProxyCatalog? tierCatalog = null)
     {
         this.candidates = candidates; this.publicClientId = publicClientId; this.createSource = createSource;
         clock = timeProvider ?? TimeProvider.System; this.discoveryHttp = discoveryHttp;
         routes = new(clock, cacheDirectory);
+        tierRoutes = new(clock, null);
+        this.tierCatalog = tierCatalog;
         VideoSearch = new YandexVideoSearch(candidates, lifetime: lifetime.Token);
     }
 
@@ -107,6 +115,7 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
                 cancellationToken.ThrowIfCancellationRequested();
                 token.ThrowIfCancellationRequested();
                 await routes.RememberAsync(trackId, success.Endpoint, success.Elapsed, token).ConfigureAwait(false);
+                lock (tierRoutes) lastTierProxy ??= success.Endpoint.Address;
                 AppLog.For("Pookie.RegionalPlayback").Debug("Полный поток трека {TrackId} найден через анонимное региональное соединение", trackId);
                 return success.Playback with { UsedRegionalSource = true };
             }
@@ -160,10 +169,10 @@ internal sealed class RegionalPlaybackPool : ISoundCloudPlaybackResolver, IDispo
 
     private async Task<string> GetPublicClientIdAsync(CancellationToken token)
     {
-        if (cachedClientId != null && clock.GetUtcNow() < clientIdExpires) return cachedClientId;
-        cachedClientId = await publicClientId(token).ConfigureAwait(false);
-        clientIdExpires = clock.GetUtcNow().AddMinutes(30);
-        return cachedClientId;
+        if (cachedClientId is { } cached && clock.GetUtcNow() < cached.Expires) return cached.Value;
+        var id = await publicClientId(token).ConfigureAwait(false);
+        cachedClientId = new(id, clock.GetUtcNow().AddMinutes(30));
+        return id;
     }
 
     /// <inheritdoc/>

@@ -5,6 +5,7 @@ namespace Pookie.SoundCloud;
 /// <summary>Source-generated JSON metadata for API models and browser messages</summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(Dictionary<long, long>))]
 [JsonSerializable(typeof(System.Text.Json.JsonElement))]
 [JsonSerializable(typeof(System.Text.Json.JsonElement[]))]
 [JsonSerializable(typeof(SoundCloudPlaylist))]

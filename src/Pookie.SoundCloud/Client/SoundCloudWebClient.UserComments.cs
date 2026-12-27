@@ -43,6 +43,10 @@ public sealed partial class SoundCloudWebClient
             }
             catch (Exception error) when (error is SoundCloudException or HttpRequestException or JsonException) { }
         var next = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("next_href", out var href) && href.ValueKind == JsonValueKind.String ? href.GetString() : null;
-        return new(comments.DistinctBy(entry => entry.Comment.Id).Select(entry => entry.Track is { } track && tracks.TryGetValue(track.Id, out var full) ? entry with { Track = full } : entry).ToArray(), next);
+        var entries = comments.DistinctBy(entry => entry.Comment.Id).Select(entry =>
+            entry.Track is { } track && tracks.TryGetValue(track.Id, out var full) ? entry with { Track = full } : entry).ToArray();
+        await ApplyTiersAsync(entries, entry => entry.Track, (entry, track) => entry with { Track = track }, token)
+            .ConfigureAwait(false);
+        return new(entries, next);
     }
 }

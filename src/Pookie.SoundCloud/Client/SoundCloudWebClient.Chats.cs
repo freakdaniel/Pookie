@@ -36,6 +36,10 @@ public sealed partial class SoundCloudWebClient
         using var document = await GetJsonAsync(Api("resolve?url=" + Uri.EscapeDataString(uri.AbsoluteUri)), token);
         var item = LibraryData.ParseItem(document.RootElement)
             ?? throw new SoundCloudException(UiText.Get("links.soundcloud.unsupportedResource"));
+        if (item.Track is { } track)
+            return item with { Track = await WithTierAsync(track, token).ConfigureAwait(false) };
+        if (item.Playlist is { } collection)
+            await goPlus.ApplyAsync(GoPlusCacheDirectory, collection.Tracks, token).ConfigureAwait(false);
         if (item.Playlist is { IsPrivate: true } playlist && PlaylistSharing.Token(playlist) == null &&
             PlaylistSharing.TokenFromUri(uri) is { } secret)
             item = item with { Playlist = playlist with { SecretToken = secret } };

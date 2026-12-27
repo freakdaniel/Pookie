@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Pookie.SoundCloud;
 
 namespace Pookie.App.Playback;
@@ -16,6 +17,35 @@ internal sealed class RegionalPlaybackSource : ISoundCloudPlaybackSource, IDispo
         http = new(handler) { Timeout = TimeSpan.FromSeconds(8) };
         api = publicClientId == null ? new(http) : new(http, publicClientId);
     }
+    internal async Task<(long[] Paid, long[] Free)> GetTiersAsync(long[] ids, CancellationToken token)
+    {
+        var clientId = await api.GetClientIdAsync(token).ConfigureAwait(false);
+        var url = $"https://api-v2.soundcloud.com/tracks?ids={string.Join(',', ids)}&client_id={Uri.EscapeDataString(clientId)}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.UserAgent.ParseAdd(SoundCloudWebClient.DefaultUserAgent);
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Referrer = new Uri("https://soundcloud.com/");
+        request.Headers.TryAddWithoutValidation("Origin", "https://soundcloud.com");
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, token).ConfigureAwait(false);
+        await using var body = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var metadata = await JsonDocument.ParseAsync(body, cancellationToken: token).ConfigureAwait(false);
+        if (metadata.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException();
+        var paid = new HashSet<long>();
+        var free = new HashSet<long>();
+        foreach (var item in metadata.RootElement.EnumerateArray())
+            if (item.ValueKind == JsonValueKind.Object &&
+                item.TryGetProperty("monetization_model", out var model) && model.ValueKind == JsonValueKind.String &&
+                item.TryGetProperty("id", out var id) &&
+                id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var value) && ids.Contains(value))
+            {
+                if (model.ValueEquals("SUB_HIGH_TIER")) paid.Add(value);
+                else if (model.GetString() is "AD_SUPPORTED" or "BLACKBOX" or "SUB_MID_TIER") free.Add(value);
+            }
+        return (paid.ToArray(), free.ToArray());
+    }
+
     internal async Task<bool> CheckConnectionAsync(CancellationToken token)
     {
         using var response = await http.GetAsync("https://soundcloud.com/robots.txt",

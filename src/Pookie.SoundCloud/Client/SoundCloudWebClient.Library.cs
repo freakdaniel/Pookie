@@ -63,6 +63,6 @@ public sealed partial class SoundCloudWebClient
             }
             result.Add(item);
         }
-        return new(result.ToArray(), page.NextHref);
+        return await WithTiersAsync(new(result.ToArray(), page.NextHref), cancellationToken).ConfigureAwait(false);
     }
 }

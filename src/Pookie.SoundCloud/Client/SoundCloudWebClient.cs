@@ -12,6 +12,9 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
 {
     /// <summary>Browser identification used when a session supplies no user agent</summary>
     public const string DefaultUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
+    private readonly GoPlusCatalog goPlus = new();
+    /// <summary>Existing directory for confirmed Go+ track IDs, or null to keep them in memory only</summary>
+    public string? GoPlusCacheDirectory { get; init; }
     private readonly SemaphoreSlim discoveryGate = new(1, 1);
     private string? anonymousClientId;
     /// <summary>Reuses a public web client ID so anonymous transports can skip homepage discovery</summary>
@@ -180,7 +183,7 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
     public async Task<TrackPage> SearchAsync(string query, CancellationToken cancellationToken = default)
     {
         using var document = await GetJsonAsync(Api("search/tracks?q=" + Uri.EscapeDataString(query.Trim()) + "&limit=30&linked_partitioning=1"), cancellationToken).ConfigureAwait(false);
-        return ParsePage(document.RootElement);
+        return await ReadTracksAsync(document.RootElement, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Returns the first page of tracks liked by the specified user</summary>
@@ -193,7 +196,7 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.likes"));
 
         using var document = await GetJsonAsync(Api($"users/{userId}/likes?limit=30&linked_partitioning=1"), cancellationToken).ConfigureAwait(false);
-        return ParsePage(document.RootElement);
+        return await ReadTracksAsync(document.RootElement, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Opens the requested library section for the specified account</summary>
@@ -284,7 +287,7 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         else throw new SoundCloudException(UiText.Get("collection.card.noTracks"));
         using var document = await GetJsonAsync(Api(path), cancellationToken).ConfigureAwait(false);
         var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("tracks", out _)) return new(item, ParsePage(root));
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("tracks", out _)) return new(item, await ReadTracksAsync(root, cancellationToken).ConfigureAwait(false));
         var detail = LibraryData.ParsePlaylist(root, knownOwner: item.Playlist?.User);
         if (detail.IsPrivate && secret != null && PlaylistSharing.Token(detail) == null)
             detail = detail with { SecretToken = secret };
@@ -300,11 +303,20 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         SoundCloudTrack Expand(SoundCloudTrack entry)
         {
             if (!resolved.TryGetValue(entry.Id, out var track)) return entry;
-            // Some abbreviated playlist entries carry the only copy of the catalogue tier.
-            return track.MonetizationModel == null && entry.MonetizationModel != null
-                ? track with { MonetizationModel = entry.MonetizationModel } : track;
+            // Keep the tier on abbreviated entries unless expanded metadata explicitly supersedes it.
+            if (track.MonetizationModel is not (null or "" or "NOT_APPLICABLE") ||
+                track.Policy is "ALLOW" or "MONETIZE" || track.Access == "playable") return track;
+            return track with
+            {
+                MonetizationModel = entry.MonetizationModel ?? track.MonetizationModel,
+                Sharing = track.Sharing ?? entry.Sharing,
+                Policy = track.Policy ?? entry.Policy,
+                Access = track.Access ?? entry.Access
+            };
         }
-        return new(item, new(complete.Select(Expand).Where(t => !string.IsNullOrEmpty(t.Title)).ToArray(), null));
+        var expanded = complete.Select(Expand).Where(t => !string.IsNullOrEmpty(t.Title)).ToArray();
+        await goPlus.ApplyAsync(GoPlusCacheDirectory, expanded, cancellationToken).ConfigureAwait(false);
+        return new(item, new(expanded, null));
     }
 
     /// <summary>Reads tracks from the signed-in user's stream</summary>
@@ -315,7 +327,7 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
     {
         if (Session == null) throw new SoundCloudException(UiText.Get("auth.required.feed"));
         using var document = await GetJsonAsync(Api("stream?limit=30&linked_partitioning=1"), cancellationToken).ConfigureAwait(false);
-        return ParsePage(document.RootElement);
+        return await ReadTracksAsync(document.RootElement, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Collects the signed-in user's liked track IDs for membership checks</summary>
@@ -376,7 +388,54 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
 
         if (!Uri.TryCreate(nextHref, UriKind.Absolute, out var uri) || !IsApiUri(uri)) throw new SoundCloudException(UiText.Get("pagination.next.invalidUrl"));
         using var document = await GetJsonAsync(uri, cancellationToken);
-        return ParsePage(document.RootElement);
+        return await ReadTracksAsync(document.RootElement, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Optional anonymous lookup of confirmed Go+ IDs for a page before returning track metadata</summary>
+    public Func<long[], CancellationToken, Task<long[]>>? RegionalGoPlusLookup
+    {
+        get => goPlus.Lookup;
+        set => goPlus.Lookup = value;
+    }
+
+    /// <summary>Forgets previously confirmed Go+ track IDs in memory and on disk</summary>
+    /// <param name="token">Signals cancellation of the cache clear</param>
+    /// <returns>A task that completes after the cache is cleared</returns>
+    public Task ClearGoPlusCacheAsync(CancellationToken token = default) => goPlus.ClearAsync(GoPlusCacheDirectory, token);
+
+    private async Task<SoundCloudTrack> WithTierAsync(SoundCloudTrack track, CancellationToken token)
+    {
+        SoundCloudTrack[] tracks = [track];
+        await goPlus.ApplyAsync(GoPlusCacheDirectory, tracks, token).ConfigureAwait(false);
+        return tracks[0];
+    }
+
+    private async Task<TrackPage> ReadTracksAsync(JsonElement root, CancellationToken token)
+    {
+        var page = ParsePage(root);
+        await goPlus.ApplyAsync(GoPlusCacheDirectory, page.Tracks, token).ConfigureAwait(false);
+        return page;
+    }
+
+    private async Task<LibraryPage> WithTiersAsync(LibraryPage page, CancellationToken token)
+    {
+        await ApplyTiersAsync(page.Items, item => item.Track, (item, track) => item with { Track = track }, token)
+            .ConfigureAwait(false);
+        return page;
+    }
+
+    private async Task ApplyTiersAsync<T>(T[] items, Func<T, SoundCloudTrack?> select,
+        Func<T, SoundCloudTrack, T> replace, CancellationToken token)
+    {
+        var tracks = items.Select(select).OfType<SoundCloudTrack>().ToArray();
+        await goPlus.ApplyAsync(GoPlusCacheDirectory, tracks, token).ConfigureAwait(false);
+        var index = 0;
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (select(items[i]) is not { } original) continue;
+            var track = tracks[index++];
+            if (!ReferenceEquals(track, original)) items[i] = replace(items[i], track);
+        }
     }
 
     /// <summary>Parses a track collection and its continuation link</summary>
@@ -405,7 +464,8 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
     {
         using var document = await GetJsonAsync(Api($"tracks/{id}"), cancellationToken).ConfigureAwait(false);
         var track = document.RootElement.Deserialize(SoundCloudJson.Default.SoundCloudTrack) ?? throw new SoundCloudException(UiText.Get("track.readFailed"));
-        return track;
+        if (track.Id != id) throw new SoundCloudException(UiText.Get("audio.resolver.trackMismatch"));
+        return await WithTierAsync(track, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Resolves a SoundCloud link to track metadata</summary>
@@ -418,7 +478,8 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         var uri = await ExpandSoundCloudUrlAsync(url, cancellationToken);
         using var document = await GetJsonAsync(Api("resolve?url=" + Uri.EscapeDataString(uri.AbsoluteUri)), cancellationToken).ConfigureAwait(false);
         if (!document.RootElement.TryGetProperty("kind", out var kind) || kind.GetString() != "track") throw new SoundCloudException(UiText.Get("search.links.individualTrack"));
-        return document.RootElement.Deserialize(SoundCloudJson.Default.SoundCloudTrack) ?? throw new SoundCloudException(UiText.Get("track.readFailed"));
+        var track = document.RootElement.Deserialize(SoundCloudJson.Default.SoundCloudTrack) ?? throw new SoundCloudException(UiText.Get("track.readFailed"));
+        return await WithTierAsync(track, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Enumerates candidate audio encodings for the supplied track</summary>

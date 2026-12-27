@@ -74,7 +74,9 @@ internal sealed class RegionalPlaybackRoutes(TimeProvider clock, string? directo
                 .Select((endpoint, index) => (endpoint, index)))
             .OrderBy(item => item.index).ThenBy(item => CountryPriority(item.endpoint.Country))
             .ThenBy(item => item.endpoint.LatencyMs).Select(item => item.endpoint);
-        var result = warm.Concat(candidates.Where(p => p.MaintainedRelay)).Concat(diverse).Concat(candidates)
+        var verified = candidates.Where(p => p.VerifiedUptime.HasValue)
+            .OrderByDescending(p => p.VerifiedUptime).ThenBy(p => p.LatencyMs);
+        var result = warm.Concat(candidates.Where(p => p.MaintainedRelay)).Concat(verified).Concat(diverse).Concat(candidates)
             .DistinctBy(endpoint => endpoint.Address).Take(24).ToArray();
         return (result, result.Length > 0 && healthy.TryGetValue(result[0].Address, out var first) ? first.LeadMs : 0);
     }

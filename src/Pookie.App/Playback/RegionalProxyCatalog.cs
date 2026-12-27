@@ -5,7 +5,7 @@ using Pookie.Logging;
 
 namespace Pookie.App.Playback;
 
-internal sealed record RegionalProxyEndpoint(Uri Address, string Country, double LatencyMs, bool MaintainedRelay = false)
+internal sealed record RegionalProxyEndpoint(Uri Address, string Country, double LatencyMs, bool MaintainedRelay = false, double? VerifiedUptime = null)
 {
     internal static HttpClientHandler CreateHandler(Uri proxy)
     {
@@ -59,7 +59,8 @@ internal sealed partial class RegionalProxyCatalog(HttpClient http, Uri[]? feeds
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
         try
         {
-            return Parse(await ReadBoundedAsync(feed, 4 * 1024 * 1024, deadline.Token).ConfigureAwait(false));
+            var bytes = await ReadBoundedAsync(feed, 4 * 1024 * 1024, deadline.Token).ConfigureAwait(false);
+            return feed == VerifiedFeed ? ParseVerified(bytes) : Parse(bytes);
         }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException || error is OperationCanceledException && !token.IsCancellationRequested)
         {
