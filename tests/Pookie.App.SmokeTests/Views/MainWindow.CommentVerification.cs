@@ -42,6 +42,11 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => _track.Details.Glass!.IsCurrent && _track.Details.LikeButton.Background == TrackButtons.SelectedSurface);
             if (_track.Details.Comments.Send.IsEnabled || !_track.Details.Comments.Input.IsEnabled) throw new InvalidOperationException("Empty composer availability is incorrect.");
             if (_track.Details.Comments.Input.Placeholder != "Твой комментарий") throw new InvalidOperationException("Unexpected comment placeholder.");
+            if (_track.Details.Comments.Input.PlaceholderForeground != TextAppearance.Secondary)
+                throw new InvalidOperationException("Comment placeholder must use translucent white on artwork.");
+            if (_track.Details.PlayButton.Background != Color.FromArgb(32, 255, 255, 255))
+                throw new InvalidOperationException("Track play button must use light glass.");
+            CaptureUiPreview("track-comment-composer");
             var restingWidth = _track.Details.Comments.Composer.ActualWidth;
             var expansionFrames = new List<double>();
             var fadeVerified = false;

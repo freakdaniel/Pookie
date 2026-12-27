@@ -182,7 +182,9 @@ internal sealed class MaterialTrackButton : Button
         accentStateFrom = accentState;
         accentStateTarget = pressed ? .12 : hot ? .08 : 0;
         glassTintFrom = glassTint;
-        glassTintTarget = variant == TrackButtons.Glass ? GlassSheen.LightControlTint(next) : Color.FromArgb(160, next.R, next.G, next.B);
+        // Explicit light glass already has its own white resting, hover and pressed tints.
+        glassTintTarget = variant != TrackButtons.Glass ? Color.FromArgb(160, next.R, next.G, next.B)
+            : lightGlass ? next : GlassSheen.LightControlTint(next);
         target = next;
         if (first || snap || FindVisualRoot() is not Window) { accentState = accentStateTarget; glassTint = glassTintTarget; Background = next; }
         else surfaceClock.Start();

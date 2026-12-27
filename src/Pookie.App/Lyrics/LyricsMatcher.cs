@@ -244,6 +244,31 @@ public static partial class LyricsMatcher
         return document.ScaleTiming(factor);
     }
 
+    // Some uploaders append "+guest, guest" to the title. Keep this separate
+    // from title normalization so a literal plus still wins the normal lookup.
+    internal static (string Title, string[] Guests)? GuestCredits(string title)
+    {
+        var index = title.IndexOf(" +", StringComparison.Ordinal);
+        if (index <= 0 || title.Length > 240) return null;
+        var song = title[..index].Trim();
+        var guests = title[(index + 2)..].Split([',', '+', '&'], StringSplitOptions.TrimEntries);
+        if (Normalize(song).Length == 0 || Versions(song) != Versions(title) ||
+            guests.Any(name => !name.Any(char.IsLetter))) return null;
+        return (song, guests);
+    }
+
+    internal static LyricsCandidate? ChooseGuestMatch(LyricsIdentity identity, LyricsQuery query,
+        string title, string[] guests, LyricsCandidate[] hits)
+    {
+        // A title fragment alone is ambiguous. Verify the complete credit and
+        // recording duration before ranking the surviving releases.
+        var matches = hits.Where(hit => Math.Abs(hit.Duration - identity.Duration) <= 2 &&
+            NormalizeTitle(hit.TrackName) == NormalizeTitle(title) &&
+            ArtistSimilarity(query.Artist, hit.ArtistName) == 1 &&
+            guests.All(guest => ArtistSimilarity(guest, hit.ArtistName) == 1));
+        return Choose(identity with { Title = title, Artist = query.Artist }, matches);
+    }
+
     // Query fragments retrieve candidates. Compare the complete titles before using one.
     internal static IEnumerable<string> TitleFragments(string title)
     {
@@ -327,8 +352,12 @@ public static partial class LyricsMatcher
         return Matches(identity, candidate) && ExactMetadata(identity, candidate);
     }
 
+    internal static bool MissingIntroVersion(string requested, string? actual) =>
+        IntroVersion().IsMatch(requested) && !IntroVersion().IsMatch(actual ?? "");
+
     private static bool ExactMetadata(LyricsIdentity identity, LyricsCandidate candidate) =>
         Math.Abs(identity.Duration - candidate.Duration) <= 2 &&
+        !MissingIntroVersion(identity.Title, candidate.TrackName) &&
         MatchingQueries(identity).Any(query => NormalizeTitle(query.Title) == NormalizeTitle(candidate.TrackName) &&
             ArtistSimilarity(query.Artist, candidate.ArtistName) == 1);
 
@@ -431,6 +460,10 @@ public static partial class LyricsMatcher
     private static partial Regex EditorCredit();
     [GeneratedRegex(@"\(\s*\)|\[\s*\]|\{\s*\}")]
     private static partial Regex EmptyGroup();
+    // Uploaders often mix languages and reverse the words in "concert intro".
+    // A standalone song title like "Intro" is not a version tag.
+    [GeneratedRegex(@"\b(?:tour\s+(?:version|edit)|(?:extended|long|concert|with|с|концертное|длинное)\s+(?:intro|интро)|(?:intro|интро)\s+(?:version|edit|concert))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex IntroVersion();
     [GeneratedRegex(@"\b(?:slowed(?:\s*down)?|remix|live|cover|instrumental|acoustic|nightcore)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Version();
 }

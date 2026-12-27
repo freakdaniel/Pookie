@@ -29,6 +29,7 @@ internal sealed partial class TrackDetailController
         PlayIcon = Icons.View("play-solid", 28, TrackButtons.OnSurface).Center();
         PlayButton = TrackButtons.Icon(PlayIcon,
             () => { if (State is { } state) audio.Select(state.Track); }, TrackButtons.Glass, 64);
+        ((MaterialTrackButton)PlayButton).UseLightGlassFinish();
         Waveform = new TrackWaveform().Height(146);
         Waveform.SeekRequested += fraction => { if (State is { } state) app.Run(() => audio.SeekAsync(state.Track, fraction)); };
         PositionLabel = new CommentTextBlock().Text("0:00").FontSize(11).Bold().Right();

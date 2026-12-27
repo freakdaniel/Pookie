@@ -25,7 +25,8 @@ internal sealed partial class TrackCommentsController
     {
         OwnAvatar = new Image { VectorCacheMode = ImageVectorCacheMode.Direct }.Width(28).Height(28).StretchMode(Stretch.UniformToFill).Source(Icons.Source("user", TextAppearance.MutedIcon));
         Input = new TextBox().Background(Color.Transparent).BorderThickness(0).Padding(0).FontSize(13)
-            .Placeholder(UiText.Get("comments.input.placeholder")).CenterVertical().OnTextChanged(text =>
+            .Placeholder(UiText.Get("comments.input.placeholder")).PlaceholderForeground(TextAppearance.Secondary)
+            .CenterVertical().OnTextChanged(text =>
             {
                 if (renderingCommentDraft || State is not { } state) return;
                 State = state with { CommentDraft = text };

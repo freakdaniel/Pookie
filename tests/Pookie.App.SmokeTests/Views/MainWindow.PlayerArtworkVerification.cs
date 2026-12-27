@@ -156,13 +156,16 @@ internal sealed partial class MainWindow
 
     private async Task VerifyPausedPlayerRestoreAsync(SoundCloudTrack track, BufferFixturePlayer audio)
     {
+        const long count = 1_234_567;
+        track = track with { PlaybackCount = count };
         var owner = new SoundCloudUser { Id = 71, Username = "Fixture" };
         _identity.User = owner;
         if (!_options.Preferences.RestoreLastTrack) throw new InvalidOperationException("Restore must default to on.");
         await _playback.PlayAsync(track);
         await _settings.Configuration.FlushAsync();
         var saved = _settings.Configuration.Load();
-        if (saved.LastTrack?.Id != track.Id) throw new InvalidOperationException("Played track did not persist.");
+        if (saved.LastTrack?.Id != track.Id || saved.LastTrack.PlaybackCount != count)
+            throw new InvalidOperationException("Played track and play count did not persist.");
         _queue.EndPlayback();
         _playbackState.CurrentTrack = null; _playerControls.PlayerVisible.Value = false; _queue.State.Clear();
         _identity.User = owner with { Id = 72 };
@@ -180,10 +183,45 @@ internal sealed partial class MainWindow
             !_playerControls.PlayerVisible.Value || _playbackState.CurrentTrack?.Id != track.Id || _playerControls.Title.Value != track.Title || _playerControls.Artist.Value != track.Author ||
             _queue.State.Current?.Track.Id != track.Id || _playerControls.Progress.Value != 0 || _playerControls.TotalTime.Value != TrackText.FormatTime(track.DurationSeconds))
             throw new InvalidOperationException("Restoring must show the last track without preparing or starting audio.");
+
+        _playerControls.Expanded.SetOpen(false);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Host.IsVisible);
+        bool QueueShows(string text) => _rowState.CompactTrackRows.Any(row => row.Track?.Id == track.Id &&
+            row.EntryId == _queue.State.Current?.EntryId && _queue.QueueList.IsAncestorOf(row.Root) && row.Plays.Text == text);
+        _queue.QueueOpen.Value = true;
+        await WaitForLikedLayoutAsync(() => QueueShows(TrackText.ShortCount(count)));
+        _queue.QueueOpen.Value = false;
+
+        var oldSession = _runtime.Api.Session;
+        var oldTransport = _runtime.Api.BrowserTransport;
+        var browser = new TrackPageFixtureBrowser([]) { DelayTrack = track.Id };
+        try
+        {
+            _queue.EndPlayback();
+            _playbackState.CurrentTrack = null; _playerControls.PlayerVisible.Value = false; _queue.State.Clear();
+            _options.Preferences = saved with { LastTrack = saved.LastTrack with { PlaybackCount = null } };
+            _runtime.Api.Session = new("fixture", "fixture-token", "Test");
+            _runtime.Api.BrowserTransport = browser;
+            _playback.RestoreLastPlayerTrack();
+            _queue.QueueOpen.Value = true;
+            await WaitForLikedLayoutAsync(() => QueueShows("—"));
+            browser.Delayed.SetResult(track with { PlaybackCount = 0 });
+            await WaitForLikedLayoutAsync(() => QueueShows("0"));
+            await _settings.Configuration.FlushAsync();
+            if (_settings.Configuration.Load().LastTrack?.PlaybackCount != 0 || _playbackState.CurrentTrack?.PlaybackCount != 0 ||
+                audio.PlayCount != plays || !_playbackState.Paused || _playbackState.AudioPreparing || _playbackState.AudioReady)
+                throw new InvalidOperationException("Missing play count must be filled and saved without starting audio.");
+        }
+        finally
+        {
+            _queue.QueueOpen.Value = false;
+            _runtime.Api.Session = oldSession;
+            _runtime.Api.BrowserTransport = oldTransport;
+        }
         await _playback.ToggleAsync();
         if (audio.PlayCount != plays + 1 || !_playbackState.AudioReady || !_playbackState.IsPlaying.Value || _playbackState.CurrentTrack?.Id != track.Id)
             throw new InvalidOperationException("Play did not start the restored track.");
-        Console.WriteLine("PLAYER_RESTORE_OK: persisted selection, account isolation, opt-out, paused startup and explicit play");
+        Console.WriteLine("PLAYER_RESTORE_OK: persisted selection, queue play counts, legacy settings, account isolation, opt-out, paused startup and explicit play");
     }
 
     private async Task VerifyMainPlaybackGlassAsync()

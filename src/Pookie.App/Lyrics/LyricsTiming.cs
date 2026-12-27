@@ -18,6 +18,52 @@ internal static class LyricsTiming
         duration > 0 && double.IsFinite(duration) &&
         document.Lines.Any(line => line.Text.Length > 0 && line.Start * factor > duration + 2);
 
+    internal static bool NeedsIntroCheck(LyricsResult result, LyricsIdentity identity) =>
+        result is { Status: LyricsStatus.Synced, Document: { Lines.Length: > 0 } document } &&
+        double.IsFinite(identity.Duration) && identity.Duration - document.Lines[^1].Start >= 8 &&
+        LyricsMatcher.MissingIntroVersion(identity.Title, document.Title);
+
+    // Avoid highlighting or seeking to the studio timestamps during a slow lookup.
+    internal static LyricsResult InitialDisplay(LyricsResult result, LyricsIdentity identity) =>
+        NeedsIntroCheck(result, identity)
+            ? new(LyricsStatus.Plain, result.Document! with { Lines = [] })
+            : ForDisplay(result, identity.Duration);
+
+    internal static LyricsResult AlignIntro(LyricsResult result, LyricsIdentity identity, double referenceDuration,
+        ReadOnlySpan<float> samples)
+    {
+        var duration = identity.Duration;
+        var offset = duration - referenceDuration;
+        var document = result.Document!;
+        if (offset >= 8 && referenceDuration >= 60 && document.Lines[^1].Start <= referenceDuration &&
+            referenceDuration - document.Lines[^1].Start <= 6 && document.Lines.Length <= 256 &&
+            samples.Length >= duration * 4 && samples.Length <= 4096)
+        {
+            // A longer outro leaves the original chorus in place. For an intro,
+            // both copies move but the interval between them stays the same.
+            // FindRepeats ranks longer passages first. Don't accept a shorter
+            // fragment of a chorus when the complete reprise contradicts it.
+            var repeat = FindRepeats(document.Lines).FirstOrDefault(r =>
+                r.Count >= 4 && r.Span >= 8 && r.Start <= referenceDuration / 3);
+            if (repeat.Count > 0)
+            {
+                var envelope = Envelope(samples);
+                var original = Measure(repeat, duration, envelope);
+                var second = (int)Math.Round(samples.Length / duration);
+                if (original.Score >= .6 && Math.Abs(original.Factor - 1) <= .006 &&
+                    HasEntrance(envelope, original.Start, second, .05)) return result;
+                var shifted = Measure(repeat with { Start = repeat.Start + offset }, duration, envelope);
+                if (shifted.Score >= .6 && shifted.Margin >= .05 && shifted.Score >= original.Score + .15 &&
+                    Math.Abs(shifted.Factor - 1) <= .006 && HasEntrance(envelope, shifted.Start, second, .05))
+                {
+                    var lines = document.Lines.Select(line => line with { Start = line.Start + offset }).ToArray();
+                    return result with { Document = document with { Lines = lines } };
+                }
+            }
+        }
+        return InitialDisplay(result, identity);
+    }
+
     // Keep the provider data intact. Both seek and highlighting use this display copy.
     internal static LyricsResult ForDisplay(LyricsResult result, double duration, double factor = 1)
     {
@@ -31,7 +77,7 @@ internal static class LyricsTiming
     internal static LyricsResult Align(LyricsResult result, double duration, ReadOnlySpan<float> samples) =>
         ForDisplay(result, duration, Analyze(result, duration, samples).Factor);
 
-    internal readonly record struct Estimate(double Factor, double[]? Unconfirmed = null);
+    internal readonly record struct Estimate(double Factor, double[]? Unconfirmed = null, bool PossibleIntro = false);
     private static readonly Estimate Unchanged = new(1);
 
     internal static Estimate Analyze(LyricsResult result, double duration, ReadOnlySpan<float> samples)
@@ -48,10 +94,19 @@ internal static class LyricsTiming
 
         var last = lines.Last(line => line.Text.Length > 0).Start;
         var overrun = last > duration + 2;
+        var extraTime = duration - lines[^1].Start >= 8;
+        var probeIntro = extraTime && result.Document.Source == LrclibClient.Name &&
+            result.Document.ProviderId != null;
+        var possibleIntro = false;
         var peaks = new List<Peak>();
         foreach (var repeat in repeats)
         {
             var peak = Measure(repeat, duration, envelope);
+            if (probeIntro && repeat.Count >= 4 && repeat.Span >= 8 && repeat.Start <= (duration - 8) / 3)
+            {
+                probeIntro = false;
+                possibleIntro = HasShiftedRepeat(repeat, peak, lines[^1].Start, duration, envelope);
+            }
             if (peak.Score < .55 || peak.Margin < .035) continue;
             var drift = Math.Abs(peak.Factor - 1);
             // A strong match at the original rate vetoes spurious tempo changes
@@ -59,6 +114,14 @@ internal static class LyricsTiming
             if (drift < .01 && peak.Score > .6 && peak.Margin > .08) return Unchanged;
             if (peak.Factor is < .84 or > 1.16 || drift < .014 || drift * last < 2 ||
                 peak.Factor * last > duration) continue;
+            // A longer recording might contain an intro instead of a slower performance.
+            // A repeating beat alone cannot establish that the vocals slowed down.
+            if (extraTime && peak.Factor > 1)
+            {
+                var second = (int)Math.Round(envelope.Length / duration);
+                if (peak.Margin < .08 || !HasEntrance(envelope, peak.Start, second) ||
+                    !HasEntrance(envelope, peak.Start + peak.Lag, second)) continue;
+            }
             // A missing tail is not evidence that the whole song was sped up.
             // Require both entrances and corroboration before moving all lines.
             if (overrun && !StrongEntrances(peak, last, duration, envelope)) continue;
@@ -66,7 +129,7 @@ internal static class LyricsTiming
         }
 
         var ranked = peaks.OrderByDescending(p => p.Score * p.Margin).ToArray();
-        if (ranked.Length == 0) return Unchanged;
+        if (ranked.Length == 0) return new(1, PossibleIntro: possibleIntro);
         foreach (var peak in ranked)
             if (!overrun && peak is { Score: >= .65, Margin: >= .12, Factor: <= .97 } &&
                 StrongEntrances(peak, last, duration, samples)) return new(peak.Factor);
@@ -82,10 +145,29 @@ internal static class LyricsTiming
         // without contacting the provider. Overlapping copies of one interval cannot.
         foreach (var p in ranked)
         {
-            if (ranked.Any(q => Math.Abs(q.Interval - p.Interval) > 5 && Math.Abs(q.Factor - p.Factor) <= .005))
+            // With a long unaccounted tail, weaker pairs need a matching
+            // reference duration as well, even when both suggest the same rate.
+            if (ranked.Any(q => Math.Abs(q.Interval - p.Interval) > 5 && Math.Abs(q.Factor - p.Factor) <= .005 &&
+                (!extraTime || p.Score >= .9 && q.Score >= .9)))
                 return new(p.Factor);
         }
-        return new(1, ranked.Select(p => p.Factor).ToArray());
+        return new(1, ranked.Select(p => p.Factor).ToArray(), possibleIntro);
+    }
+
+    // Probe only the longest early repeat, using the envelope already built for tempo detection.
+    // The provider rounds durations to seconds. At most seven possible endings can fall
+    // within six seconds of the last timestamp, regardless of how long the intro is.
+    private static bool HasShiftedRepeat(Repeat repeat, Peak original, double last, double duration, ReadOnlySpan<float> envelope)
+    {
+        if (original.Score > .85) return false;
+        var second = (int)Math.Round(envelope.Length / duration);
+        for (var reference = Math.Ceiling(Math.Max(60, last)); reference <= Math.Min(last + 6, duration - 8); reference++)
+        {
+            var shifted = Measure(repeat with { Start = repeat.Start + (duration - reference) }, duration, envelope, normalSpeedOnly: true);
+            if (shifted.Score >= .6 && shifted.Score >= original.Score + .15 &&
+                HasEntrance(envelope, shifted.Start, second, .05)) return true;
+        }
+        return false;
     }
 
     private static double? BreakScale(LyricsLine[] lines, double duration, ReadOnlySpan<float> samples)
@@ -210,12 +292,13 @@ internal static class LyricsTiming
         return selected;
     }
 
-    private static Peak Measure(Repeat repeat, double duration, ReadOnlySpan<float> samples, bool ending = false)
+    private static Peak Measure(Repeat repeat, double duration, ReadOnlySpan<float> samples, bool ending = false,
+        bool normalSpeedOnly = false)
     {
         // Compare both sides of normal speed, including competing backing loops.
         var interval = repeat.Interval * samples.Length / duration;
-        var min = (int)Math.Round(.76 * interval);
-        var max = (int)Math.Round(1.2 * interval);
+        var min = normalSpeedOnly ? (int)Math.Ceiling(.994 * interval) : (int)Math.Round(.76 * interval);
+        var max = normalSpeedOnly ? (int)Math.Floor(1.006 * interval) + 1 : (int)Math.Round(1.2 * interval);
         var scores = new double[max - min];
         var bestLag = 0;
         var bestStart = 0;

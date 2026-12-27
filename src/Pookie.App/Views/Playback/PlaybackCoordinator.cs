@@ -56,7 +56,7 @@ internal sealed partial class PlaybackCoordinator
         if (!Ui.Options.Preferences.RestoreLastTrack || Ui.Identity.User is not { Id: > 0 } account) return;
         var snapshot = new LastPlayerTrack(account.Id, track.Id, track.Title, track.Duration, track.FullDuration,
             track.ArtworkUrl, track.PermalinkUrl, track.User?.Id ?? 0, track.Author, track.User?.PermalinkUrl, track.User?.AvatarUrl,
-            track.Sharing, track.PublisherMetadata);
+            track.Sharing, track.PublisherMetadata, track.PlaybackCount);
         if (Ui.Options.Preferences.LastTrack == snapshot) return;
         Ui.Options.Preferences = Ui.Options.Preferences with { LastTrack = snapshot };
         Ui.SaveConfiguration();
@@ -69,12 +69,36 @@ internal sealed partial class PlaybackCoordinator
             string.IsNullOrWhiteSpace(saved.Title) || !ValidDuration(saved.Duration) || !ValidDuration(saved.FullDuration)) return;
         static bool ValidDuration(double milliseconds) => milliseconds >= 0 && milliseconds < TimeSpan.MaxValue.TotalMilliseconds;
         var track = new SoundCloudTrack { Id = saved.Id, Title = saved.Title, Duration = saved.Duration, FullDuration = saved.FullDuration,
-            Sharing = saved.Sharing, PublisherMetadata = saved.PublisherMetadata,
+            Sharing = saved.Sharing, PublisherMetadata = saved.PublisherMetadata, PlaybackCount = saved.PlaybackCount,
             ArtworkUrl = saved.ArtworkUrl, PermalinkUrl = saved.PermalinkUrl,
             User = new() { Id = saved.ArtistId, Username = saved.Artist, PermalinkUrl = saved.ArtistUrl, AvatarUrl = saved.AvatarUrl } };
         var entry = Ui.Queue.SelectPlaybackTrack(track);
-        Ui.Queue.State.SetPreparation(entry.EntryId, PlaybackPreparation.Stopped);
-        PresentPlayerTrack(track, Ui.PlaybackState.Controller.Stop(), prepareAudio: false);
+        Ui.Queue.State.SetPreparation(entry.EntryId, PlaybackPreparation.Stopped, track);
+        var generation = Ui.PlaybackState.Controller.Stop();
+        PresentPlayerTrack(track, generation, prepareAudio: false);
+        if (track.PlaybackCount == null && Ui.Runtime.Api.Session is { } session)
+            Ui.Runtime.Run(() => RestorePlayCountAsync(track, entry.EntryId, generation, account.Id, session));
+    }
+
+    // Older settings omit the count. Fill it in without preparing the stream or restarting the player.
+    private async Task RestorePlayCountAsync(SoundCloudTrack track, long entryId, long generation, long accountId, WebSession session)
+    {
+        SoundCloudTrack metadata;
+        try { metadata = await Ui.Runtime.Api.GetTrackAsync(track.Id, Ui.Runtime.Lifetime.Token); }
+        catch (Exception error) when (error is SoundCloudException or HttpRequestException or System.Text.Json.JsonException)
+        {
+            AppLog.For("Pookie.Playback").Debug(error, "Не удалось получить число прослушиваний трека {TrackId}", track.Id);
+            return;
+        }
+        if (metadata.Id != track.Id || metadata.PlaybackCount is not { } count || Ui.Runtime.IsDisposed ||
+            Ui.Runtime.Api.Session != session || Ui.Identity.User?.Id != accountId || Ui.PlaybackState.PlayGeneration != generation ||
+            Ui.Queue.State.Current?.EntryId != entryId || Ui.Queue.State.Preparation != PlaybackPreparation.Stopped) return;
+
+        var updated = track with { PlaybackCount = count };
+        Ui.PlaybackState.CurrentTrack = updated;
+        Ui.Queue.State.SetPreparation(entryId, PlaybackPreparation.Stopped, updated);
+        Ui.Queue.RefreshQueue();
+        RememberPlayerTrack(updated);
     }
 
     internal void PresentPlayerTrack(SoundCloudTrack track, long generation, bool prepareAudio)

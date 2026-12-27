@@ -230,6 +230,8 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => _playerControls.Lyrics.Result.Document?.Title == "Следующий трек");
             if (_playerControls.Lyrics.Identity?.TrackId != 903) throw new InvalidOperationException("Late lyric reply replaced the selected track.");
             await VerifyPlainLyricsTrackSwitchAsync(audio, provider, track with { Id = 904, Title = "Трек без таймкодов" });
+            await VerifyDelayedLyricsRevealAsync(provider, track with { Id = 905, Title = "Песня (с intro concert)" });
+            await VerifyDelayedLyricsRevealAsync(provider, track with { Id = 906, Title = "Песня" });
             Console.WriteLine("LYRICS_UI_OK: direct panel reveal without queue slides, skeleton crossfade to text/missing, larger shaded wave dots with smooth aligned start/finish, 1000 virtualized lines, original/scaled click seeking and highlighting, seven-second return, end credit, responsive layout and stale replies");
         }
         catch (Exception error) { VerificationFailure = error; Environment.ExitCode = 1; Console.Error.WriteLine("LYRICS_UI_FAILED: " + error); }
@@ -285,6 +287,46 @@ internal sealed partial class MainWindow
         if (after <= 1 || before - after < 80 || Math.Abs(after - _playerControls.Lyrics.Scroll.VerticalOffset) > 1)
             throw new InvalidOperationException($"Scrolling plain lyrics up did not settle independently of playback: {before} → {after} → {_playerControls.Lyrics.Scroll.VerticalOffset}.");
         Console.WriteLine("LYRICS_PLAIN_SCROLL_OK: first visible line after changing tracks and independent manual upward scrolling");
+    }
+
+    private async Task VerifyDelayedLyricsRevealAsync(LyricsFixtureProvider provider, SoundCloudTrack track)
+    {
+        const string url = "https://wave.sndcdn.com/intro-fixture.json";
+        track = track with { Duration = 117000, WaveformUrl = url };
+        var panel = _playerControls.Lyrics;
+        var studio = new LyricsCandidate
+        {
+            Id = 9051, TrackName = "Песня", ArtistName = track.Author, Duration = 117,
+            SyncedLyrics = "[00:12]One\n[00:15]Two\n[00:18]Three\n[00:21]Four\n[00:24]Five\n[00:38]Verse\n" +
+                "[01:12]One\n[01:15]Two\n[01:18]Three\n[01:21]Four\n[01:24]Five\n[01:45]Last\n[01:47]"
+        };
+        provider.TimingReply = null;
+        provider.Record = studio;
+        provider.Reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        provider.Reply.SetResult(studio);
+        var service = panel.Service;
+        var token = _runtime.Lifetime.Token;
+        await Task.Run(() => service.ResolveAsync(TrackLyrics.Identify(track), token), token);
+        var random = new Random(31);
+        var samples = Enumerable.Range(0, 1170).Select(_ => .5f + .5f * random.NextSingle()).ToArray();
+        Array.Fill(samples, .1f, 180, 30);
+        Array.Copy(samples, 200, samples, 800, 160);
+        _rows.WaveformRequests[url] = Task.FromResult<float[]?>(samples);
+        var delayed = provider.TimingReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = provider.Calls;
+        await _playback.PlayAsync(track);
+        await WaitForLikedLayoutAsync(() => provider.Calls > calls);
+        await Task.Delay(350, _runtime.Lifetime.Token);
+        var pending = panel.Result.Status;
+        var loading = panel.Skeleton.IsVisible && panel.Content.Opacity == 0;
+        delayed.SetResult([studio with { Duration = 108 }, studio with { Id = 9052, Duration = 108 }]);
+        await WaitForLikedLayoutAsync(() => panel.Request == null && panel.Content.Opacity > 0 &&
+            panel.Rows.Values.Any(view => view.Row?.Index == 2));
+        var row = panel.Rows.Values.Single(view => view.Row?.Index == 2);
+        if (!loading || pending != LyricsStatus.Loading || panel.Result.Status != LyricsStatus.Synced ||
+            panel.Result.Document?.Lines[0].Start != 21 || row.Text.Foreground.A != row.TargetAlpha)
+            throw new InvalidOperationException($"Delayed lyrics flashed an intermediate layout or color: {pending} → {panel.Result.Status}, alpha {row.Text.Foreground.A}/{row.TargetAlpha}.");
+        Console.WriteLine($"LYRICS_DELAYED_REVEAL_OK: {track.Title} revealed once with corrected intro timing and final ink");
     }
 
     private void VerifyDirectLyricsReveal()
@@ -456,7 +498,10 @@ internal sealed partial class MainWindow
 
     private sealed class LyricsFixtureProvider : ILyricsProvider
     {
-        public int Calls;
+        private readonly int windowThread = Environment.CurrentManagedThreadId;
+        private int calls;
+        public int Calls => Volatile.Read(ref calls);
+        public TaskCompletionSource<LyricsCandidate[]>? TimingReply;
         public TaskCompletionSource<LyricsCandidate?> Reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public LyricsCandidate Record = new()
         {
@@ -465,7 +510,24 @@ internal sealed partial class MainWindow
                 $"[{index * 3 / 60:00}:{index * 3 % 60:00}.00]" + (index == 3 ? "" : index == 4 ? "и такой, и такой," : index % 7 == 2 ?
                     "Длинная тестовая строка, которая переносится по ширине области" : $"Тестовая строка {index + 1}")))
         };
-        public Task<LyricsCandidate?> GetAsync(LyricsQuery query, CancellationToken token) { Calls++; return Reply.Task; }
-        public Task<LyricsCandidate[]> SearchAsync(string title, string artist, CancellationToken token) { Calls++; return Task.FromResult(new[] { Record }); }
+        private void RecordCall()
+        {
+            if (Environment.CurrentManagedThreadId == windowThread)
+                throw new InvalidOperationException("Lyrics lookup or timing verification ran on the window thread.");
+            Interlocked.Increment(ref calls);
+        }
+
+        public Task<LyricsCandidate?> GetAsync(LyricsQuery query, CancellationToken token)
+        {
+            var task = Reply.Task;
+            RecordCall();
+            return task;
+        }
+        public Task<LyricsCandidate[]> SearchAsync(string title, string artist, CancellationToken token)
+        {
+            var task = TimingReply?.Task.WaitAsync(token) ?? Task.FromResult(new[] { Record });
+            RecordCall();
+            return task;
+        }
     }
 }

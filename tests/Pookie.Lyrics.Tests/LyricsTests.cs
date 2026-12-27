@@ -101,6 +101,48 @@ public sealed class LyricsTests : IDisposable
         Assert.Equal(("даже моя", identity.Artist), provider.Searches.Last());
     }
 
+    [Fact] public async Task GuestCreditsInUploadTitleRecoverCachedMissAndPreferClosestSyncedRelease()
+    {
+        var identity = new LyricsIdentity(2053367544, "распять +madk1d, greyrock", "tewiq", 118.361);
+        var hit = Candidate(41093254) with { TrackName = "распять", ArtistName = "greyrock, tewiq, madk1d", Duration = 119 };
+        var provider = new Provider { SearchResult = (title, artist) => title == hit.TrackName && artist == identity.Artist
+            ? [hit with { Id = 1, ArtistName = "tewiq", Duration = 118 }, hit with { Id = 2, Duration = 120 }, hit] : [] };
+        using var service = Service(provider);
+        await File.WriteAllTextAsync(Path.Combine(root, "Cache", $"{identity.TrackId}-{identity.Fingerprint}.json"),
+            JsonSerializer.Serialize(new LyricsCacheRecord(identity.Fingerprint, DateTimeOffset.UtcNow, new(LyricsStatus.NotFound),
+                SelectionVersion: 5), LyricsJson.Default.LyricsCacheRecord));
+        var result = await service.ResolveAsync(identity, default);
+        Assert.Equal(LyricsStatus.Synced, result.Status);
+        Assert.Equal(hit.Id, result.Document!.ProviderId);
+        Assert.Equal((hit.TrackName, identity.Artist), provider.Searches.Last());
+        var calls = provider.Calls;
+        await service.ResolveAsync(identity, default);
+        Assert.Equal(calls, provider.Calls);
+    }
+
+    [Theory]
+    [InlineData("Песня", "Другой, Гость, Дуэт", 180)]
+    [InlineData("Песня", "Артист, Гость", 180)]
+    [InlineData("Песня (Live)", "Артист, Гость, Дуэт", 180)]
+    [InlineData("Песня", "Артист, Гость, Дуэт", 183)]
+    public async Task StrippingGuestCreditsRequiresAllArtistsTitleAndDuration(string title, string artist, double duration)
+    {
+        var identity = track with { Title = "Песня +Гость, Дуэт" };
+        using var service = Service(new Provider { Search = [Candidate() with { TrackName = title, ArtistName = artist, Duration = duration }] });
+        Assert.Equal(LyricsStatus.NotFound, (await service.ResolveAsync(identity, default)).Status);
+    }
+
+    [Fact] public async Task LiteralPlusTitleWinsWithoutTryingGuestCredits()
+    {
+        var identity = track with { Title = "Love + War" };
+        var provider = new Provider { Exact = Candidate() with { TrackName = identity.Title } };
+        using var service = Service(provider);
+        Assert.Equal(LyricsStatus.Synced, (await service.ResolveAsync(identity, default)).Status);
+        Assert.Empty(provider.Searches);
+        Assert.Null(LyricsMatcher.GuestCredits("Song + Remix"));
+        Assert.Null(LyricsMatcher.GuestCredits("Song + 1"));
+    }
+
     [Theory]
     [InlineData("Ma dernière chansson", "Ma dernière chanson", true)]
     [InlineData("さくらが咲いている", "さくらの咲いている", true)]

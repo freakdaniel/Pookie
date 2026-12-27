@@ -9,10 +9,13 @@ namespace Pookie.Lyrics;
 /// <summary>Coordinates provider searches, matching and persistent caching.</summary>
 public sealed partial class LyricsService : IDisposable
 {
-    private const int SelectionVersion = 5;
+    // Only recheck cached misses and plain results affected by guest credits.
+    private static int SelectionVersion(LyricsIdentity identity) =>
+        identity.Title.Contains(" +", StringComparison.Ordinal) ? 6 : 5;
     private readonly ILyricsProvider provider;
     private readonly Func<LyricsIdentity, string?, CancellationToken, Task<LyricsDocument?>>? lyricsFallback;
     private readonly string cache;
+    private int initialPrunePending = 1;
     private readonly TimeProvider time;
     private readonly CancellationTokenSource lifetime = new();
     private readonly ConcurrentDictionary<string, (CancellationToken Token, Lazy<Task<LyricsResult>> Request)> pending = new();
@@ -27,7 +30,6 @@ public sealed partial class LyricsService : IDisposable
         this.lyricsFallback = lyricsFallback;
         Directory.CreateDirectory(cache);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(cache, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        Prune();
     }
 
     /// <summary>Resolves lyrics for a recording, sharing matching in-flight requests and allowing a forced refresh.</summary>
@@ -52,6 +54,10 @@ public sealed partial class LyricsService : IDisposable
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
         token = linked.Token; token.ThrowIfCancellationRequested();
+        // The player is constructed on the window thread. Scan the directory
+        // on the first background lookup instead, then enforce the limit after writes.
+        if (Interlocked.Exchange(ref initialPrunePending, 0) != 0) Prune();
+        token.ThrowIfCancellationRequested();
         var path = CachePath(identity);
         var cached = await ReadAsync(path, LyricsJson.Default.LyricsCacheRecord, token).ConfigureAwait(false);
         if (cached is { Result.Document: { } cachedDocument })
@@ -63,7 +69,7 @@ public sealed partial class LyricsService : IDisposable
         }
         if (!force && cached is { Complete: true } found && found.Fingerprint == identity.Fingerprint &&
             (found.Result.Status is LyricsStatus.Synced or LyricsStatus.Instrumental ||
-                found.SelectionVersion == SelectionVersion && (identity.Isrc == null || identity.Isrc == found.Isrc)) &&
+                found.SelectionVersion == SelectionVersion(identity) && (identity.Isrc == null || identity.Isrc == found.Isrc)) &&
             time.GetUtcNow() - found.At < (found.Result.Status == LyricsStatus.NotFound ? TimeSpan.FromHours(24) : TimeSpan.FromDays(30)))
             return Prepare(found.Result, identity);
 
@@ -94,6 +100,20 @@ public sealed partial class LyricsService : IDisposable
                     chosen = LyricsMatcher.Choose(identity, candidates);
                     if (LyricsMatcher.CanStopSearch(identity, chosen)) break;
                 }
+            }
+            var primary = queries[0];
+            if ((chosen == null || chosen.ToDocument().Status == LyricsStatus.Plain) &&
+                identity.Duration > 0 && double.IsFinite(identity.Duration) &&
+                LyricsMatcher.GuestCredits(primary.Title) is { } credit &&
+                searched.Add((credit.Title, primary.Artist)))
+            {
+                try
+                {
+                    var hits = await provider.SearchAsync(credit.Title, primary.Artist, token).ConfigureAwait(false);
+                    var match = LyricsMatcher.ChooseGuestMatch(identity, primary, credit.Title, credit.Guests, hits);
+                    if (chosen == null || match?.ToDocument().Status == LyricsStatus.Synced) chosen = match;
+                }
+                catch (Exception error) when (IsProviderFailure(error, token)) { failed = true; }
             }
             token.ThrowIfCancellationRequested();
             LyricsResult result;
@@ -191,7 +211,7 @@ public sealed partial class LyricsService : IDisposable
             {
                 try
                 {
-                    await WriteAsync(path, new LyricsCacheRecord(identity.Fingerprint, time.GetUtcNow(), result, !failed, SelectionVersion, identity.Isrc),
+                    await WriteAsync(path, new LyricsCacheRecord(identity.Fingerprint, time.GetUtcNow(), result, !failed, SelectionVersion(identity), identity.Isrc),
                         LyricsJson.Default.LyricsCacheRecord, token).ConfigureAwait(false);
                     Prune();
                 }

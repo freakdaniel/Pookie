@@ -256,6 +256,137 @@ public sealed class LyricsTimingTests : IDisposable
         Assert.NotEmpty(raw.Document!.Lines);
     }
 
+    private static LyricsCandidate Studio(long id) => new()
+    {
+        Id = id, Duration = 108, ArtistName = "Artist", TrackName = "Song",
+        SyncedLyrics = """
+            [00:10]First
+            [00:12]One
+            [00:15]Two
+            [00:18]Three
+            [00:21]Four
+            [00:24]Five
+            [00:38]Verse
+            [01:12]One
+            [01:15]Two
+            [01:18]Three
+            [01:21]Four
+            [01:24]Five
+            [01:45]Last
+            [01:47]
+            """
+    };
+
+    private static float[] WithExtraTime(int intro, int duration = 126)
+    {
+        var random = new Random(31);
+        var samples = Enumerable.Range(0, duration * 10).Select(_ => .5f + .5f * random.NextSingle()).ToArray();
+        var start = (12 + intro) * 10;
+        Array.Fill(samples, .1f, start - 30, 30);
+        Array.Copy(samples, start - 10, samples, start + 590, 160);
+        return samples;
+    }
+
+    [Theory]
+    [InlineData("Song (Tour Version)", 126, 18)]
+    [InlineData("Artist — Song (Extended Intro)", 126, 18)]
+    [InlineData("Artist - Song (с intro concert)", 117, 9)]
+    [InlineData("Artist - Song (Intro Concert)", 117, 9)]
+    [InlineData("Song (Concert Intro)", 117, 9)]
+    [InlineData("Song (с интро)", 117, 9)]
+    [InlineData("Song (Tour Version)", 126, 0)]
+    public async Task ExtraTimeShiftsEveryLineOnlyWhenTheChorusMoves(string title, int duration, int intro)
+    {
+        var raw = new LyricsResult(LyricsStatus.Synced, Studio(1).ToDocument());
+        var track = new LyricsIdentity(1, title, "Artist", duration);
+        var provider = new Provider(Studio(1), Studio(2), Studio(3) with { Duration = 125 });
+        using var service = new LyricsService(provider, cache);
+        var samples = WithExtraTime(intro, duration);
+        Assert.Equal(LyricsStatus.Plain, LyricsTiming.InitialDisplay(raw, track).Status);
+        var result = await service.AlignAsync(raw, track, samples, default);
+        Assert.Equal(LyricsStatus.Synced, result.Status);
+        Assert.Equal(raw.Document!.Lines.Select(l => l.Start + intro), result.Document!.Lines.Select(l => l.Start));
+        Assert.Equal(-1, result.Document.ActiveLine(9.9 + intro));
+        Assert.Equal(1, result.Document.ActiveLine(12 + intro));
+        Assert.Equal(10, raw.Document.Lines[0].Start);
+        Assert.Same(result, await service.AlignAsync(result, track, samples, default));
+        Assert.Equal(1, provider.Searches);
+    }
+
+    [Fact]
+    public async Task UntaggedIntroNeedsBothAWaveformMatchAndIndependentDurations()
+    {
+        var raw = new LyricsResult(LyricsStatus.Synced, Studio(1).ToDocument());
+        var provider = new Provider(Studio(1), Studio(2), Studio(3) with { Duration = 117 });
+        using var service = new LyricsService(provider, cache);
+        var track = new LyricsIdentity(1, "Song", "Artist", 117);
+        Assert.Same(raw, await service.AlignAsync(raw, track, WithExtraTime(0, 117), default));
+        Assert.Same(raw, await service.AlignAsync(raw, track, new float[1170], default));
+        Assert.Same(raw, await service.AlignAsync(raw, track, [], default));
+        Assert.Equal(0, provider.Searches);
+
+        var samples = WithExtraTime(9, 117);
+        var shifted = await service.AlignAsync(raw, track, samples, default);
+        Assert.Equal(raw.Document!.Lines.Select(l => l.Start + 9), shifted.Document!.Lines.Select(l => l.Start));
+        Assert.Equal(-1, shifted.Document.ActiveLine(18.9));
+        Assert.Equal(0, shifted.Document.ActiveLine(19));
+        Assert.Same(shifted, await service.AlignAsync(shifted, track, samples, default));
+        Assert.Equal(shifted.Document.Lines, (await service.AlignAsync(raw, track, samples, default)).Document!.Lines);
+        Assert.Equal(1, provider.Searches);
+
+        using var ambiguous = new LyricsService(new Provider(Studio(1), Studio(2) with { Duration = 117 }), cache);
+        Assert.Same(raw, await ambiguous.AlignAsync(raw, track, samples, default));
+    }
+
+    [Fact]
+    public async Task ExtraTimeAndRepeatedBeatDoNotProveASlowdownWithoutBothEntrances()
+    {
+        var raw = new LyricsResult(LyricsStatus.Synced, Studio(1).ToDocument());
+        var provider = new Provider(Studio(1), Studio(2));
+        using var service = new LyricsService(provider, cache);
+        var track = new LyricsIdentity(1, "Song", "Artist", 117);
+        // The entire 108-second waveform plays over 117 seconds. Both copies
+        // match, but initially only the first has a clear entrance.
+        var samples = WithExtraTime(0, 108);
+        Array.Fill(samples, .9f, 690, 20);
+        Assert.Same(raw, await service.AlignAsync(raw, track, samples, default));
+        Array.Fill(samples, .1f, 690, 20);
+        var slower = await service.AlignAsync(raw, track, samples, default);
+        Assert.Equal(12 * 117d / 108, slower.Document!.Lines[1].Start, 3);
+        Assert.Equal(72 * 117d / 108, slower.Document.Lines[7].Start, 3);
+    }
+
+    [Fact]
+    public async Task UnverifiedTourTimingDoesNotEnableHighlightingOrSeek()
+    {
+        var raw = new LyricsResult(LyricsStatus.Synced, Studio(1).ToDocument());
+        var track = new LyricsIdentity(1, "Song (Tour Version)", "Artist", 126);
+        using var service = new LyricsService(new Provider(Studio(1), Studio(2)), cache);
+        var missing = await service.AlignAsync(raw, track, [], default);
+        Assert.Equal(LyricsStatus.Plain, missing.Status);
+        Assert.Equal(raw.Document!.PlainText, missing.Document!.PlainText);
+        Assert.Empty(missing.Document.Lines);
+        Assert.Equal(LyricsStatus.Plain, (await service.AlignAsync(raw, track, new float[1260], default)).Status);
+        using var inconclusive = new LyricsService(new Provider(Studio(1), Studio(1)), cache);
+        Assert.Equal(LyricsStatus.Plain, (await inconclusive.AlignAsync(raw, track, WithExtraTime(18), default)).Status);
+        Assert.Same(raw, LyricsTiming.InitialDisplay(raw, track with { Title = "Song" }));
+        Assert.Same(raw, LyricsTiming.InitialDisplay(raw, track with { Title = "Intro" }));
+    }
+
+    [Fact]
+    public async Task PreferTourSpecificLyricsEvenWhenStudioMetadataIsCloser()
+    {
+        var track = new LyricsIdentity(1, "Song (Tour Version)", "Artist", 126);
+        var studio = Studio(1) with { Duration = 126 };
+        var tour = Studio(2) with { TrackName = track.Title, Duration = 125 };
+        Assert.False(LyricsMatcher.CanStopSearch(track, studio));
+        Assert.Equal(tour.Id, LyricsMatcher.Choose(track, [studio, tour])!.Id);
+        var raw = new LyricsResult(LyricsStatus.Synced, tour.ToDocument());
+        Assert.Same(raw, LyricsTiming.InitialDisplay(raw, track));
+        using var service = new LyricsService(new Provider(), cache);
+        Assert.Same(raw, await service.AlignAsync(raw, track, [], default));
+    }
+
     [Fact]
     public async Task ShortenedOutroKeepsTheConfirmedPrefixAndDoesNotSqueezeInTheMissingVerse()
     {

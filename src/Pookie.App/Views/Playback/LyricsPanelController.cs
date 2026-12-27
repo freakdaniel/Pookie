@@ -24,6 +24,8 @@ internal sealed class LyricsPanelController : IDisposable
     internal CancellationTokenSource? Request;
     internal LyricsIdentity? Identity;
     internal LyricsResult Result = new(LyricsStatus.Loading);
+    private LyricsDisplayRow[] DisplayRows = [];
+    private bool CanCheckTiming;
     private SoundCloudTrack? Track;
     private string? ResolvedFingerprint;
     private long Generation;
@@ -42,6 +44,8 @@ internal sealed class LyricsPanelController : IDisposable
     internal static readonly Matrix3x2 ActiveLyricScale = Matrix3x2.CreateScale(1.06f);
     private static readonly Transition[] LyricScaleTransition =
         [Transition.Create(TransformDecorator.TransformProperty, 220, Easing.CubicBezier(.23, 1, .32, 1))];
+    private static readonly Transition[] LyricInkTransition =
+        [Transition.Create(Control.ForegroundProperty, 220, Easing.CubicBezier(.2, 0, 0, 1))];
     internal sealed class LyricsRowVisual(Grid root, TextBlock text, TransformDecorator zoom, LyricsWaveDots dots)
     {
         internal Grid Root = root;
@@ -98,10 +102,6 @@ internal sealed class LyricsPanelController : IDisposable
                 .OnMouseLeave(_ => { Rows[button].Hovered = Rows[button].Pressed = false; RefreshRow(Rows[button]); });
             button.MouseDown += args => { if (args.Button == MouseButton.Left) { Rows[button].Pressed = true; RefreshRow(Rows[button]); } };
             button.MouseUp += _ => { Rows[button].Pressed = false; RefreshRow(Rows[button]); };
-            // Fade the ink, not a composited subtree. On MewVG an Opacity group
-            // allocates and paints another render surface for every visible line.
-            text.Transitions = [Transition.Create(Control.ForegroundProperty, 220, Easing.CubicBezier(.2, 0, 0, 1))];
-            dots.Transitions = [Transition.Create(Control.ForegroundProperty, 220, Easing.CubicBezier(.2, 0, 0, 1))];
             var root = new Grid().Columns("*").Rows("Auto").Children(button);
             Rows[button] = new(root, text, zoom, dots);
             context.Register("button", button);
@@ -126,7 +126,11 @@ internal sealed class LyricsPanelController : IDisposable
             button.IsHitTestVisible = button.Focusable = row.Index >= 0 && Result.Status == LyricsStatus.Synced;
             view.Root.IsHitTestVisible = branded || button.IsHitTestVisible;
             button.Cursor = button.IsHitTestVisible ? CursorType.Hand : null;
+            // Reveal at the final opacity. Rows recycled during playback still
+            // animate their ink when a seek jumps to a new line or instrumental gap.
+            if (WasLoading || Reveal.IsRunning) view.Text.Transitions = view.Dots.Transitions = null;
             RefreshRow(view);
+            view.Text.Transitions = view.Dots.Transitions = LyricInkTransition;
         }, (_, _, _, context) =>
         {
             var button = context.Get<Button>("button"); var view = Rows[button];
@@ -218,7 +222,7 @@ internal sealed class LyricsPanelController : IDisposable
         {
             var waveformChanged = Track?.WaveformUrl != track.WaveformUrl;
             Track = track; Identity = updated;
-            if (waveformChanged && (Request != null || Result.Status == LyricsStatus.Plain || LyricsTiming.CanCheck(Result, updated.Duration)))
+            if (waveformChanged && (Request != null || Result.Status == LyricsStatus.Plain || CanCheckTiming))
             {
                 ResolvedFingerprint = null;
                 if (Visible) Load();
@@ -247,51 +251,61 @@ internal sealed class LyricsPanelController : IDisposable
             try
             {
                 await Task.Delay(450, request.Token);
-                if (!ui.Settings().LyricsEnabled) return;
-                var raw = await Service.ResolveAsync(identity, request.Token);
+                if (!Current()) return;
+                // Snapshot on the dispatcher. Even cache hits and completed provider tasks
+                // must run lookup, timing and row preparation off the window thread.
+                var service = Service;
+                var track = Track;
+                var waveform = ui.Waveform;
+                var token = request.Token;
+                var (result, canCheck, rows) = await Task.Run(
+                    () => PrepareLyricsAsync(service, identity, track, waveform, token), token);
+                if (!Current()) return;
+                CanCheckTiming = canCheck;
+                ResolvedFingerprint = result.Status == LyricsStatus.Unavailable ? null : identity.Fingerprint;
+                Apply(result, rows);
+
                 bool Current() => !ui.Disposed() && ui.Settings().LyricsEnabled && !request.IsCancellationRequested &&
                     Request == request && Generation == generation;
-                if (!Current()) return;
-                var initial = LyricsTiming.ForDisplay(raw, identity.Duration);
-                var result = initial;
-                if (LyricsTiming.CanCheck(raw, identity.Duration) || initial.Status != raw.Status)
-                {
-                    var timing = CheckTimingAsync(raw, identity, request.Token);
-                    // A slow waveform or secondary provider must not block reading.
-                    if (!timing.IsCompleted && await Task.WhenAny(timing, Task.Delay(150, request.Token)) != timing && Current())
-                        Apply(initial);
-                    result = await timing;
-                }
-                if (!Current()) return;
-                ResolvedFingerprint = result.Status == LyricsStatus.Unavailable ? null : identity.Fingerprint;
-                if (Result.Status == LyricsStatus.Synced && result.Status == LyricsStatus.Synced &&
-                    result.Document?.Source == Result.Document?.Source)
-                {
-                    Result = result;
-                    Tick(Position);
-                }
-                else if (Result != result) Apply(result);
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
             finally { if (Request == request) Request = null; request.Dispose(); }
         });
     }
 
-    private async Task<LyricsResult> CheckTimingAsync(LyricsResult raw, LyricsIdentity identity, CancellationToken token)
+    private static async Task<(LyricsResult Result, bool CanCheck, LyricsDisplayRow[] Rows)> PrepareLyricsAsync(
+        LyricsService service, LyricsIdentity identity, SoundCloudTrack? track,
+        Func<SoundCloudTrack, Task<float[]?>> waveform, CancellationToken token)
     {
+        var raw = await service.ResolveAsync(identity, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var canCheck = LyricsTiming.CanCheck(raw, identity.Duration);
+        var result = LyricsTiming.InitialDisplay(raw, identity);
         float[]? samples = null;
-        if (Track is { WaveformUrl: not null } track && LyricsTiming.CanCheck(raw, identity.Duration))
+        if (canCheck && track?.WaveformUrl != null)
         {
-            try { samples = await ui.Waveform(track).WaitAsync(TimeSpan.FromSeconds(2), token); }
+            try { samples = await waveform(track).WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false); }
             catch (TimeoutException) { }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
         }
-        return await Task.Run(() => Service.AlignAsync(raw, identity, samples ?? [], token), token);
+        if (canCheck || result.Status != raw.Status)
+            result = await service.AlignAsync(raw, identity, samples ?? [], token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        return (result, canCheck, CreateRows(result));
+    }
+
+    private static LyricsDisplayRow[] CreateRows(LyricsResult result)
+    {
+        if (result.Document is not { } document || result.Status is not (LyricsStatus.Synced or LyricsStatus.Plain)) return [];
+        return document.Lines.Length > 0
+            ? document.Lines.Select((line, index) => new LyricsDisplayRow(index, line.Text)).ToArray()
+            : document.PlainText.Replace("\r", "").Split('\n').Select((line, index) => new LyricsDisplayRow(index, line)).ToArray();
     }
 
     internal void CancelRequest() { Request?.Cancel(); Request = null; }
-    internal void Apply(LyricsResult result)
+    internal void Apply(LyricsResult result, LyricsDisplayRow[]? rows = null)
     {
+        DisplayRows = rows ?? CreateRows(result);
         Result = result; ActiveLine = result.Document?.ActiveLine(Position) ?? -1;
         Render(resetScroll: true);
     }
@@ -310,14 +324,17 @@ internal sealed class LyricsPanelController : IDisposable
         Message.IsVisible = !hasText && !loading;
         if (hasText && document != null)
         {
-            var rows = document.Lines.Length > 0 ? document.Lines.Select((line, index) => new LyricsDisplayRow(index, line.Text)) :
-                document.PlainText.Replace("\r", "").Split('\n').Select((line, index) => new LyricsDisplayRow(index, line));
-            Items.SetData(new[] { new LyricsDisplayRow(-1, "", Spacer) }.Concat(rows)
+            Items.SetData(new[] { new LyricsDisplayRow(-1, "", Spacer) }.Concat(DisplayRows)
                 .Append(new LyricsDisplayRow(-4, "", 24))
                 .Append(new LyricsDisplayRow(-3, document.Source))
                 .Append(new LyricsDisplayRow(-2, "", Math.Max(120, Scroll.ActualHeight * .55))).Cast<object>());
         }
-        else Items.SetData([]);
+        else
+        {
+            DisplayRows = [];
+            CanCheckTiming = false;
+            Items.SetData([]);
+        }
         if (resetScroll)
         {
             // Inserting into an empty virtual list can shift its anchor to the

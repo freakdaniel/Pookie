@@ -17,7 +17,11 @@ public sealed partial class LyricsService
         if (!identity.TimingAvailable || result is not { Status: LyricsStatus.Synced, Document: { } document })
             return Prepare(result, identity);
 
-        var estimate = LyricsTiming.Analyze(result, duration, samples);
+        var checkIntro = LyricsTiming.NeedsIntroCheck(result, identity);
+        if (checkIntro && (document.Source != LrclibClient.Name || document.ProviderId == null ||
+            !LyricsTiming.CanCheck(result, duration) || samples.Length < duration * 4))
+            return LyricsTiming.InitialDisplay(result, identity);
+        var estimate = checkIntro ? new LyricsTiming.Estimate(1) : LyricsTiming.Analyze(result, duration, samples);
         var display = LyricsTiming.ForDisplay(result, duration, estimate.Factor);
         LyricsResult LocalResult() => display.Status == LyricsStatus.Plain
             ? LyricsTiming.TrimEnding(result, duration, samples) ?? display : display;
@@ -27,7 +31,8 @@ public sealed partial class LyricsService
         timeout.CancelAfter(TimeSpan.FromSeconds(4));
         try
         {
-            if ((estimate.Unconfirmed != null || display.Status == LyricsStatus.Plain) && document.ProviderId is long id)
+            if ((checkIntro || estimate.PossibleIntro || estimate.Unconfirmed != null || display.Status == LyricsStatus.Plain) &&
+                document.ProviderId is long id)
             {
                 var evidence = await FindReferencesAsync(id, identity, document, timeout.Token).ConfigureAwait(false);
                 if (display.Status == LyricsStatus.Plain && evidence.Replacement != null)
@@ -38,6 +43,11 @@ public sealed partial class LyricsService
                 var groups = references.GroupBy(value => value).OrderByDescending(group => group.Count()).ToArray();
                 var consensus = groups.Length > 0 && groups[0].Count() >= 2 &&
                     (groups.Length == 1 || groups[0].Count() > groups[1].Count());
+                if ((checkIntro || estimate.PossibleIntro) && consensus)
+                {
+                    var aligned = LyricsTiming.AlignIntro(result, identity, groups[0].Key, samples);
+                    if (checkIntro || !ReferenceEquals(aligned, result)) return aligned;
+                }
                 foreach (var factor in estimate.Unconfirmed ?? [])
                 {
                     var expected = duration / factor;
@@ -48,6 +58,7 @@ public sealed partial class LyricsService
             }
         }
         catch (Exception error) when (IsProviderFailure(error, token)) { }
+        if (checkIntro) return LyricsTiming.InitialDisplay(result, identity);
         if (display.Status == LyricsStatus.Plain && lyricsFallback != null)
         {
             try
