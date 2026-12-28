@@ -37,6 +37,7 @@ internal sealed partial class PlayerPresentation
         if (Ui.Runtime.IsDisposed || Ui.Runtime.Window.ClientSize.Width <= 0 || Ui.Runtime.Window.ClientSize.Height < PlayerAppearance.BarHeight) return;
         Ui.PlayerControls.Expanded.WarmUp(Ui.GetDisplayMetrics().RenderScale);
         if (Ui.PlayerControls.PlayerVisible.Value) return;
+        Ui.PlayerControls.Lyrics.PrepareViewport();
         var display = Ui.GetDisplayMetrics();
         var viewport = display.ClientDip;
         var scale = display.RenderScale;

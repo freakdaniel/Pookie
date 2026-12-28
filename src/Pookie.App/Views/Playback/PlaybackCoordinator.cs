@@ -49,6 +49,7 @@ internal sealed partial class PlaybackCoordinator
     internal PlaybackCoordinator(Dependencies dependencies) => Ui = dependencies;
 
     private bool advancing;
+    internal Func<long, string>? LocalAudioSource { get; set; }
     internal DispatcherTimer PollTimer { get; private set; } = null!;
 
     private void RememberPlayerTrack(SoundCloudTrack track)
@@ -150,7 +151,7 @@ internal sealed partial class PlaybackCoordinator
 
         try
         {
-            var prepared = await Ui.PlaybackState.Controller.PrepareAsync(generation, Ui.PlaybackState.AudioPlayer, track, Ui.Runtime.Demo ? DemoSource : null,
+            var prepared = await Ui.PlaybackState.Controller.PrepareAsync(generation, Ui.PlaybackState.AudioPlayer, track, LocalAudioSource,
                 () => Ui.Options.Preferences.NormalizeVolume, () => Ui.Navigation.Status.Value = UiText.Get("drm.playback.preparing"));
             if (prepared == null || generation != Ui.PlaybackState.PlayGeneration || Ui.Runtime.IsDisposed) return;
             track = prepared.Track;
@@ -299,6 +300,7 @@ internal sealed partial class PlaybackCoordinator
 
     internal void Initialize()
     {
+        LocalAudioSource = Ui.Runtime.Demo ? DemoSource : null;
         Ui.PlaybackState.Controller = new(Ui.Runtime.Api, new(Ui.Runtime.Api)
         {
             RegionalResolver = Ui.Runtime.RegionalPlayback,

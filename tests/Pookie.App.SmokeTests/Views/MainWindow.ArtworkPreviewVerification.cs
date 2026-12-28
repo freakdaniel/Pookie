@@ -27,7 +27,7 @@ internal sealed partial class MainWindow
             await WaitForLikedLayoutAsync(() => _chat.Page.Viewer.Open.Value && _chat.Page.Viewer.Surface.Reveal > .999);
             if (!_chat.Page.Viewer.ShowingImage || !_chat.Page.Viewer.Layout.ImageMode || !ReferenceEquals(_chat.Page.Viewer.Image.Source, source) ||
                 _chat.Page.Viewer.Title.Text != title || _chat.Page.Viewer.Controls.IsVisible || _chat.Page.Viewer.Previous.IsVisible || _chat.Page.Viewer.Next.IsVisible ||
-                _chat.Page.Viewer.Session != null || _chat.Page.Viewer.SpeedOpen || _chat.Page.Viewer.Expanded.Value ||
+                _chat.Page.Viewer.Session != null || _chat.Page.Viewer.SpeedMenu.IsVisible || _chat.Page.Viewer.SpeedOpen || _chat.Page.Viewer.Expanded.Value ||
                 audio != (_playbackState.Paused, _playback.VideoMusicGain, _playback.VideoMusicPaused, _playback.VideoMusicGeneration))
                 throw new InvalidOperationException("Cover preview changed audio, showed video controls, or displayed the wrong artwork.");
             var picture = _chat.Page.Viewer.PictureBounds();
@@ -70,7 +70,27 @@ internal sealed partial class MainWindow
         _artwork.CoverMenu.Close(true);
         await VerifyArtworkMenuActionsAsync(_artwork.CoverMenu, trackTrigger.Bounds.Center, (ImageSource)source!,
             new Uri(_track.Details.State!.Track.ArtworkUrl!));
-        await Open(_track.Details.Cover, _track.Details.Scroll, _track.Details.State!.Track.Title);
+        if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("POOKIE_FONT_LEASE_PROBE") == "1")
+        {
+            // Move only this test process's cache entry, then request a new
+            // size immediately after opening the viewer, even if its own fonts
+            // happened to be measured earlier in the test.
+            var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Aprillz", "MewUI", "FontCache");
+            var file = Directory.GetFiles(cache, $"Google Sans-{Environment.ProcessId}-*.ttf").Single();
+            var moved = file + ".probe";
+            File.Move(file, moved);
+            try
+            {
+                await Open(_track.Details.Cover, _track.Details.Scroll, _track.Details.State!.Track.Title);
+                using var sample = new TextBlock().Text("Шрифт").FontSize(73).Bold();
+                sample.Measure(new Size(650, 200));
+                if (sample.DesiredSize.Width < 100) throw new InvalidOperationException("Font measurement failed.");
+                Console.WriteLine("FONT_LEASE_OK: cover opened and new text size measured without cached file");
+            }
+            finally { File.Move(moved, file); }
+        }
+        else await Open(_track.Details.Cover, _track.Details.Scroll, _track.Details.State!.Track.Title);
         RouteShareKey(Key.Escape);
         await Closed(_track.Details.Cover, _track.Details.Scroll);
         await Open(_track.Details.Cover, _track.Details.Scroll, _track.Details.State!.Track.Title);
@@ -111,7 +131,8 @@ internal sealed partial class MainWindow
         await fixture.CopyToAsync(video);
         await _chat.Page.Viewer.OpenVideoAsync(new ChatAttachment("clip.mp4", "video/mp4", video.ToArray()), "cover-preview-fixture", 0);
         await WaitForLikedLayoutAsync(() => _chat.Page.Viewer.Version > 0 && _chat.Page.Viewer.Surface.Reveal > .999);
-        if (_chat.Page.Viewer.ShowingImage || _chat.Page.Viewer.Layout.ImageMode || !_chat.Page.Viewer.Controls.IsVisible || _chat.Page.Viewer.Session == null)
+        if (_chat.Page.Viewer.ShowingImage || _chat.Page.Viewer.Layout.ImageMode || !_chat.Page.Viewer.Controls.IsVisible ||
+            !_chat.Page.Viewer.SpeedMenu.IsVisible || _chat.Page.Viewer.Session == null)
             throw new InvalidOperationException("Opening video after a cover did not restore the decoder and controls.");
         // Replace an active video with a cover; the decoder must be released.
         _chat.Page.Viewer.OpenArtwork((ImageSource)_collection.CollectionCover.Source!, item.Title, Trigger(_collection.CollectionCover, _collection.CollectionHero));

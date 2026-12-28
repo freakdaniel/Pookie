@@ -40,21 +40,23 @@ internal static class AppHost
 
         Application.DispatcherUnhandledException += eventArgs =>
         {
+            if (OperatingSystem.IsLinux()) LinuxFontLease.LogFailure(eventArgs.Exception.GetBaseException());
             AppLog.Failure("Pookie.UI", "Ошибка потока интерфейса", eventArgs.Exception);
             Environment.ExitCode = 1;
             Application.Shutdown();
             eventArgs.Handled = true;
         };
-        // MewUI deletes each cached font on the last release in this process.
-        // Give isolated runs their own files so closing either window cannot
-        // break a later FreeType size lookup in the other process.
-        var fontSuffix = options.IsolatedData && OperatingSystem.IsLinux() ? $"-{Environment.ProcessId}" : "";
+        // MewUI removes cached fonts on process-local release, including when
+        // another ordinary instance or a different build is still running.
+        var fontSuffix = OperatingSystem.IsLinux() ? $"-{Environment.ProcessId}" : "";
         using var fontStream = typeof(AppHost).Assembly.GetManifestResourceStream("Pookie.App.Assets.Fonts.GoogleSans.ttf")
             ?? throw new InvalidOperationException(UiText.Get("startup.font.googleSansMissing"));
         using var appFont = FontResources.Register(fontStream, ".ttf", "Google Sans" + fontSuffix);
         using var brandStream = typeof(AppHost).Assembly.GetManifestResourceStream("Pookie.App.Assets.Fonts.Bungee-Regular.ttf")
             ?? throw new InvalidOperationException(UiText.Get("startup.font.bungeeMissing"));
         using var brandFont = FontResources.Register(brandStream, ".ttf", "Bungee" + fontSuffix);
+        using var appFace = LinuxFontLease.Acquire(appFont);
+        using var brandFace = LinuxFontLease.Acquire(brandFont);
         ThemeManager.DefaultDarkSeed = ThemeSeed.DefaultDark with
         {
             WindowBackground = PopupAppearance.AppBackground,

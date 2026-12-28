@@ -19,7 +19,7 @@ internal enum PlayerPanel
 internal sealed record ExpandedPlayerActions(Func<bool> HasTrack, Func<long> Generation, Func<bool> CanHoldPage,
     Action DismissTooltips, Action CloseMenus, Action ResetCommentPreview, Action RefreshOverview,
     Action<bool> ActivateLyrics, Action UpdateCanvas, Action RefreshCanvas, Action DetachCanvas, Action ResumeCanvas,
-    Action ResetCanvas, Action CancelSeek, Action<Func<Task>> Run);
+    Action ResetCanvas, Func<bool> HasPendingCanvas, Action CancelSeek, Action<Func<Task>> Run);
 
 /// <summary>Coordinates player and side panel transitions, artwork, seeking and focus restoration</summary>
 internal sealed class ExpandedPlayerController(Func<Window> window, PlayerWorkspace workspace,
@@ -463,8 +463,12 @@ internal sealed class ExpandedPlayerController(Func<Window> window, PlayerWorksp
         if (!IsOpen) return false;
         var unobstructed = !dialogVisible && !InAppPopup.IsPresenting(window());
         if (!Animation.IsRunning)
-            return unobstructed && !workspace.IsVisible && (canvasVisible ||
+        {
+            // Keep the same target across the outgoing video, the fallback
+            // gradient and the next video while the lyrics are in motion.
+            return unobstructed && !workspace.IsVisible && (canvasVisible || Mode == PlayerPanel.Lyrics ||
                 (preparingQueue || PanelAnimation.IsRunning) && Panel.Content == QueueContent);
+        }
 
         if (!canHoldPlayerPage || Reveal <= 0) return false;
         var frame = WindowPresentation.RetainedFrame(window());
@@ -498,6 +502,12 @@ internal sealed class ExpandedPlayerController(Func<Window> window, PlayerWorksp
     {
         window().FrameRendered -= FinishQueuePreparation;
         preparingQueue = false;
+        // Paint the edge mask once on the direct target before the first
+        // fallback to the gradient. Leave the slot free during video playback
+        // so opening lyrics doesn't have to detach the queue on the input frame.
+        if (Mode == PlayerPanel.None && Panel.Content == QueueContent &&
+            (Backdrop.Canvas.Amount > 0 || actions.HasPendingCanvas()))
+            Panel.Content = null;
     }
 
     // A skeleton or a cover crossfade dirties a cached row every frame. Keep loading
@@ -518,9 +528,8 @@ internal sealed class ExpandedPlayerController(Func<Window> window, PlayerWorksp
 
     internal void WarmUp(double scale)
     {
-        if (!LayoutPrepared && !Host.IsVisible)
+        if (!Host.IsVisible)
         {
-            LayoutPrepared = true;
             // Prepare the same two slots as the expanded viewport. No player
             // visibility, playback state or animation clock changes here.
             var viewportWidth = window().ClientSize.Width;
@@ -530,6 +539,8 @@ internal sealed class ExpandedPlayerController(Func<Window> window, PlayerWorksp
             Layout.Measure(new Size(viewportWidth, height));
             Layout.Arrange(new Rect(0, ExpandedHeaderHeight, viewportWidth, height));
 
+            if (LayoutPrepared) return;
+            LayoutPrepared = true;
             // Rasterize the two immutable SVGs at their arranged sizes before
             // the first frame that switches to direct presentation. Skip the
             // glass itself: the background here is not the live player.

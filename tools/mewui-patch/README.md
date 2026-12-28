@@ -32,8 +32,8 @@ skips the application request and preserves any launcher selection.
 
 The build exposes MewUI's existing `ChildAlpha` getter to derived controls
 and keeps its `TransitionSlot` override at the same accessibility. The
-expanded player's moving panel uses this per-draw fade to avoid compositing
-a separate viewport-sized opacity surface over the Canvas video.
+expanded player's moving panel and lyrics use this per-draw fade to avoid
+compositing a separate viewport-sized opacity surface over the Canvas video.
 
 The public ShaderFilter API runs a shared two-input glass filter for live
 backdrops. A single capture supplies the sharp and blurred inputs for all
@@ -51,7 +51,10 @@ rate for animation and invalidation. The rate follows the monitor showing
 the largest part of the window. While the window is entirely offscreen or
 the mode is unavailable, the last known rate remains in effect.
 XWayland's virtual screen can otherwise report 15 Hz for
-a physical 155 Hz display. A zero override leaves MewUI's XRandR lookup intact.
+a physical 155 Hz display. Once Mutter supplies a rate, the loop uses that
+rate and the X11 window requests immediate GLX presentation. This avoids
+waiting a second time for vblank while the Wayland compositor handles display.
+A zero override preserves MewUI's XRandR lookup and swap interval.
 Linux builds use the reported refresh rate for invalidation above 60 Hz and
 keep the original 16 ms interval when the rate is lower or unknown.
 Idle windows keep the same event-driven loop.

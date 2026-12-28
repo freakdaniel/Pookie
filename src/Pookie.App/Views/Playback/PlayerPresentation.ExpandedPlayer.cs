@@ -20,10 +20,16 @@ internal sealed partial class PlayerPresentation
             RefreshCanvas: Ui.Canvas.RefreshCanvas,
             DetachCanvas: () => { if (Ui.Canvas.DecodingCanvas == null || Ui.Canvas.DecodingCanvas != Ui.Canvas.TrackCanvas) Ui.Canvas.StopCanvasPlayback(); },
             ResumeCanvas: () => { if (Ui.Navigation.CurrentPage.Value == Page.Track) Ui.Canvas.ObserveTrackCanvasViewport(); Ui.Canvas.WakeCanvas?.Invoke(); },
-            ResetCanvas: () => Ui.Canvas.StopCanvas(reset: true), CancelSeek: Ui.Playback.CancelSeek, Run: Ui.Runtime.Run);
+            ResetCanvas: () => Ui.Canvas.StopCanvas(reset: true),
+            HasPendingCanvas: () => Ui.Canvas.PlayerCanvas is { Request: not null } or { Bytes: not null },
+            CancelSeek: Ui.Playback.CancelSeek, Run: Ui.Runtime.Run);
         Ui.PlayerControls.Expanded = new(() => Ui.Runtime.Window, Ui.Identity.Workspace, Ui.ShellControls.ContentSurface, PlayerArtworkButton, PlayerArtworkOverlay,
             Ui.ShellControls.PlayerContentFrame, Ui.PlayerControls.PlayerVisible, Ui.PlayerControls.Timeline, Ui.PlayerControls.HoverReveals, Ui.Artwork.Covers, Ui.Navigation.SmoothScrolls, CreateExpandedQueueRow,
             (row, track) => Ui.Rows.BindCompactTrackRow(row, track), actions, Ui.Runtime.Lifetime.Token);
+        Ui.PlayerControls.Expanded.QueueActive.Changed += () =>
+        {
+            if (Ui.PlayerControls.Expanded.QueueActive.Value && Ui.Queue.QueuePresentationPending) Ui.Queue.RefreshQueue();
+        };
         var seek = ThinSlider().Background(Color.Transparent).Minimum(0).Maximum(1)
             .OnMouseDown(e => { if (e.Button == MouseButton.Left) Ui.Playback.BeginSeekDrag(); })
             .OnMouseUp(e => { if (e.Button == MouseButton.Left) Ui.Playback.EndSeekDrag(); });

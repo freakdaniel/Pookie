@@ -55,6 +55,7 @@ internal sealed partial class StartupPresentation
         {
             WarmTrackRowFallbackFonts();
             Ui.Player.PrepareHiddenPlayerBackdrop();
+            Ui.PlayerControls.Lyrics.PrepareViewport(initialize: true);
         }
         await minimum;
     }

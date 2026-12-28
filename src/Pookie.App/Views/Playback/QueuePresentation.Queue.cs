@@ -156,10 +156,12 @@ internal sealed partial class QueuePresentation
     internal void RefreshQueue()
     {
         if (QueueList == null) return;
-        if (OperatingSystem.IsLinux() && Ui.CollectionView.LibraryHoverSuspended && Ui.TrackScrollInMotion() && !QueueOpen.Value && Ui.PlayerControls.Expanded?.Host?.IsVisible != true)
+        var expanded = Ui.PlayerControls.Expanded;
+        if (!QueueOpen.Value && (expanded is { IsOpen: true, Mode: PlayerPanel.Lyrics } ||
+            OperatingSystem.IsLinux() && Ui.CollectionView.LibraryHoverSuspended && Ui.TrackScrollInMotion() && expanded?.Host?.IsVisible != true))
         {
-            // Playback updates the queue model immediately. Materializing an
-            // unopened drawer can wait until the active scroll has settled.
+            // The queue model and system controls stay current. Coalesce
+            // selection and readiness updates while both queue views are hidden.
             QueuePresentationPending = true;
             Ui.UpdateSystemMedia();
             return;

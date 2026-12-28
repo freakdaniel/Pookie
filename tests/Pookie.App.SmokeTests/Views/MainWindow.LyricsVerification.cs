@@ -9,6 +9,13 @@ internal sealed partial class MainWindow
 {
     private async Task VerifyLyricsUiAsync()
     {
+        if (Environment.GetEnvironmentVariable("POOKIE_LYRICS_CANVAS_PROBE") == "1")
+        {
+            try { await ProbeLyricsCanvasAsync(_runtime.Lifetime.Token); }
+            catch (Exception error) { VerificationFailure = error; Environment.ExitCode = 1; Console.Error.WriteLine("LYRICS_CANVAS_FAILED: " + error); }
+            finally { Window.Close(); }
+            return;
+        }
         var original = _playbackState.AudioPlayer; var originalService = _playerControls.Lyrics.Service;
         var audio = new BufferFixturePlayer(); var provider = new LyricsFixtureProvider();
         using var service = new LyricsService(provider, Path.Combine(_runtime.DataPaths.Cache, "FixtureLyrics"));
@@ -29,6 +36,11 @@ internal sealed partial class MainWindow
             _artwork.SetPlayerArtwork(ImageSource.FromBgraPixels(256, 256, pixels), _playbackState.PlayGeneration);
             _playerControls.Expanded.SetOpen(true); _playerControls.Expanded.TogglePanel(PlayerPanel.Lyrics);
             VerifyDirectLyricsReveal();
+            if (Environment.GetEnvironmentVariable("POOKIE_LYRICS_SWITCH_PROBE") == "1")
+            {
+                await ProbeLyricsSwitchAsync(track, provider);
+                return;
+            }
             await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.PanelAnimation.IsRunning && _playerControls.Lyrics.Skeleton.IsVisible);
             CaptureExpandedPanelPreview("lyrics-loading"); provider.Reply.SetResult(provider.Record);
             await WaitForLikedLayoutAsync(() => _playerControls.Lyrics.Result.Status == LyricsStatus.Synced && _playerControls.Lyrics.ListView.ActualHeight > 100 && _playerControls.Lyrics.Request == null);
@@ -222,9 +234,14 @@ internal sealed partial class MainWindow
             provider.Reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
             await _playback.PlayAsync(track2); await WaitForLikedLayoutAsync(() => provider.Calls == calls + 1);
             var oldReply = provider.Reply;
+            var windowThread = Environment.CurrentManagedThreadId;
+            var cancelled = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = provider.LastToken.Register(() => cancelled.TrySetResult(Environment.CurrentManagedThreadId));
             provider.Reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
             provider.Record = provider.Record with { TrackName = "Следующий трек" };
             await _playback.PlayAsync(track2 with { Id = 903, Title = "Следующий трек" });
+            if (await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(3)) == windowThread)
+                throw new InvalidOperationException("Superseded lyrics lookup cancelled on the window thread.");
             oldReply.SetResult(provider.Record with { TrackName = "Новый трек" });
             await WaitForLikedLayoutAsync(() => provider.Calls == calls + 2); provider.Reply.SetResult(provider.Record);
             await WaitForLikedLayoutAsync(() => _playerControls.Lyrics.Result.Document?.Title == "Следующий трек");
@@ -259,7 +276,7 @@ internal sealed partial class MainWindow
         var firstPaint = new TaskCompletionSource<(double Offset, bool FirstLine)>();
         void Sample()
         {
-            if (_playerControls.Lyrics.Result.Status == LyricsStatus.Plain && _playerControls.Lyrics.Content.Opacity > 0)
+            if (_playerControls.Lyrics.Result.Status == LyricsStatus.Plain && _playerControls.Lyrics.Content.Strength > 0)
                 firstPaint.TrySetResult((_playerControls.Lyrics.Scroll.VerticalOffset, _playerControls.Lyrics.Rows.Any(pair =>
                     pair.Value.Row?.Index == 0 && _playerControls.Lyrics.Scroll.Bounds.Contains(pair.Key.Bounds.Center))));
         }
@@ -318,15 +335,84 @@ internal sealed partial class MainWindow
         await WaitForLikedLayoutAsync(() => provider.Calls > calls);
         await Task.Delay(350, _runtime.Lifetime.Token);
         var pending = panel.Result.Status;
-        var loading = panel.Skeleton.IsVisible && panel.Content.Opacity == 0;
+        var loading = panel.Skeleton.IsVisible && panel.Content.Strength == 0;
         delayed.SetResult([studio with { Duration = 108 }, studio with { Id = 9052, Duration = 108 }]);
-        await WaitForLikedLayoutAsync(() => panel.Request == null && panel.Content.Opacity > 0 &&
+        await WaitForLikedLayoutAsync(() => panel.Request == null && panel.Content.Strength > 0 &&
             panel.Rows.Values.Any(view => view.Row?.Index == 2));
         var row = panel.Rows.Values.Single(view => view.Row?.Index == 2);
         if (!loading || pending != LyricsStatus.Loading || panel.Result.Status != LyricsStatus.Synced ||
             panel.Result.Document?.Lines[0].Start != 21 || row.Text.Foreground.A != row.TargetAlpha)
             throw new InvalidOperationException($"Delayed lyrics flashed an intermediate layout or color: {pending} → {panel.Result.Status}, alpha {row.Text.Foreground.A}/{row.TargetAlpha}.");
         Console.WriteLine($"LYRICS_DELAYED_REVEAL_OK: {track.Title} revealed once with corrected intro timing and final ink");
+    }
+
+    private async Task ProbeLyricsSwitchAsync(SoundCloudTrack track, LyricsFixtureProvider provider)
+    {
+        // BufferFixturePlayer ignores the file. Generating 12 seconds of PCM
+        // here would measure a synchronous file write on every selection.
+        _playback.LocalAudioSource = _ => "fixture.wav";
+        var lyrics = _playerControls.Lyrics;
+        var token = _runtime.Lifetime.Token;
+        Application.Current.RenderLoopSettings.TargetFps = 144;
+        Window.WindowSize = WindowSize.Resizable(1189, 680);
+        await WaitForLikedLayoutAsync(() => !_playerControls.Expanded.Animation.IsRunning && !_playerControls.Expanded.PanelAnimation.IsRunning);
+        await Task.Delay(400, token);
+        Console.WriteLine($"LYRICS_VIEW size={Window.ClientSize} dpi={Window.DpiScale}");
+        // Compare first lookup, switching with a steady background and
+        // switching while the previous and current covers blend together.
+        for (var pass = 0; pass <= 8; pass++)
+        {
+            var next = track with { Id = track.Id + pass };
+            if (pass > 4)
+            {
+                var pixels = new byte[256 * 256 * 4];
+                for (var i = 0; i < pixels.Length; i += 4)
+                {
+                    pixels[i] = (byte)(pass * 25); pixels[i + 1] = 100;
+                    pixels[i + 2] = (byte)(pass % 2 == 0 ? 205 : 40); pixels[i + 3] = 255;
+                }
+                _artwork.Loader.LibraryCoverCache[next.Id] = ImageSource.FromBgraPixels(256, 256, pixels);
+                next = next with { Title = $"Трек {pass}" };
+                provider.Record = provider.Record with { TrackName = next.Title, Id = 9001 + pass };
+                provider.Reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                provider.Reply.SetResult(provider.Record);
+            }
+            var frames = new List<(string Stage, double Interval, double Work, double Layout, double Render, double Present)>(256);
+            long last = System.Diagnostics.Stopwatch.GetTimestamp();
+            void Presented()
+            {
+                var now = System.Diagnostics.Stopwatch.GetTimestamp();
+                var s = Window.LastFramePerformanceStats;
+                var stage = lyrics.Result.Status == LyricsStatus.Loading ? "loading" : "reveal";
+                frames.Add((stage, System.Diagnostics.Stopwatch.GetElapsedTime(last, now).TotalMilliseconds, s.FrameMs, s.LayoutMs, s.RenderBodyMs, s.PresentMs));
+                last = now;
+            }
+            WindowPresentation.FramePresented(Window) += Presented;
+            try
+            {
+                if (pass == 0) provider.Reply.SetResult(provider.Record);
+                else await _playback.PlayAsync(next);
+                await WaitForLikedLayoutAsync(() => lyrics.Request == null && !lyrics.Reveal.IsRunning && !lyrics.Skeleton.IsVisible, 8000);
+                if (lyrics.Identity?.TrackId != next.Id || lyrics.Result.Status != LyricsStatus.Synced ||
+                    lyrics.ActiveLine < 0 || !lyrics.ListView.IsVisible)
+                    throw new InvalidOperationException($"Lyrics switch did not finish: {lyrics.Result.Status}, {lyrics.ActiveLine}.");
+            }
+            finally { WindowPresentation.FramePresented(Window) -= Presented; }
+            if (!frames.Any(f => f.Stage == "reveal") || pass > 0 && !frames.Any(f => f.Stage == "loading"))
+                throw new InvalidOperationException("Missing frames during lyrics switch.");
+            foreach (var group in frames.GroupBy(f => f.Stage))
+            {
+                var sorted = group.OrderBy(f => f.Interval).ToArray();
+                var peak = sorted[^1];
+                var index = (int)Math.Ceiling(sorted.Length * .95) - 1;
+                var work = sorted.Select(f => f.Work).Order().ToArray();
+                Console.WriteLine($"LYRICS_SWITCH pass={pass} stage={group.Key} frames={sorted.Length} " +
+                    $"p95={sorted[index].Interval:F2} max={peak.Interval:F2} over10={sorted.Count(f => f.Interval > 10)} " +
+                    $"work95={work[index]:F2} workMax={work[^1]:F2} peakWork={peak.Work:F2} " +
+                    $"layout={peak.Layout:F2} render={peak.Render:F2} present={peak.Present:F2}");
+            }
+            await Task.Delay(200, token);
+        }
     }
 
     private void VerifyDirectLyricsReveal()
@@ -487,12 +573,12 @@ internal sealed partial class MainWindow
     private async Task VerifyLyricsLoadingFadeAsync(string preview)
     {
         await Task.Delay(80, _runtime.Lifetime.Token);
-        if (!_playerControls.Lyrics.Reveal.IsRunning || !_playerControls.Lyrics.Skeleton.IsVisible || _playerControls.Lyrics.Content.Opacity <= 0 || _playerControls.Lyrics.Content.Opacity >= 1 ||
-            _playerControls.Lyrics.Skeleton.Opacity <= 0 || _playerControls.Lyrics.Skeleton.Opacity >= 1 || Math.Abs(_playerControls.Lyrics.Content.Opacity + _playerControls.Lyrics.Skeleton.Opacity - 1) > .001)
+        if (!_playerControls.Lyrics.Reveal.IsRunning || !_playerControls.Lyrics.Skeleton.IsVisible || _playerControls.Lyrics.Content.Strength <= 0 || _playerControls.Lyrics.Content.Strength >= 1 ||
+            _playerControls.Lyrics.Skeleton.Strength <= 0 || _playerControls.Lyrics.Skeleton.Strength >= 1 || Math.Abs(_playerControls.Lyrics.Content.Strength + _playerControls.Lyrics.Skeleton.Strength - 1) > .001)
             throw new InvalidOperationException("Skeleton did not crossfade through intermediate opacity to the result.");
         CaptureExpandedPanelPreview(preview);
         await WaitForLikedLayoutAsync(() => !_playerControls.Lyrics.Reveal.IsRunning);
-        if (_playerControls.Lyrics.Skeleton.IsVisible || _playerControls.Lyrics.Content.Opacity != 1)
+        if (_playerControls.Lyrics.Skeleton.IsVisible || _playerControls.Lyrics.Content.Strength != 1)
             throw new InvalidOperationException("Lyrics result did not finish fading in or retained the skeleton.");
     }
 
@@ -501,6 +587,7 @@ internal sealed partial class MainWindow
         private readonly int windowThread = Environment.CurrentManagedThreadId;
         private int calls;
         public int Calls => Volatile.Read(ref calls);
+        public CancellationToken LastToken;
         public TaskCompletionSource<LyricsCandidate[]>? TimingReply;
         public TaskCompletionSource<LyricsCandidate?> Reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public LyricsCandidate Record = new()
@@ -520,6 +607,7 @@ internal sealed partial class MainWindow
         public Task<LyricsCandidate?> GetAsync(LyricsQuery query, CancellationToken token)
         {
             var task = Reply.Task;
+            LastToken = token;
             RecordCall();
             return task;
         }

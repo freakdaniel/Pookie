@@ -66,7 +66,23 @@ internal sealed class LyricsPanelController : IDisposable
     private QueueEdgeFade Fade = null!;
     internal LyricsSkeleton Skeleton = null!;
     internal TextBlock Message = null!;
-    internal Grid Content = null!;
+    internal LyricsLayer Content = null!;
+    // Text, dots and the empty-state message don't overlap. Fade their ink
+    // directly instead of compositing a panel-sized texture over each video frame.
+    internal sealed class LyricsLayer : Grid
+    {
+        internal double Strength { get; private set; }
+        /// <inheritdoc/>
+        protected override double ChildAlpha => Strength;
+
+        internal void SetStrength(double amount)
+        {
+            if (Strength == amount) return;
+            Strength = amount;
+            Opacity = amount == 0 ? 0 : 1;
+            InvalidateVisual();
+        }
+    }
     private bool WasLoading = true;
     internal readonly AnimationClock Reveal = new(TimeSpan.FromMilliseconds(360), Easing.CubicBezier(.2, 0, 0, 1));
 
@@ -84,7 +100,10 @@ internal sealed class LyricsPanelController : IDisposable
 
     internal FrameworkElement Build()
     {
-        ListView = new ItemsControl().ItemsLayout(new RowsLayout()).Background(Color.Transparent)
+        // Estimate a single line and its vertical padding until MewUI has
+        // actual measurements. Wrapped lines retain their natural height.
+        ListView = new ItemsControl { PookieEstimatedRowHeight = 36 + FontSize * 1.25 }
+            .ItemsLayout(new RowsLayout()).Background(Color.Transparent)
             .BorderThickness(0).Padding(0).ItemPadding(new Thickness(0));
         ListView.ItemsSource = Items.View;
         ListView.ItemTemplate = new DelegateTemplate<LyricsDisplayRow>(context =>
@@ -165,14 +184,14 @@ internal sealed class LyricsPanelController : IDisposable
             PauseFollowing();
         };
         Fade = new(ui.Player().Backdrop) { IsHitTestVisible = false };
-        Skeleton = new LyricsSkeleton();
+        Skeleton = new LyricsSkeleton { FontSize = FontSize };
         Message = new TextBlock().Text(UiText.Get("lyrics.empty.track")).FontSize(40).Bold()
             .Foreground(Color.White).TextAlignment(TextAlignment.Center).TextWrapping(TextWrapping.Wrap)
             .CenterVertical().CenterHorizontal().Margin(12, 0);
         Message.LineSpacing = 6;
-        Content = new Grid().Columns("*").Rows("*").Children(ListView, Fade, Message);
-        Content.Opacity = 0;
-        Reveal.TickCallback = amount => { Content.Opacity = amount; Skeleton.Opacity = 1 - amount; };
+        Content = new LyricsLayer { Opacity = 0 };
+        Content.Columns("*").Rows("*").Children(ListView, Fade, Message);
+        Reveal.TickCallback = amount => { Content.SetStrength(amount); Skeleton.SetStrength(1 - amount); };
         Reveal.CompletedCallback = () => { Skeleton.IsVisible = false; Skeleton.SetActive(false); };
         return new Grid().Columns("*").Rows("*").Children(Content, Skeleton);
     }
@@ -233,7 +252,7 @@ internal sealed class LyricsPanelController : IDisposable
 
     internal void SetActive(bool active)
     {
-        Skeleton.SetActive(active && Skeleton.IsVisible);
+        Skeleton.SetActive(active && Result.Status == LyricsStatus.Loading);
         if (active && Identity != null && ResolvedFingerprint != Identity.Fingerprint) Load();
         if (!active) { CancelRequest(); FollowTimer.Stop(); ui.Scrolls[Scroll].Stop(); }
         else ResumeFollowing();
@@ -245,20 +264,21 @@ internal sealed class LyricsPanelController : IDisposable
         if (!ui.Settings().LyricsEnabled || Identity == null || !Visible) return;
         CancelRequest();
         var request = Request = CancellationTokenSource.CreateLinkedTokenSource(ui.Lifetime);
+        var token = request.Token;
         var identity = Identity; var generation = Generation;
-        ResolvedFingerprint = null; Result = new(LyricsStatus.Loading); Render();
+        ResolvedFingerprint = null;
+        if (Result.Status != LyricsStatus.Loading)
+        {
+            Result = new(LyricsStatus.Loading);
+            Render();
+        }
+        var service = Service;
+        var track = Track;
+        var waveform = ui.Waveform;
         ui.Run(async () =>
         {
             try
             {
-                await Task.Delay(450, request.Token);
-                if (!Current()) return;
-                // Snapshot on the dispatcher. Even cache hits and completed provider tasks
-                // must run lookup, timing and row preparation off the window thread.
-                var service = Service;
-                var track = Track;
-                var waveform = ui.Waveform;
-                var token = request.Token;
                 var (result, canCheck, rows) = await Task.Run(
                     () => PrepareLyricsAsync(service, identity, track, waveform, token), token);
                 if (!Current()) return;
@@ -266,11 +286,14 @@ internal sealed class LyricsPanelController : IDisposable
                 ResolvedFingerprint = result.Status == LyricsStatus.Unavailable ? null : identity.Fingerprint;
                 Apply(result, rows);
 
-                bool Current() => !ui.Disposed() && ui.Settings().LyricsEnabled && !request.IsCancellationRequested &&
+                bool Current() => !ui.Disposed() && ui.Settings().LyricsEnabled && !token.IsCancellationRequested &&
                     Request == request && Generation == generation;
             }
-            catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
-            finally { if (Request == request) Request = null; request.Dispose(); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            finally
+            {
+                if (Request == request) { Request = null; request.Dispose(); }
+            }
         });
     }
 
@@ -278,6 +301,9 @@ internal sealed class LyricsPanelController : IDisposable
         LyricsService service, LyricsIdentity identity, SoundCloudTrack? track,
         Func<SoundCloudTrack, Task<float[]?>> waveform, CancellationToken token)
     {
+        // Debounce on the worker too. A rapid selection cancels this delay
+        // without posting an extra continuation to the rendering thread.
+        await Task.Delay(450, token).ConfigureAwait(false);
         var raw = await service.ResolveAsync(identity, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var canCheck = LyricsTiming.CanCheck(raw, identity.Duration) || LyricsTiming.NeedsIntroCheck(raw, identity);
@@ -303,12 +329,84 @@ internal sealed class LyricsPanelController : IDisposable
             : document.PlainText.Replace("\r", "").Split('\n').Select((line, index) => new LyricsDisplayRow(index, line)).ToArray();
     }
 
-    internal void CancelRequest() { Request?.Cancel(); Request = null; }
+    internal void CancelRequest()
+    {
+        if (Request is not { } request) return;
+        // Reject stale replies immediately. Let the thread pool unwind the
+        // provider and HTTP callbacks instead of blocking the next selection.
+        Request = null;
+        ui.Run(async () =>
+        {
+            using (request) await request.CancelAsync().ConfigureAwait(false);
+        });
+    }
+
     internal void Apply(LyricsResult result, LyricsDisplayRow[]? rows = null)
     {
         DisplayRows = rows ?? CreateRows(result);
         Result = result; ActiveLine = result.Document?.ActiveLine(Position) ?? -1;
         Render(resetScroll: true);
+    }
+
+    private int preparedLinePixels;
+
+    // Prime the recycle pool and first layout while the player is hidden.
+    // A resize can change the raster size even when the DPI stays the same.
+    internal void PrepareViewport(bool initialize = false)
+    {
+        if (!initialize && preparedLinePixels == 0) return;
+        if (!ui.Settings().LyricsEnabled || Track != null || Items.DataCount != 0) return;
+        var player = ui.Player();
+        var panel = player.Panel;
+        if (panel.Content != null || player.IsOpen || panel.ActualWidth <= 0 || panel.ActualHeight <= 0) return;
+        var bounds = new Rect(0, 0, Math.Min(620, panel.ActualWidth), Math.Min(720, panel.ActualHeight));
+        var window = ui.Window();
+        var pixels = (int)Math.Round(FontForWidth(bounds.Width) * window.DpiScale);
+        if (preparedLinePixels == pixels) return;
+        var visible = ListView.IsVisible;
+        var fadeVisible = Fade.IsVisible;
+        var previousResult = Result;
+        var previousLine = ActiveLine;
+        try
+        {
+            panel.Content = player.LyricsContent;
+            Skeleton.FontSize = FontSize = FontForWidth(bounds.Width);
+            Result = new(LyricsStatus.Synced);
+            ActiveLine = 0;
+            ListView.IsVisible = Fade.IsVisible = true;
+            string[] glyphs = ["Aa Аа", "abcde абвгд", "", "0123456789 /,.-?!"];
+            var sample = new LyricsDisplayRow[12];
+            for (var i = 0; i < sample.Length; i++) sample[i] = new(i, glyphs[i % glyphs.Length]);
+            PublishRows(sample, "");
+            ListView.ScrollIntoView(0);
+            ListView.Measure(bounds.Size);
+            ListView.Arrange(bounds);
+            Fade.Measure(bounds.Size);
+            Fade.Arrange(bounds);
+            using var snapshot = new DialogSnapshot(window.GraphicsFactory, bounds, window.DpiScale);
+            snapshot.Capture(context =>
+            {
+                ListView.Render(context);
+                Fade.Render(context);
+            }, Color.Transparent);
+            preparedLinePixels = pixels;
+        }
+        finally
+        {
+            Result = previousResult;
+            ActiveLine = previousLine;
+            Items.SetData([]);
+            Scroll.SetScrollOffsets(0, 0);
+            ListView.IsVisible = visible;
+            Fade.IsVisible = fadeVisible;
+            panel.Content = null;
+        }
+    }
+
+    private void PublishRows(LyricsDisplayRow[] rows, string provider)
+    {
+        Items.SetData([new LyricsDisplayRow(-1, "", Spacer), .. rows, new LyricsDisplayRow(-4, "", 24),
+            new LyricsDisplayRow(-3, provider), new LyricsDisplayRow(-2, "", Math.Max(120, Content.ActualHeight * .55))]);
     }
 
     private void Render(bool resetScroll = false)
@@ -325,16 +423,13 @@ internal sealed class LyricsPanelController : IDisposable
         Message.IsVisible = !hasText && !loading;
         if (hasText && document != null)
         {
-            Items.SetData(new[] { new LyricsDisplayRow(-1, "", Spacer) }.Concat(DisplayRows)
-                .Append(new LyricsDisplayRow(-4, "", 24))
-                .Append(new LyricsDisplayRow(-3, document.Source))
-                .Append(new LyricsDisplayRow(-2, "", Math.Max(120, Scroll.ActualHeight * .55))).Cast<object>());
+            PublishRows(DisplayRows, document.Source);
         }
         else
         {
             DisplayRows = [];
             CanCheckTiming = false;
-            Items.SetData([]);
+            if (Items.DataCount != 0) Items.SetData([]);
         }
         if (resetScroll)
         {
@@ -346,12 +441,12 @@ internal sealed class LyricsPanelController : IDisposable
         foreach (var view in Rows.Values) RefreshRow(view);
         if (loading)
         {
-            Reveal.Stop(); Content.Opacity = 0;
-            Skeleton.Opacity = 1; Skeleton.IsVisible = true;
+            Reveal.Stop(); Content.SetStrength(0);
+            Skeleton.SetStrength(1); Skeleton.IsVisible = true;
         }
         else if (WasLoading) Reveal.Start();
         WasLoading = loading;
-        Skeleton.SetActive(Visible && Skeleton.IsVisible);
+        Skeleton.SetActive(Visible && loading);
     }
 
     private void RefreshRow(LyricsRowVisual view, bool animateScale = false)
@@ -399,18 +494,24 @@ internal sealed class LyricsPanelController : IDisposable
         }
     }
 
+    private static double FontForWidth(double width) => Math.Clamp(width / 15, 28, 42);
+
     internal void UpdateFrame()
     {
-        if (!Visible || Scroll.ActualHeight <= 0) return;
-        var font = Math.Clamp(Scroll.ActualWidth / 15, 28, 42);
-        var spacer = Math.Max(80, Scroll.ActualHeight * .35);
+        if (!Visible || Content.ActualHeight <= 0) return;
+        // The list is hidden during lookup. Use its already arranged slot so
+        // the first batch of rows is measured with the final font and insets.
+        var font = FontForWidth(Content.ActualWidth);
+        var spacer = Math.Max(80, Content.ActualHeight * .35);
         if (Math.Abs(font - FontSize) > .5 || Math.Abs(spacer - Spacer) > 1)
         {
-            FontSize = font; Spacer = spacer; Message.FontSize = font; Render();
+            FontSize = font; Spacer = spacer; Message.FontSize = Skeleton.FontSize = font;
+            if (!ListView.IsVisible) return;
+            Render();
             foreach (var view in Rows.Values) if (view.Row?.Index != -3) { view.Text.FontSize = font; view.Text.InvalidateMeasure(); }
             ListView.InvalidateMeasure(); return;
         }
-        if (!ui.Settings().LyricsAutoScroll || !Follow || Result.Status != LyricsStatus.Synced) return;
+        if (Scroll.ActualHeight <= 0 || !ui.Settings().LyricsAutoScroll || !Follow || Result.Status != LyricsStatus.Synced) return;
         var index = Math.Max(0, ActiveLine);
         if (FollowButton == null || Rows[FollowButton].Row?.Index != index)
         {

@@ -1168,6 +1168,20 @@ pixels during expansion and after reversal and verify release on resize.
 `CANVAS_STAGE`
 reports render time and the interval between presentations separately.
 
+Set `POOKIE_LYRICS_CANVAS_PROBE=1` with `--lyrics-ui-smoke-test` to open
+lyrics once video is visible and change tracks four times using fixtures.
+For a signed-in run, keep `POOKIE_LYRICS_CANVAS_PROBE=1` and set
+`POOKIE_LIVE_LYRICS_TRACKS=1498651678,2221982177,1498651663` with
+`--track-page-live-ui-probe`. The latter loads public metadata, lyrics
+and video through the app and raises the test window. Both modes use a
+local test tone with muted SoundFlow output and playback history disabled.
+The probe requests 144 Hz, redraws the progress bar continuously, checks
+audio and video advancement and verifies the selected row in the queue.
+`LYRICS_TIME` reports presentation intervals from the command through
+loading, text reveal and playback. Set `POOKIE_LYRICS_TRACE=1` for every
+interval and `POOKIE_SCROLL_PROFILE=1` for additional renderer timings.
+The internal work, render and present fields are zero without profiling.
+
 Set `POOKIE_LIVE_CANVAS_PREFETCH=1` and
 `POOKIE_LIVE_VIDEOSHOTS='1498651663|2221982177|936654451'` with
 `--track-page-live-ui-probe` to skip the first track during its download

@@ -186,7 +186,7 @@ internal sealed class ChatMediaViewer(ChatPlaybackContext media, ChatVoiceContro
         Close(true, replacing: true);
         var previousClosing = Closing;
         ShowingImage = false; ReturnFocus = null;
-        Layout.ImageMode = false; Controls.IsVisible = true;
+        Layout.ImageMode = false; Controls.IsVisible = SpeedMenu.IsVisible = true;
         if (!replacingVideo) SetExpanded(false, immediate: true);
         RevealControls(); var generation = Generation;
         Image.Source = poster;
@@ -428,7 +428,8 @@ internal sealed class ChatMediaViewer(ChatPlaybackContext media, ChatVoiceContro
         ShowingImage = true; ReturnFocus = returnFocus;
         PreviewArtwork = new(source, title, link);
         ReturnFocusKeyboard = keyboard;
-        Layout.ImageMode = true; Controls.IsVisible = false;
+        // The hidden video speed menu also measures its own text buttons.
+        Layout.ImageMode = true; Controls.IsVisible = SpeedMenu.IsVisible = false;
         Previous.IsVisible = Next.IsVisible = false;
         SetExpanded(false, immediate: true);
         Image.Source = source;

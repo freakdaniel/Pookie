@@ -24,6 +24,19 @@ internal static class X11FramePacingPatch
         rate.InsertBefore(original, rate.Create(OpCodes.Ldsfld, outputHz));
         rate.InsertBefore(original, rate.Create(OpCodes.Ret));
 
+        // The loop is already paced by the output clock. With XWayland
+        // waiting again in GLX can consume the following refresh as well.
+        var draw = backend.Methods.Single(method => method.Name == "Render");
+        var surface = draw.Body.Instructions.Single(instruction => instruction.OpCode == OpCodes.Newobj &&
+            instruction.Operand is MethodReference { DeclaringType.Name: "X11GLWindowSurface" });
+        if (((MethodReference)surface.Operand).Parameters[^1].ParameterType.MetadataType != MetadataType.Boolean)
+            throw new InvalidOperationException("Review X11 immediate presentation for this MewUI build.");
+        var submit = draw.Body.GetILProcessor();
+        submit.InsertBefore(surface, submit.Create(OpCodes.Ldsfld, outputHz));
+        submit.InsertBefore(surface, submit.Create(OpCodes.Ldc_I4_0));
+        submit.InsertBefore(surface, submit.Create(OpCodes.Cgt));
+        submit.InsertBefore(surface, submit.Create(OpCodes.Or));
+
         // Match the pinned backend's expression: 16 * Stopwatch.Frequency / 1000.
         var start = render.Body.Instructions.Single(instruction => instruction.OpCode == OpCodes.Ldc_I4_S &&
             Convert.ToInt32(instruction.Operand) == 16);

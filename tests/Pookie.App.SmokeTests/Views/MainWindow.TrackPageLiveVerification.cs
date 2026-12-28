@@ -29,6 +29,11 @@ internal sealed partial class MainWindow
             _options.Preferences = _options.Preferences with { SendPlaybackHistory = false };
             await _account.ShowWorkspaceAsync();
             _playerControls.Volume.Value = 0; // Exercise real audio decoding without sound or an OS media session.
+            if (Environment.GetEnvironmentVariable("POOKIE_LYRICS_CANVAS_PROBE") == "1")
+            {
+                await ProbeLyricsCanvasAsync(timeout.Token);
+                return;
+            }
             Window.WindowSize = WindowSize.Resizable(1160, 900, minWidth: 1000, minHeight: 680);
             if (Environment.GetEnvironmentVariable("POOKIE_LIVE_VIDEOSHOTS") is { Length: > 0 } shots)
             {
