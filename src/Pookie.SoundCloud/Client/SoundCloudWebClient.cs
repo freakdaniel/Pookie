@@ -134,7 +134,12 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
                 HttpStatusCode.TooManyRequests => UiText.Get("soundcloud.request.rateLimited"),
                 _ => UiText.Get("soundcloud.service.unavailable")
             };
-            throw new SoundCloudException(message, (int)response.StatusCode);
+            throw new SoundCloudException(message, (int)response.StatusCode)
+            {
+                RetryAfterUtc = response.StatusCode == HttpStatusCode.TooManyRequests
+                    ? response.Headers.RetryAfter?.Date ?? DateTimeOffset.UtcNow + (response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(30))
+                    : null
+            };
         }
         if (method == HttpMethod.Put || method == HttpMethod.Delete) return JsonDocument.Parse("{}");
         await using var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -413,6 +418,13 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
         set => goPlus.Lookup = value;
     }
 
+    /// <summary>Looks up explicit paid and free tiers, leaving unreported recordings unknown</summary>
+    public Func<long[], CancellationToken, Task<(long[] Paid, long[] Free)>>? RegionalTierLookup
+    {
+        get => goPlus.TierLookup;
+        set => goPlus.TierLookup = value;
+    }
+
     /// <summary>Forgets previously confirmed Go+ track IDs in memory and on disk</summary>
     /// <param name="token">Signals cancellation of the cache clear</param>
     /// <returns>A task that completes after the cache is cleared</returns>
@@ -475,12 +487,17 @@ public sealed partial class SoundCloudWebClient(HttpClient http) : ISoundCloudPl
 
     /// <inheritdoc/>
     /// <exception cref="SoundCloudException">The recording could not be loaded</exception>
-    public async Task<SoundCloudTrack> GetTrackAsync(long id, CancellationToken cancellationToken = default)
+    public Task<SoundCloudTrack> GetTrackAsync(long id, CancellationToken cancellationToken = default) =>
+        ReadTrackAsync(id, false, cancellationToken);
+
+    internal async Task<SoundCloudTrack> ReadTrackAsync(long id, bool playback, CancellationToken cancellationToken)
     {
         using var document = await GetJsonAsync(Api($"tracks/{id}"), cancellationToken).ConfigureAwait(false);
         var track = document.RootElement.Deserialize(SoundCloudJson.Default.SoundCloudTrack) ?? throw new SoundCloudException(UiText.Get("track.readFailed"));
         if (track.Id != id) throw new SoundCloudException(UiText.Get("audio.resolver.trackMismatch"));
-        return await WithTierAsync(track, cancellationToken).ConfigureAwait(false);
+        SoundCloudTrack[] tracks = [track];
+        await goPlus.ApplyAsync(GoPlusCacheDirectory, tracks, cancellationToken, playback).ConfigureAwait(false);
+        return tracks[0];
     }
 
     /// <summary>Resolves a SoundCloud link to track metadata</summary>

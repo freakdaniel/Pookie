@@ -9,6 +9,99 @@ namespace Pookie.Audio.Tests;
 public sealed class RegionalPlaybackPoolTests
 {
     [Fact]
+    public void MetadataPrefersVerifiedCandidatesUntilLocalSuccessSupersedesFeedRank()
+    {
+        var clock = new Clock();
+        var health = new RegionalProxyHealth(clock, null);
+        var routes = new RegionalPlaybackRoutes(clock, null, health);
+        var unknown = Endpoint(1);
+        var verified = Enumerable.Range(2, 4)
+            .Select(i => Endpoint(i) with { VerifiedUptime = 100 - i, Country = "NL" }).ToArray();
+        RegionalProxyEndpoint[] list = [unknown, .. verified];
+        Assert.Equal(verified, routes.Order(list, 0, RegionalUse.Tier).List.Take(4));
+        health.Observe(unknown.Address, RegionalUse.Profile, TimeSpan.FromMilliseconds(250), "ok");
+        Assert.Equal(unknown, routes.Order(list, 0, RegionalUse.Tier).List.First());
+        health.Observe(unknown.Address, RegionalUse.Health, TimeSpan.Zero, "timeout");
+        Assert.DoesNotContain(unknown, routes.Order(list, 0, RegionalUse.Tier).List);
+    }
+
+    [Fact]
+    public async Task ConcurrentTierLookupsRespectSharedLimitAndKeepPlaybackAvailable()
+    {
+        var active = 0;
+        var observed = new System.Collections.Concurrent.ConcurrentBag<int>();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var pool = new RegionalPlaybackPool(
+            _ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>([Endpoint(1)]),
+            _ => Task.FromResult("publicId"), (_, id) => new RegionalPlaybackSource(new AsyncHandler(async (request, token) =>
+            {
+                if (request.RequestUri!.AbsolutePath == "/tracks/99")
+                    return """{"id":99,"policy":"ALLOW","media":{"transcodings":[{"url":"https://api-v2.soundcloud.com/mock","format":{"protocol":"progressive"}}]}}""";
+                if (request.RequestUri.AbsolutePath == "/mock")
+                    return """{"url":"https://cf-media.sndcdn.com/mock"}""";
+                var count = Interlocked.Increment(ref active);
+                observed.Add(count);
+                if (count == 4) started.TrySetResult();
+                try
+                {
+                    await release.Task.WaitAsync(token);
+                    return """[{"id":42,"monetization_model":"SUB_HIGH_TIER"}]""";
+                }
+                finally { Interlocked.Decrement(ref active); }
+            }), id));
+        var tasks = Enumerable.Range(0, 40).Select(_ => pool.CheckGoPlusAsync([42], default)).ToArray();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        try { Assert.True((await pool.ResolveAsync(99).WaitAsync(TimeSpan.FromSeconds(2))).UsedRegionalSource); }
+        finally { release.SetResult(); }
+        await Task.WhenAll(tasks);
+        Assert.Equal(4, observed.Max());
+        Assert.Equal(0, active);
+    }
+
+    private sealed class AsyncHandler(Func<HttpRequestMessage, CancellationToken, Task<string>> respond) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+            new(HttpStatusCode.OK) { Content = new StringContent(await respond(request, token)) };
+    }
+
+    [Fact]
+    public async Task SharedDeadlineIncludesPrimaryRequestAndStopsRegionalWork()
+    {
+        var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var pool = Pool([Endpoint(1)], _ => new WaitingSource(() => { }, () => disposed.TrySetResult()));
+        var resolver = new SoundCloudStreamResolver(new Source(() => null, preview: true)) { RegionalResolver = pool };
+        var error = await Assert.ThrowsAsync<SoundCloudException>(() =>
+            PlaybackController.ResolveStreamAsync(resolver, 1280681, default, TimeSpan.FromMilliseconds(250)));
+        Assert.False(error.TrackUnavailable);
+        await disposed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            PlaybackController.ResolveStreamAsync(resolver, 1280681, cancelled.Token));
+    }
+
+    [Fact]
+    public async Task ConcurrentReadersShareDiscoveryButCancellingOneDoesNotCancelAnother()
+    {
+        var calls = 0;
+        var discovered = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var pool = new RegionalPlaybackPool(
+            _ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>([Endpoint(1)]),
+            _ => { calls++; return discovered.Task; },
+            (_, id) => new RegionalPlaybackSource(new Handler(_ => new(HttpStatusCode.OK)
+                { Content = new StringContent("""[{"id":42,"monetization_model":"SUB_HIGH_TIER"}]""") }), id));
+        using var cancel = new CancellationTokenSource();
+        var first = pool.CheckGoPlusAsync([41], cancel.Token);
+        var second = pool.CheckGoPlusAsync([42], default);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        discovered.SetResult("publicId");
+        Assert.Equal(42, Assert.Single(await second));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public void BothFeedSchemasExcludeLocalAddressesCredentialsAndUnsupportedProtocols()
     {
         var endpoints = RegionalProxyCatalog.Parse(Encoding.UTF8.GetBytes("""
@@ -109,31 +202,54 @@ public sealed class RegionalPlaybackPoolTests
     }
 
     [Fact]
-    public async Task BackgroundHealthReusesRecentSuccessWithoutSavingCredentialsAndExpiresOnFailure()
+    public async Task HealthHistoryRestoresOnlyRediscoveredRoutesAndForgetsStaleResults()
     {
         var directory = Directory.CreateTempSubdirectory();
         try
         {
-            var path = Path.Combine(directory.FullName, "checked.json");
-            var uri = new Uri("http://name:password@proxy.test:8080");
-            var clock = new Clock(); var calls = 0;
-            Task<bool> Check(Uri target, CancellationToken token)
-            {
-                Assert.Equal(uri, target);
-                return Task.FromResult(++calls == 1);
-            }
-
-            await RegionalProxyHealth.RefreshAsync(path, uri, Check, clock, default);
-            Assert.DoesNotContain("name", await File.ReadAllTextAsync(path));
-            Assert.DoesNotContain("password", await File.ReadAllTextAsync(path));
-            await RegionalProxyHealth.RefreshAsync(path, uri, Check, clock, default);
-            Assert.Equal(1, calls);
+            var clock = new Clock();
+            var health = new RegionalProxyHealth(clock, directory.FullName);
+            var first = Endpoint(1);
+            health.Observe(first.Address, RegionalUse.Tier, TimeSpan.FromMilliseconds(200), "ok");
+            health.Observe(new("http://name:password@proxy.test:8080"), RegionalUse.Profile, TimeSpan.Zero, "ok");
+            await health.SaveAsync(default);
+            var file = await File.ReadAllTextAsync(Assert.Single(directory.GetFiles()).FullName);
+            Assert.DoesNotContain("8.8.", file);
+            Assert.DoesNotContain("password", file);
+            Assert.DoesNotContain("proxy.test", file);
+            var restored = new RegionalProxyHealth(clock, directory.FullName);
+            await restored.LoadAsync(default);
+            restored.Match([Endpoint(2)]);
+            Assert.False(restored.Ready(first.Address));
+            restored.Match([first]);
+            Assert.True(restored.Ready(first.Address));
             clock.Now += TimeSpan.FromMinutes(11);
-            await RegionalProxyHealth.RefreshAsync(path, uri, Check, clock, default);
-            Assert.Equal(2, calls);
-            Assert.False(File.Exists(path));
+            Assert.False(restored.Ready(first.Address));
+            clock.Now += TimeSpan.FromDays(7);
+            Assert.Empty(restored.Snapshot(RegionalUse.Tier).Rank);
         }
         finally { directory.Delete(true); }
+    }
+
+    [Fact]
+    public void HealthDistinguishesLimitsRestrictionsAndRepeatedTransportFailures()
+    {
+        var clock = new Clock();
+        var health = new RegionalProxyHealth(clock, null);
+        var uri = Endpoint(1).Address;
+        health.Observe(uri, RegionalUse.Tier, TimeSpan.FromSeconds(.3), "ok");
+        foreach (var reason in new[] { "limited", "server", "restricted", "api" })
+            health.Observe(uri, RegionalUse.Playback, TimeSpan.Zero, reason);
+        Assert.True(health.Ready(uri));
+        health.Observe(uri, RegionalUse.Profile, TimeSpan.Zero, "timeout");
+        Assert.Contains(uri, health.Snapshot(RegionalUse.Playback).Cooling);
+        clock.Now += TimeSpan.FromSeconds(31);
+        Assert.Empty(health.Snapshot(RegionalUse.Playback).Cooling);
+        health.Observe(uri, RegionalUse.Playback, TimeSpan.Zero, "timeout");
+        clock.Now += TimeSpan.FromSeconds(31);
+        Assert.Contains(uri, health.Snapshot(RegionalUse.Tier).Cooling);
+        health.NetworkChanged();
+        Assert.Empty(health.Snapshot(RegionalUse.Playback).Cooling);
     }
 
     [Fact]

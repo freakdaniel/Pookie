@@ -13,7 +13,7 @@ internal sealed partial class RegionalProxyCatalog
     private async Task<IReadOnlyList<RegionalProxyEndpoint>> LoadMaintainedRelayAsync(CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        deadline.CancelAfter(TimeSpan.FromMilliseconds(1500));
         try
         {
             using var metadata = JsonDocument.Parse(await ReadBoundedAsync(new("https://addons.mozilla.org/api/v5/addons/addon/sound-unblocker/"),

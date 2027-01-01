@@ -1,15 +1,16 @@
+using Pookie.SoundCloud;
 using System.Text.Json;
 using Pookie.Localization;
+using Pookie.Logging;
 
 namespace Pookie.App.Playback;
 
 internal sealed partial class RegionalPlaybackPool
 {
-    // The overview reads uploads and activity concurrently. Keep one idle connection per page reader.
-    private readonly List<(Uri Proxy, string ClientId, RegionalPlaybackSource Source)> idleProfiles = [];
+    internal async Task<long[]> CheckGoPlusAsync(long[] ids, CancellationToken cancellationToken) =>
+        (await CheckTiersAsync(ids, cancellationToken).ConfigureAwait(false)).Paid;
 
-    // Metadata requests have their own route history and never take a playback slot.
-    internal async Task<long[]> CheckGoPlusAsync(long[] ids, CancellationToken cancellationToken)
+    internal async Task<(long[] Paid, long[] Free)> CheckTiersAsync(long[] ids, CancellationToken cancellationToken)
     {
         var remaining = ids.ToHashSet();
         var confirmed = new HashSet<long>();
@@ -37,7 +38,8 @@ internal sealed partial class RegionalPlaybackPool
             lock (remaining) return remaining.Count == 0 ? MetadataResult.Complete : MetadataResult.Partial;
         }, cancellationToken).ConfigureAwait(false);
         if (!received) throw new HttpRequestException(UiText.Get("audio.region.poolUnavailable"));
-        return ids.Where(confirmed.Contains).ToArray();
+        AppLog.For("Pookie.RegionalPlayback").Debug("Тарифы: всего {Count}, Go+ {Paid}, неизвестно {Unknown}", ids.Length, confirmed.Count, remaining.Count);
+        return (ids.Where(confirmed.Contains).ToArray(), ids.Where(id => !remaining.Contains(id) && !confirmed.Contains(id)).ToArray());
     }
 
     internal async Task<JsonElement?> GetProfilePageAsync(Uri uri, int visible, CancellationToken cancellationToken)
@@ -76,112 +78,76 @@ internal sealed partial class RegionalPlaybackPool
         Complete
     }
 
-    private RegionalPlaybackSource? TakeProfileConnection(Uri proxy, string clientId)
-    {
-        lock (tierRoutes)
-        {
-            var index = idleProfiles.FindIndex(c => c.Proxy == proxy && c.ClientId == clientId);
-            if (index < 0) return null;
-            var source = idleProfiles[index].Source;
-            idleProfiles.RemoveAt(index);
-            return source;
-        }
-    }
-
-    private void ReturnProfileConnection(Uri proxy, string clientId, RegionalPlaybackSource source)
-    {
-        lock (tierRoutes)
-        {
-            if (lifetime.IsCancellationRequested) { source.Dispose(); return; }
-            if (idleProfiles.Count == 2)
-            {
-                idleProfiles[0].Source.Dispose();
-                idleProfiles.RemoveAt(0);
-            }
-            idleProfiles.Add((proxy, clientId, source));
-        }
-    }
-
     private async Task RunMetadataAsync(Func<RegionalPlaybackSource, CancellationToken, Task<MetadataResult>> probe,
         CancellationToken cancellationToken, bool profile = false)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
         deadline.CancelAfter(TimeSpan.FromSeconds(profile ? 8 : 5));
-        using var race = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        var started = clock.GetTimestamp();
+        var use = profile ? RegionalUse.Profile : RegionalUse.Tier;
+        Interlocked.Increment(ref activeMetadata);
         try
         {
-            var list = LoadRoutesAsync(candidates, deadline.Token);
-            var verified = tierCatalog == null ? Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>([])
-                : LoadRoutesAsync(tierCatalog.GetAsync, deadline.Token);
-            var client = GetPublicClientIdAsync(deadline.Token);
-            await Task.WhenAll(list, verified, client).ConfigureAwait(false);
-            var catalog = (await verified.ConfigureAwait(false)).Concat(await list.ConfigureAwait(false))
-                .Where(p => SupportsGoPlus(p.Country)).DistinctBy(p => p.Address).ToArray();
-            var clientId = await client.ConfigureAwait(false);
-            RegionalProxyEndpoint[] endpoints;
-            Uri? warm;
-            lock (tierRoutes)
+            await OnNetworkAsync(async token =>
             {
-                endpoints = tierRoutes.Order(catalog, 0).List.OrderByDescending(p => p.Address == lastTierProxy).ToArray();
-                warm = profile ? endpoints.FirstOrDefault(p => idleProfiles.Any(c => c.Proxy == p.Address && c.ClientId == clientId))?.Address : null;
-                if (warm != null) endpoints = endpoints.OrderByDescending(p => p.Address == warm).ToArray();
-            }
-
-            var headStart = warm == null ? Task.CompletedTask : Task.Delay(500, race.Token);
-            var options = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = race.Token };
-            await Parallel.ForEachAsync(endpoints, options, async (endpoint, token) =>
-            {
-                if (endpoint.Address != warm) await headStart.ConfigureAwait(false);
-                await tierSlots.WaitAsync(token).ConfigureAwait(false);
-                IDisposable? source = profile ? TakeProfileConnection(endpoint.Address, clientId) : null;
-                var reused = source != null;
+                var (catalog, clientId) = await PrepareAsync(token).ConfigureAwait(false);
+                await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+                var eligible = catalog.Where(p => SupportsGoPlus(p.Country)).ToArray();
+                var endpoints = tierRoutes.Order(eligible, 0, use).List;
+                using var race = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var preferred = endpoints.FirstOrDefault(e => health.Ready(e.Address));
+                var headStart = preferred == null ? Task.CompletedTask : Task.Delay(250, race.Token);
+                var options = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = race.Token };
                 try
                 {
-                    using var attempt = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    attempt.CancelAfter(TimeSpan.FromSeconds(profile ? 5 : 4));
-                    source ??= createSource(endpoint.Address, clientId) as IDisposable;
-                    if (source is not RegionalPlaybackSource regional) return;
-                    var result = await probe(regional, attempt.Token).ConfigureAwait(false);
-                    if (result == MetadataResult.Miss) return;
-                    lock (tierRoutes) lastTierProxy = endpoint.Address;
-                    if (profile)
+                    await Parallel.ForEachAsync(endpoints, options, async (endpoint, stop) =>
                     {
-                        ReturnProfileConnection(endpoint.Address, clientId, regional);
-                        source = null;
-                    }
-                    if (result == MetadataResult.Complete || reused) race.Cancel();
-                    else race.CancelAfter(TimeSpan.FromMilliseconds(350));
+                        if (endpoint != preferred) await headStart.ConfigureAwait(false);
+                        await tierSlots.WaitAsync(stop).ConfigureAwait(false);
+                        ISoundCloudPlaybackSource? source = null;
+                        var begin = clock.GetTimestamp();
+                        var reused = false;
+                        var ok = false;
+                        try
+                        {
+                            lock (sync) if (retryAfter > clock.GetUtcNow()) return;
+                            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                            attempt.CancelAfter(TimeSpan.FromSeconds(profile ? 5 : 4));
+                            source = Rent(endpoint.Address, clientId, out reused);
+                            if (source is not RegionalPlaybackSource regional) return;
+                            var result = await probe(regional, attempt.Token).ConfigureAwait(false);
+                            ok = true;
+                            Record(endpoint, use, begin, reused, stop, useful: result != MetadataResult.Miss);
+                            if (result == MetadataResult.Complete) race.Cancel();
+                            else if (result == MetadataResult.Partial) race.CancelAfter(TimeSpan.FromMilliseconds(350));
+                        }
+                        catch (Exception ex) when (Recoverable(ex))
+                        {
+                            if (!stop.IsCancellationRequested && Record(endpoint, use, begin, reused, stop, ex) == "limited")
+                                race.Cancel();
+                        }
+                        finally
+                        {
+                            Return(endpoint.Address, clientId, source, ok, token);
+                            tierSlots.Release();
+                        }
+                    }).ConfigureAwait(false);
                 }
-                catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or JsonException)
-                {
-                    // A stale keep-alive connection is not evidence that the route is down.
-                    if (token.IsCancellationRequested || reused) return;
-                    lock (tierRoutes)
-                    {
-                        if (idleProfiles.Any(c => c.Proxy == endpoint.Address)) return;
-                        tierRoutes.Reject(0, endpoint.Address, false);
-                        if (lastTierProxy == endpoint.Address) lastTierProxy = null;
-                    }
-                }
-                finally { source?.Dispose(); tierSlots.Release(); }
-            }).ConfigureAwait(false);
+                catch (OperationCanceledException) when (race.IsCancellationRequested) { }
+                return true;
+            }, deadline.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (race.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+        catch (SoundCloudException ex) when (ex.StatusCode == 429) { }
+        finally
+        {
+            Interlocked.Decrement(ref activeMetadata);
+            AppLog.For("Pookie.RegionalPlayback").Debug("use={Use} elapsed_ms={Elapsed:F0} cancelled={Cancelled} timeout={Timeout}",
+                use, clock.GetElapsedTime(started).TotalMilliseconds, cancellationToken.IsCancellationRequested,
+                deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested);
+        }
         cancellationToken.ThrowIfCancellationRequested();
         lifetime.Token.ThrowIfCancellationRequested();
-    }
-
-    // A slow feed must leave time for the exits supplied by the other one.
-    private static async Task<IReadOnlyList<RegionalProxyEndpoint>> LoadRoutesAsync(
-        Func<CancellationToken, Task<IReadOnlyList<RegionalProxyEndpoint>>> load, CancellationToken token)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromMilliseconds(1500));
-        try { return await load(limit.Token).ConfigureAwait(false); }
-        catch (Exception e) when (e is HttpRequestException or IOException || e is OperationCanceledException && !token.IsCancellationRequested)
-        {
-            return [];
-        }
     }
 
     // An empty country denotes a configured proxy or a maintained relay.

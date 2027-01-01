@@ -60,6 +60,7 @@ internal sealed class ProgressiveTrackDownload
                     {
                         try
                         {
+                            if (destination.Position == 0) AudioStartup.Body();
                             await destination.WriteAsync(buffer.AsMemory(0, received), stop).ConfigureAwait(false);
                             await destination.FlushAsync(stop).ConfigureAwait(false);
                         }

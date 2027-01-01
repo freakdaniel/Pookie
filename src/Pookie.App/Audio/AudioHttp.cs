@@ -21,6 +21,7 @@ internal static class AudioHttp
             try { return await action(attempt.Token).ConfigureAwait(false); }
             catch (Exception error) when (!token.IsCancellationRequested && IsTransient(error))
             {
+                AudioStartup.Retry(error);
                 await Task.Delay(delay, token).ConfigureAwait(false);
                 delay = Math.Min(4000, delay * 2);
             }
@@ -42,6 +43,7 @@ internal static class AudioHttp
         if (offset is { } start && length is { } count)
             message.Headers.Range = new RangeHeaderValue(start, checked(start + count - 1));
         using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
+        AudioStartup.Headers();
         response.EnsureSuccessStatusCode();
         if (offset is { } from && length is { } size &&
             (response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange?.From != from ||

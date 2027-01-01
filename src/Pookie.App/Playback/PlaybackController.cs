@@ -81,11 +81,34 @@ internal sealed class PlaybackController(SoundCloudWebClient api, SoundCloudStre
             preparingProtectedAudio();
         AppLog.For("Pookie.Playback").Debug("Трек {TrackId}: постоянная поправка по waveform {GainDb:F2} дБ", track.Id, source.NormalizationGainDb);
         var audioStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-        await player.PlayAsync(source, token);
+        await AudioStartup.MeasureAsync(track.Id, () => player.PlayAsync(source, token));
         if (!Current()) return null;
         AppLog.For("Pookie.Playback").Debug("Трек {TrackId}: подготовка аудио {DurationMs:F1} мс",
             track.Id, System.Diagnostics.Stopwatch.GetElapsedTime(audioStarted).TotalMilliseconds);
         return new(track, source.Transport);
+    }
+
+    internal static async Task<ResolvedPlayback> ResolveStreamAsync(ISoundCloudPlaybackResolver resolver, long id,
+        CancellationToken token, TimeSpan? budget = null)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(budget ?? TimeSpan.FromSeconds(10));
+        try
+        {
+            return await resolver.ResolveAsync(id, deadline.Token, ["progressive", "hls", "ctr-encrypted-hls"])
+                .WaitAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && deadline.IsCancellationRequested)
+        {
+            throw new SoundCloudException(Pookie.Localization.UiText.Get("soundcloud.service.unavailable"));
+        }
+        finally
+        {
+            AppLog.For("Pookie.Playback").Debug("Трек {TrackId}: поиск потока {Elapsed:F1} мс, отмена {Cancelled}, таймаут {Timeout}",
+                id, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                token.IsCancellationRequested, deadline.IsCancellationRequested && !token.IsCancellationRequested);
+        }
     }
 
     private async Task<(SoundCloudTrack Track, AudioSource Source)> ResolveTrackAudioAsync(
@@ -96,7 +119,7 @@ internal sealed class PlaybackController(SoundCloudWebClient api, SoundCloudStre
         var resolver = new WaveformGainResolver(http, dataPaths);
         var waveformUrl = track.WaveformUrl;
         var gainTask = normalize ? resolver.ResolveAsync(waveformUrl, token) : Task.FromResult(0d);
-        var streamTask = playbackResolver.ResolveAsync(track.Id, token, ["progressive", "hls", "ctr-encrypted-hls"]);
+        var streamTask = ResolveStreamAsync(playbackResolver, track.Id, token);
         await Task.WhenAll(gainTask, streamTask);
         var resolved = await streamTask;
         if (resolved.UsedRegionalSource)

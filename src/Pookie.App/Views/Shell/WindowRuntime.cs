@@ -125,7 +125,7 @@ internal sealed partial class WindowRuntime
             cacheDirectory: !IsolatedRun && options.AudioEnabled ? DataPaths.Cache : null);
         if (RegionalPlayback != null)
         {
-            Api.RegionalGoPlusLookup = RegionalPlayback.CheckGoPlusAsync;
+            Api.RegionalTierLookup = RegionalPlayback.CheckTiersAsync;
             Api.RegionalProfileLookup = RegionalPlayback.GetProfilePageAsync;
         }
         if (!IsolatedRun && options.AudioEnabled && RegionalPlayback != null)

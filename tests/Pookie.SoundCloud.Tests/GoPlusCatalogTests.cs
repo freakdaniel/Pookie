@@ -7,6 +7,29 @@ namespace Pookie.SoundCloud.Tests;
 public sealed class GoPlusCatalogTests
 {
     [Fact]
+    public async Task PartialTierResponseLeavesMissingTracksEligibleForTheNextLookup()
+    {
+        using var http = new HttpClient(new MetadataHandler(
+            """{"id":1,"tracks":[{"id":41,"title":"Test","policy":"BLOCK"},{"id":42,"title":"Test","policy":"SNIP"},{"id":43,"title":"Test","policy":"BLOCK"}]}""",
+            """{"id":42,"policy":"SNIP"}""", """{"id":43,"policy":"BLOCK"}"""));
+        var calls = 0;
+        var api = new SoundCloudWebClient(http, "public")
+        {
+            RegionalTierLookup = (ids, _) =>
+            {
+                if (++calls == 1) return Task.FromResult<(long[], long[])>(([41], [42]));
+                Assert.Equal([43L], ids);
+                return Task.FromResult<(long[], long[])>(([43], []));
+            }
+        };
+        var first = await api.GetCollectionTracksAsync(LibraryData.FromPlaylist(new() { Id = 1 }));
+        Assert.Equal([true, false, false], first.Tracks.Select(t => t.IsGoPlus));
+        Assert.False((await api.GetTrackAsync(42)).IsGoPlus);
+        Assert.True((await api.GetTrackAsync(43)).IsGoPlus);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
     public async Task ConfirmedTierSurvivesNetworkChangeAndRestartWithoutRestoringAuthorization()
     {
         var directory = Directory.CreateTempSubdirectory("pookie-tier-");

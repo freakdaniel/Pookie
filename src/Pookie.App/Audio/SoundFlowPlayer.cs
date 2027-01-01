@@ -99,6 +99,7 @@ public sealed class SoundFlowPlayer : IAudioPlayer
             {
                 // Native creation/start may wait on the device. The UI's Poll,
                 // Volume and Pause only take the short publication lock below.
+                AudioStartup.Device();
                 nextDevice = engine.InitializePlaybackDevice(null, format);
                 nextPlayer = new SoundPlayer(engine, format, next);
                 nextDevice.MasterMixer.AddComponent(nextPlayer);

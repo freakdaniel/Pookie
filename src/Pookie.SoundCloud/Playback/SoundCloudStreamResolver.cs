@@ -70,7 +70,12 @@ public sealed class SoundCloudStreamResolver(ISoundCloudPlaybackSource primary, 
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 SoundCloudTrack track;
-                try { track = await source.GetTrackAsync(trackId, cancellationToken); }
+                try
+                {
+                    track = !regional && RegionalResolver != null && primary is SoundCloudWebClient api
+                        ? await api.ReadTrackAsync(trackId, true, cancellationToken).ConfigureAwait(false)
+                        : await source.GetTrackAsync(trackId, cancellationToken).ConfigureAwait(false);
+                }
                 catch (SoundCloudException error) when (!error.RequiresBrowserVerification && error.StatusCode is 404 or 410)
                 { throw new SoundCloudException(error.Message, error.StatusCode, trackUnavailable: true); }
                 if (track.Id != trackId) throw new SoundCloudException(UiText.Get("audio.resolver.trackMismatch"));

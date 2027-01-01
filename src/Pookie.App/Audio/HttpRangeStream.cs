@@ -63,6 +63,7 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
         var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attempt);
         try
         {
+            AudioStartup.Headers();
             response.EnsureSuccessStatusCode();
             if (response.StatusCode != HttpStatusCode.PartialContent)
                 return cache != null ? cache.StartSequential(uri, response, token) : new ResponseStream(await response.Content.ReadAsStreamAsync(token), response, token);
@@ -91,6 +92,7 @@ internal sealed class HttpRangeStream(HttpClient http, Uri uri, long length, byt
         int read;
         while ((read = await stream.ReadAsync(buffer, token)) > 0)
         {
+            if (memory.Length == 0) AudioStartup.Body();
             if (memory.Length + read > limit) throw new InvalidDataException("Media response exceeds the buffer limit.");
             memory.Write(buffer, 0, read);
         }

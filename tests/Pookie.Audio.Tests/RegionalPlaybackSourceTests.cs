@@ -8,6 +8,70 @@ namespace Pookie.Audio.Tests;
 public sealed class RegionalPlaybackSourceTests
 {
     [Fact]
+    public async Task NetworkSwitchDropsOldLookupAndRetriesOnceOnFreshConnection()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<string>();
+        var attempts = 0;
+        using var pool = new RegionalPlaybackPool(
+            _ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>([new(new("https://a.test"), "FI", 1)]),
+            _ => Task.FromResult("publicId"), (_, id) => new RegionalPlaybackSource(
+                Interlocked.Increment(ref attempts) == 1 ? new DelayedHandler(started, release)
+                    : new Handler(_ => Text("""[{"id":42,"monetization_model":"SUB_HIGH_TIER"}]""")), id));
+        var pending = pool.CheckGoPlusAsync([42], default);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        pool.ResetNetwork();
+        Assert.Equal(42, Assert.Single(await pending.WaitAsync(TimeSpan.FromSeconds(3))));
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task HealthyConnectionIsSharedAcrossHealthTierAndProfileRequests()
+    {
+        var opened = 0;
+        var calls = 0;
+        using var pool = new RegionalPlaybackPool(
+            _ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>([new(new("https://a.test"), "FI", 1)]),
+            _ => Task.FromResult("publicId"), (_, id) =>
+            {
+                opened++;
+                return new RegionalPlaybackSource(new Handler(request =>
+                {
+                    calls++;
+                    return request.RequestUri!.AbsolutePath == "/tracks"
+                        ? Text("""[{"id":42,"monetization_model":"SUB_HIGH_TIER"},{"id":44,"monetization_model":"AD_SUPPORTED"}]""")
+                        : Text("""{"collection":[{"id":42}]}""");
+                }), id);
+            });
+        await pool.WarmAsync(default);
+        var result = await pool.CheckTiersAsync([42, 43, 44], default);
+        Assert.Equal([42L], result.Paid);
+        Assert.Equal([44L], result.Free);
+        Assert.NotNull(await pool.GetProfilePageAsync(new("https://api-v2.soundcloud.com/users/7/tracks?limit=30"), 0, default));
+        Assert.Equal(1, opened);
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public async Task RateLimitPausesRegionalRequestsAcrossOperations()
+    {
+        var calls = 0;
+        using var pool = new RegionalPlaybackPool(
+            _ => Task.FromResult<IReadOnlyList<RegionalProxyEndpoint>>([new(new("https://a.test"), "FI", 1)]),
+            _ => Task.FromResult("publicId"), (_, id) => new RegionalPlaybackSource(new Handler(_ =>
+            {
+                calls++;
+                return new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                    { Headers = { RetryAfter = new(TimeSpan.FromMinutes(2)) } };
+            }), id));
+        await Assert.ThrowsAsync<HttpRequestException>(() => pool.CheckGoPlusAsync([42], default));
+        var error = await Assert.ThrowsAsync<SoundCloudException>(() => pool.ResolveAsync(42));
+        Assert.Equal(429, error.StatusCode);
+        Assert.True(error.RetryAfterUtc > DateTimeOffset.UtcNow.AddMinutes(1));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task SeparateAnonymousClientDiscoversMetadataAndPreservesDrmAuthorization()
     {
         var paths = new List<string>();
@@ -44,19 +108,18 @@ public sealed class RegionalPlaybackSourceTests
     }
 
     [Theory]
-    [InlineData(200, "text/plain", true)]
-    [InlineData(200, "text/html", false)]
-    [InlineData(407, "text/plain", false)]
-    public async Task BackgroundConnectionCheckUsesOnlyPublicResource(int status, string contentType, bool expected)
+    [InlineData("{\"collection\":[{\"id\":123}]}", true)]
+    [InlineData("{\"collection\":[]}", false)]
+    [InlineData("{}", false)]
+    public async Task BackgroundConnectionCheckNeedsPublicApiMetadata(string json, bool expected)
     {
         using var source = new RegionalPlaybackSource(new Handler(request =>
         {
-            Assert.Equal("https://soundcloud.com/robots.txt", request.RequestUri!.AbsoluteUri);
+            Assert.Equal("https://api-v2.soundcloud.com/search/users?q=soundcloud&limit=1&client_id=publicId", request.RequestUri!.AbsoluteUri);
             Assert.Null(request.Headers.Authorization);
             Assert.False(request.Headers.Contains("Cookie"));
-            return new HttpResponseMessage((HttpStatusCode)status)
-                { Content = new StringContent("", System.Text.Encoding.UTF8, contentType) };
-        }));
+            return Text(json);
+        }), "publicId");
         Assert.Equal(expected, await source.CheckConnectionAsync(default));
     }
 
@@ -209,13 +272,14 @@ public sealed class RegionalPlaybackSourceTests
     {
         using var feeds = new HttpClient(new Handler(request =>
         {
+            if (request.RequestUri!.Host == "bad.test") throw new HttpRequestException();
             Assert.Equal(RegionalProxyCatalog.VerifiedFeed, request.RequestUri);
             return Text("""[{"proxy":"8.8.8.8:8080","ptype":"http","country":"NL","https":true,"uptime_7d":75}]""");
         }));
-        var verified = new RegionalProxyCatalog(feeds, [RegionalProxyCatalog.VerifiedFeed]);
-        using var pool = new RegionalPlaybackPool(_ => throw new HttpRequestException(),
+        var verified = new RegionalProxyCatalog(feeds, [new("https://bad.test/feed"), RegionalProxyCatalog.VerifiedFeed]);
+        using var pool = new RegionalPlaybackPool(verified.GetAsync,
             _ => Task.FromResult("publicId"), (_, id) => new RegionalPlaybackSource(new Handler(_ =>
-                Text("""[{"id":42,"monetization_model":"SUB_HIGH_TIER"}]""")), id), tierCatalog: verified);
+                Text("""[{"id":42,"monetization_model":"SUB_HIGH_TIER"}]""")), id));
         var confirmed = await pool.CheckGoPlusAsync([42], default);
         Assert.Equal(42, Assert.Single(confirmed));
     }
@@ -233,7 +297,7 @@ public sealed class RegionalPlaybackSourceTests
              {"proxy":"1.0.0.1:1080","ptype":"socks4","country":"US","https":true},
              {"proxy":"8.8.4.4:80","ptype":"http","country":"GB","https":false}]
             """u8.ToArray());
-        var ordered = new RegionalPlaybackRoutes(TimeProvider.System, null).Order(entries, 0).List;
+        var ordered = new RegionalPlaybackRoutes(TimeProvider.System, null, new(TimeProvider.System, null)).Order(entries, 0).List;
         Assert.Equal(["NL", "US"], ordered.Select(p => p.Country));
         Assert.Equal(["socks5", "http"], ordered.Select(p => p.Address.Scheme));
     }

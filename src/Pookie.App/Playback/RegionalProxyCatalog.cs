@@ -27,36 +27,84 @@ internal sealed record RegionalProxyEndpoint(Uri Address, string Country, double
 // Lists are discovery data, never an authority on playback availability or TLS trust.
 internal sealed partial class RegionalProxyCatalog(HttpClient http, Uri[]? feeds = null, TimeProvider? timeProvider = null)
 {
-    private static readonly Uri[] DefaultFeeds = [
+    private static Uri[] DefaultFeeds => [
+        VerifiedFeed,
         new("https://raw.githubusercontent.com/proxyscrape/free-proxy-list/main/proxies/all/data.json"),
         new("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/all/data.json")];
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
-    private readonly SemaphoreSlim refresh = new(1, 1);
+    private readonly Lock sync = new();
     private IReadOnlyList<RegionalProxyEndpoint> cached = [];
     private DateTimeOffset nextRefresh;
+    private Task? refresh;
+    private TaskCompletionSource? first;
 
     internal async Task<IReadOnlyList<RegionalProxyEndpoint>> GetAsync(CancellationToken token)
     {
-        await refresh.WaitAsync(token).ConfigureAwait(false);
-        try
+        token.ThrowIfCancellationRequested();
+        Task wait;
+        lock (sync)
         {
             if (clock.GetUtcNow() < nextRefresh) return cached;
-            var downloads = (feeds ?? DefaultFeeds).Select(feed => LoadAsync(feed, token)).ToList();
-            if (feeds == null) downloads.Add(LoadMaintainedRelayAsync(token));
-            var results = await Task.WhenAll(downloads).ConfigureAwait(false);
-            var combined = results.SelectMany(result => result).OrderByDescending(proxy => proxy.MaintainedRelay)
-                .DistinctBy(proxy => proxy.Address).Take(16384).ToArray();
-            if (combined.Length > 0) cached = combined;
-            nextRefresh = clock.GetUtcNow().AddMinutes(combined.Length > 0 ? 10 : 1);
-            return cached;
+            if (refresh == null || refresh.IsCompleted)
+            {
+                first = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                // One refresh serves playback, metadata, video and the monitor. A cancelled
+                // reader must not abort the other readers' downloads.
+                refresh = RefreshAsync(first);
+            }
+            if (cached.Count != 0) return cached;
+            wait = first!.Task;
         }
-        finally { refresh.Release(); }
+        await wait.WaitAsync(token).ConfigureAwait(false);
+        lock (sync) return cached;
+    }
+
+    private async Task RefreshAsync(TaskCompletionSource ready)
+    {
+        try
+        {
+            var downloads = (feeds ?? DefaultFeeds).Select(feed => LoadAsync(feed, default)).ToList();
+            if (feeds == null)
+            {
+                var verified = downloads[0];
+                downloads.Add(LoadMaintainedRelayAsync(default));
+                // Give the reliability feed a short head start. Otherwise a fast but unranked
+                // list can occupy every worker before verified routes are available.
+                await Task.WhenAny(verified, Task.Delay(750)).ConfigureAwait(false);
+            }
+            var results = new List<RegionalProxyEndpoint>();
+            while (downloads.Count != 0)
+            {
+                var completed = await Task.WhenAny(downloads).ConfigureAwait(false);
+                downloads.Remove(completed);
+                var routes = await completed.ConfigureAwait(false);
+                if (routes.Count == 0) continue;
+                results.AddRange(routes);
+                lock (sync)
+                {
+                    if (cached.Count == 0)
+                    {
+                        cached = routes;
+                        ready.TrySetResult();
+                    }
+                }
+            }
+            var combined = results.OrderByDescending(p => p.MaintainedRelay).ThenByDescending(p => p.VerifiedUptime.HasValue)
+                .DistinctBy(p => p.Address).Take(16384).ToArray();
+            lock (sync)
+            {
+                if (combined.Length > 0) cached = combined;
+                nextRefresh = clock.GetUtcNow().AddMinutes(combined.Length == 0 ? 1 : feeds == null ? 30 : 10);
+            }
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or OperationCanceledException) { }
+        finally { ready.TrySetResult(); }
     }
 
     private async Task<IReadOnlyList<RegionalProxyEndpoint>> LoadAsync(Uri feed, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        deadline.CancelAfter(TimeSpan.FromSeconds(4));
         try
         {
             var bytes = await ReadBoundedAsync(feed, 4 * 1024 * 1024, deadline.Token).ConfigureAwait(false);
@@ -64,7 +112,7 @@ internal sealed partial class RegionalProxyCatalog(HttpClient http, Uri[]? feeds
         }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException || error is OperationCanceledException && !token.IsCancellationRequested)
         {
-            AppLog.For("Pookie.RegionalPlayback").Debug("Источник списка прокси недоступен: {ErrorType}", error.GetType().Name);
+            AppLog.For("Pookie.RegionalPlayback").Debug("Каталог {Feed} недоступен: {ErrorType} HTTP {Status}", feed.Host, error.GetType().Name, (int?)(error as HttpRequestException)?.StatusCode);
             return [];
         }
     }

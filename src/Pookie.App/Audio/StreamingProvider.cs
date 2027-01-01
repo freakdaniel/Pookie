@@ -212,6 +212,7 @@ internal sealed class StreamingProvider : ISoundDataProvider
     {
         // FFmpeg 1.4.0 reports the source sample format, although Decode returns the requested F32.
         // It preserves source channels/rate, so configure the output device from these actual values.
+        if (Format.SampleRate == 0) AudioStartup.Decoder();
         using var decoder = new FFmpegCodecFactory().TryCreateDecoder(stream, out var detected, AudioFormat.DvdHq)
             ?? throw new InvalidOperationException("Unsupported audio format.");
         var format = detected with { Format = SampleFormat.F32 };
@@ -223,6 +224,7 @@ internal sealed class StreamingProvider : ISoundDataProvider
             startingSample = (long)(offset * format.SampleRate) * format.Channels;
             if (Duration <= 0 && decoder.Length > 0) Duration = decoder.Length / (double)(format.SampleRate * format.Channels);
             if (gainDb != 0) trackGain = new(format.SampleRate, format.Channels, gainDb);
+            AudioStartup.Decoded();
             ready.TrySetResult(format);
         }
         else if (Format.Channels != format.Channels || Format.SampleRate != format.SampleRate)

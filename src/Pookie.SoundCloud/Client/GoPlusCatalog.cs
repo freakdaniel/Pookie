@@ -18,6 +18,8 @@ internal sealed class GoPlusCatalog
     private bool loaded;
     internal Func<long[], CancellationToken, Task<long[]>>? Lookup { get; set; }
 
+    internal Func<long[], CancellationToken, Task<(long[] Paid, long[] Free)>>? TierLookup { get; set; }
+
     private static bool IsFree(SoundCloudTrack track) =>
         track.MonetizationModel is "AD_SUPPORTED" or "BLACKBOX" or "SUB_MID_TIER" ||
         track.Policy is "ALLOW" or "MONETIZE" || track.Access == "playable";
@@ -27,7 +29,7 @@ internal sealed class GoPlusCatalog
 
     private bool Known(long id, long now) => confirmed.TryGetValue(id, out var seen) && now - seen is >= 0 and < LifetimeSeconds;
 
-    internal async Task ApplyAsync(string? directory, SoundCloudTrack[] tracks, CancellationToken token)
+    internal async Task ApplyAsync(string? directory, SoundCloudTrack[] tracks, CancellationToken token, bool playback = false)
     {
         if (tracks.Length == 0) return;
         var file = directory == null ? null : Path.Combine(directory, FileName);
@@ -60,7 +62,9 @@ internal sealed class GoPlusCatalog
                 }
             }
             if (changed) await PersistAsync(file).ConfigureAwait(false);
-            if (Lookup is { } lookup)
+            var lookup = Lookup;
+            var tiers = TierLookup;
+            if (lookup != null || tiers != null)
             {
                 var missing = new HashSet<long>();
                 foreach (var track in tracks)
@@ -74,7 +78,7 @@ internal sealed class GoPlusCatalog
                 if (missing.Count > 0)
                 {
                     var ids = missing.ToArray();
-                    var check = Task.Run(() => CheckAsync(lookup, ids, file, token));
+                    var check = Task.Run(() => CheckAsync(lookup, tiers, ids, file, playback, token));
                     foreach (var id in ids) pending[id] = (ids, check, token);
                     checks.Add(check);
                 }
@@ -97,15 +101,24 @@ internal sealed class GoPlusCatalog
                 tracks[i] = tracks[i] with { MonetizationModel = "SUB_HIGH_TIER" };
     }
 
-    private async Task CheckAsync(Func<long[], CancellationToken, Task<long[]>> lookup, long[] ids, string? file, CancellationToken token)
+    private async Task CheckAsync(Func<long[], CancellationToken, Task<long[]>>? lookup,
+        Func<long[], CancellationToken, Task<(long[] Paid, long[] Free)>>? tiers, long[] ids, string? file,
+        bool playback, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(6));
+        timeout.CancelAfter(TimeSpan.FromSeconds(playback ? 2 : 6));
+        HashSet<long>? free = null;
         HashSet<long>? matches;
         try
         {
             token.ThrowIfCancellationRequested();
-            matches = (await lookup(ids, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false)).ToHashSet();
+            if (tiers != null)
+            {
+                var result = await tiers(ids, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
+                matches = result.Paid.ToHashSet();
+                free = result.Free.ToHashSet();
+            }
+            else matches = (await lookup!(ids, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false)).ToHashSet();
         }
         catch (Exception e) when (e is HttpRequestException or SoundCloudException or IOException or JsonException
             or OperationCanceledException or TimeoutException or ObjectDisposedException)
@@ -130,7 +143,7 @@ internal sealed class GoPlusCatalog
                     confirmed[id] = now;
                     changed = true;
                 }
-                else retryAfter[id] = now + RetrySeconds;
+                else if (free == null || free.Contains(id)) retryAfter[id] = now + RetrySeconds;
             }
             if (retryAfter.Count > Capacity) retryAfter.Clear();
             if (changed) await PersistAsync(file).ConfigureAwait(false);
