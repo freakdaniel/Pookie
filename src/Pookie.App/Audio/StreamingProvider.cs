@@ -3,12 +3,16 @@ using System.Text;
 using System.Security.Cryptography;
 using System.Threading.Channels;
 using SoundFlow.Codecs.FFMpeg;
+using SoundFlow.Codecs.FFMpeg.Exceptions;
 using SoundFlow.Enums;
 using SoundFlow.Interfaces;
 using SoundFlow.Metadata.Models;
 using SoundFlow.Structs;
 
 namespace Pookie.Audio;
+
+internal sealed class AudioDecodeException(Exception cause)
+    : InvalidOperationException(UiText.Get("audio.stream.decodeFailed"), cause);
 
 // All HTTP and decoding runs on a worker. The audio callback only drains a bounded PCM queue.
 internal sealed class StreamingProvider : ISoundDataProvider
@@ -111,8 +115,7 @@ internal sealed class StreamingProvider : ISoundDataProvider
                         Volatile.Write(ref downloadedEnd, segment.Start + segment.Duration);
                         try
                         {
-                            using var stream = new MemoryStream(audio, writable: false);
-                            await DecodeAsync(stream, Math.Max(0, offset - segment.Start), offset, stop);
+                            await DecodeSegmentAsync(audio, Math.Max(0, offset - segment.Start), offset, stop, knownAdts: true);
                         }
                         finally { CryptographicOperations.ZeroMemory(audio); }
                     }
@@ -155,8 +158,7 @@ internal sealed class StreamingProvider : ISoundDataProvider
                             initializationBytes.CopyTo(combined, 0); data.CopyTo(combined, initializationBytes.Length);
                             data = combined;
                         }
-                        using var stream = new MemoryStream(data, writable: false);
-                        await DecodeAsync(stream, Math.Max(0, offset - segment.Start), offset, stop);
+                        await DecodeSegmentAsync(data, Math.Max(0, offset - segment.Start), offset, stop);
                     }
                 }
                 else
@@ -174,7 +176,7 @@ internal sealed class StreamingProvider : ISoundDataProvider
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { ready.TrySetCanceled(stop); }
             catch (Exception failure)
             {
-                error = failure is DrmPlaybackException ? failure : new InvalidOperationException(UiText.Get("audio.stream.decodeFailed"), failure);
+                error = failure is DrmPlaybackException or AudioDecodeException ? failure : new InvalidOperationException(UiText.Get("audio.stream.decodeFailed"), failure);
                 ready.TrySetException(error);
             }
             finally { chunks.Writer.TryComplete(); }
@@ -208,16 +210,55 @@ internal sealed class StreamingProvider : ISoundDataProvider
     private static Task<byte[]> FetchAsync(HttpClient http, Uri uri, int maximum, CancellationToken token) =>
         AudioHttp.ReadAsync(http, uri, maximum, token);
 
-    private async Task DecodeAsync(Stream stream, double skipSeconds, double offset, CancellationToken token)
+    private async Task DecodeSegmentAsync(byte[] data, double skipSeconds, double offset, CancellationToken token, bool knownAdts = false)
+    {
+        var adts = AdtsSegment.Inspect(data);
+        // SoundFlow 1.4.0 still probes the input with an explicit "aac" hint. Give it at least
+        // three frames, but only pass the original samples to the playback queue.
+        byte[]? probe = null;
+        if (adts.ShortFrameCount > 0)
+            probe = adts.ShortFrameCount == 1 ? [.. data, .. data, .. data] : [.. data, .. data];
+        try
+        {
+            using var stream = new MemoryStream(probe ?? data, writable: false);
+            await DecodeAsync(stream, skipSeconds, offset, token, knownAdts || adts.SampleRate != 0, adts);
+        }
+        finally
+        {
+            if (probe != null) CryptographicOperations.ZeroMemory(probe);
+        }
+    }
+
+    private static ISoundDecoder OpenDecoder(Stream stream, bool aac, out AudioFormat detected)
+    {
+        var factory = new FFmpegCodecFactory();
+        try
+        {
+            if (!aac)
+                return factory.TryCreateDecoder(stream, out detected, AudioFormat.DvdHq)
+                    ?? throw new InvalidOperationException("Unsupported audio format.");
+
+            var decoder = factory.CreateDecoder(stream, "aac", AudioFormat.DvdHq)
+                ?? throw new InvalidOperationException("Unsupported AAC format.");
+            detected = new AudioFormat { Channels = decoder.Channels, SampleRate = decoder.SampleRate, Format = decoder.SampleFormat };
+            return decoder;
+        }
+        catch (Exception error) when (error is FFmpegException or InvalidOperationException)
+        {
+            throw new AudioDecodeException(error);
+        }
+    }
+
+    private async Task DecodeAsync(Stream stream, double skipSeconds, double offset, CancellationToken token,
+        bool aac = false, AdtsSegment adts = default)
     {
         // FFmpeg 1.4.0 reports the source sample format, although Decode returns the requested F32.
         // It preserves source channels/rate, so configure the output device from these actual values.
         if (Format.SampleRate == 0) AudioStartup.Decoder();
-        using var decoder = new FFmpegCodecFactory().TryCreateDecoder(stream, out var detected, AudioFormat.DvdHq)
-            ?? throw new InvalidOperationException("Unsupported audio format.");
+        using var decoder = OpenDecoder(stream, aac, out var detected);
         var format = detected with { Format = SampleFormat.F32 };
         if (format.Channels is < 1 or > 8 || format.SampleRate <= 0)
-            throw new InvalidOperationException($"Unsupported decoded audio format: {format.Format}, {format.Channels} channels, {format.SampleRate} Hz.");
+            throw new AudioDecodeException(new InvalidDataException($"Unsupported decoded audio format: {format.Format}, {format.Channels} channels, {format.SampleRate} Hz."));
         if (Format.SampleRate == 0)
         {
             Format = format;
@@ -236,15 +277,21 @@ internal sealed class StreamingProvider : ISoundDataProvider
         // Keep the PCM and the reported clock aligned by discarding decoded frames.
         // For HLS this only decodes the selected segment's prefix.
         var buffer = new float[8192];
-        while (true)
+        var remaining = adts.SampleLimit(format.SampleRate, format.Channels);
+        while (remaining > 0)
         {
             token.ThrowIfCancellationRequested();
-            var count = decoder.Decode(buffer);
+            var count = decoder.Decode(buffer.AsSpan(0, Math.Min(buffer.Length, remaining)));
             // FFmpeg's managed read callback turns an I/O failure into EOF; retain the real failure here.
             if (stream is HttpRangeStream { ReadError: { } rangeError }) throw rangeError;
             if (stream is HttpRangeStream.ResponseStream { ReadError: { } responseError }) throw responseError;
             if (stream is ProgressiveTrackDownload.Reader { ReadError: { } sequentialError }) throw sequentialError;
-            if (count <= 0) break;
+            if (count <= 0)
+            {
+                if (adts.ShortFrameCount > 0) throw new InvalidOperationException("Incomplete AAC segment.");
+                break;
+            }
+            if (adts.ShortFrameCount > 0) remaining -= count;
             // The PCM queue is intentionally small. Progressive downloads retain
             // encoded HTTP blocks too; estimate their time boundary by file size.
             // This is approximate for variable-bitrate files, unlike HLS timestamps.

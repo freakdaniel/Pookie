@@ -212,7 +212,7 @@ internal sealed partial class QueuePresentation
             QueueOpen.Value &&
             Environment.TickCount64 - popupQueueChangedAt < 500 && popupQueueEntering.Contains(block.Key));
 
-    internal async Task SkipAsync(int offset, bool naturalEnd = false)
+    internal async Task SkipAsync(int offset, bool naturalEnd = false, int unavailableSkips = 0)
     {
         if (State.Current == null && !State.Snapshot.CanNext) { await Ui.ToggleAsync(); return; }
         if (offset < 0)
@@ -243,7 +243,7 @@ internal sealed partial class QueuePresentation
             if (Ui.Runtime.IsDisposed || sourceVersion != State.SourceVersion || selectionGeneration != Ui.PlaybackState.PlayGeneration) return;
         }
         var next = State.Next(naturalEnd);
-        if (next != null) await Ui.PlayAsync(next.Track);
+        if (next != null) await Ui.PlayAsync(next.Track, unavailableSkips);
         else EndPlayback();
     }
 

@@ -166,10 +166,15 @@ public sealed class SoundFlowPlayer : IAudioPlayer
     {
         lock (stateSync)
         {
-            if (provider?.Error is { } error) throw error;
+            // The decoder can fail several seconds ahead of playback. Drain queued PCM first.
             var ended = provider?.Ended == true;
             var notifyEnd = ended && !endedReported;
-            if (ended) { endedReported = true; player?.Pause(); }
+            if (notifyEnd)
+            {
+                endedReported = true;
+                player?.Pause();
+                if (provider?.Error is { } error) throw error;
+            }
             return new(provider?.Seconds ?? 0, provider?.Duration ?? 0, provider != null && !paused && !ended && !provider.Buffering,
                 provider?.Buffering == true && !paused, notifyEnd)
             {

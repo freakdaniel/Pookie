@@ -188,10 +188,11 @@ internal sealed class PlaybackQueue
 
     internal PlaybackEntry? Next(bool naturalEnd = false)
     {
-        if (naturalEnd && Repeat == RepeatMode.Track && Current != null)
+        if (naturalEnd && Preparation != PlaybackPreparation.Failed && Repeat == RepeatMode.Track && Current != null)
         { Preparation = PlaybackPreparation.Preparing; Changed(); return Current; }
         PlaybackEntry? next = TakeFirst(manual) ?? TakeFirst(forward) ?? TakeFirst(upcoming);
-        if (next == null && Context?.NextHref == null && Repeat == RepeatMode.Context && source.Count > 0)
+        var repeatsFailure = Preparation == PlaybackPreparation.Failed && source.Count == 1 && source[0].Track.Id == Current?.Track.Id;
+        if (next == null && Context?.NextHref == null && Repeat == RepeatMode.Context && source.Count > 0 && !repeatsFailure)
         {
             // A new cycle creates fresh occurrences so played rows and repeated
             // tracks never share a retained key in the UI.

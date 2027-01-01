@@ -1,4 +1,5 @@
 using Aprillz.MewUI;
+using Pookie.Audio;
 
 namespace Pookie.App;
 
@@ -57,6 +58,11 @@ internal sealed partial class PlaybackCoordinator
         Ui.Runtime.Run(async () =>
         {
             try { await audio.SeekAsync(target, request.Token); }
+            catch (AudioDecodeException error)
+            {
+                if (seekRequest == request && !SeekDragging && PendingSeek == null)
+                    await ContinueAfterAudioFailureAsync(error);
+            }
             finally
             {
                 if (seekRequest == request)

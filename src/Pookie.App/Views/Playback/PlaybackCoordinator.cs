@@ -49,6 +49,7 @@ internal sealed partial class PlaybackCoordinator
     internal PlaybackCoordinator(Dependencies dependencies) => Ui = dependencies;
 
     private bool advancing;
+    private int consecutiveSkips;
     internal Func<long, string>? LocalAudioSource { get; set; }
     internal DispatcherTimer PollTimer { get; private set; } = null!;
 
@@ -136,6 +137,7 @@ internal sealed partial class PlaybackCoordinator
     {
         if (!Ui.Identity.CanUseWorkspace || !Ui.Queue.CheckPlaybackAccess(track)) return;
         if (Ui.PlaybackState.AudioPlayer == null) { Ui.Navigation.Status.Value = Ui.PlaybackState.AudioStatus.Value; return; }
+        consecutiveSkips = unavailableSkips;
         var selectionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         CancelSeek();
         var generation = Ui.PlaybackState.Controller.Begin();
@@ -186,6 +188,11 @@ internal sealed partial class PlaybackCoordinator
         {
             // A superseded request must not reset the newly selected track or report its error.
             if (generation != Ui.PlaybackState.PlayGeneration || Ui.Runtime.IsDisposed) return;
+            if (error is AudioDecodeException)
+            {
+                await ContinueAfterAudioFailureAsync(error);
+                return;
+            }
             Ui.Queue.State.SetPreparation(queueEntry.EntryId, PlaybackPreparation.Failed);
             Ui.PlaybackState.Controller.Fail(); Ui.PlaybackState.IsPlaying.Value = false; Ui.RefreshLikedPlayback();
             if (RememberUnavailableRecommendation(track, error) && (Ui.Queue.State.Context?.Kind == PlaybackContextKind.Radio || queueEntry.Origin == PlaybackEntryOrigin.Recommendation))
@@ -239,13 +246,41 @@ internal sealed partial class PlaybackCoordinator
         UpdateSystemMedia();
     }
 
+    private async Task ContinueAfterAudioFailureAsync(Exception error)
+    {
+        if (advancing || Ui.Runtime.IsDisposed) return;
+        advancing = true;
+        Ui.PlaybackState.Controller.Fail();
+        Ui.PlaybackState.IsPlaying.Value = Ui.PlaybackState.Loading.Value = false;
+        Ui.PlaybackState.Presence?.Clear();
+        if (Ui.Queue.State.Current is { } entry)
+            Ui.Queue.State.SetPreparation(entry.EntryId, PlaybackPreparation.Failed);
+        Ui.RefreshLikedPlayback();
+        Ui.Queue.RefreshQueue();
+        AppLog.Failure("Pookie.Playback", $"Ошибка воспроизведения трека {Ui.PlaybackState.CurrentTrack?.Id}", error, LogEventLevel.Warning);
+        Ui.Navigation.Status.Value = WindowFeedback.FriendlyError(error);
+        if (consecutiveSkips >= 5 || Ui.Queue.State.Current == null || Ui.PlaybackState.Paused)
+        {
+            Ui.Queue.EndPlayback();
+            return;
+        }
+        await Ui.Queue.SkipAsync(1, unavailableSkips: consecutiveSkips + 1);
+    }
+
     internal void Poll()
     {
         Pookie.App.Platform.ImageClipboard.Pump();
         if (Ui.PlaybackState.AudioPlayer == null || Ui.PlaybackState.CurrentTrack == null || Ui.Runtime.IsDisposed || Ui.PlaybackState.AudioPreparing || !Ui.PlaybackState.AudioReady) return;
         Ui.Runtime.RunSync(() =>
         {
-            var state = Ui.PlaybackState.AudioPlayer.Poll();
+            AudioState state;
+            try { state = Ui.PlaybackState.AudioPlayer.Poll(); }
+            catch (InvalidOperationException error)
+            {
+                if (!Seeking && !SeekDragging && PendingSeek == null)
+                    Ui.Runtime.Run(() => ContinueAfterAudioFailureAsync(error));
+                return;
+            }
             PollPlaybackHistory(state.Position, state.Playing && !state.Buffering && !Ui.PlaybackState.Paused && !SeekDragging && !Seeking && PendingSeek == null);
             UpdateSystemMedia(state);
             // Ended is reported once; advancing also covers subsequent polls

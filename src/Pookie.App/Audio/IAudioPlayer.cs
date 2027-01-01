@@ -72,5 +72,6 @@ public interface IAudioPlayer : IDisposable, IAsyncDisposable
     void Volume(double percent);
     /// <summary>Reads the current playback state. The end notification is consumed by the first poll that observes it</summary>
     /// <returns>A snapshot in track seconds, including the available buffer interval</returns>
+    /// <exception cref="InvalidOperationException">Playback failed after the source was opened</exception>
     AudioState Poll();
 }

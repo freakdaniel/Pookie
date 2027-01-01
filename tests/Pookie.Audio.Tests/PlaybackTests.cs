@@ -269,6 +269,34 @@ public sealed class PlaybackTests
         Assert.DoesNotContain("private-signed-data", error.Message);
     }
 
+    [Fact]
+    public async Task BrokenHlsSegmentDrainsPreparedSamplesAndReportsOncePerPlayback()
+    {
+        await using var server = await MediaServer.StartAsync(2, 44100);
+        await using var player = new SoundFlowPlayer(silent: true);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await player.PlayAsync(new(server.Url + "/broken.m3u8", AudioTransport.Hls));
+            await Assert.ThrowsAsync<AudioDecodeException>(() => WaitAsync(player, _ => false));
+            var state = player.Poll();
+            Assert.Equal(2, state.Position, 3);
+            Assert.False(state.Playing);
+            Assert.False(state.Buffering);
+            Assert.False(state.Ended);
+        }
+        await player.PlayAsync(new(server.Url + "/track.wav", AudioTransport.Progressive));
+        await WaitAsync(player, state => state.Playing && state.Position > 0);
+    }
+
+    [Fact]
+    public async Task UnrecognizedInitialAudioFailsPreparationWithoutLaterPollErrors()
+    {
+        await using var server = await MediaServer.StartAsync(2, 44100);
+        await using var player = new SoundFlowPlayer(silent: true);
+        await Assert.ThrowsAsync<AudioDecodeException>(() => player.PlayAsync(new(server.Url + "/bad.bin", AudioTransport.Progressive)));
+        Assert.False(player.Poll().Playing);
+    }
+
     private static async Task WaitAsync(IAudioPlayer player, Func<AudioState, bool> condition)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
@@ -305,6 +333,8 @@ public sealed class PlaybackTests
             app.MapGet("/timeline-mp3.m3u8", () => Results.Text("#EXTM3U\n#EXTINF:2,\ntimeline-segment.mp3\n#EXTINF:2,\ntimeline-segment.mp3\n#EXTINF:2,\ntimeline-segment.mp3\n#EXT-X-ENDLIST", "application/vnd.apple.mpegurl"));
             app.MapGet("/track.wav", (HttpContext context) => { ranges.Add(context.Request.Headers.Range); return Results.File(track, "audio/wav", enableRangeProcessing: true); });
             app.MapGet("/track.mp3", (HttpContext context) => { ranges.Add(context.Request.Headers.Range); return Results.File(mp3.Value, "audio/mpeg", enableRangeProcessing: true); });
+            app.MapGet("/bad.bin", () => Results.File(new byte[512], "application/octet-stream", enableRangeProcessing: true));
+            app.MapGet("/broken.m3u8", () => Results.Text("#EXTM3U\n#EXTINF:2,\nsegment.wav\n#EXTINF:1,\nbad.bin\n#EXT-X-ENDLIST"));
             app.MapGet("/segment.wav", () => { segments.Add("segment"); return Results.File(segment, "audio/wav"); });
             // A synthetic WAV header/PCM split tests the same initialization+fragment assembly with the real decoder.
             // Fragmented MP4 is additionally verified against real SoundCloud streams by the network probe.

@@ -115,6 +115,33 @@ public sealed class PlaybackQueueTests
     }
 
     [Fact]
+    public void FailedPlaybackSkipsTrackRepeatAndDoesNotRecycleASingleBrokenTrack()
+    {
+        var queue = Queue(1, 2);
+        queue.SetRepeat(RepeatMode.Track);
+        queue.SetPreparation(queue.Current!.EntryId, PlaybackPreparation.Failed);
+        Assert.Equal(2, queue.Next(naturalEnd: true)!.Track.Id);
+        Assert.Empty(queue.Snapshot.History);
+
+        queue = Queue(1);
+        queue.SetRepeat(RepeatMode.Context);
+        queue.SetPreparation(queue.Current!.EntryId, PlaybackPreparation.Failed);
+        Assert.Null(queue.Next());
+        Assert.Equal(PlaybackPreparation.Stopped, queue.Preparation);
+    }
+
+    [Fact]
+    public void FailedManualEntryStillAllowsRepeatingAnotherTrack()
+    {
+        var queue = Queue(1);
+        queue.SetRepeat(RepeatMode.Context);
+        queue.Enqueue(Track(2));
+        var manual = queue.Next()!;
+        queue.SetPreparation(manual.EntryId, PlaybackPreparation.Failed);
+        Assert.Equal(1, queue.Next()!.Track.Id);
+    }
+
+    [Fact]
     public void RepeatContextCreatesNewOccurrencesAndWaitsForPagination()
     {
         var queue = Queue(1, 2, 1);
