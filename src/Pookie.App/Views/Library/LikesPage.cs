@@ -106,7 +106,7 @@ internal sealed partial class LikesPage : IDisposable
         RefreshLikedViews();
     }
 
-    private static TextBlock LikedSectionTitle() => new TextBlock().Text(UiText.Get("library.likedTracks")).FontSize(22).Bold().CenterVertical();
+    private static TextBlock LikedSectionTitle() => new TextBlock().Text(LibraryPageState.SectionTitle(Page.LibraryTracks)).FontSize(22).Bold().CenterVertical();
 
     internal void ShowLibraryTracks()
     {
@@ -116,7 +116,7 @@ internal sealed partial class LikesPage : IDisposable
         if (Ui.LibraryView.State.Likes != null) ReplaceTracks(Ui.LibraryView.State.Likes);
         Ui.RefreshNavVisuals();
         Ui.Navigation.Eyebrow.Value = UiText.Get("library.collection.eyebrow");
-        Ui.Navigation.Heading.Value = UiText.Get("library.likedTracks");
+        Ui.Navigation.Heading.Value = LibraryPageState.SectionTitle(Page.LibraryTracks);
         RefreshLikedViews();
         Ui.RestoreNavigationScroll(0);
     }

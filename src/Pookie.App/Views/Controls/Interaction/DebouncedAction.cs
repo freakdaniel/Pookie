@@ -14,6 +14,7 @@ internal sealed class DebouncedAction : IDisposable
     }
     internal void Schedule(bool immediately = false)
     { timer.Stop(); if (immediately) apply(); else timer.Start(); }
+    internal void Cancel() => timer.Stop();
     internal void Flush() { timer.Stop(); apply(); }
     /// <inheritdoc/>
     public void Dispose() => timer.Dispose();

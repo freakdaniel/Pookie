@@ -22,7 +22,7 @@ internal sealed partial class LibraryPresentation
         libraryMixEmpty = new TextBlock().FontSize(13).Foreground(ShellAppearance.Muted).TextWrapping(TextWrapping.Wrap).IsVisible(false);
         LibraryMixLoading = CreateLibraryLoadingView(LibraryMixGrid, preview: true);
         return new StackPanel().Vertical().Spacing(18).Children(
-            SectionHeader(UiText.Get("library.mixes"), () => Ui.Runtime.Run(() => ShowLibrarySectionAsync(Page.LibraryMixes))),
+            SectionHeader(LibraryPageState.SectionTitle(Page.LibraryMixes), () => Ui.Runtime.Run(() => ShowLibrarySectionAsync(Page.LibraryMixes))),
             LibraryMixLoading.Root, libraryMixEmpty);
     }
 

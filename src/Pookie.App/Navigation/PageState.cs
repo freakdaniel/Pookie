@@ -14,6 +14,14 @@ internal sealed record UserProfileState(SoundCloudUser User, Dictionary<UserSect
 internal sealed class CachedProfile(UserProfileState state)
 {
     internal UserProfileState State = state;
+    internal readonly ProfileMusicView Tracks = new(UserSection.Tracks);
+    internal readonly ProfileMusicView Likes = new(UserSection.Likes);
+    internal ProfileMusicView? Music(UserSection section) => section switch
+    {
+        UserSection.Tracks => Tracks,
+        UserSection.Likes => Likes,
+        _ => null
+    };
     internal DateTimeOffset MetadataChecked;
     internal long MetadataGeneration = -1;
     internal readonly Dictionary<UserSection, string?> FailedCursors = [];

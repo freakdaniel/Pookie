@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
+using Pookie.Localization;
 using Pookie.SoundCloud;
 
 namespace Pookie.App;
@@ -198,7 +199,32 @@ internal sealed partial class MainWindow
             await _profiles.RefreshVisibleProfileAsync();
             await WaitForLikedLayoutAsync(() => _profiles.ProfileState!.Sections[UserSection.Tracks].Items.Length == 45);
             if (_profiles.ProfileState!.Sections[UserSection.Tracks].NextHref != null) throw new InvalidOperationException("Profile pagination failed to reach the end.");
+            _shellControls.ShellScroll.SetScrollOffsets(0, 0);
+            await WaitForLikedLayoutAsync(() => _shellControls.ShellPageScroll.IsReady && _shellControls.ShellScroll.VerticalOffset == 0);
+            cached.State.Sections[UserSection.Tracks] = beforeRefresh;
+            cached.Reads[UserSection.Tracks] = cached.Reads[UserSection.Tracks] with { Pages = 1 };
+            _profiles.RenderUserProfile();
+            if (_profiles.UserSectionHeading.Text != UiText.Get("profile.heading.tracks") || !_profiles.TrackOrderButton.IsVisible)
+                throw new InvalidOperationException("Tracks should show the published tracks heading and offer sorting.");
+            _profiles.MusicFilter.Text = "все 45";
+            await WaitForLikedLayoutAsync(() => !_profiles.UserSectionLoading.Skeleton.IsVisible &&
+                _profiles.UserTrackList.ItemsSource.Count == 1 && _profiles.UserMusicPage?.Items[0].Track?.Id == fixture.Tracks[44].Id);
+            CaptureUiPreview("user-profile-track-search");
+            _profiles.MusicFilter.Text = "";
+            await WaitForLikedLayoutAsync(() => _profiles.UserTrackList.ItemsSource.Count == 45);
+            cached.State.Sections[UserSection.Tracks] = beforeRefresh;
+            cached.Reads[UserSection.Tracks] = cached.Reads[UserSection.Tracks] with { Pages = 1 };
+            _profiles.RenderUserProfile();
+            var orderMenu = PopupAppearance.MenuFor(_profiles.TrackOrderButton);
+            RouteWaveformClick(SettingsCenter(_profiles.TrackOrderButton));
+            await WaitForLikedLayoutAsync(() => orderMenu.IsOpen && orderMenu.Reveal == 1);
+            CaptureUiPreview("user-profile-sort");
+            RouteWaveformClick(SettingsCenter(orderMenu.Buttons.Last()));
+            await WaitForLikedLayoutAsync(() => !orderMenu.IsOpen && _profiles.UserMusicPage?.Items[0].Track?.Id == fixture.Tracks[44].Id);
+            CaptureUiPreview("user-profile-popular");
             await _profiles.PlayUserTrackAsync(fixture.Tracks[31]);
+            if (_queue.State.Snapshot.Upcoming.FirstOrDefault()?.Track.Id != fixture.Tracks[30].Id)
+                throw new InvalidOperationException("Profile playback lost the selected track order.");
             if (_queue.State.Context?.Key != "user:7:tracks" || !_queue.State.Context.LibraryCursor || _queue.State.Current?.Track.Id != fixture.Tracks[31].Id)
                 throw new InvalidOperationException("Profile playback lost its artist context or selected track.");
             _shellControls.ShellScroll.SetScrollOffsets(0, 420);
@@ -217,6 +243,14 @@ internal sealed partial class MainWindow
             fixture.FailLikes = false;
             await _profiles.RefreshVisibleProfileAsync();
             await WaitForLikedLayoutAsync(() => _profiles.ProfileState!.Sections.ContainsKey(UserSection.Likes) && !_profiles.UserNotice.IsVisible);
+            if (_profiles.UserSectionHeading.Text != UiText.Get("profile.heading.likes") ||
+                _profiles.TrackOrderButton.IsVisible || _profiles.MusicFilter.Text.Length != 0)
+                throw new InvalidOperationException("Likes should have a dedicated heading, an empty search and no track sorting.");
+            _profiles.MusicFilter.Text = "остались автор";
+            await WaitForLikedLayoutAsync(() => _profiles.UserCardGrid.ItemsSource.Count == 1 && _profiles.UserMusicPage?.Items[0].Playlist?.Id == 101);
+            CaptureUiPreview("user-profile-liked-playlist");
+            _profiles.MusicFilter.Text = "";
+            await WaitForLikedLayoutAsync(() => _profiles.UserCardGrid.ItemsSource.Count == 2);
             await _profiles.OpenUserSectionAsync(UserSection.Followers);
             await WaitForLikedLayoutAsync(() => _libraryView.CollectionCards.Values.Any(card => card.Item.User?.Id == 8 && card.Cover.ActualWidth > 100));
             var follower = _libraryView.CollectionCards.Single(pair => pair.Value.Item.User?.Id == 8).Key;
@@ -355,7 +389,7 @@ internal sealed partial class MainWindow
         internal TaskCompletionSource Delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal UserProfileFixture() => Tracks = Enumerable.Range(0, 45).Select(i => new SoundCloudTrack { Id = 30000 + i, Title = "Всё ещё звучит — " + (i + 1),
             Visuals = i == 0 ? new(true, [new("https://i1.sndcdn.com/profile-track-art-original.jpg")]) : null,
-            User = User, Duration = 120000, CreatedAt = "2026-10-20T14:00:00Z", Genre = "Electronic", PlaybackCount = 13520, LikesCount = 944, RepostsCount = 7, CommentCount = 31, WaveformUrl = $"https://wave.sndcdn.com/profile-{i}.json", PermalinkUrl = "https://soundcloud.com/kurokovvv/track-" + i }).ToArray();
+            User = User, Duration = 120000, CreatedAt = "2026-10-20T14:00:00Z", Genre = "Electronic", PlaybackCount = 13520 + i, LikesCount = 944, RepostsCount = 7, CommentCount = 31, WaveformUrl = $"https://wave.sndcdn.com/profile-{i}.json", PermalinkUrl = "https://soundcloud.com/kurokovvv/track-" + i }).ToArray();
         public async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken token = default)
         {
             var path = uri.AbsolutePath;

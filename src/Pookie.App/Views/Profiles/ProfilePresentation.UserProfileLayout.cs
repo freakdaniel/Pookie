@@ -146,7 +146,7 @@ internal sealed partial class ProfilePresentation
             new[] { UserSection.Overview, UserSection.Tracks, UserSection.Albums, UserSection.Playlists, UserSection.Reposts,
                 UserSection.Likes, UserSection.Comments, UserSection.About }.Select(section => (Element)SectionTabs.Create(
                 UserSectionTitle(section), SelectedSection, section, () => Ui.Runtime.Run(() => OpenUserSectionAsync(section)))).ToArray());
-        UserSectionHeading = new TextBlock().FontSize(22).Bold();
+        sectionBar = CreateSectionBar();
         UserNotice = new TextBlock().FontSize(13).Foreground(ShellAppearance.Muted).TextWrapping(TextWrapping.Wrap);
         userEmpty = new TextBlock().FontSize(14).Foreground(ShellAppearance.Muted).Margin(8, 16).TextWrapping(TextWrapping.Wrap);
         UserTrackList = CreateUserTrackList(); UserCardGrid = Ui.Library.CreateCollectionGrid(false);
@@ -205,7 +205,7 @@ internal sealed partial class ProfilePresentation
         UserAboutScroll = new ScrollViewer().Background(Color.Transparent).BorderThickness(0).Padding(8, 0, 8, 0).Content(UserAbout);
         UserSectionLoading = Ui.Library.CreateLibraryLoadingView(new Grid().Columns("*").Rows("*").Children(UserCommentsScroll, UserTrackList, UserCardGrid));
         return new DockPanel().LastChildFill().Spacing(22).Children(UserHero.DockTop(), UserTabs.DockTop(),
-            UserSectionHeading.DockTop(), UserNotice.DockTop(),
+            sectionBar.DockTop(), UserNotice.DockTop(),
             new Grid().Columns("*").Rows("*").Children(UserOverviewScroll, UserAboutScroll, UserSectionLoading.Root, userEmpty.Top()));
     }
 

@@ -159,7 +159,9 @@ internal sealed partial class ProfilePresentation
         {
             // A refresh replaces the loaded prefix atomically, including removals.
             // Keep the old rows and cursor on screen until every page is available.
-            var pagesToRead = cursor == null ? Math.Max(1, read.Pages) : 1;
+            var music = profile.Music(section);
+            // Publish partial search results in batches instead of rebuilding the grid on every page.
+            var pagesToRead = cursor == null ? Math.Max(1, read.Pages) : music?.ReadAll == true ? 5 : 1;
             var next = cursor;
             var cursors = new HashSet<string>();
             var items = new List<LibraryItem>();
@@ -187,7 +189,7 @@ internal sealed partial class ProfilePresentation
                         publicPlaylistCount: Ui.Identity.User?.Id == id ? null : state.User.PlaylistCount ?? 0);
                     incomplete |= result.RegionalLookupFailed;
                     items.AddRange(result.Items);
-                    next = next != null && result.Items.Length == 0 ? null : result.NextHref;
+                    next = music == null && next != null && result.Items.Length == 0 ? null : result.NextHref;
                 }
                 if (!IsUserProfileCurrent(id, generation)) return;
                 // A confirmed write during this read takes precedence over an older response.
@@ -198,12 +200,18 @@ internal sealed partial class ProfilePresentation
                     return;
                 }
                 pagesRead++;
-                if (next == null || !cursors.Add(next)) { next = null; break; }
+                if (next == null || !cursors.Add(next) || (cursor != null && music?.HasRead(next) == true))
+                {
+                    next = null;
+                    break;
+                }
+                if (cursor != null && music?.ReadAll != true) break;
             }
             if (section == UserSection.Comments)
                 ProfileState = profile.State with { Comments = new(comments.DistinctBy(entry => entry.Comment.Id).ToArray(), next) };
             else
             {
+                music?.RecordPages(cursor, cursors, next);
                 var pages = new Dictionary<UserSection, LibraryPage>(profile.State.Sections);
                 var previous = pages.GetValueOrDefault(section);
                 var updated = items.DistinctBy(item => item.Key).ToArray();
@@ -250,24 +258,34 @@ internal sealed partial class ProfilePresentation
         if (SelectedSection.Value == UserSection.Overview && !UserPublicationHost.IsReady) return;
         var section = SelectedSection.Value;
         var cursor = section == UserSection.Comments ? state.Comments?.NextHref : state.Sections.GetValueOrDefault(section)?.NextHref;
-        if (state.Loading.Contains(section) || cursor == null || CachedProfile!.FailedCursors.ContainsKey(section) || UserProfileScroll is not { ViewportHeight: > 0 } scroll ||
-            SmoothScroll.Maximum(scroll) - scroll.VerticalOffset > Math.Max(160, scroll.ViewportHeight * .5)) return;
+        if (state.Loading.Contains(section) || cursor == null || CachedProfile!.FailedCursors.ContainsKey(section)) return;
+        if (CachedProfile.Music(section)?.ReadAll != true &&
+            (UserProfileScroll is not { ViewportHeight: > 0 } scroll ||
+             SmoothScroll.Maximum(scroll) - scroll.VerticalOffset > Math.Max(160, scroll.ViewportHeight * .5))) return;
         Ui.Runtime.Run(() => LoadUserSectionAsync(section, Ui.Navigation.NavigationGeneration, Ui.Navigation.History.Token, cursor));
     }
 
-    internal LibraryPage? UserMusicPage => ProfileState?.Sections.GetValueOrDefault(SelectedSection.Value);
+    internal LibraryPage? UserMusicPage
+    {
+        get
+        {
+            var section = SelectedSection.Value;
+            var page = ProfileState?.Sections.GetValueOrDefault(section);
+            return page == null ? null : CachedProfile!.Music(section)?.Project(page) ?? page;
+        }
+    }
 
     internal Task PlayUserTrackAsync(SoundCloudTrack track) =>
         Ui.Navigation.CurrentPage.Value == Page.UserProfile && ProfileState is { } state
-            ? PlayProfileTrackAsync(state.User, SelectedSection.Value, UserMusicPage, track)
+            ? PlayProfileTrackAsync(state.User, SelectedSection.Value, UserMusicPage, track, CachedProfile?.Music(SelectedSection.Value)?.Filter)
             : Task.CompletedTask;
 
-    internal async Task PlayProfileTrackAsync(SoundCloudUser user, UserSection source, LibraryPage? items, SoundCloudTrack track)
+    internal async Task PlayProfileTrackAsync(SoundCloudUser user, UserSection source, LibraryPage? items, SoundCloudTrack track, string? filter = null)
     {
         var key = $"user:{user.Id}:{UserSectionApi(source)}";
         if (Ui.Likes.IsCurrentTrack(track)) { await Ui.Playback.ToggleAsync(); return; }
         Ui.Queue.StartQueueContext(new(key, user.Username, UiText.Get("queue.source.profile"), items?.NextHref,
-            LibraryCursor: true, Kind: PlaybackContextKind.Artist), items?.Items.Select(item => item.Track).OfType<SoundCloudTrack>().ToArray() ?? [track], track);
+            LibraryCursor: true, Kind: PlaybackContextKind.Artist, Filter: filter), items?.Items.Select(item => item.Track).OfType<SoundCloudTrack>().ToArray() ?? [track], track);
         await Ui.Playback.PlayAsync(track);
     }
 

@@ -1,5 +1,6 @@
 using Pookie.App;
 using Pookie.SoundCloud;
+using Pookie.Localization;
 using Xunit;
 
 namespace Pookie.Audio.Tests;
@@ -9,6 +10,23 @@ public sealed class LibraryPageStateTests
     private static readonly SoundCloudTrack First = new() { Id = 1, Title = "First" };
     private static readonly SoundCloudTrack Second = new() { Id = 2, Title = "Second" };
     private static readonly LibraryItem Playlist = new("playlist", "Title", "", null);
+
+    [Fact]
+    public void LibraryHeadingsDescribeTheCollectionInsteadOfRepeatingTabNames()
+    {
+        foreach (var (page, tab) in new[]
+        {
+            (Page.LibraryTracks, "library.likes"), (Page.LibraryPlaylists, "library.playlists"),
+            (Page.LibraryMixes, "library.mixes"), (Page.LibraryAlbums, "library.albums"),
+            (Page.LibraryFollowing, "library.following"), (Page.LibraryStations, "library.stations"),
+            (Page.LibraryHistory, "header.history")
+        })
+        {
+            var heading = LibraryPageState.SectionTitle(page);
+            Assert.NotEqual(UiText.Get(tab), heading);
+            Assert.NotEqual(UiText.Get("header.library"), heading);
+        }
+    }
 
     [Fact]
     public void FilterKeepsSourcePositionsIncludingDuplicateTracks()

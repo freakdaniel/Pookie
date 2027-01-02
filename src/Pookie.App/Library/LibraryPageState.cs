@@ -32,9 +32,18 @@ internal sealed class LibraryPageState
     internal string LikesFilter = "";
     internal readonly ObservableValue<bool> HasTracks = new(false);
 
-    internal static string SectionTitle(Page target) => target switch {
-        Page.LibraryPlaylists => UiText.Get("library.playlists"), Page.LibraryAlbums => UiText.Get("library.albums"), Page.LibraryStations => UiText.Get("library.stations"),
-        Page.LibraryFollowing => UiText.Get("library.following"), Page.LibraryHistory => UiText.Get("header.history"), Page.LibraryMixes => UiText.Get("library.mixes"), _ => UiText.Get("header.library") };
+    internal static string SectionTitle(Page target) => UiText.Get(target switch
+    {
+        Page.LibraryTracks => "library.likedTracks",
+        Page.LibraryMixes => "home.mixesForYou",
+        Page.LibraryPlaylists => "library.createdAndLikedPlaylists",
+        Page.LibraryAlbums => "library.likedAlbums",
+        Page.LibraryStations => "library.likedStations",
+        Page.LibraryFollowing => "library.peopleYouFollow",
+        Page.LibraryHistory => "history.listening.title",
+        _ => "header.library"
+    });
+
     private static string SectionSource(Page target) => target switch {
         Page.LibraryPlaylists or Page.LibraryAlbums => "collections", Page.LibraryStations => "stations",
         Page.LibraryFollowing => "following", Page.LibraryHistory => "history", Page.LibraryMixes => "mixes", _ => "recent" };

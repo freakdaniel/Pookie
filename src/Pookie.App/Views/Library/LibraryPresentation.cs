@@ -62,13 +62,13 @@ internal sealed partial class LibraryPresentation
             OverviewSection(UiText.Get("history.recentlyPlayed"), "recent", Page.LibraryHistory),
             LibraryMixOverview(),
             new StackPanel().Vertical().Spacing(18).Children(
-                SectionHeader(UiText.Get("library.likedTracks"), Ui.ShowLibraryTracks), OverviewLikesLoadingView.Root,
+                SectionHeader(LibraryPageState.SectionTitle(Page.LibraryTracks), Ui.ShowLibraryTracks), OverviewLikesLoadingView.Root,
                 overviewLikesEmpty = new TextBlock().Text(UiText.Get("library.empty"))
                     .Foreground(ShellAppearance.Muted).FontSize(13).TextWrapping(TextWrapping.Wrap).BindIsVisible(Ui.LibraryView.State.HasTracks, value => !value && !Ui.LibraryView.State.LikesLoading)),
-            OverviewSection(UiText.Get("library.playlists"), "playlists", Page.LibraryPlaylists),
-            OverviewSection(UiText.Get("library.albums"), "albums", Page.LibraryAlbums),
-            OverviewSection(UiText.Get("library.likedStations"), "stations", Page.LibraryStations),
-            OverviewSection(UiText.Get("library.following"), "following", Page.LibraryFollowing));
+            OverviewSection(LibraryPageState.SectionTitle(Page.LibraryPlaylists), "playlists", Page.LibraryPlaylists),
+            OverviewSection(LibraryPageState.SectionTitle(Page.LibraryAlbums), "albums", Page.LibraryAlbums),
+            OverviewSection(LibraryPageState.SectionTitle(Page.LibraryStations), "stations", Page.LibraryStations),
+            OverviewSection(LibraryPageState.SectionTitle(Page.LibraryFollowing), "following", Page.LibraryFollowing));
         return OverviewScroll = new ScrollViewer().Content(overview).Background(Color.Transparent).BorderThickness(0).Padding(0);
     }
 

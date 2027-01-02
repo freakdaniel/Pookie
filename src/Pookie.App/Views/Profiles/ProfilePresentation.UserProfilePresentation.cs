@@ -43,8 +43,6 @@ internal sealed partial class ProfilePresentation
         UserCommentsScroll.IsVisible = section == UserSection.Comments;
         UserTrackList.IsVisible = section == UserSection.Tracks;
         UserCardGrid.IsVisible = section is not (UserSection.Overview or UserSection.About or UserSection.Tracks or UserSection.Comments);
-        UserSectionHeading.IsVisible = section is UserSection.Followers or UserSection.Following or UserSection.Comments;
-        UserSectionHeading.Text = UserSectionTitle(section);
         UserDescription.Text = string.IsNullOrWhiteSpace(user.Description) ? UiText.Get("profile.bio.empty") : user.Description;
         UserSidebarBiography.Text = user.Description ?? "";
         UserSidebarAboutSection.IsVisible = !string.IsNullOrWhiteSpace(user.Description);
@@ -52,19 +50,25 @@ internal sealed partial class ProfilePresentation
         RefreshUserBiographyOverflow();
         userAboutDetails.Text = string.Join("\n", new[] { user.FullName, UserLocation(user) }.Where(value => !string.IsNullOrWhiteSpace(value)));
         userAboutDetails.IsVisible = userAboutDetails.Text.Length > 0;
-        var source = section; var data = state.Sections.GetValueOrDefault(source);
+        var raw = state.Sections.GetValueOrDefault(section);
+        var music = CachedProfile!.Music(section);
+        var data = UserMusicPage;
+        var incomplete = music?.ReadAll == true && raw?.NextHref != null;
+        var failed = incomplete && CachedProfile.FailedCursors.ContainsKey(section) && !state.Loading.Contains(section);
+        RenderSectionBar(section, user.Username, state.Loading.Contains(section) || incomplete && !failed);
         var visibleItems = (data?.Items ?? []).Where(UserItemVisible).ToArray();
         var itemCount = section == UserSection.Comments ? state.Comments?.Comments.Length ?? 0 : visibleItems.Length;
         var hasPage = section == UserSection.Comments ? state.Comments != null : data != null;
-        UserNotice.Text = hasPage ? "" : state.Errors.GetValueOrDefault(source) ?? state.MetadataError;
+        UserNotice.Text = failed ? UiText.Get("profile.filter.incomplete") :
+            hasPage ? "" : state.Errors.GetValueOrDefault(section) ?? state.MetadataError;
         UserNotice.IsVisible = UserNotice.Text.Length > 0;
-        var pending = state.Loading.Contains(source) && !hasPage;
+        var pending = state.Loading.Contains(section) && !hasPage || incomplete && !failed && itemCount == 0;
         UserSectionLoading.Root.IsVisible = section is not (UserSection.Overview or UserSection.About);
         UserSectionLoading.Skeleton.TextOnly = section == UserSection.Comments;
         SetUserLoading(UserSectionLoading, pending && itemCount == 0 && UserSectionLoading.Root.IsVisible,
             section == UserSection.Tracks ? LoadingRowStyle.Waveform : section == UserSection.Comments ? LoadingRowStyle.Compact : LoadingRowStyle.CardRow, 440);
         userEmpty.IsVisible = !pending && section is not (UserSection.Overview or UserSection.About) && itemCount == 0 && !UserNotice.IsVisible;
-        userEmpty.Text = section switch
+        userEmpty.Text = music?.Searching == true ? UiText.Get("collection.filter.empty") : section switch
         {
             UserSection.Tracks => UiText.Get("profile.tracks.empty"), UserSection.Albums => UiText.Get("profile.albums.empty"),
             UserSection.Playlists => UiText.Get("profile.playlists.empty"), UserSection.Reposts => UiText.Get("profile.reposts.empty"),
@@ -72,7 +76,7 @@ internal sealed partial class ProfilePresentation
             UserSection.Likes => UiText.Get("profile.likes.empty"), UserSection.Followers => UiText.Get("profile.followers.empty"), _ => UiText.Get("profile.following.empty")
         };
         if (section == UserSection.Tracks)
-            Ui.Lists.SetPageItems(UserTrackList, (data?.Items ?? []).Select(item => item.Track).OfType<SoundCloudTrack>(), LoadingRowStyle.Waveform);
+            Ui.Lists.SetPageItems(UserTrackList, visibleItems.Select(item => item.Track).OfType<SoundCloudTrack>(), LoadingRowStyle.Waveform);
         else if (UserCardGrid.IsVisible) Ui.Lists.SetPageItems(UserCardGrid, visibleItems, LoadingRowStyle.Card);
         if (section == UserSection.Overview)
         {
@@ -179,6 +183,10 @@ internal sealed partial class ProfilePresentation
 
     internal void ResetUserLoading()
     {
+        if (boundMusic != null && musicDebounce.Pending) boundMusic.Filter = MusicFilter.Text;
+        boundMusic = null;
+        musicDebounce.Cancel();
+        musicActivity.SetLoading(false);
         foreach (var view in new[] { UserOverviewLoading, UserSectionLoading, UserLikesLoading, UserFollowersLoading, UserFollowingLoading, UserCommentsLoading })
             view.SetLoading(false);
         if (!UserArtworkReady) Ui.Artwork.Covers.StopCardArtwork(UserAvatar);

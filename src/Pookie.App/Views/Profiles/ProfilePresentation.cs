@@ -38,6 +38,7 @@ internal sealed partial class ProfilePresentation
 
     internal void DisposeProfileLinks()
     {
+        musicDebounce.Dispose();
         UserDescriptionLinks.Dispose();
         UserBioLinks.Dispose();
     }
